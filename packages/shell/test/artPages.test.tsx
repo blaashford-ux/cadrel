@@ -82,6 +82,31 @@ describe('the Art page and the Cover Designer', () => {
     expect(host.querySelector('[aria-label="Cover Designer"]')).toBeNull();
     expect(host.textContent).toContain('Assets (1)');
   });
+  it('stays open, with its work, when the page reloads and the context cannot be read for a moment', async () => {
+    bridge.cover.context.mockResolvedValue(ctx());
+    await drawArt(state());
+    await click(byText(/^Create asset/));
+    await click(byText(/^Cover/));
+    await click(byText('eBook'));
+    await click(byText('Add a title'));
+    // the Studio refreshes: the cover context is refused once, then unavailable once, then fine again
+    bridge.cover.context.mockRejectedValueOnce(new Error('busy')).mockResolvedValueOnce({ available: false, reason: 'later' });
+    for (let i = 0; i < 3; i++) await changeScope('s', 'b4');
+    await act(async () => undefined);
+    expect(host.querySelector('[aria-label="Cover Designer"]')).toBeTruthy();
+    expect([...host.querySelectorAll('.cv-layers li .cv-pick')].map((b) => b.textContent!.trim().replace(/^\S+\s/, ''))).toEqual(['Title']); // not closed, not restarted empty
+  });
+  it('offers to resume unsaved cover work kept from before', async () => {
+    try { localStorage.clear(); localStorage.setItem('cadrel.cover.draft.s.new-ebook', JSON.stringify({ v: 1, kind: 'ebook', designPath: null, name: 'Front', design: JSON.stringify({ format: 1, kind: 'ebook', layers: [{ id: 't1', type: 'text', name: 'Kept', text: 'Kept' }] }), at: Date.parse('2026-11-30T10:00:00Z') })); } catch { /* none */ }
+    bridge.cover.context.mockResolvedValue(ctx());
+    await drawArt(state());
+    expect(host.textContent).toContain('Unsaved cover work');
+    await click(byText('Resume'));
+    expect(host.querySelector('.cv-layers')!.textContent).toContain('Kept');
+    await click(byText(/Back to Art/));
+    await click(byText('Leave without saving'));
+    expect(host.textContent).not.toContain('Unsaved cover work');
+  });
   it('is not offered to a role that may not write, nor when the designer is not available', async () => {
     bridge.cover.context.mockResolvedValue(ctx({ may: { write: false } }));
     await drawArt(state());

@@ -2,6 +2,11 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased (fix: the Cover Designer no longer closes or restarts empty)
+
+- **The Cover Designer stays open and keeps your work** when the Art page reloads behind it (the Studio refreshing, or a moment where the cover details could not be read). Before, the page could drop you back to Art and then reopen the designer empty.
+- **Unsaved cover work is kept as a draft while you work**, and dropped when you save or leave without saving. If the page is ever redrawn, a new cover starts from it, and the Art page offers **Resume** or **Discard** for work kept from before.
+
 ## 0.23.0 (Cover Designer, omnibus, Set as Manuscript, and a notes fix)
 
 ### Fix: notes stay where they were made

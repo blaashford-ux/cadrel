@@ -11,6 +11,7 @@ import { fitTextFrames, type Measure } from '../../shared/cover/text';
 import { canRedo, canUndo, commit, redo, settle, startHistory, undo, type History } from '../../shared/cover/history';
 import { PaintEditor, Properties, type Edit } from './Panels';
 import { coverApi, FontBook, installedFonts, makeMeasure, paletteFromUrl, Pictures, rasterisePdf, readFileBytes, renderPictures, thumbnailUrl } from './runtime';
+import { clearDraft, draftKey, readDraft, writeDraft } from './draft';
 import './cover.css';
 
 /** What the designer draws with. The page's own are used unless a test gives others. */
@@ -61,18 +62,35 @@ export function CoverDesigner(props: DesignerProps) {
   const { pics, fonts, measure } = deps;
   const system = useMemo(() => deps.system(), [deps]);
 
-  const [h, setH] = useState<History<Design>>(() => startHistory(newDesign(kind, kind === 'paperback' ? PAPERBACK_SIZE : EBOOK_SIZE)));
+  const initialKey = draftKey(projectId, openPath ?? null, kind);
+  /** Work left unsaved earlier (the page was redrawn, the window reloaded): a new cover starts from it. */
+  const restored = useMemo(() => {
+    if (openPath) return null;
+    const d = readDraft(initialKey);
+    if (!d) return null;
+    try {
+      return { design: parse(d.design), name: d.name };
+    } catch {
+      return null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const blank = useMemo(() => newDesign(kind, kind === 'paperback' ? PAPERBACK_SIZE : EBOOK_SIZE), [kind]);
+  const [h, setH] = useState<History<Design>>(() => startHistory(restored?.design ?? blank));
   const design = h.present;
   const designRef = useRef(design);
   designRef.current = design;
-  const saved = useRef<Design>(design);
+  // what counts as saved: a restored draft is not
+  const saved = useRef<Design>(restored ? blank : design);
   const [sel, setSel] = useState<string[]>([]);
   const selRef = useRef<string[]>([]);
   selRef.current = sel;
-  const [name, setName] = useState('');
+  const [name, setName] = useState(restored?.name ?? '');
   const [designPath, setDesignPath] = useState<string | null>(openPath ?? null);
+  /** Where this design's draft is kept: under its file once it has one (so a saved cover's later edits never come back as a new cover). */
+  const key = draftKey(projectId, designPath, kind);
   const [loading, setLoading] = useState(!!openPath);
-  const [notes, setNotes] = useState<string[]>([]);
+  const [notes, setNotes] = useState<string[]>(restored ? ['Your unsaved work from before was restored.'] : []);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -126,13 +144,26 @@ export function CoverDesigner(props: DesignerProps) {
         try {
           const d = parse(o.text);
           saved.current = d;
-          setH(startHistory(d));
+          // unsaved changes left from earlier are offered back by simply being there, and still count as unsaved
+          const draft = readDraft(key);
+          let shown = d;
+          let restoredNote = false;
+          if (draft && draft.design !== o.text) {
+            try {
+              shown = parse(draft.design);
+              restoredNote = true;
+            } catch {
+              clearDraft(key);
+            }
+          }
+          setH(startHistory(shown));
           setName(base(o.path).replace(/\.cadrel-cover\.json$/, ''));
           const n: string[] = [];
           for (const p of o.pictures) {
             if (p.state === 'missing') n.push(`${base(p.path)} is not in the files any more, so a grey box stands in for it.`);
             if (p.state === 'changed') n.push(`${base(p.path)} has a newer version than the one this design was saved with. It shows the newest; save to keep it.`);
           }
+          if (restoredNote) n.push('Your unsaved changes from before were restored.');
           setNotes(n);
         } catch (e) {
           setError(e instanceof DesignError ? e.message : message(e));
@@ -142,7 +173,7 @@ export function CoverDesigner(props: DesignerProps) {
       (e) => { if (live) { setError(message(e)); setLoading(false); } }
     );
     return () => { live = false; };
-  }, [openPath]);
+  }, [openPath, key]);
 
   // pictures the design uses are read once, then drawn
   const paths = useMemo(() => [...new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])])].sort().join('\n'), [design]);
@@ -187,6 +218,14 @@ export function CoverDesigner(props: DesignerProps) {
     }, 600);
     return () => clearTimeout(t);
   }, [design, tick, deps, pics, fonts, measure]);
+
+  // unsaved work is kept as a draft while the person works, and dropped once it is saved
+  const dirtyNow = design !== saved.current;
+  useEffect(() => {
+    if (!dirtyNow) return;
+    const t = setTimeout(() => writeDraft(key, { v: 1, kind: designRef.current.kind, designPath, name, design: serialize(designRef.current), at: Date.now() }), 700);
+    return () => clearTimeout(t);
+  }, [design, dirtyNow, key, designPath, name]);
 
   // the room the canvas has
   useEffect(() => {
@@ -430,6 +469,7 @@ export function CoverDesigner(props: DesignerProps) {
       saved.current = withHashes;
       setH((c) => ({ ...c, present: withHashes, key: null }));
       saved.current = withHashes;
+      clearDraft(key);
       setDesignPath(r.designPath);
       setDidSave(true);
       setNotes([]);
@@ -477,7 +517,7 @@ export function CoverDesigner(props: DesignerProps) {
       {closing && (
         <div className="banner warn" role="alertdialog" aria-label="Unsaved changes">
           This design has changes that are not saved.
-          <button type="button" onClick={() => onClose(didSave)}>Leave without saving</button>
+          <button type="button" onClick={() => { clearDraft(key); onClose(didSave); }}>Leave without saving</button>
           <button type="button" onClick={() => setClosing(false)}>Keep working</button>
         </div>
       )}
