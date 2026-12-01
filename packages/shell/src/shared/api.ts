@@ -1516,12 +1516,24 @@ export interface LaunchBriefRow {
   comps: number;
   updatedAt: string;
 }
+/** A manuscript marked to a project (its data card names the project), a launch can be planned for. */
+export interface LaunchManuscript {
+  fileId: string;
+  path: string;
+  /** The file's name without its folder or extension. */
+  name: string;
+  /** The project the manuscript is marked to: the plan is made for it. */
+  projectId: string;
+  projectName: string;
+}
 export type LaunchState =
   | { available: false; reason: string }
   | {
       available: true;
       me: string;
       project: { id: string; name: string };
+      /** Every manuscript marked in the whole top-level project the one in view sits under (its books and anything inside them), so any of them can be chosen. */
+      manuscripts: LaunchManuscript[];
       may: LaunchMay;
       plans: PlanSummary[];
       templates: { id: string; name: string; version: number; items: number }[];

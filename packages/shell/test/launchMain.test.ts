@@ -45,6 +45,25 @@ describe('the Launch page: what it assembles', () => {
     expect(all.available && all.project.name).toBe('Dragon Rider');
   });
 
+  it('lists every manuscript marked in the whole project, so one marked to the series is reachable from a book and the plan is made for it', async () => {
+    const both = Object.assign(Object.create(vault), {
+      manuscripts: async () => [
+        { fileId: 'm-series', path: 'Dragon Rider/Manuscript/Dragon Rider.md', version: 1, projectId: f.series },
+        { fileId: 'm-b4', path: 'Book Four/Manuscript/Book Four.md', version: 2, projectId: f.book4 },
+        { fileId: 'loose', path: 'Notes/loose.md', version: 1, projectId: null }
+      ]
+    });
+    const withBooks = new Launch(f.studio, f.host, both, library);
+    for (const ref of [f.book4, f.series]) {
+      const s = await withBooks.state(ref);
+      expect(s.available && s.manuscripts.map((m) => [m.name, m.projectId])).toEqual([['Book Four', f.book4], ['Dragon Rider', f.series]]);
+    }
+    // choosing the series-level manuscript means asking for the series: its plan belongs to it and sees the books under it
+    const s = await withBooks.state(f.series);
+    expect(s.available && s.project.id).toBe(f.series);
+    expect((await new Launch(f.studio, f.host, vault, library).state(f.book4))).toMatchObject({ available: true, manuscripts: [] });
+  });
+
   it('a plan made from a template appears with what is outstanding, late and blocked, worked out from the records', async () => {
     const made = (await go('createPlan', { projectId: f.book4, templateId: tplId, releaseDate: '2027-06-30', editionId: edition })) as { plan: { id: string } };
     const s = await ready();

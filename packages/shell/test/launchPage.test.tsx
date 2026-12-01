@@ -47,12 +47,19 @@ const type = async (el: Element | null, value: string) => {
   });
 };
 
+const choose = async (el: Element | null, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+    el!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+
 const T = '2026-11-20T10:00:00.000Z';
 const may = (o: object = {}) => ({ read: true, manage: true, approve: true, capture: true, ...o });
 const plan = (o: object = {}) => ({ id: 'p1', projectId: 'b4', editionId: 'e1', templateId: 't1', templateVersion: 1, name: 'Ebook launch, 2027-03-31', releaseDate: '2027-03-31', state: 'draft', targets: {}, approvedRevision: null, approvedBy: null, approvedAt: null, liveAt: null, createdAt: T, createdBy: 'mia', updatedAt: T, ...o });
 const counts = { done: 1, late: 1, blocked: 2, outstanding: 4, cancelled: 0 };
 const summary = (o: object = {}) => ({ plan: plan(), projectName: 'Book Four', editionLabel: 'Dragon Rider, ebook', counts, outstanding: 6, late: 1, blocked: 2, daysToRelease: 131, changedSinceApproval: false, ...o });
-const state = (o: object = {}) => ({ available: true, me: 'mia', project: { id: 's', name: 'Dragon Rider' }, may: may(), plans: [summary()], templates: [{ id: 't1', name: 'Ebook launch', version: 1, items: 10 }, { id: 't2', name: 'Series launch', version: 1, items: 12 }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', asin: 'B0ABCDEF12', projectId: 'b4' }], people: [{ id: 'u1', name: 'Mia' }], briefs: [], requests: [], ...o }) as never;
+const state = (o: object = {}) => ({ available: true, me: 'mia', project: { id: 's', name: 'Dragon Rider' }, may: may(), plans: [summary()], templates: [{ id: 't1', name: 'Ebook launch', version: 1, items: 10 }, { id: 't2', name: 'Series launch', version: 1, items: 12 }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', asin: 'B0ABCDEF12', projectId: 'b4' }], people: [{ id: 'u1', name: 'Mia' }], manuscripts: [], briefs: [], requests: [], ...o }) as never;
 const draw = async (s: unknown) => {
   bridge.launch.state.mockResolvedValue(s);
   await act(async () => root.render(<LaunchPage studio={null} />));
@@ -80,6 +87,24 @@ describe('the Launch page', () => {
     expect(t).toContain('6 outstanding');
     await changeScope('s', 'b4');
     expect(bridge.launch.state).toHaveBeenLastCalledWith('b4');
+  });
+
+  it('a manuscript can be picked from anywhere in the project, and the page then shows that manuscript’s project', async () => {
+    const ms = [{ fileId: 'f1', path: 'Dragon Rider/Manuscript/Dragon Rider.md', name: 'Dragon Rider', projectId: 's', projectName: 'Dragon Rider' }, { fileId: 'f2', path: 'Book Four/Manuscript/Book Four.md', name: 'Book Four', projectId: 'b4', projectName: 'Book Four' }];
+    await changeScope('s', 'b4');
+    await draw(state({ manuscripts: ms }));
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4');
+    const pick = host.querySelector('select[aria-label="Manuscript"]') as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['The project in view', 'Dragon Rider (Dragon Rider)', 'Book Four (Book Four)']);
+    await choose(pick, 'f1');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('s');
+    await choose(host.querySelector('select[aria-label="Manuscript"]'), '');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4');
+  });
+
+  it('offers no picker when no manuscript is marked', async () => {
+    await draw(state());
+    expect(host.querySelector('select[aria-label="Manuscript"]')).toBeNull();
   });
 
   it('a manager makes a plan from a template for a date; the lone edition is picked for them; a reader of plans is offered nothing to make', async () => {

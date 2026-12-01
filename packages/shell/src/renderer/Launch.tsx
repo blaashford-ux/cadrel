@@ -26,9 +26,11 @@ interface Props {
 
 /** The release plans of the project in view, worked backwards from their dates, with what is outstanding computed from the records. */
 export function LaunchPage({ studio }: Props) {
-  // follows the project (and book) the app is showing, like Canon and Art: nothing to choose
+  // starts from the project (and book) the app is showing, like Canon and Art; a manuscript picked here overrides it, because the book in view
+  // can be a sub-project while the manuscript is marked to the project above it (or to a different book)
   const scope = useScope();
-  const project = scope?.book ?? scope?.project ?? undefined;
+  const [picked, setPicked] = useState<{ fileId: string; projectId: string } | null>(null);
+  const project = picked?.projectId ?? scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<LaunchState | null>(null);
   const [tab, setTab] = useState<'plans' | 'briefs' | 'requests' | 'market'>('plans');
   const [open, setOpen] = useState<{ kind: 'plan' | 'brief'; id: string } | null>(null);
@@ -38,6 +40,8 @@ export function LaunchPage({ studio }: Props) {
     setState(null);
     setOpen(null);
   }, [project]);
+  // a different Project in the app drops the manuscript chosen in the old one
+  useEffect(() => setPicked(null), [scope?.project, scope?.book]);
   useEffect(() => {
     if (scope) void reload();
   }, [reload, studio, scope]);
@@ -61,9 +65,17 @@ export function LaunchPage({ studio }: Props) {
       <div className="row">
         <h2 style={{ margin: 0 }}>Launch</h2>
         <span className="chip" title="The project in view">{state.project.name}</span>
+        {state.manuscripts.length > 0 && (
+          <label className="small">Manuscript{' '}
+            <select aria-label="Manuscript" value={picked && state.manuscripts.some((m) => m.fileId === picked.fileId) ? picked.fileId : ''} onChange={(ev) => { const m = state.manuscripts.find((x) => x.fileId === ev.target.value); setPicked(m ? { fileId: m.fileId, projectId: m.projectId } : null); setOpen(null); }}>
+              <option value="">The project in view</option>
+              {state.manuscripts.map((m) => <option key={m.fileId} value={m.fileId}>{m.name} ({m.projectName})</option>)}
+            </select>
+          </label>
+        )}
         {state.plans.some((p) => p.late > 0) && <span className="chip warn">{plural(state.plans.reduce((n, p) => n + p.late, 0), 'late item')}</span>}
       </div>
-      <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It follows the project you are in.</p>
+      <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; pick a manuscript to plan for any one marked in the project, whichever book it sits in.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
       {open?.kind === 'plan' ? (
         <PlanDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
