@@ -78,6 +78,15 @@ export class Launch {
       .map((f) => ({ fileId: f.fileId, path: f.path, name: (f.path.split('/').pop() ?? f.path).replace(/\.[^.]+$/, ''), projectId: f.projectId!, projectName: getProject(tree, f.projectId!)?.name ?? '' }))
       .sort((a, b) => a.projectName.localeCompare(b.projectName) || a.path.localeCompare(b.path));
   }
+  /** A new plan's manuscript, checked against the ones marked in its project (and so readable by this person), with its path kept for a label. */
+  private async withManuscript(i: unknown): Promise<never> {
+    const plan = (i ?? {}) as { projectId?: string; manuscriptFileId?: string | null; manuscriptPath?: string | null };
+    if (!plan.manuscriptFileId) return plan as never;
+    const tree = await this.studio.tree();
+    const found = (await this.manuscripts(tree, { id: String(plan.projectId) })).find((m) => m.fileId === plan.manuscriptFileId && m.projectId === plan.projectId);
+    if (!found) throw new LaunchError('That manuscript is not marked to this project.');
+    return { ...plan, manuscriptPath: found.path } as never;
+  }
   /** The editions of the books of the project in view, with the book each is made in. */
   private async editions(as: NonNullable<ReturnType<Launch['as']>>, inside: Set<string>) {
     try {
@@ -97,7 +106,7 @@ export class Launch {
 
   // ---- the plans of the project in view -------------------------------------------------------------------------------------------
 
-  async state(projectRef?: string): Promise<LaunchState> {
+  async state(projectRef?: string, manuscriptRef?: string): Promise<LaunchState> {
     const as = this.as();
     if (!as) return { available: false, reason: 'Launch for this Studio is managed by its owner.' };
     try {
@@ -108,8 +117,10 @@ export class Launch {
       if (!may.read) return { available: false, reason: 'Your role does not let you see the launches of this project.' };
       const ids = subtreeIds(tree, project.id);
       const inside = new Set(ids);
+      const manuscripts = await this.manuscripts(tree, project);
+      const manuscript = manuscripts.find((m) => m.fileId === manuscriptRef)?.fileId ?? null;
       const [plans, templates, editions, names, launchBriefs, campaignBriefs, requests] = await Promise.all([
-        as.launch.plans({ projectIds: ids }),
+        as.launch.plans({ projectIds: ids, ...(manuscript ? { manuscriptFileId: manuscript } : {}) }),
         as.launch.templates().catch(() => []),
         this.editions(as, inside),
         this.names(),
@@ -145,7 +156,8 @@ export class Launch {
         available: true,
         me: this.people.me,
         project: { id: project.id, name: project.name },
-        manuscripts: await this.manuscripts(tree, project),
+        manuscripts,
+        manuscript,
         may,
         plans: summaries,
         templates: templates.map((t) => ({ id: t.id, name: t.name, version: t.version, items: t.items.length })),
@@ -322,7 +334,7 @@ export class Launch {
     const as = this.need();
     const a = args as never[];
     switch (name as LaunchCallName) {
-      case 'createPlan': return as.launch.create(a[0]);
+      case 'createPlan': return as.launch.create(await this.withManuscript(a[0]));
       case 'updatePlan': return as.launch.update(String(a[0]), a[1]);
       case 'assign': return as.launch.assign(String(a[0]), String(a[1]), a[2] ?? null);
       case 'mark': return as.launch.mark(String(a[0]), String(a[1]), !!a[2]);

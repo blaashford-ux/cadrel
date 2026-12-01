@@ -35,11 +35,12 @@ export function LaunchPage({ studio }: Props) {
   const [tab, setTab] = useState<'plans' | 'briefs' | 'requests' | 'market'>('plans');
   const [open, setOpen] = useState<{ kind: 'plan' | 'brief'; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reload = useCallback(() => api.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project]);
+  const pickedFile = picked?.fileId;
+  const reload = useCallback(() => api.state(project, pickedFile).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project, pickedFile]);
   useEffect(() => {
     setState(null);
     setOpen(null);
-  }, [project]);
+  }, [project, pickedFile]);
   // a different Project in the app drops the manuscript chosen in the old one
   useEffect(() => setPicked(null), [scope?.project, scope?.book]);
   useEffect(() => {
@@ -67,15 +68,15 @@ export function LaunchPage({ studio }: Props) {
         <span className="chip" title="The project in view">{state.project.name}</span>
         {state.manuscripts.length > 0 && (
           <label className="small">Manuscript{' '}
-            <select aria-label="Manuscript" value={picked && state.manuscripts.some((m) => m.fileId === picked.fileId) ? picked.fileId : ''} onChange={(ev) => { const m = state.manuscripts.find((x) => x.fileId === ev.target.value); setPicked(m ? { fileId: m.fileId, projectId: m.projectId } : null); setOpen(null); }}>
-              <option value="">The project in view</option>
+            <select aria-label="Manuscript" value={state.manuscript ?? ''} onChange={(ev) => { const m = state.manuscripts.find((x) => x.fileId === ev.target.value); setPicked(m ? { fileId: m.fileId, projectId: m.projectId } : null); setOpen(null); }}>
+              <option value="">All plans of the project in view</option>
               {state.manuscripts.map((m) => <option key={m.fileId} value={m.fileId}>{m.name} ({m.projectName})</option>)}
             </select>
           </label>
         )}
         {state.plans.some((p) => p.late > 0) && <span className="chip warn">{plural(state.plans.reduce((n, p) => n + p.late, 0), 'late item')}</span>}
       </div>
-      <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; pick a manuscript to plan for any one marked in the project, whichever book it sits in.</p>
+      <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; a plan is for one manuscript, so pick the manuscript (any one marked in the project, whichever book it sits in) to see and make its plans.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
       {open?.kind === 'plan' ? (
         <PlanDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
@@ -103,7 +104,7 @@ export function LaunchPage({ studio }: Props) {
 function PlansTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string) => void }) {
   return (
     <>
-      {s.may.manage && <NewPlan s={s} act={act} />}
+      {s.may.manage && (s.manuscripts.length > 0 && !s.manuscript ? <section className="card"><p className="muted small">Pick a manuscript above to plan its release.</p></section> : <NewPlan s={s} act={act} />)}
       {s.plans.length === 0 ? (
         <section className="card"><p className="muted">No release plan for {s.project.name} yet.{s.may.manage ? ' Make one from a template above.' : ''}</p></section>
       ) : (
@@ -112,7 +113,7 @@ function PlansTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string)
             {s.plans.map((p: PlanSummary) => (
               <li key={p.plan.id}>
                 <button type="button" className="link" onClick={() => onOpen(p.plan.id)}>{p.plan.name}</button> <span className="chip">{STATE[p.plan.state]}</span>
-                <span className="muted small"> {p.plan.releaseDate} · {when(p.daysToRelease)}{p.editionLabel ? ` · ${p.editionLabel}` : ''}</span>
+                <span className="muted small"> {p.plan.releaseDate} · {when(p.daysToRelease)}{p.plan.manuscriptPath ? ` · ${(s.manuscripts.find((m) => m.fileId === p.plan.manuscriptFileId)?.name ?? p.plan.manuscriptPath.split('/').pop()!.replace(/\.[^.]+$/, ''))}` : ''}{p.editionLabel ? ` · ${p.editionLabel}` : ''}</span>
                 {p.late > 0 && <span className="chip warn">{plural(p.late, 'late item')}</span>}
                 {p.blocked > 0 && <span className="chip">{plural(p.blocked, 'blocked item')}</span>}
                 <span className="chip">{p.outstanding} outstanding</span>
@@ -135,7 +136,7 @@ function NewPlan({ s, act }: { s: Ready; act: Run }) {
   const t = s.templates.some((x) => x.id === tpl) ? tpl : s.templates.length === 1 ? s.templates[0]!.id : s.templates.find((x) => x.name === 'Ebook launch')?.id ?? '';
   const e = s.editions.some((x) => x.id === edition) ? edition : s.editions.length === 1 ? s.editions[0]!.id : '';
   return (
-    <form className="card" aria-label="New plan" onSubmit={(ev) => { ev.preventDefault(); void act(() => api.call('createPlan', { projectId: s.project.id, templateId: t, releaseDate: date, editionId: e || null, assignees: { marketing: marketing || null, art: art || null } })); }}>
+    <form className="card" aria-label="New plan" onSubmit={(ev) => { ev.preventDefault(); void act(() => api.call('createPlan', { projectId: s.project.id, manuscriptFileId: s.manuscript, templateId: t, releaseDate: date, editionId: e || null, assignees: { marketing: marketing || null, art: art || null } })); }}>
       <h4>Plan a release</h4>
       <div className="row">
         <select aria-label="Template" value={t} onChange={(ev) => setTpl(ev.target.value)}><option value="">Template…</option>{s.templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>

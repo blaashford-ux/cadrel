@@ -1303,7 +1303,7 @@ function registerShellIpc(): void {
   manageLike('preflight:run', async (fileId: string, editionId: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null));
   manageLike('preflight:get', async (runId: string) => preflight().get(String(runId)));
   const launch = () => new Launch(studio, peopleHost, peopleHost.service ? vaultHost() : null, market.service.status().libraryRoot ? { history: (asin) => market.service.book(asin)?.history ?? [] } : null);
-  manageLike('launch:state', async (project?: string) => launch().state(project ? String(project) : undefined));
+  manageLike('launch:state', async (project?: string, manuscript?: string) => launch().state(project ? String(project) : undefined, manuscript ? String(manuscript) : undefined));
   manageLike('launch:plan', async (id: string) => launch().plan(String(id)));
   manageLike('launch:readers', async (id: string) => launch().readers(String(id)));
   manageLike('launch:brief', async (id: string) => launch().brief(String(id)));

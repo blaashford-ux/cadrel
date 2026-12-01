@@ -262,6 +262,9 @@ export interface ReleasePlan {
   id: string;
   projectId: string;
   editionId: string | null;
+  /** The manuscript (vault file) the plan is for, and the path it had when the plan was made; null for a plan made before plans were per manuscript. */
+  manuscriptFileId: string | null;
+  manuscriptPath: string | null;
   templateId: string | null;
   templateVersion: number | null;
   name: string;
@@ -279,13 +282,14 @@ export interface ReleasePlan {
 interface PlanRow extends Omit<ReleasePlan, 'targets'> {
   targets: string;
 }
-const PCOLS = `id, project_id AS projectId, edition_id AS editionId, template_id AS templateId, template_version AS templateVersion, name, release_date AS releaseDate, state, targets, approved_revision AS approvedRevision, approved_by AS approvedBy, approved_at AS approvedAt, live_at AS liveAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt`;
+const PCOLS = `id, project_id AS projectId, edition_id AS editionId, manuscript_file_id AS manuscriptFileId, manuscript_path AS manuscriptPath, template_id AS templateId, template_version AS templateVersion, name, release_date AS releaseDate, state, targets, approved_revision AS approvedRevision, approved_by AS approvedBy, approved_at AS approvedAt, live_at AS liveAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt`;
 const toPlan = (r: PlanRow): ReleasePlan => ({ ...r, targets: JSON.parse(r.targets) as PlanTargets });
 
 export interface PlanFilter {
   projectId?: string;
   projectIds?: string[];
   editionId?: string;
+  manuscriptFileId?: string;
   /** 'live' (the default: not cancelled or reviewed), a state, or 'any'. */
   state?: PlanState | 'open' | 'any';
 }
@@ -299,6 +303,7 @@ export async function listPlans(db: Db, c: Pick<Ctx, 'studioId'>, f: PlanFilter 
     params.push(...f.projectIds);
   }
   if (f.editionId) (where.push('edition_id = ?'), params.push(f.editionId));
+  if (f.manuscriptFileId) (where.push('manuscript_file_id = ?'), params.push(f.manuscriptFileId));
   const state = f.state ?? 'open';
   if (state === 'open') where.push("state NOT IN ('cancelled', 'reviewed')");
   else if (state !== 'any') (where.push('state = ?'), params.push(state));
@@ -331,6 +336,9 @@ export async function itemsOf(db: Db, planId: string): Promise<PlanItem[]> {
 export interface NewPlan {
   projectId: string;
   editionId?: string | null;
+  /** The manuscript the plan is for (a vault file id), with its path for a label. */
+  manuscriptFileId?: string | null;
+  manuscriptPath?: string | null;
   templateId: string;
   releaseDate: string;
   name?: string;
@@ -359,7 +367,7 @@ export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: Re
   const planId = newRecordId();
   const name = clean(i.name ?? `${t.name}, ${date}`, 'The name', 200);
   await db.batch([
-    { sql: "INSERT INTO release_plan (id, studio_id, project_id, edition_id, template_id, template_version, name, release_date, state, targets, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)", params: [planId, c.studioId, i.projectId, i.editionId ?? null, t.id, t.version, name, date, JSON.stringify(targets), c.now, c.actor, c.now] },
+    { sql: "INSERT INTO release_plan (id, studio_id, project_id, edition_id, manuscript_file_id, manuscript_path, template_id, template_version, name, release_date, state, targets, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?)", params: [planId, c.studioId, i.projectId, i.editionId ?? null, i.manuscriptFileId || null, i.manuscriptFileId ? (i.manuscriptPath ?? null) : null, t.id, t.version, name, date, JSON.stringify(targets), c.now, c.actor, c.now] },
     audit(c, 'launch.plan_create', planId, { projectId: i.projectId, date, template: `${t.name}@${t.version}` })
   ]);
   const taskOf = new Map<string, string>();
