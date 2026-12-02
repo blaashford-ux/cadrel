@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 0.23.2 (a community sync no longer stops on one stretch Arctic Shift will not answer)
+
+- **A short stretch that keeps timing out is skipped, not fatal.** When Arctic Shift will not answer for a window of an hour or less after a few minutes of trying, the sync leaves it, reads the rest of the week, then looks at the skipped stretches again with the full half hour of patience. Any still unread are remembered, shown under the sync ("2 short stretches could not be read"), and tried again by the next Sync. More than three in one sync is taken to mean the service is down, and the sync stops with its error as before.
+
 ## 0.23.1 (Community sync that carries on, Launch per manuscript, Cover Designer keeps your work)
 
 A Studio upgrade is needed for the Launch change (schema 25, worker revision 13).

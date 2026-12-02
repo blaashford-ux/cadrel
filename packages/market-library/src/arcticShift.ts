@@ -46,6 +46,12 @@ const QUICK_WAITS = [2000, 4000];
 const PATIENT_WAITS = [10000, 30000, 60000, 120000, 180000, 300000, 300000, 300000, 300000];
 /** While patient, each timeout past the quick retries also halves the page size (down to this), since a smaller page is a cheaper query for the service. */
 const MIN_LIMIT = 10;
+/** A stretch (an hour or less) the service would not answer for, left unread so the rest could go on. */
+export interface ArcticGap { kind: 'posts' | 'comments'; from: number; to: number }
+/** With `skipStuck`, how many such stretches one sync leaves before it concludes the service is simply down. */
+const MAX_GAPS = 3;
+/** With `skipStuck`, how many of the patient waits a stretch gets on the first pass (the rest are for the second look, once the rest has been read). */
+const FIRST_PASS_PATIENT_WAITS = 4;
 /** After a timeout, requests are spaced further apart (up to this), and ease back after a run of clean answers. */
 const MAX_PACE_MS = 8000;
 
@@ -65,6 +71,12 @@ export class ArcticShift {
   /** How much time one query asks for. A query the service times out on shrinks this for the rest of the sync, so later days start at a size that works instead of timing out again first. */
   private span = 86400;
   private cleanChunks = 0;
+  /**
+   * When set, a stretch of an hour or less that keeps timing out after a few minutes is skipped and noted in `gaps`, so the rest of the
+   * period can be read; the caller looks at the gaps again afterwards. More than a few of them means the service is down, and the timeout is raised as usual.
+   */
+  skipStuck = false;
+  gaps: ArcticGap[] = [];
   requests = 0;
 
   constructor(o: ArcticOptions = {}) {
@@ -110,7 +122,7 @@ export class ArcticShift {
     let lastErr = '';
     let timedOut = false;
     let timeouts = 0;
-    const waits = patient ? [...QUICK_WAITS, ...PATIENT_WAITS] : QUICK_WAITS;
+    const waits = patient ? [...QUICK_WAITS, ...(this.skipStuck ? PATIENT_WAITS.slice(0, FIRST_PASS_PATIENT_WAITS) : PATIENT_WAITS)] : QUICK_WAITS;
     for (let attempt = 0; attempt < (patient ? waits.length + 3 : 5); attempt++) {
       if (this.signal?.aborted) throw new Error('cancelled');
       if (attempt > 0 || this.requests > 0) await this.sleep(attempt === 0 ? this.pace : 0);
@@ -192,7 +204,12 @@ export class ArcticShift {
       if (!(e instanceof ArcticTimeout)) throw e;
       // only what was not read yet is split: pages already received are not asked for again
       const from = progress.from;
-      if (toSec - from <= 3600) throw e;
+      if (toSec - from <= 3600) {
+        if (!this.skipStuck || this.gaps.length >= MAX_GAPS) throw e;
+        this.gaps.push({ kind: path.includes('/posts/') ? 'posts' : 'comments', from, to: toSec });
+        this.onWait?.('Arctic Shift will not answer for one short stretch: skipping it for now, and trying it again at the end');
+        return { items: [...into.values()], truncated: false };
+      }
       this.cleanChunks = 0;
       this.span = Math.max(3600, Math.min(this.span, Math.floor((toSec - from) / 2)));
       const mid = Math.floor((from + toSec) / 2);
