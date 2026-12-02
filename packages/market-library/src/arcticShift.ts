@@ -43,7 +43,9 @@ export class ArcticTimeout extends Error {}
 
 /** Waits (ms) between the tries at a query that keeps timing out. The first two are always used; a window that cannot be split any further goes on through the rest, since the service's timeouts are load and tend to clear within a minute or two. */
 const QUICK_WAITS = [2000, 4000];
-const PATIENT_WAITS = [10000, 30000, 60000, 60000, 60000];
+const PATIENT_WAITS = [10000, 30000, 60000, 120000, 180000, 300000, 300000, 300000, 300000];
+/** While patient, each timeout past the quick retries also halves the page size (down to this), since a smaller page is a cheaper query for the service. */
+const MIN_LIMIT = 10;
 /** After a timeout, requests are spaced further apart (up to this), and ease back after a run of clean answers. */
 const MAX_PACE_MS = 8000;
 
@@ -99,12 +101,14 @@ export class ArcticShift {
    */
   private async get<T>(path: string, params: Record<string, string | number>, patient = false): Promise<T[]> {
     const what = `${path} ${Object.entries(params).filter(([k]) => k !== 'fields').map(([k, v]) => `${k}=${v}`).join(' ')}`;
-    const url = `${this.base}${path}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString()}`;
+    const urlFor = (p: Record<string, string | number>) => `${this.base}${path}?${new URLSearchParams(Object.entries(p).map(([k, v]) => [k, String(v)])).toString()}`;
+    let query = { ...params };
+    let url = urlFor(query);
     let lastErr = '';
     let timedOut = false;
     let timeouts = 0;
     const waits = patient ? [...QUICK_WAITS, ...PATIENT_WAITS] : QUICK_WAITS;
-    for (let attempt = 0; attempt < (patient ? 10 : 5); attempt++) {
+    for (let attempt = 0; attempt < (patient ? waits.length + 3 : 5); attempt++) {
       if (this.signal?.aborted) throw new Error('cancelled');
       if (attempt > 0 || this.requests > 0) await this.sleep(attempt === 0 ? this.pace : 0);
       this.requests++;
@@ -136,6 +140,10 @@ export class ArcticShift {
         // two quick retries (the database may need to warm up), then let the caller try a smaller window; a window that cannot be split goes on, slower
         this.slowDown();
         if (timeouts >= waits.length) break;
+        if (patient && timeouts >= QUICK_WAITS.length && typeof query.limit === 'number' && query.limit > MIN_LIMIT) {
+          query = { ...query, limit: Math.max(MIN_LIMIT, Math.floor(query.limit / 2)) };
+          url = urlFor(query);
+        }
         await this.wait(waits[timeouts++]!, 'Arctic Shift is busy');
         continue;
       }

@@ -171,7 +171,7 @@ describe('syncSubreddit', () => {
     const dead = new ArcticShift({ fetch: (async () => new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 })) as unknown as typeof fetch, delayMs: 0, sleep: async (ms) => { waits.push(ms); } });
     waits.length = 0;
     await expect(dead.comments('x', T(1) - 60, T(1) + 60, 10)).rejects.toThrow(/try again later/);
-    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThan(200000); // about four minutes of waiting in all
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThan(1000000); // about half an hour of waiting in all
   });
 
   it('does not wait patiently on a wide window: it splits it first', async () => {
