@@ -62,6 +62,9 @@ export class ArcticShift {
   private readonly onWait?: (message: string) => void;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly signal?: AbortSignal;
+  /** How much time one query asks for. A query the service times out on shrinks this for the rest of the sync, so later days start at a size that works instead of timing out again first. */
+  private span = 86400;
+  private cleanChunks = 0;
   requests = 0;
 
   constructor(o: ArcticOptions = {}) {
@@ -128,7 +131,11 @@ export class ArcticShift {
         await this.wait(Math.min(Math.max(Number.isFinite(reset) && reset > 0 ? reset * 1000 : 5000, 1000), 60000), 'Arctic Shift is rate-limiting requests');
         continue;
       }
+      // Slow down before the limit is hit, not after: the service reports what is left of its allowance on every answer.
+      const left = res.headers.get('x-ratelimit-remaining');
+      const resetIn = Number(res.headers.get('x-ratelimit-reset'));
       const text = await res.text();
+      if (left !== null && Number(left) <= 1 && Number.isFinite(resetIn) && resetIn > 0) await this.wait(Math.min(resetIn * 1000, 60000), 'Arctic Shift allowance used up');
       let json: unknown;
       try { json = JSON.parse(text); } catch { /* not JSON: handled below */ }
       // Judge the service's own `error` field and the HTTP status, never the words inside the data: a comment can say "timed out".
@@ -159,23 +166,43 @@ export class ArcticShift {
     throw timedOut ? new ArcticTimeout(msg) : new Error(msg);
   }
 
-  /** All items between two times (epoch seconds, oldest first), paging forward from the last timestamp received. */
-  /** A window the service times out on is halved, down to an hour, and the halves are joined. */
+  /**
+   * All items between two times (epoch seconds, oldest first), paging forward from the last timestamp received. The range is asked for
+   * in chunks of the size that has been working: a chunk the service times out on is halved (down to an hour) and the halves are joined,
+   * and the smaller size is kept for the chunks after it. After a run of clean chunks the size grows back.
+   */
+  private async chunked<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, into: Map<string, T> = new Map()): Promise<{ items: T[]; truncated: boolean }> {
+    for (let a = fromSec; a < toSec;) {
+      const b = Math.min(a + this.span, toSec);
+      const before = this.span;
+      const r = await this.windowSplit<T>(path, base, a, b, max, onPage, into);
+      if (r.truncated) return r;
+      if (this.span === before && this.span < 86400 && ++this.cleanChunks >= 6) { this.span = Math.min(86400, this.span * 2); this.cleanChunks = 0; }
+      a = b;
+    }
+    return { items: [...into.values()], truncated: false };
+  }
+
   private async windowSplit<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, into: Map<string, T> = new Map()): Promise<{ items: T[]; truncated: boolean }> {
+    const progress = { from: fromSec };
     try {
       // a window of an hour or less cannot be split further, so it is retried patiently instead
-      return await this.window<T>(path, base, fromSec, toSec, max, onPage, into, toSec - fromSec <= 3600);
+      return await this.window<T>(path, base, fromSec, toSec, max, onPage, into, toSec - fromSec <= 3600, progress);
     } catch (e) {
       if (!(e instanceof ArcticTimeout)) throw e;
-      if (toSec - fromSec <= 3600) throw e;
-      const mid = Math.floor((fromSec + toSec) / 2);
-      const a = await this.windowSplit<T>(path, base, fromSec, mid, max, onPage, into);
+      // only what was not read yet is split: pages already received are not asked for again
+      const from = progress.from;
+      if (toSec - from <= 3600) throw e;
+      this.cleanChunks = 0;
+      this.span = Math.max(3600, Math.min(this.span, Math.floor((toSec - from) / 2)));
+      const mid = Math.floor((from + toSec) / 2);
+      const a = await this.windowSplit<T>(path, base, from, mid, max, onPage, into);
       if (a.truncated) return a;
       return this.windowSplit<T>(path, base, mid, toSec, max, onPage, into);
     }
   }
 
-  private async window<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, seen: Map<string, T> = new Map(), patient = false): Promise<{ items: T[]; truncated: boolean }> {
+  private async window<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, seen: Map<string, T> = new Map(), patient = false, progress?: { from: number }): Promise<{ items: T[]; truncated: boolean }> {
     // the service's bounds may or may not include the boundary second, so overlap by one second; ids de-duplicate
     let after = fromSec - 1;
     toSec += 1;
@@ -191,6 +218,7 @@ export class ArcticShift {
         last = Math.max(last, it.created_utc);
       }
       onPage?.(seen.size);
+      if (progress) progress.from = Math.max(progress.from, Math.min(last, toSec - 1)); // everything up to here is in `seen`; a retry resumes from it
       if (seen.size >= max) {
         for (const id of [...seen.keys()].slice(max)) seen.delete(id); // the shared map holds exactly the capped set
         return { items: [...seen.values()], truncated: true };
@@ -205,11 +233,11 @@ export class ArcticShift {
 
   /** `into` receives items as they are read, so a failure or a stop still leaves everything read so far with the caller. */
   posts(subreddit: string, fromSec: number, toSec: number, max = 5000, onPage?: (n: number) => void, into?: Map<string, ArcticPost>) {
-    return this.windowSplit<ArcticPost>('/api/posts/search', { subreddit, fields: POST_FIELDS }, fromSec, toSec, max, onPage, into);
+    return this.chunked<ArcticPost>('/api/posts/search', { subreddit, fields: POST_FIELDS }, fromSec, toSec, max, onPage, into);
   }
 
   comments(subreddit: string, fromSec: number, toSec: number, max = 20000, onPage?: (n: number) => void, into?: Map<string, ArcticComment>) {
-    return this.windowSplit<ArcticComment>('/api/comments/search', { subreddit, fields: COMMENT_FIELDS }, fromSec, toSec, max, onPage, into);
+    return this.chunked<ArcticComment>('/api/comments/search', { subreddit, fields: COMMENT_FIELDS }, fromSec, toSec, max, onPage, into);
   }
 
   /**

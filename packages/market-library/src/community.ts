@@ -277,6 +277,16 @@ export const communityResume = (db: Db, sub: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+const cursorKey = (sub: string) => `community_cursor:${sub}`;
+/** Where, inside the unfinished day, a stopped or failed sync got to: threads and comments are read separately, each oldest first. */
+interface DayCursor { day: number; posts: number | null; comments: number }
+const readCursor = (db: Db, sub: string): DayCursor | null => {
+  try {
+    const c = JSON.parse(db.scalar<string>('SELECT value FROM kv WHERE key = ?', cursorKey(sub)) ?? 'null') as Partial<DayCursor> | null;
+    return c && Number.isFinite(c.day) && Number.isFinite(c.comments) && (c.posts === null || Number.isFinite(c.posts)) ? (c as DayCursor) : null;
+  } catch { return null; }
+};
+
 /**
  * Fetch the last `days` of threads and comments from one subreddit and add them to the library, one day at a time. Each day
  * is saved as soon as it is read, so stopping (or a failure) loses at most the day in progress, and syncing again resumes
@@ -290,6 +300,7 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
   const days = o.days ?? SYNC_DAYS;
   const weekStart = toSec - days * 86400;
   const resumeAt = communityResume(db, sub);
+  const cursor = resumeAt != null ? readCursor(db, sub) : null;
   const fromSec = resumeAt != null ? Math.min(Math.max(weekStart, resumeAt), toSec) : weekStart;
   const maxComments = o.maxComments ?? DEFAULT_MAX_COMMENTS;
   const startedAt = Date.now();
@@ -330,15 +341,25 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
       let older: ArcticPost[] = [];
       let completed = false;
       let failure: unknown = null;
+      // A day that stopped part-way carries on from where it got to: what was read is already saved, so it is not asked for again.
+      const saved = cursor && cursor.day === t ? cursor : null;
+      let postsFrom: number | null = saved ? saved.posts : t;
+      let commentsFrom = saved ? saved.comments : t;
+      let commentsDone = false;
       try {
-        say('Reading threads');
-        await client.posts(sub, t, end, MAX_POSTS, () => say('Reading threads'), postMap);
+        if (postsFrom !== null) {
+          say('Reading threads');
+          await client.posts(sub, postsFrom, end, MAX_POSTS, () => say('Reading threads'), postMap);
+          postsFrom = null;
+        }
         say('Reading comments');
         const dayCap = Math.max(maxComments - total.comments, 1);
-        const comments = await client.comments(sub, t, end, dayCap, () => say('Reading comments'), commentMap);
+        const comments = await client.comments(sub, commentsFrom, end, dayCap, () => say('Reading comments'), commentMap);
+        commentsDone = true;
         if (comments.truncated) truncated = true;
-        // Comments on older threads need their thread's title to make sense.
-        const missing = [...new Set([...commentMap.values()].map((c) => c.link_id.replace(/^t3_/, '')))].filter((id) => !postMap.has(id) && !exists('post', id));
+        // Comments on older threads need their thread's title to make sense. (On a carried-on day, also those read before the stop.)
+        const earlier = saved ? db.prepare(`SELECT DISTINCT link_id FROM community_item WHERE kind = 'comment' AND subreddit = ? AND created_utc >= ? AND created_utc < ?`).all(sub, t, end).map((r) => String((r as { link_id: string }).link_id)) : [];
+        const missing = [...new Set([...commentMap.values()].map((c) => c.link_id.replace(/^t3_/, '')).concat(earlier))].filter((id) => !postMap.has(id) && !exists('post', id));
         if (missing.length) (say('Reading older threads that were commented on'), (older = await client.postsByIds(missing)));
         completed = true;
       } catch (e) {
@@ -387,7 +408,16 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
       total.newPosts += r.addedPosts;
       total.newComments += r.addedComments;
       total.dropped += r.removed;
-      if (failure) throw failure;
+      if (failure) {
+        // Remember how far the day got (everything below the newest item read is in hand), so the next run starts there.
+        const newest = (m: Map<string, { created_utc: number }>, from: number) => [...m.values()].reduce((a, c) => Math.max(a, c.created_utc), from);
+        const c: DayCursor = postsFrom !== null
+          ? { day: t, posts: Math.min(newest(postMap, postsFrom), end), comments: commentsFrom }
+          : { day: t, posts: null, comments: commentsDone ? end : Math.min(newest(commentMap, commentsFrom), end) };
+        db.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(cursorKey(sub), JSON.stringify(c));
+        throw failure;
+      }
+      db.prepare('DELETE FROM kv WHERE key = ?').run(cursorKey(sub));
       if (total.comments >= maxComments) truncated = true;
       db.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(resumeKey(sub), String(end));
       say('Saved');
@@ -397,7 +427,7 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
     else error = (e as Error).message;
   }
 
-  if (!cancelled && !error) db.prepare('DELETE FROM kv WHERE key = ?').run(resumeKey(sub));
+  if (!cancelled && !error) (db.prepare('DELETE FROM kv WHERE key = ?').run(resumeKey(sub)), db.prepare('DELETE FROM kv WHERE key = ?').run(cursorKey(sub)));
   const iso = now.toISOString();
   // a sync that read nothing, of a subreddit with nothing stored, did not sync anything (a misspelt name looks exactly like this)
   const hasText = total.posts + total.comments > 0 || !!db.scalar('SELECT 1 FROM community_item WHERE subreddit = ? LIMIT 1', sub);
