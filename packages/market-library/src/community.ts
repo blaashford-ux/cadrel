@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Db } from './schema.js';
 import { chunkText, estimateTokens, hashText } from './text.js';
 import { stampOf } from './layout.js';
-import { ArcticShift, type ArcticComment, type ArcticPost } from './arcticShift.js';
+import { ArcticShift, type ArcticComment, type ArcticGap, type ArcticPost } from './arcticShift.js';
 import { resolveCategory } from './category.js';
 
 /**
@@ -261,6 +261,8 @@ export interface SyncResult {
   /** Days read and saved in this run, of the days in the period. */
   daysDone: number;
   days: number;
+  /** Short stretches (an hour or less each) Arctic Shift would not answer for, left unread; syncing again tries them again. */
+  gaps: number;
 }
 
 const GONE = /^\s*\[(?:removed|deleted)\]\s*$/i;
@@ -275,6 +277,18 @@ export const communityResume = (db: Db, sub: string): number | null => {
   const v = db.scalar<string>('SELECT value FROM kv WHERE key = ?', resumeKey(sub));
   const n = v ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
+};
+
+const gapsKey = (sub: string) => `community_gaps:${sub}`;
+const readGaps = (db: Db, sub: string): ArcticGap[] => {
+  try {
+    const g = JSON.parse(db.scalar<string>('SELECT value FROM kv WHERE key = ?', gapsKey(sub)) ?? '[]') as ArcticGap[];
+    return Array.isArray(g) ? g.filter((x) => (x.kind === 'posts' || x.kind === 'comments') && Number.isFinite(x.from) && Number.isFinite(x.to)) : [];
+  } catch { return []; }
+};
+const writeGaps = (db: Db, sub: string, gaps: ArcticGap[]) => {
+  if (gaps.length) db.prepare('INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)').run(gapsKey(sub), JSON.stringify(gaps));
+  else db.prepare('DELETE FROM kv WHERE key = ?').run(gapsKey(sub));
 };
 
 const cursorKey = (sub: string) => `community_cursor:${sub}`;
@@ -321,6 +335,64 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
   const stamp = stampOf(now);
   const exists = (kind: CommunityKind, id: string) => !!db.scalar('SELECT 1 FROM community_item WHERE kind = ? AND id = ?', kind, id);
 
+  // A stretch the service will not answer for is skipped (and tried again at the end) rather than ending the sync.
+  client.skipStuck = true;
+  client.gaps = [];
+
+  /** Older threads that were commented on: a comment needs its thread's title to make sense. */
+  const readOlder = async (postMap: Map<string, ArcticPost>, commentMap: Map<string, ArcticComment>, extra: string[] = []): Promise<ArcticPost[]> => {
+    const missing = [...new Set([...commentMap.values()].map((c) => c.link_id.replace(/^t3_/, '')).concat(extra))].filter((id) => !postMap.has(id) && !exists('post', id));
+    if (!missing.length) return [];
+    say('Reading older threads that were commented on');
+    return client.postsByIds(missing);
+  };
+
+  /** Turn what was read into stored text: skip removed and bot items, write the file, add to the library. */
+  const absorb = (postMap: Map<string, ArcticPost>, commentMap: Map<string, ArcticComment>, older: ArcticPost[], name: string, completed: boolean) => {
+    const items: FileLine[] = [];
+    const tombstones: FileLine[] = [];
+    for (const p of [...postMap.values(), ...older]) {
+      const it = fromPost(p, sub);
+      const bodyGone = GONE.test(it.body);
+      if (GONE.test(it.title ?? '') || (!it.title && (!it.body || bodyGone))) {
+        skip('post', it.id, 'removed');
+        if (exists('post', it.id)) tombstones.push({ x: 1, kind: 'post', id: it.id });
+      } else if (p.author && BOT.test(p.author)) skip('post', it.id, 'bots');
+      // a post whose text was removed keeps its title, which still says what the thread was about
+      else items.push({ ...it, body: bodyGone ? '' : it.body });
+    }
+    for (const c of commentMap.values()) {
+      const it = fromComment(c, sub);
+      if (!it.body || GONE.test(it.body)) {
+        skip('comment', it.id, 'removed');
+        if (exists('comment', it.id)) tombstones.push({ x: 1, kind: 'comment', id: it.id });
+      } else if (c.author && BOT.test(c.author)) skip('comment', it.id, 'bots');
+      else items.push(it);
+    }
+
+    // Save what was read even if it did not finish: the next run reads it again and de-duplicates.
+    const lines = [...items, ...tombstones];
+    say('Saving');
+    if (lines.length) {
+      const d = path.join(dir(root), sub);
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, `${stamp}-${name}${completed ? '' : '-partial'}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    }
+    lines.sort((a, b) => Number(b.kind === 'post') - Number(a.kind === 'post')); // posts first so comment chunks can carry the title
+    const r = applyCommunity(db, lines);
+    // windows overlap by a second, so an item can come back in the next day's batch: count each once
+    for (const i of items) {
+      const k = `${i.kind}:${i.id}`;
+      if (i.x || seen.has(k)) continue;
+      seen.add(k);
+      if (i.kind === 'post') total.posts++;
+      else total.comments++;
+    }
+    total.newPosts += r.addedPosts;
+    total.newComments += r.addedComments;
+    total.dropped += r.removed;
+  };
+
   say('Starting');
   // A name the archive has never heard of reads as an empty week, seven days of requests later: ask first. A failed or timed-out
   // check proves nothing, so the sync goes ahead; so does one for a subreddit that already has text stored.
@@ -357,57 +429,15 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
         const comments = await client.comments(sub, commentsFrom, end, dayCap, () => say('Reading comments'), commentMap);
         commentsDone = true;
         if (comments.truncated) truncated = true;
-        // Comments on older threads need their thread's title to make sense. (On a carried-on day, also those read before the stop.)
+        // (On a carried-on day, the older threads of comments read before the stop are looked for too.)
         const earlier = saved ? db.prepare(`SELECT DISTINCT link_id FROM community_item WHERE kind = 'comment' AND subreddit = ? AND created_utc >= ? AND created_utc < ?`).all(sub, t, end).map((r) => String((r as { link_id: string }).link_id)) : [];
-        const missing = [...new Set([...commentMap.values()].map((c) => c.link_id.replace(/^t3_/, '')).concat(earlier))].filter((id) => !postMap.has(id) && !exists('post', id));
-        if (missing.length) (say('Reading older threads that were commented on'), (older = await client.postsByIds(missing)));
+        older = await readOlder(postMap, commentMap, earlier);
         completed = true;
       } catch (e) {
         failure = e;
       }
 
-      const items: FileLine[] = [];
-      const tombstones: FileLine[] = [];
-      for (const p of [...postMap.values(), ...older]) {
-        const it = fromPost(p, sub);
-        const bodyGone = GONE.test(it.body);
-        if (GONE.test(it.title ?? '') || (!it.title && (!it.body || bodyGone))) {
-          skip('post', it.id, 'removed');
-          if (exists('post', it.id)) tombstones.push({ x: 1, kind: 'post', id: it.id });
-        } else if (p.author && BOT.test(p.author)) skip('post', it.id, 'bots');
-        // a post whose text was removed keeps its title, which still says what the thread was about
-        else items.push({ ...it, body: bodyGone ? '' : it.body });
-      }
-      for (const c of commentMap.values()) {
-        const it = fromComment(c, sub);
-        if (!it.body || GONE.test(it.body)) {
-          skip('comment', it.id, 'removed');
-          if (exists('comment', it.id)) tombstones.push({ x: 1, kind: 'comment', id: it.id });
-        } else if (c.author && BOT.test(c.author)) skip('comment', it.id, 'bots');
-        else items.push(it);
-      }
-
-      // Save what was read even if the day did not finish: the next run reads the day again and de-duplicates.
-      const lines = [...items, ...tombstones];
-      say('Saving');
-      if (lines.length) {
-        const d = path.join(dir(root), sub);
-        fs.mkdirSync(d, { recursive: true });
-        fs.writeFileSync(path.join(d, `${stamp}-d${String(offsetDays + current).padStart(2, '0')}${completed ? '' : '-partial'}.jsonl`), lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
-      }
-      lines.sort((a, b) => Number(b.kind === 'post') - Number(a.kind === 'post')); // posts first so comment chunks can carry the title
-      const r = applyCommunity(db, lines);
-      // windows overlap by a second, so an item can come back in the next day's batch: count each once
-      for (const i of items) {
-        const k = `${i.kind}:${i.id}`;
-        if (i.x || seen.has(k)) continue;
-        seen.add(k);
-        if (i.kind === 'post') total.posts++;
-        else total.comments++;
-      }
-      total.newPosts += r.addedPosts;
-      total.newComments += r.addedComments;
-      total.dropped += r.removed;
+      absorb(postMap, commentMap, older, `d${String(offsetDays + current).padStart(2, '0')}`, completed);
       if (failure) {
         // Remember how far the day got (everything below the newest item read is in hand), so the next run starts there.
         const newest = (m: Map<string, { created_utc: number }>, from: number) => [...m.values()].reduce((a, c) => Math.max(a, c.created_utc), from);
@@ -427,6 +457,35 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
     else error = (e as Error).message;
   }
 
+  // Stretches the service would not answer for (earlier runs' and this one's): look at them again now that the rest has been read, with full patience.
+  let gaps = [...readGaps(db, sub), ...client.gaps].filter((g, i, all) => g.to > weekStart && all.findIndex((x) => x.kind === g.kind && x.from === g.from && x.to === g.to) === i);
+  client.gaps = [];
+  if (gaps.length && !cancelled && !error) {
+    client.skipStuck = false;
+    const left: ArcticGap[] = [];
+    for (const [i, g] of gaps.entries()) {
+      if (o.signal?.aborted) { left.push(...gaps.slice(i)); cancelled = true; break; }
+      say(`Trying a skipped stretch again (${i + 1} of ${gaps.length})`);
+      const postMap = new Map<string, ArcticPost>();
+      const commentMap = new Map<string, ArcticComment>();
+      let older: ArcticPost[] = [];
+      let ok = false;
+      try {
+        if (g.kind === 'posts') await client.posts(sub, g.from, g.to, MAX_POSTS, undefined, postMap);
+        else await client.comments(sub, g.from, g.to, Math.max(maxComments - total.comments, 1), undefined, commentMap);
+        older = await readOlder(postMap, commentMap);
+        ok = true;
+      } catch (e) {
+        if (o.signal?.aborted || (e as Error).message === 'cancelled') { cancelled = true; }
+      }
+      absorb(postMap, commentMap, older, `gap${String(i + 1).padStart(2, '0')}`, ok);
+      if (!ok) left.push(g);
+      if (cancelled) { left.push(...gaps.slice(i + 1)); break; }
+    }
+    gaps = left;
+  }
+  writeGaps(db, sub, gaps);
+
   if (!cancelled && !error) (db.prepare('DELETE FROM kv WHERE key = ?').run(resumeKey(sub)), db.prepare('DELETE FROM kv WHERE key = ?').run(cursorKey(sub)));
   const iso = now.toISOString();
   // a sync that read nothing, of a subreddit with nothing stored, did not sync anything (a misspelt name looks exactly like this)
@@ -437,7 +496,7 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
   return {
     subreddit: sub, from: new Date(fromSec * 1000).toISOString(), to: iso,
     posts: total.posts, comments: total.comments, newPosts: total.newPosts, newComments: total.newComments,
-    skipped, dropped: total.dropped, truncated, requests: client.requests, cancelled, notFound, error, daysDone: Math.min(offsetDays + done, days), days,
+    skipped, dropped: total.dropped, truncated, requests: client.requests, cancelled, notFound, error, daysDone: Math.min(offsetDays + done, days), days, gaps: gaps.length,
   };
 }
 

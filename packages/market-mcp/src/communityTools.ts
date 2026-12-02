@@ -20,7 +20,7 @@ interface Item {
   /** What was read, once the scan of this subreddit has ended. */
   result?: {
     threads_read: number; comments_read: number; new_threads: number; new_comments: number; days_done: number; days: number;
-    requests: number; not_found: boolean; truncated: boolean; error: string | null;
+    requests: number; not_found: boolean; truncated: boolean; error: string | null; unread_stretches?: number;
   };
   note?: string;
 }
@@ -73,6 +73,7 @@ function view(j: Job) {
 const resultOf = (r: SyncResult): NonNullable<Item['result']> => ({
   threads_read: r.posts, comments_read: r.comments, new_threads: r.newPosts, new_comments: r.newComments, days_done: r.daysDone, days: r.days,
   requests: r.requests, not_found: r.notFound, truncated: r.truncated, error: r.error,
+  ...(r.gaps ? { unread_stretches: r.gaps } : {}),
 });
 
 /** The scan order. Categories run in the order given (or alphabetically, as list_categories shows them); a category's subreddits run in the order they were linked. A subreddit linked to several categories is read once, under the first. */

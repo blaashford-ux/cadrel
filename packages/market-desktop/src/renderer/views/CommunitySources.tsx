@@ -120,7 +120,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
         </table>
       )}
       {results.map((r) => (
-        <div key={r.subreddit} role="status" className={r.truncated || r.cancelled || r.error || r.notFound ? 'err' : 'muted'} style={{ marginTop: 6 }}>
+        <div key={r.subreddit} role="status" className={r.truncated || r.cancelled || r.error || r.notFound || r.gaps ? 'err' : 'muted'} style={{ marginTop: 6 }}>
           r/{r.subreddit}: {r.error ? `stopped by an error after ${r.daysDone} of ${r.days} days (${r.error}). ` : r.cancelled ? `stopped after ${r.daysDone} of ${r.days} days. ` : ''}{r.notFound
             ? `Subreddit not found, check the spelling. ${r.daysDone === 0 ? 'Arctic Shift has no posts from it at all, so nothing was read.' : `Arctic Shift returned no threads or comments for it in the last ${r.days} days, and none are stored.`} (It can also be private, banned or too new for the archive.)`
             : r.posts + r.comments === 0 && !r.error
@@ -130,6 +130,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
               : `${n(r.newPosts)} new threads and ${n(r.newComments)} new comments (${n(r.posts)} and ${n(r.comments)} seen).`}
           {' '}Skipped {n(r.skipped.removed)} removed/deleted and {n(r.skipped.bots)} bot items{r.dropped ? `; dropped ${n(r.dropped)} stored items that have since been removed` : ''}.
           {r.cancelled || r.error ? ' Everything read so far is saved; press Resume to carry on. The other subreddits were still tried.' : ''}
+          {r.gaps ? ` ${r.gaps === 1 ? 'One short stretch' : `${r.gaps} short stretches`} (an hour or less each) could not be read because Arctic Shift kept timing out on ${r.gaps === 1 ? 'it' : 'them'}. Everything else was read; Sync again to try ${r.gaps === 1 ? 'it' : 'them'} again.` : ''}
           {r.truncated ? ' Stopped at the size cap: part of the week is missing.' : ''}
         </div>
       ))}

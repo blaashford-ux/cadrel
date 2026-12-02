@@ -316,6 +316,39 @@ describe('syncSubreddit', () => {
     expect(waits).toContain(9000);
   });
 
+  it('skips a stretch the service will not answer for, finishes the rest, and reads the stretch on the next sync', async () => {
+    addCommunitySource(lib.db, root, KEY, 'busy');
+    const data = {
+      posts: [post('p1', 6.5)],
+      comments: [comment('c1', 'p1', 't3_p1', 6.5, 'before the bad stretch'), comment('c2', 'p1', 't3_p1', 3.01, 'inside the bad stretch'), comment('c3', 'p1', 't3_p1', 1.5, 'after the bad stretch')],
+    };
+    const base = fakeArctic(data);
+    let broken = true;
+    const flaky = new ArcticShift({
+      delayMs: 0, sleep: async () => {},
+      fetch: (async (url: string, init?: RequestInit) => {
+        const u = new URL(url);
+        const after = Number(u.searchParams.get('after'));
+        const before = Number(u.searchParams.get('before'));
+        // comments between 3.02 and 2.99 days ago cannot be read at all, whatever the window
+        if (broken && u.pathname === '/api/comments/search' && before > T(3.02) && after < T(2.99)) return new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 });
+        return (base as any).doFetch(url, init);
+      }) as unknown as typeof fetch,
+    });
+    const first = await syncSubreddit(lib.db, root, 'busy', { client: flaky, now: NOW });
+    expect(first.error).toBeNull();
+    expect(first.daysDone).toBe(7);
+    expect(first.gaps).toBeGreaterThan(0);
+    expect(communityThread(lib.db, 'p1')!.comments.map((c) => c.id).sort()).toEqual(['c1', 'c3']);
+    expect(communityResume(lib.db, 'busy')).toBeNull();
+    // the service recovers: the next sync reads the stretch (and only that) and the gap is gone
+    broken = false;
+    const log: string[] = [];
+    const second = await syncSubreddit(lib.db, root, 'busy', { client: fakeArctic(data, log), now: NOW });
+    expect(second).toMatchObject({ error: null, gaps: 0 });
+    expect(communityThread(lib.db, 'p1')!.comments.map((c) => c.id).sort()).toEqual(['c1', 'c2', 'c3']);
+  });
+
   it('retries a rate limit and gives a clear error when the service stays down', async () => {
     let n = 0;
     const waits: number[] = [];
