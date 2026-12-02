@@ -2,6 +2,22 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 0.23.1 (Community sync that carries on, Launch per manuscript, Cover Designer keeps your work)
+
+A Studio upgrade is needed for the Launch change (schema 25, worker revision 13).
+
+### Fixed: community sync (Market)
+- **A day that fails or is stopped carries on from where it got to**, instead of reading the whole day again. The sync remembers whether the threads were finished and the newest comment read, and starts there on Resume.
+- **Fewer and lighter requests to Arctic Shift.** A query the service times out on splits only the part not yet read; the window size that worked is kept for the days after it (and grows back after a run of clean answers); and the sync waits out the allowance when the service says it is used up, rather than running into its rate limit.
+- **A window that keeps timing out is retried for about half an hour** (it gave up after about four minutes), and the page size halves as it goes, since a smaller page is a cheaper query for the service.
+
+### Launch
+- **A release plan is for one manuscript.** The picker lists every manuscript marked anywhere in the project, and plans are narrowed to the one chosen. Plans made before this keep showing under their project.
+
+### Cover Designer
+- **The Cover Designer stays open and keeps your work** when the Art page reloads behind it (the Studio refreshing, or a moment where the cover details could not be read). Before, the page could drop you back to Art and then reopen the designer empty.
+- **Unsaved cover work is kept as a draft while you work**, and dropped when you save or leave without saving. If the page is ever redrawn, a new cover starts from it, and the Art page offers **Resume** or **Discard** for work kept from before.
+
 ## 0.23.0 (Cover Designer, omnibus, Set as Manuscript, and a notes fix)
 
 ### Fix: notes stay where they were made

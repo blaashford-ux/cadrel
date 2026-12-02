@@ -458,3 +458,38 @@ describe('the library and the fonts', () => {
     expect([...host.querySelectorAll('select[aria-label="Font"] option')].map((o) => o.textContent)).toContain('Georgia');
   });
 });
+
+describe('unsaved work survives the designer being redrawn', () => {
+  beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
+  it('keeps a draft while working, and a new designer for the same cover starts from it', async () => {
+    await mount();
+    await click(button('Add a title'));
+    await set(byLabel('Words'), 'Kept words');
+    await act(async () => new Promise((r) => setTimeout(r, 800)));
+    expect(localStorage.getItem('cadrel.cover.draft.p1.new-ebook')).toContain('Kept words');
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(layers()).toEqual(['Kept words']);
+    expect(host.textContent).toContain('Your unsaved work from before was restored.');
+    expect(button('Save')!.disabled).toBe(false); // still unsaved
+  });
+  it('drops the draft once it is saved, and when the person leaves without saving', async () => {
+    cover.save.mockResolvedValue({ assetId: 'a', designPath: 'Art/Book Four/F.cadrel-cover.json', imagePath: 'x', frontPath: null, version: 1 });
+    await mount();
+    await click(button('Add a title'));
+    await set(byLabel('Cover name'), 'F');
+    await act(async () => new Promise((r) => setTimeout(r, 800)));
+    expect(localStorage.getItem('cadrel.cover.draft.p1.new-ebook')).toBeTruthy();
+    await click(button('Save'));
+    expect(localStorage.getItem('cadrel.cover.draft.p1.new-ebook')).toBeNull();
+    // a change after the save is kept under the file, not as a new cover
+    await set(byLabel('Words'), 'After');
+    await act(async () => new Promise((r) => setTimeout(r, 800)));
+    expect(localStorage.getItem('cadrel.cover.draft.p1.new-ebook')).toBeNull();
+    expect(localStorage.getItem('cadrel.cover.draft.p1.Art/Book Four/F.cadrel-cover.json')).toContain('After');
+    await click(button(/Back to Art/));
+    await click(button('Leave without saving'));
+    expect(localStorage.getItem('cadrel.cover.draft.p1.Art/Book Four/F.cadrel-cover.json')).toBeNull();
+  });
+});

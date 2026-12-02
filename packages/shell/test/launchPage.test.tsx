@@ -47,12 +47,19 @@ const type = async (el: Element | null, value: string) => {
   });
 };
 
+const choose = async (el: Element | null, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+    el!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+
 const T = '2026-11-20T10:00:00.000Z';
 const may = (o: object = {}) => ({ read: true, manage: true, approve: true, capture: true, ...o });
 const plan = (o: object = {}) => ({ id: 'p1', projectId: 'b4', editionId: 'e1', templateId: 't1', templateVersion: 1, name: 'Ebook launch, 2027-03-31', releaseDate: '2027-03-31', state: 'draft', targets: {}, approvedRevision: null, approvedBy: null, approvedAt: null, liveAt: null, createdAt: T, createdBy: 'mia', updatedAt: T, ...o });
 const counts = { done: 1, late: 1, blocked: 2, outstanding: 4, cancelled: 0 };
 const summary = (o: object = {}) => ({ plan: plan(), projectName: 'Book Four', editionLabel: 'Dragon Rider, ebook', counts, outstanding: 6, late: 1, blocked: 2, daysToRelease: 131, changedSinceApproval: false, ...o });
-const state = (o: object = {}) => ({ available: true, me: 'mia', project: { id: 's', name: 'Dragon Rider' }, may: may(), plans: [summary()], templates: [{ id: 't1', name: 'Ebook launch', version: 1, items: 10 }, { id: 't2', name: 'Series launch', version: 1, items: 12 }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', asin: 'B0ABCDEF12', projectId: 'b4' }], people: [{ id: 'u1', name: 'Mia' }], briefs: [], requests: [], ...o }) as never;
+const state = (o: object = {}) => ({ available: true, me: 'mia', project: { id: 's', name: 'Dragon Rider' }, may: may(), plans: [summary()], templates: [{ id: 't1', name: 'Ebook launch', version: 1, items: 10 }, { id: 't2', name: 'Series launch', version: 1, items: 12 }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', asin: 'B0ABCDEF12', projectId: 'b4' }], people: [{ id: 'u1', name: 'Mia' }], manuscripts: [], manuscript: null, briefs: [], requests: [], ...o }) as never;
 const draw = async (s: unknown) => {
   bridge.launch.state.mockResolvedValue(s);
   await act(async () => root.render(<LaunchPage studio={null} />));
@@ -71,7 +78,7 @@ const planView = (o: object = {}) => {
 describe('the Launch page', () => {
   it('shows the plans of the project in view with what is late, blocked and outstanding; and follows the book in view', async () => {
     await draw(state());
-    expect(bridge.launch.state).toHaveBeenLastCalledWith('s');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('s', undefined);
     const t = host.textContent!;
     expect(t).toContain('Ebook launch, 2027-03-31');
     expect(t).toContain('131 days to go');
@@ -79,7 +86,38 @@ describe('the Launch page', () => {
     expect(t).toContain('2 blocked items');
     expect(t).toContain('6 outstanding');
     await changeScope('s', 'b4');
-    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4', undefined);
+  });
+
+  it('a manuscript can be picked from anywhere in the project, and the page then shows that manuscript’s project', async () => {
+    const ms = [{ fileId: 'f1', path: 'Dragon Rider/Manuscript/Dragon Rider.md', name: 'Dragon Rider', projectId: 's', projectName: 'Dragon Rider' }, { fileId: 'f2', path: 'Book Four/Manuscript/Book Four.md', name: 'Book Four', projectId: 'b4', projectName: 'Book Four' }];
+    await changeScope('s', 'b4');
+    await draw(state({ manuscripts: ms }));
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4', undefined);
+    const pick = host.querySelector('select[aria-label="Manuscript"]') as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['All plans of the project in view', 'Dragon Rider (Dragon Rider)', 'Book Four (Book Four)']);
+    await choose(pick, 'f1');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('s', 'f1');
+    await choose(host.querySelector('select[aria-label="Manuscript"]'), '');
+    expect(bridge.launch.state).toHaveBeenLastCalledWith('b4', undefined);
+  });
+
+  it('with manuscripts marked, a plan is made for the manuscript picked, and none until one is', async () => {
+    const ms = [{ fileId: 'f1', path: 'Dragon Rider/Manuscript/Dragon Rider.md', name: 'Dragon Rider', projectId: 's', projectName: 'Dragon Rider' }];
+    await draw(state({ manuscripts: ms, plans: [] }));
+    expect(byText('Make the plan')).toBeUndefined();
+    expect(host.textContent).toContain('Pick a manuscript above');
+    bridge.launch.call.mockResolvedValue({});
+    await act(async () => root.render(<div />));
+    await draw(state({ manuscripts: ms, manuscript: 'f1', plans: [] }));
+    await type(host.querySelector('input[aria-label="Release date"]'), '2027-03-31');
+    await click(byText('Make the plan'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('createPlan', expect.objectContaining({ projectId: 's', manuscriptFileId: 'f1' }));
+  });
+
+  it('offers no picker when no manuscript is marked', async () => {
+    await draw(state());
+    expect(host.querySelector('select[aria-label="Manuscript"]')).toBeNull();
   });
 
   it('a manager makes a plan from a template for a date; the lone edition is picked for them; a reader of plans is offered nothing to make', async () => {
@@ -89,7 +127,7 @@ describe('the Launch page', () => {
     expect((byText('Make the plan') as HTMLButtonElement).disabled).toBe(true); // a template is chosen for them (Ebook launch), but not a date
     await type(host.querySelector('input[aria-label="Release date"]'), '2027-03-31');
     await click(byText('Make the plan'));
-    expect(bridge.launch.call).toHaveBeenCalledWith('createPlan', { projectId: 's', templateId: 't1', releaseDate: '2027-03-31', editionId: 'e1', assignees: { marketing: null, art: null } });
+    expect(bridge.launch.call).toHaveBeenCalledWith('createPlan', { projectId: 's', manuscriptFileId: null, templateId: 't1', releaseDate: '2027-03-31', editionId: 'e1', assignees: { marketing: null, art: null } });
     await act(async () => root.render(<div />));
     await draw(state({ may: may({ manage: false, approve: false, capture: false }), plans: [] }));
     expect(byText('Make the plan')).toBeUndefined();

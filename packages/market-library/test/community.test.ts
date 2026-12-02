@@ -171,7 +171,7 @@ describe('syncSubreddit', () => {
     const dead = new ArcticShift({ fetch: (async () => new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 })) as unknown as typeof fetch, delayMs: 0, sleep: async (ms) => { waits.push(ms); } });
     waits.length = 0;
     await expect(dead.comments('x', T(1) - 60, T(1) + 60, 10)).rejects.toThrow(/try again later/);
-    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThan(200000); // about four minutes of waiting in all
+    expect(waits.reduce((a, b) => a + b, 0)).toBeGreaterThan(1000000); // about half an hour of waiting in all
   });
 
   it('does not wait patiently on a wide window: it splits it first', async () => {
@@ -262,6 +262,58 @@ describe('syncSubreddit', () => {
     expect(again).toMatchObject({ error: null, cancelled: false });
     expect(communityThread(lib.db, 'd3')!.comments.map((c) => c.id)).toEqual(['c3']);
     expect(communityResume(lib.db, 'busy')).toBeNull();
+  });
+
+  it('carries a failed day on from where it got to instead of reading it all again', async () => {
+    addCommunitySource(lib.db, root, KEY, 'busy');
+    const data = {
+      posts: [post('d3', 4.9)],
+      comments: [comment('c3a', 'd3', 't3_d3', 4.9, 'early comment on day three'), comment('c3b', 'd3', 't3_d3', 4.2, 'later comment on day three'), comment('c3c', 'd3', 't3_d3', 4.1, 'last comment on day three')],
+    };
+    const base = fakeArctic(data);
+    const flaky = new ArcticShift({
+      delayMs: 0, sleep: async () => {},
+      fetch: (async (url: string, init?: RequestInit) => {
+        const u = new URL(url);
+        // the first page of comments comes back; everything after it times out
+        if (u.pathname === '/api/comments/search' && Number(u.searchParams.get('after')) > T(4.5)) return new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 });
+        return (base as any).doFetch(url, init);
+      }) as unknown as typeof fetch,
+    });
+    const first = await syncSubreddit(lib.db, root, 'busy', { client: flaky, now: NOW });
+    expect(first.error).toMatch(/Arctic Shift rejected the query/);
+    expect(communityThread(lib.db, 'd3')!.comments.map((c) => c.id).sort()).toEqual(['c3a', 'c3b', 'c3c']);
+    const log: string[] = [];
+    const again = await syncSubreddit(lib.db, root, 'busy', { client: fakeArctic(data, log), now: NOW });
+    expect(again.error).toBeNull();
+    // the threads were not asked for again, and the comments restart at the newest one already read, not at the start of the day
+    const reads = log.filter((l) => l.startsWith('/api/'));
+    expect(reads.filter((l) => l.startsWith('/api/posts/search') && Number(new URLSearchParams(l.split('?')[1]).get('after')) < T(4) - 2)).toHaveLength(0);
+    expect(reads.filter((l) => l.startsWith('/api/comments/search') && Number(new URLSearchParams(l.split('?')[1]).get('before')) <= T(4) + 2).every((l) => Number(new URLSearchParams(l.split('?')[1]).get('after')) >= T(4.2) - 2)).toBe(true);
+  });
+
+  it('keeps asking for the smaller window size that worked, instead of timing out on a whole day first each time', async () => {
+    const spans: number[] = [];
+    const f = (async (url: string) => {
+      const q = new URL(url).searchParams;
+      const span = Number(q.get('before')) - Number(q.get('after'));
+      spans.push(span);
+      return span > 4 * 3600 ? new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 }) : new Response('{"data":[]}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const c = new ArcticShift({ fetch: f, delayMs: 0, sleep: async () => {} });
+    await c.comments('x', T(3), T(3) + 86400, 10);
+    const afterFirstDay = spans.length;
+    await c.comments('x', T(2), T(2) + 86400, 10);
+    // the second day starts at the size that worked
+    expect(spans[afterFirstDay]).toBeLessThanOrEqual(4 * 3600);
+  });
+
+  it('waits out the rate limit before it is hit when the service says the allowance is used up', async () => {
+    const waits: number[] = [];
+    const f = (async () => new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'x-ratelimit-remaining': '1', 'x-ratelimit-reset': '9' } })) as unknown as typeof fetch;
+    const c = new ArcticShift({ fetch: f, delayMs: 0, sleep: async (ms) => void waits.push(ms) });
+    await c.postsByIds(['a']);
+    expect(waits).toContain(9000);
   });
 
   it('retries a rate limit and gives a clear error when the service stays down', async () => {

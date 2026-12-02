@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
+import { clearDraft, draftsOf } from './cover/draft';
 import type { CoverKind } from '../shared/cover/doc';
 import type { CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
 
@@ -37,20 +38,37 @@ export function ArtPage({ studio }: Props) {
   const [error, setError] = useState<string | null>(null);
   /** What the Cover Designer is offered for this project, and the designer itself when it is open. */
   const [cover, setCover] = useState<CoverContext | null>(null);
-  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null } | null>(null);
+  /** The open designer keeps the context it was opened with, so a reload of this page (the Studio refreshing, a moment offline) can never close it or restart it empty. */
+  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; ctx: Extract<CoverContext, { available: true }> } | null>(null);
+  const [, setDrafts] = useState(0); // redraws the list of kept drafts after one is discarded
   const reload = useCallback(() => {
-    void Promise.resolve(window.cadrel.cover?.context(project)).then((c) => setCover(c ?? null), () => setCover(null));
+    // a context that cannot be read this time leaves the last one in place
+    void Promise.resolve(window.cadrel.cover?.context(project)).then((c) => c && setCover(c), () => undefined);
     return art.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e)));
   }, [project]);
   useEffect(() => {
     setState(null);
     setOpen(null);
-    setDesigner(null);
   }, [project]);
   useEffect(() => {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
+  // an open designer is never replaced by the page's own loading or error states
+  if (designer) {
+    return (
+      <CoverDesigner
+        projectId={designer.ctx.project.id}
+        projectName={designer.ctx.project.name}
+        kind={designer.kind}
+        openPath={designer.openPath}
+        fields={designer.ctx.fields}
+        pictures={designer.ctx.pictures}
+        may={designer.ctx.may}
+        onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
+      />
+    );
+  }
   if (error && !state) return <div className="banner error" role="alert">{error}</div>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
@@ -67,20 +85,6 @@ export function ArtPage({ studio }: Props) {
     }
   };
   const designFor = (assetPath: string): CoverDesignRow | undefined => (cover?.available ? cover.designs.find((d) => d.imagePath === assetPath) : undefined);
-  if (designer && cover?.available) {
-    return (
-      <CoverDesigner
-        projectId={cover.project.id}
-        projectName={cover.project.name}
-        kind={designer.kind}
-        openPath={designer.openPath}
-        fields={cover.fields}
-        pictures={cover.pictures}
-        may={cover.may}
-        onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
-      />
-    );
-  }
   return (
     <div className="art">
       <div className="row">
@@ -90,8 +94,15 @@ export function ArtPage({ studio }: Props) {
       </div>
       <p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
+      {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
+        <div key={key} className="banner info" role="status">
+          Unsaved cover work from {new Date(draft.at).toLocaleString()}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
+          <button type="button" onClick={() => setDesigner({ kind: draft.kind, openPath: draft.designPath, ctx: cover })}>Resume</button>
+          <button type="button" onClick={() => (clearDraft(key), setDrafts((n) => n + 1))}>Discard</button>
+        </div>
+      ))}
       {open?.kind === 'asset' ? (
-        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => setDesigner({ kind: 'ebook', openPath: p })} />
+        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />
       ) : open?.kind === 'brief' ? (
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
@@ -101,7 +112,7 @@ export function ArtPage({ studio }: Props) {
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
-          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} onCreate={(kind) => setDesigner({ kind, openPath: null })} designFor={designFor} onEditDesign={(p) => setDesigner({ kind: 'ebook', openPath: p })} />}
+          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
       )}

@@ -45,6 +45,47 @@ describe('the Launch page: what it assembles', () => {
     expect(all.available && all.project.name).toBe('Dragon Rider');
   });
 
+  it('lists every manuscript marked in the whole project, so one marked to the series is reachable from a book and the plan is made for it', async () => {
+    const both = Object.assign(Object.create(vault), {
+      manuscripts: async () => [
+        { fileId: 'm-series', path: 'Dragon Rider/Manuscript/Dragon Rider.md', version: 1, projectId: f.series },
+        { fileId: 'm-b4', path: 'Book Four/Manuscript/Book Four.md', version: 2, projectId: f.book4 },
+        { fileId: 'loose', path: 'Notes/loose.md', version: 1, projectId: null }
+      ]
+    });
+    const withBooks = new Launch(f.studio, f.host, both, library);
+    for (const ref of [f.book4, f.series]) {
+      const s = await withBooks.state(ref);
+      expect(s.available && s.manuscripts.map((m) => [m.name, m.projectId])).toEqual([['Book Four', f.book4], ['Dragon Rider', f.series]]);
+    }
+    // choosing the series-level manuscript means asking for the series: its plan belongs to it and sees the books under it
+    const s = await withBooks.state(f.series);
+    expect(s.available && s.project.id).toBe(f.series);
+    expect((await new Launch(f.studio, f.host, vault, library).state(f.book4))).toMatchObject({ available: true, manuscripts: [] });
+  });
+
+  it('a plan is for one manuscript: it is made for a manuscript marked to the project, and each manuscript sees only its own plans', async () => {
+    const both = Object.assign(Object.create(vault), {
+      manuscripts: async () => [
+        { fileId: 'm-series', path: 'Dragon Rider/Manuscript/Dragon Rider.md', version: 1, projectId: f.series },
+        { fileId: 'm-b4', path: 'Book Four/Manuscript/Book Four.md', version: 2, projectId: f.book4 }
+      ]
+    });
+    const pg = new Launch(f.studio, f.host, both, library);
+    const make = (projectId: string, manuscriptFileId: string) => pg.call('createPlan', [{ projectId, manuscriptFileId, templateId: tplId, releaseDate: '2027-06-30' }]) as Promise<{ plan: { manuscriptFileId: string; manuscriptPath: string } }>;
+    const a = await make(f.series, 'm-series');
+    expect(a.plan).toMatchObject({ manuscriptFileId: 'm-series', manuscriptPath: 'Dragon Rider/Manuscript/Dragon Rider.md' });
+    await make(f.book4, 'm-b4');
+    const s = await pg.state(f.series, 'm-series');
+    expect(s.available && s.manuscript).toBe('m-series');
+    expect(s.available && s.plans.map((p) => p.plan.manuscriptFileId)).toEqual(['m-series']);
+    const every = await pg.state(f.series);
+    expect(every.available && every.plans.map((p) => p.plan.manuscriptFileId).sort()).toEqual(['m-b4', 'm-series']);
+    // a manuscript that is not marked to that project cannot have a plan made for it there
+    await expect(make(f.book4, 'm-series')).rejects.toBeInstanceOf(LaunchError);
+    await expect(make(f.book4, 'nope')).rejects.toBeInstanceOf(LaunchError);
+  });
+
   it('a plan made from a template appears with what is outstanding, late and blocked, worked out from the records', async () => {
     const made = (await go('createPlan', { projectId: f.book4, templateId: tplId, releaseDate: '2027-06-30', editionId: edition })) as { plan: { id: string } };
     const s = await ready();

@@ -5,10 +5,10 @@
  *
  * Who may do what is the service's to say, not this file's: every change goes through it and a refusal comes back as it is.
  */
-import { imageInfo, subtreeIds, type ProjectTree } from '@cadrel/kernel';
+import { getProject, imageInfo, subtreeIds, type ProjectTree } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import {
-  LAUNCH_CALLS, type LaunchBriefRow, type LaunchBriefView, type LaunchCallName, type LaunchItemRow, type LaunchMarketView, type LaunchMay, type LaunchPlanView, type LaunchState, type PlanSummary
+  LAUNCH_CALLS, type LaunchBriefRow, type LaunchBriefView, type LaunchCallName, type LaunchItemRow, type LaunchManuscript, type LaunchMarketView, type LaunchMay, type LaunchPlanView, type LaunchState, type PlanSummary
 } from '../shared/api';
 import type { ArtFiles } from './art';
 import type { PeopleHost } from './people';
@@ -21,11 +21,14 @@ export interface FigureSource {
   history(asin: string): { capturedAt: string; ratingValue: number | null; ratingCount: number | null; kindlePrice: number | null; overallRank: number | null }[];
 }
 
+/** The vault, which also knows which of its files are manuscripts and the project each is marked to (absent where it cannot say). */
+export type LaunchFiles = ArtFiles & { manuscripts?(): Promise<{ fileId: string; path: string; version: number; projectId?: string | null }[]> };
+
 export class Launch {
   constructor(
     private readonly studio: StudioService,
     private readonly people: PeopleHost,
-    private readonly files: ArtFiles | null = null,
+    private readonly files: LaunchFiles | null = null,
     private readonly library: FigureSource | null = null
   ) {}
 
@@ -53,6 +56,37 @@ export class Launch {
     if (ref) return tree.projects.find((p) => p.id === ref && p.status !== 'archived') ?? null;
     return tree.projects.filter((p) => !p.parentId && p.status !== 'archived').sort((a, b) => a.name.localeCompare(b.name))[0] ?? null;
   }
+  /**
+   * The manuscripts marked anywhere in the whole top-level project that `project` sits under, so a manuscript marked to the series itself can be
+   * chosen while a book inside it is in view (and the other way round). Only those in live projects the person may read launches of.
+   */
+  private async manuscripts(tree: ProjectTree, project: { id: string }): Promise<LaunchManuscript[]> {
+    if (!this.files?.manuscripts) return [];
+    let root = getProject(tree, project.id);
+    while (root?.parentId) root = getProject(tree, root.parentId);
+    if (!root) return [];
+    const inside = new Set(subtreeIds(tree, root.id));
+    const live = (id: string) => {
+      for (let p = getProject(tree, id); p; p = p.parentId ? getProject(tree, p.parentId) : undefined) if (p.status === 'archived') return false;
+      return true;
+    };
+    const found = (await this.files.manuscripts().catch(() => [])).filter((f) => !!f.projectId && inside.has(f.projectId) && live(f.projectId));
+    const allowed = new Map<string, boolean>();
+    for (const id of new Set(found.map((f) => f.projectId!))) allowed.set(id, await this.people.mayOn('launch.read', id).catch(() => false));
+    return found
+      .filter((f) => allowed.get(f.projectId!))
+      .map((f) => ({ fileId: f.fileId, path: f.path, name: (f.path.split('/').pop() ?? f.path).replace(/\.[^.]+$/, ''), projectId: f.projectId!, projectName: getProject(tree, f.projectId!)?.name ?? '' }))
+      .sort((a, b) => a.projectName.localeCompare(b.projectName) || a.path.localeCompare(b.path));
+  }
+  /** A new plan's manuscript, checked against the ones marked in its project (and so readable by this person), with its path kept for a label. */
+  private async withManuscript(i: unknown): Promise<never> {
+    const plan = (i ?? {}) as { projectId?: string; manuscriptFileId?: string | null; manuscriptPath?: string | null };
+    if (!plan.manuscriptFileId) return plan as never;
+    const tree = await this.studio.tree();
+    const found = (await this.manuscripts(tree, { id: String(plan.projectId) })).find((m) => m.fileId === plan.manuscriptFileId && m.projectId === plan.projectId);
+    if (!found) throw new LaunchError('That manuscript is not marked to this project.');
+    return { ...plan, manuscriptPath: found.path } as never;
+  }
   /** The editions of the books of the project in view, with the book each is made in. */
   private async editions(as: NonNullable<ReturnType<Launch['as']>>, inside: Set<string>) {
     try {
@@ -72,7 +106,7 @@ export class Launch {
 
   // ---- the plans of the project in view -------------------------------------------------------------------------------------------
 
-  async state(projectRef?: string): Promise<LaunchState> {
+  async state(projectRef?: string, manuscriptRef?: string): Promise<LaunchState> {
     const as = this.as();
     if (!as) return { available: false, reason: 'Launch for this Studio is managed by its owner.' };
     try {
@@ -83,8 +117,10 @@ export class Launch {
       if (!may.read) return { available: false, reason: 'Your role does not let you see the launches of this project.' };
       const ids = subtreeIds(tree, project.id);
       const inside = new Set(ids);
+      const manuscripts = await this.manuscripts(tree, project);
+      const manuscript = manuscripts.find((m) => m.fileId === manuscriptRef)?.fileId ?? null;
       const [plans, templates, editions, names, launchBriefs, campaignBriefs, requests] = await Promise.all([
-        as.launch.plans({ projectIds: ids }),
+        as.launch.plans({ projectIds: ids, ...(manuscript ? { manuscriptFileId: manuscript } : {}) }),
         as.launch.templates().catch(() => []),
         this.editions(as, inside),
         this.names(),
@@ -120,6 +156,8 @@ export class Launch {
         available: true,
         me: this.people.me,
         project: { id: project.id, name: project.name },
+        manuscripts,
+        manuscript,
         may,
         plans: summaries,
         templates: templates.map((t) => ({ id: t.id, name: t.name, version: t.version, items: t.items.length })),
@@ -296,7 +334,7 @@ export class Launch {
     const as = this.need();
     const a = args as never[];
     switch (name as LaunchCallName) {
-      case 'createPlan': return as.launch.create(a[0]);
+      case 'createPlan': return as.launch.create(await this.withManuscript(a[0]));
       case 'updatePlan': return as.launch.update(String(a[0]), a[1]);
       case 'assign': return as.launch.assign(String(a[0]), String(a[1]), a[2] ?? null);
       case 'mark': return as.launch.mark(String(a[0]), String(a[1]), !!a[2]);
