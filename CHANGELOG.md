@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased (fix: community sync asks Arctic Shift for comments in a way it answers)
+
+- **Comments are asked for with a start only.** Arctic Shift timed out on every comments query that had both a start and an end, even for a few minutes of a small subreddit, yet answered the same query at once with only the start. The sync now reads comments forward from the start of the day and stops at the first one past its end. (Threads still use both.) Comments no longer need small windows, so the window-halving is for threads only; a position in the comments that still will not answer is skipped for an hour and tried again at the end, as before.
+
 ## 0.23.2 (a community sync no longer stops on one stretch Arctic Shift will not answer)
 
 - **A short stretch that keeps timing out is skipped, not fatal.** When Arctic Shift will not answer for a window of an hour or less after a few minutes of trying, the sync leaves it, reads the rest of the week, then looks at the skipped stretches again with the full half hour of patience. Any still unread are remembered, shown under the sync ("2 short stretches could not be read"), and tried again by the next Sync. More than three in one sync is taken to mean the service is down, and the sync stops with its error as before.

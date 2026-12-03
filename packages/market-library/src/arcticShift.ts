@@ -185,7 +185,8 @@ export class ArcticShift {
    */
   private async chunked<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, into: Map<string, T> = new Map()): Promise<{ items: T[]; truncated: boolean }> {
     for (let a = fromSec; a < toSec;) {
-      const b = Math.min(a + this.span, toSec);
+      // comments are asked for with a start only (see `window`), so the size of the window does not change what the service is asked: one pass over the whole range
+      const b = path.includes('/comments/') ? toSec : Math.min(a + this.span, toSec);
       const before = this.span;
       const r = await this.windowSplit<T>(path, base, a, b, max, onPage, into);
       if (r.truncated) return r;
@@ -197,11 +198,12 @@ export class ArcticShift {
 
   private async windowSplit<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, into: Map<string, T> = new Map()): Promise<{ items: T[]; truncated: boolean }> {
     const progress = { from: fromSec };
+    const openEnded = path.includes('/comments/');
     try {
-      // a window of an hour or less cannot be split further, so it is retried patiently instead
-      return await this.window<T>(path, base, fromSec, toSec, max, onPage, into, toSec - fromSec <= 3600, progress);
+      // a window of an hour or less cannot be split further, so it is retried patiently instead (and so is any comments query, which cannot be made cheaper by a smaller window)
+      return await this.window<T>(path, base, fromSec, toSec, max, onPage, into, openEnded || toSec - fromSec <= 3600, progress, openEnded);
     } catch (e) {
-      if (!(e instanceof ArcticTimeout)) throw e;
+      if (!(e instanceof ArcticTimeout) || openEnded) throw e;
       // only what was not read yet is split: pages already received are not asked for again
       const from = progress.from;
       if (toSec - from <= 3600) {
@@ -219,17 +221,34 @@ export class ArcticShift {
     }
   }
 
-  private async window<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, seen: Map<string, T> = new Map(), patient = false, progress?: { from: number }): Promise<{ items: T[]; truncated: boolean }> {
+  private async window<T extends { id: string; created_utc: number }>(path: string, base: Record<string, string | number>, fromSec: number, toSec: number, max: number, onPage?: (n: number) => void, seen: Map<string, T> = new Map(), patient = false, progress?: { from: number }, openEnded = false): Promise<{ items: T[]; truncated: boolean }> {
     // the service's bounds may or may not include the boundary second, so overlap by one second; ids de-duplicate
     let after = fromSec - 1;
     toSec += 1;
     for (;;) {
-      const page = await this.get<T>(path, { ...base, after, before: toSec, sort: 'asc', limit: 100 }, patient);
+      // Arctic Shift times out on a comments query that has both a start and an end (even for a few minutes of a small subreddit), yet answers the
+      // same query at once with only a start. So comments are asked for from `after` onward, oldest first, and reading stops at the first one past the end.
+      let page: T[];
+      try {
+        page = await this.get<T>(path, openEnded ? { ...base, after, sort: 'asc', limit: 100 } : { ...base, after, before: toSec, sort: 'asc', limit: 100 }, patient);
+      } catch (e) {
+        // A position the service will not answer for: leave the next hour of it for the second look and carry on past it.
+        if (!openEnded || !(e instanceof ArcticTimeout) || !this.skipStuck || this.gaps.length >= MAX_GAPS) throw e;
+        const to = Math.min(after + 1 + 3600, toSec - 1);
+        this.gaps.push({ kind: 'comments', from: after + 1, to });
+        this.onWait?.('Arctic Shift will not answer for one short stretch: skipping it for now, and trying it again at the end');
+        after = to;
+        if (progress) progress.from = Math.max(progress.from, to);
+        if (after >= toSec - 1) break;
+        continue;
+      }
       if (!page.length) break;
       let last = after;
       let fresh = 0;
+      let crossed = false;
       for (const it of page) {
         if (typeof it.id !== 'string' || typeof it.created_utc !== 'number') continue;
+        if (openEnded && it.created_utc >= toSec) { crossed = true; continue; } // past the end of the window
         if (!seen.has(it.id)) fresh++;
         seen.set(it.id, it);
         last = Math.max(last, it.created_utc);
@@ -240,6 +259,7 @@ export class ArcticShift {
         for (const id of [...seen.keys()].slice(max)) seen.delete(id); // the shared map holds exactly the capped set
         return { items: [...seen.values()], truncated: true };
       }
+      if (crossed) break;
       // Step back one second so items sharing the last second of a page are not skipped (ids de-duplicate); a page with nothing new must move on.
       const next = fresh > 0 ? Math.max(last - 1, after) : Math.max(last, after + 1);
       after = next;
