@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (fix: community sync asks Arctic Shift for comments in a way it answers)
+## 0.23.3 (community sync asks Arctic Shift for comments in a way it answers)
 
 - **Comments are asked for with a start only.** Arctic Shift timed out on every comments query that had both a start and an end, even for a few minutes of a small subreddit, yet answered the same query at once with only the start. The sync now reads comments forward from the start of the day and stops at the first one past its end. (Threads still use both.) Comments no longer need small windows, so the window-halving is for threads only; a position in the comments that still will not answer is skipped for an hour and tried again at the end, as before.
 
