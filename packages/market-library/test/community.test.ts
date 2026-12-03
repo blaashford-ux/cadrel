@@ -301,11 +301,30 @@ describe('syncSubreddit', () => {
       return span > 4 * 3600 ? new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 }) : new Response('{"data":[]}', { status: 200 });
     }) as unknown as typeof fetch;
     const c = new ArcticShift({ fetch: f, delayMs: 0, sleep: async () => {} });
-    await c.comments('x', T(3), T(3) + 86400, 10);
+    await c.posts('x', T(3), T(3) + 86400, 10);
     const afterFirstDay = spans.length;
-    await c.comments('x', T(2), T(2) + 86400, 10);
+    await c.posts('x', T(2), T(2) + 86400, 10);
     // the second day starts at the size that worked
     expect(spans[afterFirstDay]).toBeLessThanOrEqual(4 * 3600);
+  });
+
+  it('asks for comments with a start only, stops at the end of the window, and keeps nothing past it', async () => {
+    const urls: URL[] = [];
+    const rows = [1, 2, 3, 4].map((i) => ({ id: `r${i}`, link_id: 't3_p', parent_id: 't3_p', body: `comment ${i}`, created_utc: T(2) + i * 1000, score: 1 }));
+    const f = (async (url: string) => {
+      const u = new URL(url);
+      urls.push(u);
+      return new Response(JSON.stringify({ data: rows.filter((r) => r.created_utc > Number(u.searchParams.get('after'))) }), { status: 200 });
+    }) as unknown as typeof fetch;
+    const c = new ArcticShift({ fetch: f, delayMs: 0, sleep: async () => {} });
+    const r = await c.comments('x', T(2), T(2) + 2500, 100); // the window ends between the second and third comment
+    expect(r.items.map((i) => i.id).sort()).toEqual(['r1', 'r2']);
+    expect(urls.every((u) => !u.searchParams.has('before'))).toBe(true);
+    expect(urls).toHaveLength(1); // the page ran past the end, so there is nothing more to ask
+    // threads keep both bounds
+    urls.length = 0;
+    await c.posts('x', T(2), T(2) + 2500, 100);
+    expect(urls[0]!.searchParams.has('before')).toBe(true);
   });
 
   it('waits out the rate limit before it is hit when the service says the allowance is used up', async () => {
@@ -320,7 +339,7 @@ describe('syncSubreddit', () => {
     addCommunitySource(lib.db, root, KEY, 'busy');
     const data = {
       posts: [post('p1', 6.5)],
-      comments: [comment('c1', 'p1', 't3_p1', 6.5, 'before the bad stretch'), comment('c2', 'p1', 't3_p1', 3.01, 'inside the bad stretch'), comment('c3', 'p1', 't3_p1', 1.5, 'after the bad stretch')],
+      comments: [comment('c1', 'p1', 't3_p1', 6.5, 'before the bad stretch'), comment('c2', 'p1', 't3_p1', 3, 'inside the bad stretch', { created_utc: T(3) + 1800 }), comment('c3', 'p1', 't3_p1', 1.5, 'after the bad stretch')],
     };
     const base = fakeArctic(data);
     let broken = true;
@@ -329,9 +348,8 @@ describe('syncSubreddit', () => {
       fetch: (async (url: string, init?: RequestInit) => {
         const u = new URL(url);
         const after = Number(u.searchParams.get('after'));
-        const before = Number(u.searchParams.get('before'));
-        // comments between 3.02 and 2.99 days ago cannot be read at all, whatever the window
-        if (broken && u.pathname === '/api/comments/search' && before > T(3.02) && after < T(2.99)) return new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 });
+        // asking for comments from the start of the fifth day onward cannot be answered at all
+        if (broken && u.pathname === '/api/comments/search' && Math.abs(after - (T(3) - 1)) <= 5) return new Response('{"data":null,"error":"Timeout. Maybe slow down a bit"}', { status: 422 });
         return (base as any).doFetch(url, init);
       }) as unknown as typeof fetch,
     });
