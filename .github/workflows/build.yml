@@ -34,7 +34,7 @@ jobs:
         with:
           fetch-depth: 0 # tags, so the version can be compared with past releases
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
       - name: Check VERSION
         run: |
           # a PR into main (or a push to it) is a release, so it must carry a new version
@@ -84,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
       - run: npm ci
       - name: Build the installer
         shell: pwsh
@@ -171,7 +171,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: android-actions/setup-android@v3
