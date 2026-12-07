@@ -564,6 +564,52 @@ export function renderReportHtml(a: Analysis, opts: HtmlOptions): string {
   return page(opts, body, nav);
 }
 
+/** Splits CSS into top-level blocks (selector + body), keeping nested @media bodies whole. */
+function cssBlocks(css: string): { head: string; body: string }[] {
+  const out: { head: string; body: string }[] = [];
+  let depth = 0;
+  let head = '';
+  let start = 0;
+  for (let i = 0; i < css.length; i++) {
+    const c = css[i];
+    if (c === '{') {
+      if (depth === 0) {
+        head = css.slice(start, i).trim();
+        start = i + 1;
+      }
+      depth++;
+    } else if (c === '}') {
+      depth--;
+      if (depth === 0) {
+        out.push({ head, body: css.slice(start, i) });
+        start = i + 1;
+      }
+    }
+  }
+  return out;
+}
+
+/** The analysis stylesheet limited to `.an`, light colours only, so it can sit inside another document without restyling it. */
+function scopedCss(): string {
+  const scope = (blocks: { head: string; body: string }[]): string =>
+    blocks
+      .map(({ head, body }) => {
+        if (head.startsWith('@media')) return /prefers-color-scheme|print/.test(head) ? '' : `${head}{${scope(cssBlocks(body))}}`;
+        if (/^(\*|html|body|:root)$/.test(head)) return head === '*' ? '.an,.an *{box-sizing:border-box}' : head === ':root' ? `.an{${body}}` : '';
+        return head.split(',').map((h) => `.an ${h.trim()}`).join(',') + `{${body}}`;
+      })
+      .join('');
+  return `${scope(cssBlocks(CSS))}.an{--bg:#fff;--surface:#fff;font:10pt/1.45 system-ui,sans-serif;color:var(--ink)}.an .card{break-inside:avoid-page}`;
+}
+
+/** The whole analysis (every section, chart and table) as a fragment to place inside another page, e.g. the Editing Report's PDF. */
+export function renderAnalysisFragment(a: Analysis, opts: HtmlOptions): string {
+  const full = renderReportHtml(a, opts);
+  const m = /<body><div class="wrap">([\s\S]*)<\/div><\/body>/.exec(full);
+  const inner = (m?.[1] ?? '').replace(/<header class="top">[\s\S]*?<\/header>/, '').replace(/<nav class="toc"[\s\S]*?<\/nav>/, '');
+  return `<style>${scopedCss()}</style><div class="an">${inner}</div>`;
+}
+
 function page(opts: HtmlOptions, body: string[], nav: [string, string][]): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Text analysis: ${esc(opts.source)}</title><style>${CSS}</style></head><body><div class="wrap"><header class="top"><h1>Text analysis</h1><p>${esc(opts.source)} · generated ${esc(opts.generated)}</p></header>${nav.length ? `<nav class="toc" aria-label="Sections">${nav.map(([id, title]) => `<a href="#${id}">${esc(title)}</a>`).join('')}</nav>` : ''}${body.join('')}</div></body></html>`;
 }

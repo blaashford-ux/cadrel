@@ -5,7 +5,8 @@
  *
  * Pure: notes and chapters in, statistics, Markdown and a printable HTML page out. The desk stores the typed part with the manuscript.
  */
-import { findings, type Finding } from '../analysis/report';
+import { findings, renderReport, type Finding } from '../analysis/report';
+import { renderAnalysisFragment } from '../analysis/html';
 import type { Analysis } from '../analysis/analyze';
 import { EDIT_TYPES, type ItemStatus, type ReviewItem } from './comments';
 
@@ -24,6 +25,8 @@ export interface AnalysisSummary {
   adverbsPer1000: number;
   passiveShare: number;
   findings: Finding[];
+  /** The complete analysis, so the report can carry all of it and not only these figures. Absent on reports attached before this was kept. */
+  full?: Analysis;
 }
 
 export interface ReportSection {
@@ -63,7 +66,8 @@ export function summarizeAnalysis(a: Analysis, generated: string): AnalysisSumma
     dialogueShare: words ? a.totals.dialogueWords / words : 0,
     adverbsPer1000: a.adverbs.per1000,
     passiveShare: a.passive.share,
-    findings: findings(a)
+    findings: findings(a),
+    full: a
   };
 }
 
@@ -194,6 +198,7 @@ export function renderReportMarkdown(data: ReportData, stats: NoteStats): string
     out.push(`- Dialogue ${pct(a.dialogueShare)} · Adverbs ${num(a.adverbsPer1000)} per 1,000 words · Passive sentences ${pct(a.passiveShare)}`);
     for (const f of a.findings) out.push(`- ${f.level === 'look' ? 'Worth a look: ' : ''}${f.text}`);
     out.push('');
+    if (a.full) out.push(renderReport(a.full, { source: data.manuscript, generated: a.generated, level: 3 }).replace(/^#{3} Text analysis.*\n+Generated [^\n]*\n+/, '').trim(), '');
   }
   if (stats.open.length) {
     out.push('## Still open', '');
@@ -276,7 +281,8 @@ export function renderReportHtml(data: ReportData, stats: NoteStats): string {
     const a = data.analysis;
     h.push(`<h2>Text analysis <small>${esc(a.generated)}</small></h2>`);
     h.push(`<div class="tiles"><div><b>${num(a.words, 0)}</b><span>words</span></div><div><b>${num(a.readingGrade)}</b><span>reading grade</span></div><div><b>${num(a.averageSentence)}</b><span>words per sentence</span></div><div><b>${pct(a.dialogueShare)}</b><span>dialogue</span></div><div><b>${num(a.adverbsPer1000)}</b><span>adverbs per 1,000</span></div><div><b>${pct(a.passiveShare)}</b><span>passive</span></div></div>`);
-    if (a.findings.length) h.push('<ul>' + a.findings.map((f) => `<li>${f.level === 'look' ? '<b>Worth a look.</b> ' : ''}${esc(f.text)}</li>`).join('') + '</ul>');
+    if (a.full) h.push(renderAnalysisFragment(a.full, { source: data.manuscript, generated: a.generated }));
+    else if (a.findings.length) h.push('<ul>' + a.findings.map((f) => `<li>${f.level === 'look' ? '<b>Worth a look.</b> ' : ''}${esc(f.text)}</li>`).join('') + '</ul>');
   }
   if (stats.open.length) h.push('<h2>Still open</h2><ul class="open">' + stats.open.map((o) => `<li><b>${esc(o.chapterTitle || `Chapter ${o.chapter + 1}`)}</b> · ${o.kind}${o.editType ? ` · ${esc(o.editType)}` : ''}<br>“${esc(o.quote)}”${o.body ? `<br><span class="ex">${esc(o.body)}</span>` : ''}</li>`).join('') + '</ul>');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Editing Report: ${esc(data.manuscript)}</title><style>${CSS}</style></head><body>${h.join('\n')}</body></html>`;

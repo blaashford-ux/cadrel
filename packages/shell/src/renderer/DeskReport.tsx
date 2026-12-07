@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskReport, ReportPatch, ReportSectionView } from '../shared/api';
+import { renderReportHtml as renderAnalysisHtml } from '@cadrel/write/src/shared/analysis/html';
 
 const api = window.cadrel.desk;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -145,6 +146,11 @@ export function DeskReportView({ project, file, onError, onNotice }: { project: 
             <Tile n={pct(rep.data.analysis.passiveShare)} label="passive" />
           </div>
           <ul className="small">{rep.data.analysis.findings.map((f, i) => <li key={i}>{f.level === 'look' && <strong>Worth a look. </strong>}{f.text}</li>)}</ul>
+          {rep.data.analysis.full ? (
+            <iframe title="Full text analysis" sandbox="allow-same-origin" style={{ width: '100%', height: '70vh', border: '1px solid var(--line, #ccc)', borderRadius: 8 }} srcDoc={renderAnalysisHtml(rep.data.analysis.full, { source: rep.data.manuscript, generated: rep.data.analysis.generated })} />
+          ) : (
+            <p className="muted small">This is the short version. Choose Update text analysis to attach the complete one.</p>
+          )}
         </section>
       )}
 

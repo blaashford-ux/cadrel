@@ -1662,7 +1662,7 @@ export interface NewDeskNote {
 }
 export interface DeskImportResult { project: string; file: string; words: number; chapters: number; /** Tracked changes and comments found in the document. */ found: number; added: number; /** The changes that could not be placed in the text, each with why. */ notPlaced: string[] }
 export interface ReportSectionView { id: string; title: string; body: string }
-export interface ReportAnalysisView { generated: string; words: number; sentences: number; readingGrade: number; averageSentence: number; dialogueShare: number; adverbsPer1000: number; passiveShare: number; findings: { level: 'look' | 'note'; text: string }[] }
+export interface ReportAnalysisView { generated: string; words: number; sentences: number; readingGrade: number; averageSentence: number; dialogueShare: number; adverbsPer1000: number; passiveShare: number; findings: { level: 'look' | 'note'; text: string }[]; /** The complete analysis, when attached by a version that keeps it. */ full?: import('@cadrel/write/src/shared/analysis/analyze').Analysis }
 export interface ReportStatsView {
   total: number;
   byStatus: Record<'open' | 'accepted' | 'rejected' | 'resolved', number>;

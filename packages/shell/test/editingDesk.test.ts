@@ -215,6 +215,9 @@ describe('the Editing Report', () => {
     expect(r.data.analysis).toMatchObject({ generated: '2026-03-05' });
     expect(r.data.analysis!.words).toBeGreaterThan(5);
     expect(await fs.readText(`${P}/${reportPathOf('Manuscript/Book.md')}`)).toContain('## Text analysis (2026-03-05)');
+    expect(r.data.analysis!.full).toBeDefined();
+    expect(await fs.readText(`${P}/${reportPathOf('Manuscript/Book.md')}`)).toContain('Sentences and rhythm'); // the complete analysis, not only the summary
+    expect((await desk.reportPage('Novel', 'Manuscript/Book.md')).html).toContain('class="an"');
     expect((await desk.saveReport('Novel', 'Manuscript/Book.md', { summary: 'kept' })).data.analysis).toBeDefined(); // other edits do not drop it
     expect((await desk.saveReport('Novel', 'Manuscript/Book.md', { removeAnalysis: true })).data.analysis).toBeUndefined();
   });
