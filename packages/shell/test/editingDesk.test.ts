@@ -228,5 +228,6 @@ describe('the Editing Report', () => {
     expect(page.name).toBe('Book - Editing Report.pdf');
     expect(page.html).toContain('Tidy &lt;b&gt;draft&lt;/b&gt;.');
     expect(page.html).toContain('By edit type');
+    expect(page.html).not.toMatch(/Still open|still open|<span>open<\/span>/);
   });
 });

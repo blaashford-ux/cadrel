@@ -143,12 +143,12 @@ export function computeStats(items: readonly ReviewItem[], chapters: readonly { 
 const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 /** The summary the report opens with when the editor has not written one. */
-export function autoSummary(stats: NoteStats, data: Pick<ReportData, 'manuscript' | 'round'>): string {
+export function autoSummary(stats: NoteStats, data: Pick<ReportData, 'manuscript' | 'round'>, opts: { hideOpen?: boolean } = {}): string {
   if (!stats.total) return `There are no notes on ${data.manuscript}${data.round ? ` in ${data.round}` : ''} yet.`;
   const parts: string[] = [];
   parts.push(`${plural(stats.total, 'note')} on ${data.manuscript}${data.round ? ` in ${data.round}` : ''}: ${plural(stats.byKind.comment, 'comment')} and ${plural(stats.byKind.suggestion, 'suggestion')}.`);
   const done = stats.byStatus.accepted + stats.byStatus.rejected + stats.byStatus.resolved;
-  parts.push(`${done} of ${stats.total} are dealt with (${stats.byStatus.accepted} accepted, ${stats.byStatus.rejected} rejected, ${stats.byStatus.resolved} resolved) and ${stats.byStatus.open} are still open.`);
+  parts.push(`${done} of ${stats.total} are dealt with (${stats.byStatus.accepted} accepted, ${stats.byStatus.rejected} rejected, ${stats.byStatus.resolved} resolved)${opts.hideOpen ? '.' : ` and ${stats.byStatus.open} are still open.`}`);
   if (stats.suggestions.accepted + stats.suggestions.rejected) {
     const decided = stats.suggestions.accepted + stats.suggestions.rejected;
     parts.push(`Of the ${decided} suggestions decided, ${Math.round((stats.suggestions.accepted / decided) * 100)}% were accepted.`);
@@ -266,10 +266,10 @@ function bars(rows: { label: string; value: number }[]): string {
 export function renderReportHtml(data: ReportData, stats: NoteStats): string {
   const h: string[] = [];
   h.push(`<header class="cover"><p class="kicker">Editing Report</p><h1>${esc(data.manuscript)}</h1><p class="meta">${esc(data.editor || 'Editor')}${data.round ? ` · ${esc(data.round)}` : ''} · ${esc(data.updatedAt.slice(0, 10))}</p></header>`);
-  h.push(`<h2>Summary</h2>${bodyHtml(data.summary?.trim() || autoSummary(stats, data))}`);
+  h.push(`<h2>Summary</h2>${bodyHtml(data.summary?.trim() || autoSummary(stats, data, { hideOpen: true }))}`);
   for (const sec of data.sections) h.push(`<h2>${esc(sec.title)}</h2>${bodyHtml(sec.body)}`);
   h.push('<h2>The notes in numbers</h2>');
-  h.push(`<div class="tiles"><div><b>${stats.total}</b><span>notes</span></div><div><b>${stats.byStatus.open}</b><span>open</span></div><div><b>${stats.byStatus.accepted}</b><span>accepted</span></div><div><b>${stats.byStatus.rejected}</b><span>rejected</span></div><div><b>${stats.byStatus.resolved}</b><span>resolved</span></div></div>`);
+  h.push(`<div class="tiles"><div><b>${stats.total}</b><span>notes</span></div><div><b>${stats.byStatus.accepted}</b><span>accepted</span></div><div><b>${stats.byStatus.rejected}</b><span>rejected</span></div><div><b>${stats.byStatus.resolved}</b><span>resolved</span></div></div>`);
   const types = EDIT_TYPES.map((t) => ({ label: TYPE_LABEL[t]!, value: stats.byEditType[t] ?? 0 }));
   if (stats.byEditType['untagged']) types.push({ label: 'Untagged', value: stats.byEditType['untagged'] });
   h.push('<h3>By edit type</h3>', bars(types));
@@ -284,7 +284,6 @@ export function renderReportHtml(data: ReportData, stats: NoteStats): string {
     if (a.full) h.push(renderAnalysisFragment(a.full, { source: data.manuscript, generated: a.generated }));
     else if (a.findings.length) h.push('<ul>' + a.findings.map((f) => `<li>${f.level === 'look' ? '<b>Worth a look.</b> ' : ''}${esc(f.text)}</li>`).join('') + '</ul>');
   }
-  if (stats.open.length) h.push('<h2>Still open</h2><ul class="open">' + stats.open.map((o) => `<li><b>${esc(o.chapterTitle || `Chapter ${o.chapter + 1}`)}</b> · ${o.kind}${o.editType ? ` · ${esc(o.editType)}` : ''}<br>“${esc(o.quote)}”${o.body ? `<br><span class="ex">${esc(o.body)}</span>` : ''}</li>`).join('') + '</ul>');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Editing Report: ${esc(data.manuscript)}</title><style>${CSS}</style></head><body>${h.join('\n')}</body></html>`;
 }
 
