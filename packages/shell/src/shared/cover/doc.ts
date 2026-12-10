@@ -327,10 +327,10 @@ export function syncScrims(d: Design): Design {
   return changed ? { ...d, layers } : d;
 }
 
-/** One click: a dark band behind a text layer, directly beneath it in the stack, following it until it is detached. */
+/** One click: a dark band behind a text, picture or shape layer, directly beneath it in the stack, following it until it is detached. */
 export function addScrim(d: Design, textId: string, o: { dir?: ScrimDir; strength?: number; pad?: number; color?: string } = {}): { design: Design; id: string | null } {
   const t = layerOf(d, textId);
-  if (!t || t.type !== 'text') return { design: d, id: null };
+  if (!t || t.type === 'scrim') return { design: d, id: null };
   const existing = d.layers.find((l): l is ScrimLayer => l.type === 'scrim' && l.boundTo === textId);
   if (existing) return { design: patchLayer<ScrimLayer>(d, existing.id, { ...o }), id: existing.id };
   const scrim: ScrimLayer = { id: uid('s'), type: 'scrim', name: `Darken behind ${t.name}`, locked: false, hidden: false, frame: { ...t.frame, rot: 0 }, fx: {}, boundTo: textId, dir: o.dir ?? 'around', color: o.color ?? '#000000', strength: o.strength ?? 0.6, pad: o.pad ?? 0.04 };

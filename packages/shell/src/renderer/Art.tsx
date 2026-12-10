@@ -39,7 +39,7 @@ export function ArtPage({ studio }: Props) {
   /** What the Cover Designer is offered for this project, and the designer itself when it is open. */
   const [cover, setCover] = useState<CoverContext | null>(null);
   /** The open designer keeps the context it was opened with, so a reload of this page (the Studio refreshing, a moment offline) can never close it or restart it empty. */
-  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; ctx: Extract<CoverContext, { available: true }> } | null>(null);
+  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; startPicture?: string; ctx: Extract<CoverContext, { available: true }> } | null>(null);
   const [, setDrafts] = useState(0); // redraws the list of kept drafts after one is discarded
   const reload = useCallback(() => {
     // a context that cannot be read this time leaves the last one in place
@@ -62,6 +62,7 @@ export function ArtPage({ studio }: Props) {
         projectName={designer.ctx.project.name}
         kind={designer.kind}
         openPath={designer.openPath}
+        startPicture={designer.startPicture ?? null}
         fields={designer.ctx.fields}
         pictures={designer.ctx.pictures}
         may={designer.ctx.may}
@@ -85,6 +86,8 @@ export function ArtPage({ studio }: Props) {
     }
   };
   const designFor = (assetPath: string): CoverDesignRow | undefined => (cover?.available ? cover.designs.find((d) => d.imagePath === assetPath) : undefined);
+  const canStart = (p: string) => !!cover?.available && cover.pictures.some((x) => x.path === p);
+  const startFrom = (p: string) => cover?.available && setDesigner({ kind: 'ebook', openPath: null, startPicture: p, ctx: cover });
   return (
     <div className="art">
       <div className="row">
@@ -102,7 +105,7 @@ export function ArtPage({ studio }: Props) {
         </div>
       ))}
       {open?.kind === 'asset' ? (
-        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />
+        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />
       ) : open?.kind === 'brief' ? (
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
@@ -112,7 +115,7 @@ export function ArtPage({ studio }: Props) {
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
-          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
+          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
       )}
@@ -122,7 +125,7 @@ export function ArtPage({ studio }: Props) {
 
 // ---- assets ---------------------------------------------------------------------------------------------------------------------
 
-function AssetsTab({ s, act, onOpen, canDesign, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; canDesign: boolean; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   return (
     <>
       {s.licencesDue.length > 0 && (
@@ -155,7 +158,8 @@ function AssetsTab({ s, act, onOpen, canDesign, onCreate, designFor, onEditDesig
                 {a.needUpdate > 0 && <span className="chip warn">{plural(a.needUpdate, 'use')} to update</span>}
                 {a.openFeedback > 0 && <span className="chip">{plural(a.openFeedback, 'open comment')}</span>}
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
-                {designFor(a.path) && <button type="button" className="link" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
+                {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
+                {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
                 <span className="muted small"> {a.projectName !== '' ? `· ${a.projectName}` : ''} · {a.path}</span>
               </li>
             ))}
@@ -183,7 +187,7 @@ function AddAsset({ s, act }: { s: Ready; act: (j: () => Promise<unknown>) => Pr
   );
 }
 
-function AssetDetail({ id, onBack, act, designFor, onEditDesign }: { id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+function AssetDetail({ id, onBack, act, designFor, onEditDesign, canStart, onStartFrom }: { canStart: (path: string) => boolean; onStartFrom: (path: string) => void; id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   const [v, setV] = useState<AssetView | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [pin, setPin] = useState<Region | null>(null);
@@ -194,10 +198,10 @@ function AssetDetail({ id, onBack, act, designFor, onEditDesign }: { id: string;
   const run = async (job: () => Promise<unknown>) => {
     if (await act(job)) await reload();
   };
-  return <AssetBody v={v} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} />;
+  return <AssetBody v={v} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} canStart={canStart(v.asset.path)} onStartFrom={onStartFrom} />;
 }
 
-function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEditDesign }: { design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
+function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEditDesign, canStart, onStartFrom }: { canStart: boolean; onStartFrom: (path: string) => void; design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
   const a = v.asset;
   const version = shown ?? v.versions[0]?.n ?? a.latestVersion;
   const standing = a.approved.map((r) => r.version);
@@ -210,6 +214,7 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
       </div>
       <p className="muted small">{a.path}</p>
       {design && v.may.write && <p><button type="button" onClick={() => onEditDesign(design.path)}>Edit design</button> <span className="muted small">Opens the cover's design. Saving makes a new version of this asset; it is not approved until someone approves it.</span></p>}
+      {!design && canStart && v.may.write && a.kind === 'cover' && <p><button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button> <span className="muted small">Starts a new cover design with this picture laid on the canvas. Saving makes a separate asset; this one is not changed.</span></p>}
       <div className="grid-2">
         <section className="card" aria-label="Picture">
           <div className="row"><label className="small">Version <select aria-label="Version" value={version} onChange={(ev) => setShown(Number(ev.target.value))}>{v.versions.map((x) => <option key={x.n} value={x.n}>{x.n}{x.approved ? ' (approved)' : ''}</option>)}</select></label></div>
