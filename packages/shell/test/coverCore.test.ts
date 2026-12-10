@@ -119,10 +119,18 @@ describe('darkening behind text', () => {
     const gone = removeLayers(d, [t.id]);
     expect((layerOf(gone, s) as ScrimLayer).boundTo).toBeNull();
   });
-  it('only goes behind text', () => {
+  it('goes behind a picture or a shape, but never behind another band', () => {
     const r = rect(0, 0, 0.1, 0.1);
-    const d = addLayer(newDesign('ebook'), r);
-    expect(addScrim(d, r.id).id).toBeNull();
+    const img = newImage({ path: 'Art/title.png', hash: 'h' }, { w: 800, h: 400 }, newDesign('ebook').canvas, 'title');
+    const d = addLayer(addLayer(newDesign('ebook'), r), img);
+    const onShape = addScrim(d, r.id);
+    const onPicture = addScrim(d, img.id);
+    expect(onShape.id).not.toBeNull();
+    expect(onPicture.id).not.toBeNull();
+    const band = layerOf(onPicture.design, onPicture.id!) as ScrimLayer;
+    expect(band.boundTo).toBe(img.id);
+    expect(onPicture.design.layers.findIndex((l) => l.id === band.id)).toBeLessThan(onPicture.design.layers.findIndex((l) => l.id === img.id));
+    expect(addScrim(onPicture.design, band.id).id).toBeNull();
   });
 });
 
