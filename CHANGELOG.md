@@ -2,6 +2,12 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 0.23.4 (Cover Designer: easy to reopen, and darken behind pictures)
+
+- **Edit design is a button.** Every asset in the Art list and on its details page now has an **Edit design** button when the cover was made in the Cover Designer.
+- **Design from this picture.** A cover asset that was imported rather than designed gets a button that starts a new design with that picture on the canvas. Saving makes a separate asset; the original is not changed.
+- **Darken behind pictures and shapes.** The soft dark band that sat behind text can now go behind a picture (for lettering that is an image) or a shape, and follows it when it moves.
+
 ## 0.23.3 (community sync asks Arctic Shift for comments in a way it answers)
 
 - **Comments are asked for with a start only.** Arctic Shift timed out on every comments query that had both a start and an end, even for a few minutes of a small subreddit, yet answered the same query at once with only the start. The sync now reads comments forward from the start of the day and stops at the first one past its end. (Threads still use both.) Comments no longer need small windows, so the window-halving is for threads only; a position in the comments that still will not answer is skipped for an hour and tried again at the end, as before.

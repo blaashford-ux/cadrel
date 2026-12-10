@@ -178,12 +178,34 @@ export interface PanelEnv {
   textRef: React.RefObject<HTMLTextAreaElement | null>;
 }
 
+/** A soft dark band that sits behind a layer and follows it: for words, and for pictures that carry lettering. */
+function DarkenSection({ l, env, noun }: { l: Layer; env: PanelEnv; noun: string }) {
+  const { edit } = env;
+  const hasScrim = env.d.layers.find((x): x is ScrimLayer => x.type === 'scrim' && x.boundTo === l.id);
+  return (
+    <section className="cv-section" aria-label={`Darken behind ${noun}`}>
+      <h4>{noun === 'text' ? 'Behind the words' : `Behind the ${noun}`}</h4>
+      {hasScrim ? (
+        <>
+          <Slider label="Darkness" value={hasScrim.strength} min={0.1} max={1} step={0.05} show={pct} onChange={(v) => edit((d) => addScrim(d, l.id, { strength: v }).design, `scrim-${l.id}`)} />
+          <Slider label="Band size" value={hasScrim.pad} min={0} max={0.12} step={0.005} show={(v) => `${Math.round(v * 1000)}`} onChange={(v) => edit((d) => addScrim(d, l.id, { pad: v }).design, `scrimpad-${l.id}`)} />
+          <div className="cv-seg" role="group" aria-label="Band shape">
+            {([['around', 'Soft box'], ['down', 'Fade down'], ['up', 'Fade up']] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={hasScrim.dir === k} className={hasScrim.dir === k ? 'on' : ''} onClick={() => edit((d) => addScrim(d, l.id, { dir: k }).design)}>{n}</button>)}
+          </div>
+          <button type="button" className="link" onClick={() => edit((d) => patchLayer<ScrimLayer>(d, hasScrim.id, { hidden: !hasScrim.hidden }))}>{hasScrim.hidden ? 'Show the band' : 'Hide the band'}</button>
+        </>
+      ) : (
+        <button type="button" onClick={() => edit((d) => addScrim(d, l.id).design)}>Darken behind this {noun}</button>
+      )}
+    </section>
+  );
+}
+
 function TextPanel({ l, env }: { l: TextLayer; env: PanelEnv }) {
   const { edit } = env;
   const set = (patch: Partial<TextLayer>, key?: string) => edit((d) => patchLayer<TextLayer>(d, l.id, patch), key ?? null);
   const starter = STARTER_FONTS.find((f) => f.family === l.font);
   const scale = nearestScale(l.size);
-  const hasScrim = env.d.layers.find((x): x is ScrimLayer => x.type === 'scrim' && x.boundTo === l.id);
   return (
     <>
       <label className="cv-field cv-block">
@@ -217,21 +239,7 @@ function TextPanel({ l, env }: { l: TextLayer; env: PanelEnv }) {
       <Slider label="Letter spacing" value={l.tracking} min={-0.05} max={0.6} step={0.01} show={(v) => `${Math.round(v * 100)}`} onChange={(v) => set({ tracking: v }, `track-${l.id}`)} />
       <Slider label="Line spacing" value={l.leading} min={0.8} max={2} step={0.05} show={(v) => `${v}`} onChange={(v) => set({ leading: v }, `lead-${l.id}`)} />
       <PaintEditor label="Text fill" paint={l.fill} palette={env.palette} onChange={(p, k) => set({ fill: p }, `${l.id}-${k}`)} />
-      <section className="cv-section" aria-label="Darken behind text">
-        <h4>Behind the words</h4>
-        {hasScrim ? (
-          <>
-            <Slider label="Darkness" value={hasScrim.strength} min={0.1} max={1} step={0.05} show={pct} onChange={(v) => edit((d) => addScrim(d, l.id, { strength: v }).design, `scrim-${l.id}`)} />
-            <Slider label="Band size" value={hasScrim.pad} min={0} max={0.12} step={0.005} show={(v) => `${Math.round(v * 1000)}`} onChange={(v) => edit((d) => addScrim(d, l.id, { pad: v }).design, `scrimpad-${l.id}`)} />
-            <div className="cv-seg" role="group" aria-label="Band shape">
-              {([['around', 'Soft box'], ['down', 'Fade down'], ['up', 'Fade up']] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={hasScrim.dir === k} className={hasScrim.dir === k ? 'on' : ''} onClick={() => edit((d) => addScrim(d, l.id, { dir: k }).design)}>{n}</button>)}
-            </div>
-            <button type="button" className="link" onClick={() => edit((d) => patchLayer<ScrimLayer>(d, hasScrim.id, { hidden: !hasScrim.hidden }))}>{hasScrim.hidden ? 'Show the band' : 'Hide the band'}</button>
-          </>
-        ) : (
-          <button type="button" onClick={() => edit((d) => addScrim(d, l.id).design)}>Darken behind this text</button>
-        )}
-      </section>
+      <DarkenSection l={l} env={env} noun="text" />
     </>
   );
 }
@@ -243,6 +251,7 @@ function ShapePanel({ l, env }: { l: ShapeLayer; env: PanelEnv }) {
       <PaintEditor label="Fill" paint={l.fill} palette={env.palette} onChange={(p, k) => set({ fill: p }, `${l.id}-${k}`)} />
       {l.shape === 'rect' && <Slider label="Rounded corners" value={l.radius} min={0} max={0.5} step={0.01} show={pct} onChange={(v) => set({ radius: v }, `r-${l.id}`)} />}
       {l.shape === 'ring' && <Slider label="Ring thickness" value={l.thick} min={0.01} max={0.5} step={0.01} show={pct} onChange={(v) => set({ thick: v }, `t-${l.id}`)} />}
+      <DarkenSection l={l} env={env} noun="shape" />
     </>
   );
 }
@@ -264,6 +273,7 @@ function ImagePanel({ l, env }: { l: ImageLayer; env: PanelEnv }) {
           <Slider label="Slide up and down" value={l.focus.y} min={0} max={1} step={0.01} show={pct} onChange={(v) => set({ focus: { ...l.focus, y: v } }, `fy-${l.id}`)} />
         </>
       )}
+      <DarkenSection l={l} env={env} noun="picture" />
       <section className="cv-section" aria-label="Colour and mood">
         <h4>Colour and mood</h4>
         <Slider label="Brightness" value={g.brightness} min={-1} max={1} step={0.05} show={(v) => `${Math.round(v * 100)}`} onChange={(v) => grade({ brightness: v }, 'b')} />

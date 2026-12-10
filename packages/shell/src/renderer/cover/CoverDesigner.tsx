@@ -31,6 +31,8 @@ export interface DesignerProps {
   kind: CoverKind;
   /** A design to open; without one a new design is started. */
   openPath?: string | null;
+  /** A picture to start a new design from: it is laid on the canvas as the first layer. */
+  startPicture?: string | null;
   fields: { title: string; series: string; author: string };
   pictures: CoverPicture[];
   may: { write: boolean };
@@ -273,6 +275,14 @@ export function CoverDesigner(props: DesignerProps) {
     setTick((t) => t + 1);
     addAndSelect(newImage({ path, hash: l.hash }, { w: l.width, h: l.height }, designRef.current.canvas, base(path).replace(/\.[^.]+$/, '')));
   };
+  // a new design started from a picture already in the project's files
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !props.startPicture || openPath || restored) return;
+    started.current = true;
+    void addPicture(props.startPicture);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const replacePicture = async (layerId: string, path: string) => {
     const l = await pics.load(path);
     if (!l) return setError(`${base(path)} could not be read as a picture.`);
