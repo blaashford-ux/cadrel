@@ -130,6 +130,16 @@ describe('the Art page: pictures', () => {
     expect(await art.preview('cov', 9)).toMatchObject({ kind: 'none', reason: expect.stringContaining('not here') });
   });
 
+  it('exports the bytes of one version of an asset under its file name, and refuses what is not an asset or not there', async () => {
+    await go('create', { projectId: f.book4, fileId: 'cov', kind: 'cover' });
+    const out = await art.exportVersion('cov', 1);
+    expect(out.bytes.length).toBeGreaterThan(0);
+    expect(out.name).toMatch(/\.[a-z0-9]+$/i);
+    expect(out.name).not.toContain('/');
+    await expect(art.exportVersion('cov', 9)).rejects.toThrow(/not here/);
+    await expect(art.exportVersion('loose', 1)).rejects.toThrow(/not an asset/);
+  });
+
   it('a picture the person cannot reach, or a file that is no picture, shows nothing', async () => {
     expect(await art.preview('loose', 1)).toMatchObject({ kind: 'none' }); // in no project
     expect(previewOf(new TextEncoder().encode('Chapter one.'))).toMatchObject({ kind: 'none' });

@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 0.23.5 (Art: export an asset to a file)
+
+- **Export an asset.** Each asset in the Art list has an **Export…** button (latest version), and its details page has **Export version N…** for the version shown. A save dialog lets you choose where; the file is saved exactly as stored. Anyone who can read the asset can export it.
+
 ## 0.23.4 (Cover Designer: easy to reopen, and darken behind pictures)
 
 - **Edit design is a button.** Every asset in the Art list and on its details page now has an **Edit design** button when the cover was made in the Cover Designer.

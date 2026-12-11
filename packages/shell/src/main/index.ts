@@ -1289,6 +1289,14 @@ function registerShellIpc(): void {
   manageLike('art:asset', async (id: string) => art().asset(String(id)));
   manageLike('art:brief', async (id: string) => art().brief(String(id)));
   manageLike('art:call', async (name: string, ...args: unknown[]) => art().call(String(name), args));
+  /** Save one version of an asset where the person chooses; false if they cancel. */
+  manageLike('art:export', async (fileId: string, version: number) => {
+    const { name, bytes } = await art().exportVersion(String(fileId), Number(version));
+    const r = await dialog.showSaveDialog(win!, { title: 'Export this asset', defaultPath: path.join(app.getPath('downloads'), name) });
+    if (r.canceled || !r.filePath) return false;
+    await fsp.writeFile(r.filePath, bytes);
+    return true;
+  });
   manageLike('art:preview', async (fileId: string, version: number) => art().preview(String(fileId), Number(version)));
   /** The Cover Designer: opened and saved through this Studio's vault, so the cover is a governed asset from its first save. */
   const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'));
