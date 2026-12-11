@@ -158,6 +158,7 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
                 {a.needUpdate > 0 && <span className="chip warn">{plural(a.needUpdate, 'use')} to update</span>}
                 {a.openFeedback > 0 && <span className="chip">{plural(a.openFeedback, 'open comment')}</span>}
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
+                <button type="button" title={`Save version ${a.latestVersion} as a file wherever you choose`} onClick={() => void act(() => art.exportVersion(a.fileId, a.latestVersion))}>Export…</button>
                 {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
                 {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
                 <span className="muted small"> {a.projectName !== '' ? `· ${a.projectName}` : ''} · {a.path}</span>
@@ -217,7 +218,7 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
       {!design && canStart && v.may.write && a.kind === 'cover' && <p><button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button> <span className="muted small">Starts a new cover design with this picture laid on the canvas. Saving makes a separate asset; this one is not changed.</span></p>}
       <div className="grid-2">
         <section className="card" aria-label="Picture">
-          <div className="row"><label className="small">Version <select aria-label="Version" value={version} onChange={(ev) => setShown(Number(ev.target.value))}>{v.versions.map((x) => <option key={x.n} value={x.n}>{x.n}{x.approved ? ' (approved)' : ''}</option>)}</select></label></div>
+          <div className="row"><label className="small">Version <select aria-label="Version" value={version} onChange={(ev) => setShown(Number(ev.target.value))}>{v.versions.map((x) => <option key={x.n} value={x.n}>{x.n}{x.approved ? ' (approved)' : ''}</option>)}</select></label> <button type="button" title="Save this version as a file wherever you choose" onClick={() => void run(() => art.exportVersion(a.fileId, version))}>Export version {version}…</button></div>
           <Picture fileId={a.fileId} version={version} marks={v.feedback.filter((f) => f.fileVersion === version && f.region && f.state === 'open')} onPin={v.may.comment ? setPin : undefined} pin={pin} />
           {v.may.comment && <CommentForm target={{ targetKind: 'asset', targetId: a.id }} version={version} pin={pin} onDone={() => setPin(null)} run={run} />}
         </section>
