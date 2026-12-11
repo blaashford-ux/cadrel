@@ -10,7 +10,7 @@ import type { ArtState, AssetView, PreflightRunView, PreflightState } from '../s
 const scopeListeners: ((s: unknown) => void)[] = [];
 const scopeOf = (project: string | null, book: string | null = null) => ({ project, book, projectName: project && 'Dragon Rider', bookName: book && 'Book Four', bookImplied: false, links: [], hidden: [] });
 const bridge = {
-  art: { state: vi.fn(), asset: vi.fn(), brief: vi.fn(), call: vi.fn(), preview: vi.fn() },
+  art: { state: vi.fn(), asset: vi.fn(), brief: vi.fn(), call: vi.fn(), preview: vi.fn(), exportVersion: vi.fn() },
   preflight: { state: vi.fn(), run: vi.fn(), get: vi.fn(), waive: vi.fn() },
   cover: { context: vi.fn(), open: vi.fn(), image: vi.fn(), importPicture: vi.fn(), save: vi.fn(), fonts: vi.fn() },
   scope: { get: vi.fn(async () => scopeOf('s')), onChange: (f: (s: unknown) => void) => void scopeListeners.push(f), set: vi.fn(), openMenu: vi.fn() }
@@ -124,6 +124,19 @@ describe('the Art page and the Cover Designer', () => {
     await act(async () => undefined);
     expect(bridge.cover.open).toHaveBeenCalledWith('Art/Front.cadrel-cover.json');
     expect(host.querySelector('.cv-title')!.textContent).toBe('Front');
+  });
+  it('exports an asset from the list (its latest version) and from its page (the version shown)', async () => {
+    bridge.cover.context.mockResolvedValue(ctx({ designs: [] }));
+    bridge.art.exportVersion.mockResolvedValue(true);
+    const view: AssetView = { available: true, asset: asset() as never, may: may() as never, versions: [{ n: 3, hash: 'h3', at: T, byName: 'Artie', comment: '', approved: false }, { n: 2, hash: 'h2', at: T, byName: 'Artie', comment: '', approved: true }], approvals: [], uses: [], fileUses: [], replacements: [], feedback: [] };
+    bridge.art.asset.mockResolvedValue(view);
+    await drawArt(state());
+    await click(byText('Export…'));
+    expect(bridge.art.exportVersion).toHaveBeenCalledWith(asset().fileId, asset().latestVersion);
+    await click(byText('Cover'));
+    await act(async () => undefined);
+    await click(byText(/^Export version \d+…$/));
+    expect(bridge.art.exportVersion).toHaveBeenLastCalledWith(asset().fileId, 3);
   });
   it('does not show Edit design on a cover with no design', async () => {
     bridge.cover.context.mockResolvedValue(ctx({ designs: [] }));

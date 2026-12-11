@@ -241,6 +241,18 @@ export class Art {
 
   // ---- pictures ----------------------------------------------------------------------------------------------------------------
 
+  /** The bytes of one version of an asset, to be saved outside the Studio. Only an asset the person can read (the same rule as its preview). */
+  async exportVersion(fileId: string, version: number): Promise<{ name: string; bytes: Uint8Array }> {
+    const as = this.need();
+    if (!this.files) throw new Error('The files of this Studio are kept by its owner.');
+    const asset = await as.assets.ofFile(String(fileId));
+    if (!asset) throw new Error('That is not an asset.');
+    const bytes = await this.files.bytesOf(String(fileId), Number(version)).catch(() => null);
+    if (!bytes) throw new Error('That version is not here yet. Get the latest from the Files page.');
+    const f = (await this.files.files()).find((x) => x.fileId === String(fileId));
+    return { name: (f?.path ?? asset.name).split('/').pop() || asset.name, bytes };
+  }
+
   /** A picture of one version of a file. The person must be able to read the asset (or a concept) that file is. */
   async preview(fileId: string, version: number): Promise<PreviewView> {
     const as = this.need();

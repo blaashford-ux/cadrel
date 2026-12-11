@@ -1343,6 +1343,8 @@ export interface ArtApi {
   call(name: ArtCallName, ...args: unknown[]): Promise<unknown>;
   /** A picture of one version of a file: the file itself if it is a picture, or what a Photoshop file carries inside it. */
   preview(fileId: string, version: number): Promise<PreviewView>;
+  /** Saves one version of an asset to a place the person chooses (a save dialog); false if they cancel. */
+  exportVersion(fileId: string, version: number): Promise<boolean>;
 }
 
 // ---- the Cover Designer (docs/COVER-DESIGNER-PLAN.md) -------------------------------------------------------------------------
