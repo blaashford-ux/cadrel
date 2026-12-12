@@ -1,0 +1,265 @@
+# Cadrel overhaul: one Series, one pipeline, less to manage
+
+**Status: plan, for agreement. Nothing here is built yet.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+
+## 1. What is wrong today
+
+The parts are mostly built. The trouble is how they're put together. Cadrel grew one milestone at a time (Editorial, Canon, Art, Preflight, Launch, Market and Finance), and each milestone added its own page to the rail. So the app is laid out by **department**. It isn't laid out by **the job you're doing**.
+
+| Symptom | Cause in the code |
+|---|---|
+| 20 destinations in the rail (Home, My Books, Dashboard, Planner, Editing, Canon, Art, Preflight, Launch, Projects, Files, Notes, Write, Read, Market, Finance, Extensions, People, Admin, Settings) | `Rail.tsx`: each milestone added a page |
+| It's not clear what to do next on a book | Stage is a label you move by hand (`workflow.ts`: Planning → Drafting → Revising → Editing → Published). Nothing links a stage to the work that finishes it |
+| Tools don't feel like they belong to the project | Scope arrived late (UI-MODEL Phase 1–5) and was **retro-fitted** as a filter and a per-page *Project / Everything* toggle. Every page still starts from "the whole Studio" |
+| Easy to drift into another project | The scope button in the rail switches Project from any page; Home and the Projects tree change the selection too |
+| The Planner is a stage pipeline plus a calendar | `task` is `{title, assignee, due, open/done}`. It has no status flow, priority, phase, comments, subtasks, board or timeline |
+| People management is in five places | `People.tsx`, `PeopleRoles.tsx` (inside Settings), `ProjectPeople.tsx` (on a project), `Admin.tsx`, `StudioManager.tsx` |
+| Market and Finance scope is the wrong way round | Market can be toggled to a Project (it should be global). Finance can be toggled to a Project (it should be the Studio's) |
+| Managing the tool is extra work | Templates, workflows, stages, gates, approvals, briefs and launch plans are each set up separately. Release plans (M6) make tasks, but only for launch |
+
+## 2. The idea
+
+> **You open a Series and Cadrel walks you through making it, book by book. Cadrel already knows the steps, makes the tasks, marks them done when the work exists, and hands whatever it can to the assistant.**
+
+Three rules follow:
+
+1. **The Series is the workspace.** Once you're inside a Series, everything you see belongs to it. You can switch between its Books in one click. You can't switch to another Series from inside it. You leave through the Studio home.
+2. **The work is the process.** The left-hand navigation follows the order a book is made in (Develop → Outline → Write → Edit → Beta → Cover → Publish → Launch). Each step is a tool and a set of tasks.
+3. **Cadrel does the bookkeeping.** Tasks come from a template. Status comes from the records (an outline exists, the edit pass is approved, the cover is approved, Preflight is clear). A Book's stage comes from its tasks. You never move a card just to record that work you already did is done.
+
+## 3. The three levels of the app
+
+```
+Global      Market research (the whole library, every Studio's captures you can see)
+            Account: your profile, your Studios, your settings
+  Studio    Series list (portfolio) · My work (inbox) · Finance · People & access · Studio settings
+    Series  Overview · Planner · Develop · Outline · Write · Edit · Beta · Cover & Art · Publish · Launch · Files · Notes
+      Book  the same tools, narrowed to one Book (toggle)
+```
+
+| Area | Scope | Why |
+|---|---|---|
+| **Market** | **Global**, not tied to a Studio or a Series | Research happens before a Series exists and across Series. Anything you want to *keep* is saved into a Series (see 6.1) |
+| **Finance** | **Studio** (all Series' books together). Filters by Series or Book are allowed, but it has no per-Series mode | Money is the business's, not a project's |
+| **People & access** | **Studio**, one place | Works like any business SaaS (section 8) |
+| **Everything else** | **Series**, with a **Series / This Book** toggle | Production work |
+
+A **standalone novel is a Series with one Book**. The Book switcher hides itself, and nothing else changes (this is already decided in UI-MODEL).
+
+## 4. The new shell
+
+### 4.1 Studio home (outside any Series)
+
+- **Series list**: a card for each Series showing its open Books, the phase each is in, the next deadline, what's late, and the next release date. *New series* is here.
+- **My work**: everything assigned to me across the Studio (tasks, reviews, sign-offs, mentions), grouped by Series. This is the only cross-Series view of tasks, and clicking an item opens it *inside* its Series.
+- Rail at this level: **Series**, **My work**, **Market**, **Finance**, **People & access**, **Settings**. That's six items, not twenty.
+
+### 4.2 Inside a Series
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ ◀ Studio   DRAGON RIDER  │ Series │ Book 1 ✓ │ Book 2 ● │ Book 3 │ + Book │  [Series ⇄ Book] │
+├────────────┬─────────────────────────────────────────────────────────────────────┤
+│ Overview   │                                                                     │
+│ Planner    │   the tool                                                          │
+│ ────────── │                                                                     │
+│ Develop    │                                                                     │
+│ Outline    │                                                                     │
+│ Write      │                                                                     │
+│ Edit       │                                                                     │
+│ Beta       │                                                                     │
+│ Cover & Art│                                                                     │
+│ Publish    │                                                                     │
+│ Launch     │                                                                     │
+│ ────────── │                                                                     │
+│ Files      │                                                                     │
+│ Notes      │                                                                     │
+└────────────┴─────────────────────────────────────────────────────────────────────┘
+```
+
+- **Book tabs** across the top: the series level, then each Book with a marker for its phase. Closed Books go behind a *Show published* chevron. Clicking a tab changes the Book scope and nothing else, so you stay in the same tool.
+- **Series ⇄ Book toggle**: one control in the header that every tool obeys. It's remembered per tool, and it defaults sensibly (Develop → Series, Write → Book, Planner → Series).
+- Each nav item shows a **badge** for open tasks assigned to me in that phase, plus a dot when something is waiting on me.
+- **◀ Studio** is the only way out. A Series is a place you go into.
+
+### 4.3 What each tool is (old pages folded in)
+
+| Tool | Series level | Book level | Made from today's |
+|---|---|---|---|
+| **Overview** | Series health: Books by phase, the next three things to do, late items, release dates, the assistant's suggestions | The Book's progress through the pipeline as a checklist, with the **next action** as a button | Projects page, Dashboard, Home, Glance |
+| **Planner** | Board, list, timeline and calendar of every task in the Series | The same, filtered to the Book | Planner, Launch plan items, `task` |
+| **Develop** | Series premise, characters, world, style sheet, canon, **market research for this Series** (saved comps, categories, keywords, notes) | Book premise, Book-only characters and places | Write's series folder, Canon, Associations, Market's per-project mode |
+| **Outline** | Series arc (books as acts) | Chapter outline, beats, story bible | Write files + premise-to-outline skill |
+| **Write** | (all manuscripts, read-only overview) | The manuscript editor | Write module |
+| **Edit** | Continuity across Books | Dev / line / copy passes, queries, decisions, compare | Editing, Editing desk, Canon continuity |
+| **Beta** | Reader pool for the Series | Rounds: who reads which chapters, their notes, a summary | Write's Manage Beta Read, Read tab, Reader invitations |
+| **Cover & Art** | Series look (typography, branding, templates) | Brief → concepts → feedback → approved eBook and print covers | Art, Cover Designer |
+| **Publish** | Series page copy, series metadata | Blurb, keywords, categories, front and back matter, EPUB / DOCX / print PDF, **Preflight**, final cover check | Write's Book Details and export, Preflight, blurb/keyword skills |
+| **Launch** | Series marketing calendar, read-through | Pre-launch checklist, ARC, campaign assets, release day, post-launch review | Launch |
+| **Files** | The Series' files (vault) | The Book's files | Files |
+| **Notes** | Notes and comments on the Series | Notes on the Book | Notes |
+
+What disappears as a separate page: **My Books** (published Books are Books in their Series; sales live in Finance, and a "Published" Book's Overview shows its listing and sales), **Dashboard** (Studio home + Series Overview), **Canon / Editing / Preflight / Art / Launch** as top-level pages (they become tools inside the Series), **Projects** (the Series list and the Series Overview). **Read** (beta reading of other Studios) moves under the Studio switcher as *Shared with me*.
+
+## 5. The production process (the backbone)
+
+### 5.1 Phases
+
+A **production template** describes how the Studio makes a Series and its Books. It's data, versioned, and editable in Studio settings, and it ships with a good default. It replaces the stage list as the main idea: a Book's *phase* is **derived** from which tasks are done.
+
+**Series phases** (once per Series, before Book 1 and kept up as you go)
+
+| Phase | Default tasks (✱ = done automatically when the record exists) | Assistant can do it |
+|---|---|---|
+| Concept | Series premise ✱, genre and tropes, target reader, series length and release cadence | Series Developer skill |
+| Market | Pick 3–5 categories ✱ (linked from Market), 5–10 comps ✱, keyword set ✱, cover trends note, price point | market tools + summary |
+| Characters & world | Main cast ✱, settings ✱, rules/magic system, style sheet ✱ | character-designer, location-designer |
+| Series arc | Book-by-book arc ✱, release schedule (sets each Book's target date) | premise-to-outline at series level |
+| Series look | Series typography and cover direction ✱ | — |
+
+**Book phases** (for each Book, generated when the Book is added with a target release date)
+
+| Phase | Default tasks | Runs alongside |
+|---|---|---|
+| 1. Book details | Book premise ✱, Book-only characters and places, target length | |
+| 2. Outline | Chapter outline ✱, outline review sign-off ✱ | **Cover** starts here |
+| 3. Write | Draft to target words ✱ (progress from the word count), chapter milestones | Cover concepts |
+| 4. Edit | Developmental pass ✱, revisions, line pass ✱, copy pass ✱, continuity check ✱ | Cover final ✱ |
+| 5. Beta | Choose readers, open round ✱, collect notes, triage notes ✱ (all resolved), revisions | Blurb draft |
+| 6. Publish | Blurb ✱, keywords ✱ (7 × 50), categories ✱, front/back matter, EPUB ✱, print PDF ✱, final cover (eBook + print) ✱, Preflight clear ✱, upload to KDP, pre-order live | |
+| 7. Launch | Pre-launch checklist (ARC, newsletter, ads, social, series page update), release day, post-launch review at +30 days ✱ | |
+
+The **cover track** runs in parallel: brief (when the outline is approved) → concepts → feedback → approved eBook cover → print wrap once the page count is known from the print PDF. These are ordinary tasks with dependencies, so they show on the timeline beside the manuscript track.
+
+### 5.2 How a task knows it's done
+
+Each template task can carry a **completion rule** that reads the records. The release-plan code already does this for launch (`evaluateItem` in `kernel/launch.ts`: `cover_approved`, `preflight_clear`, `approval`, `brief`, `arc`). That idea grows into one shared rule set:
+
+`file_exists(kind)`, `words_at_least(target)`, `edit_pass_approved(kind)`, `notes_resolved`, `cover_approved(format)`, `preflight_clear`, `approval(label)`, `beta_round_closed`, `export_made(format)`, `market_links(min)`, `manual`.
+
+When the rule is met, the task closes itself and says why ("Done: Outline.md saved 3 Dec by Blake"). You can still close a task by hand or reopen it.
+
+### 5.3 How dates work
+
+- Adding a Book asks for one thing: **target release date** (or "no date yet"). The template works backwards (as release plans already do) to set every task's due date. Durations come from the template and are adjustable.
+- When something slips, Cadrel **proposes** a re-plan: the dependent tasks move, and you see old and new dates before accepting. This reuses the existing date-change proposal from `launch.ts`.
+- The Series' release cadence (from the arc) proposes the next Book's date.
+
+### 5.4 Stages become a by-product
+
+The existing workflow, gates and stage moves keep working underneath, so nothing stored breaks. But a Book's displayed phase is now computed from its tasks (the earliest phase with open required tasks). The Workflow Builder moves into Studio settings → *Production template*, as an advanced option. Gates become "required tasks in this phase".
+
+## 6. Taking work off your plate
+
+This is the test for every screen: **does this make the user do bookkeeping?** If it does, Cadrel should do it instead.
+
+1. **One-step starts.** *New series* asks for a name and a one-line idea, then opens Develop with the Series Developer ready to run. *Add book* asks for a title and a release date, then makes the folder, manuscript, outline file, tasks, dates and cover brief.
+2. **The next action is always one click.** Overview's top card is "Next: *Write the chapter outline* → [Open Outline] [Ask the assistant]".
+3. **The assistant as a team member.** A task can be assigned to **Assistant**. Assigning it runs the matching skill with the Series/Book scope already set (series-developer, premise-to-outline, beat-to-draft, outline-to-blurb, outline-to-keywords, the three edit passes, continuity check, format-for-kdp, preflight review). The result comes back as a **proposal to review** (a task in *In review* assigned to you), never as a finished change. That matches the existing rule that the assistant proposes and people decide.
+4. **Status from records** (5.2) and **dates from the template** (5.3).
+5. **Market research saves into the Series.** In global Market, *Save to series…* on a category, comp, keyword set or analysis links it to a Series. It then shows in that Series' Develop → Market, and the matching tasks tick themselves.
+6. **A weekly digest** on Studio home: what moved, what's late, what's next week, and which proposals are waiting for you. It's computed, so there's nothing to write.
+7. **No setup to get going.** The default production template, default roles and the series/book folder templates are right for a solo author on day one. Everything configurable lives in Studio settings, out of the way.
+
+### 6.1 Market, specifically
+
+Market stays one global module (the library is shared, and captures already sync across Studios on request). The per-project toggle goes. In its place:
+
+- **Save to series** (category, comp, keyword set, report) → a link, as `ProjectLink` already allows.
+- Develop → **Market** in a Series shows only what was saved there, plus live figures for those categories and comps, and a button to *Open in Market* for more research.
+
+## 7. Planner: a better Jira for books
+
+### 7.1 What a task is
+
+| Field | Today | New |
+|---|---|---|
+| Title, notes, assignee, due | ✓ | ✓ (notes become a rich description) |
+| Status | open / done / cancelled | **To do → In progress → In review → Done**, plus **Blocked** and **Cancelled**. Statuses are set per Studio |
+| Series / Book | `project_id` | ✓, plus **phase** and **track** (manuscript, cover, marketing) |
+| Priority | — | Urgent / High / Normal / Low |
+| Start date, estimate | — | for the timeline and capacity |
+| Reporter, watchers | — | ✓ |
+| Subtasks | — | parent task (one level) and a checklist |
+| Dependencies | ✓ | ✓ (drawn on the timeline) |
+| Labels | — | ✓ |
+| Comments, activity | — | threaded comments with @mentions; activity from the audit log |
+| Attachments / links | — | link to a file, manuscript chapter, asset, note or Market item; **Open tool** jumps to it |
+| Completion rule, template key | — | 5.2 |
+| Reviewer | approvals separate | *In review* names reviewer(s); approving moves to Done. Approvals stay as the gate record |
+
+### 7.2 Views
+
+- **Board** (columns by status; swimlanes by Book, phase or assignee; drag to change status)
+- **List** (grouped, sortable, inline edit, bulk edit)
+- **Timeline** (Gantt by Book and track, with dependencies and the release-date marker; drag to reschedule, which makes a re-plan proposal)
+- **Calendar** (exists today; kept)
+- **My work** (Studio level; see 4.1)
+- **Saved filters** ("Late on Book 2", "Cover track", "Waiting for me to review")
+
+### 7.3 Notifications
+
+These go in an inbox in the app, with email optional (the Studio's invitation email already sends through Cloudflare Email Service): assigned to you, mentioned, due tomorrow, late, review requested, a task you're waiting on is done, a proposal from the assistant. A digest setting keeps it calm. STUDIOS.md lists "tasks do not notify anyone" as not built; this builds it.
+
+## 8. People & access: one place, enterprise-style
+
+**Studio → People & access** holds all of it, with these tabs:
+
+| Tab | Contents (replaces) |
+|---|---|
+| **Members** | Everyone in the Studio, with their membership type (member, guest, beta reader), the Series they're on, last active and devices. Add to Series, change role, suspend, remove (`People.tsx`, `PeopleRoles.tsx`) |
+| **Invitations** | Invite **by email, anyone, inside or outside the Studio**, with a Studio role and/or Series/Book roles and an optional expiry. Pending invitations: resend, new link, cancel. Bulk invite. (`People.tsx`) |
+| **Roles** | Built-in and custom roles with a capability checklist grouped by area, *who holds this*, copy, reset to default (`PeopleRoles.tsx`) |
+| **Teams** | Groups; give a team a role on a Series once |
+| **Access by Series** | A matrix of Series/Books × people/teams × role, editable inline (`ProjectPeople.tsx` moves here; the Series Overview shows a read-only "People on this Series" card with a link) |
+| **Explain access / View as** | Already in the permission model; given a screen |
+| **Audit** | Filterable log (who did what, when) |
+| **Security** | Invitation lifetime, guest expiry, assistant on/off (`SecurityPolicy.tsx`) |
+
+Rules stay as in PERMISSIONS.md (additive roles, scope inheritance, confidential Series, server-enforced). What changes:
+
+- **Two layers, as in SaaS RBAC:** a **Studio role** (Owner, Admin, Member, Guest, Billing/Finance) decides what you can reach at Studio level (People, Finance, settings). **Series roles** (Series Lead, Author, Editor, Artist, Marketing, Beta Reader, Viewer) decide what you can do inside a Series. The existing capability matrix maps onto these with no change to `can()`.
+- **Invite by email, then accept.** The key-based join stays (it's the security model). The invitation email carries the link, and an accepted invitation shows the person's name and the access they were given. External people (freelancers, beta readers) are **guests**: they see only the Series/Books they're given, and their access can expire on a date.
+- **Studio Manager** (building the server) moves to Settings → *Server*, because it's infrastructure, not people.
+
+## 9. Data changes (additive only, as the Studio server requires)
+
+New migrations (0026+); nothing is removed or renamed:
+
+- `task`: add `status` (key), `priority`, `start`, `estimate_days`, `phase`, `track`, `parent_id`, `reporter_id`, `template_key`, `rule` (JSON), `position`. `state` stays as the closed/open view of `status`.
+- `task_status` (per-Studio list with a category: todo/active/review/done/blocked), `task_comment`, `task_watcher`, `task_label`, `task_link` (to a file/record), `saved_filter`.
+- `notification(person, kind, target, read_at)` and a per-person preference.
+- `production_template` + `template_task` (versioned like launch templates; launch templates become the *Launch* phase of the default).
+- `book_plan(book, template_version, target_date)`: which template version a Book was planned from.
+- Kernel: `rules.ts` (completion rules, pure), `production.ts` (generate, derive phase, re-plan proposal), and `work.ts` extended. Server revision raised and API added to (STUDIOS.md: the schema only grows).
+
+Existing data: open tasks become *To do*, done ones *Done*. Existing launch plans keep their items. Each existing Book gets a plan generated **only for phases that have no tasks yet**, and this is shown as a proposal first. Stage labels stay visible until a Book has a plan.
+
+## 10. Build order
+
+Each step ships as a release and leaves the app usable. **Step 1 is the biggest visible change and needs no data change.**
+
+| Step | What ships | Exit test |
+|---|---|---|
+| **1. The new frame** | Studio home (Series list, My work), the Series workspace with Book tabs and the Series⇄Book toggle, the new nav grouping today's pages under it (Editing → Edit, Art → Cover & Art, Preflight + export → Publish …). Market loses its project toggle and gains *Save to series*. Finance loses its project toggle. Old rail removed. | You can't reach another Series from inside one; every tool shows only this Series/Book; Market and Finance are unscoped |
+| **2. People & access** | One page, tabs as in 8, email invitations as the main path, guests with expiry, the Access-by-Series matrix | Invite an outside editor to one Book for 30 days, from one screen |
+| **3. Planner core** | Task fields, statuses, board, list, comments, mentions, subtasks, labels, notifications inbox | The Planner replaces any outside tracker for one Book |
+| **4. Production template** | Default template, *Add book* generating tasks and dates, completion rules, derived phase, Overview's next action, re-plan proposals, timeline view | A new Book goes from premise to "Publish" with no task typed by hand and every task ticked by the work itself |
+| **5. Tools reshaped to the process** | Develop (series bible + saved market research), Outline as its own tool, Beta as its own tool, Publish bringing blurb/keywords/matter/exports/Preflight/final cover into one checklist, Launch's pre-launch checklist from the template | Each phase can be finished without leaving its tool |
+| **6. Assistant as a team member** | Assign tasks to the Assistant; skills run with scope; results land as proposals in *In review*; weekly digest | A Book's blurb, keywords and first edit pass arrive as review tasks without being asked for in chat |
+| **7. Clean-up** | Remove the folded-away pages and dead code paths, update docs (UI-MODEL, PLAN, PERMISSIONS), migrate the clickable mock | No page left that isn't reachable from the new frame |
+
+## 11. Constraints and risks I've checked
+
+- **Write and Market are separate native views** stacked above the shell page (UI-MODEL §8). The new header with Book tabs must be drawn by the shell *above* those views, and the native view resized to sit below it. The scope already reaches them read-only (`window.cadrelScope`), so a Book tab click already moves Write.
+- **Write's `App.tsx` is ~1,800 lines** with its own home, tree and Book Details. Step 1 hides its home and project switcher inside Cadrel. Step 5 moves Book Details (blurb, keywords) into Publish. The editor itself isn't touched.
+- **Members can't change the project tree** today (only the owner can). Adding a Book with generated tasks has to go through the server for an Admin/Series Lead. That's an addition to the server API, flagged in step 4.
+- **The free Cloudflare allowance.** Notifications and the board must use the existing "ask the change counter first" pattern, not polling.
+- **Market's `Project | All` toggle and Finance scoping** were decided and built differently (UI-MODEL decisions 6 and §4). This plan reverses them on purpose, as asked.
+
+## 12. Questions for you
+
+1. **Default production template.** Is the task list in 5.1 right for how you work? In particular: is beta reading before or after the copy edit, and does the cover start at outline or at draft?
+2. **Studio roles.** Is Owner / Admin / Member / Guest / Finance right at Studio level, with the existing production roles inside a Series?
+3. **Assistant tasks.** Should the assistant start an assigned task straight away, or wait until you press *Run*? (Cost and AI-access policy apply either way.)
+4. **Order.** I've put the new frame first because it fixes the "disjointed" feeling without touching data. If the Planner is the bigger pain today, steps 3–4 could come first instead.
