@@ -57,7 +57,7 @@ A project is for the people assigned to it. Someone who is not assigned to a pro
 1. The Worker is deployed with a one-time **setup code** (a secret).
 2. On first launch, **Create studio** asks for the code, the studio name and your name. You become the **Owner**, the code is destroyed, and the default roles are created.
 3. You invite people (email invitation, or a link) and assign roles. Nothing else is needed to be productive: the defaults cover a working studio.
-4. Anything beyond the defaults is done in **Settings → People & Roles** (below).
+4. Anything beyond the defaults is done on **People & access** (below): Members, Invitations, Access by series, Roles, Teams, Security and the Audit log, on one page. Each person also shows a **Studio role** (Owner, Admin, Finance, Member or Guest): Owner, Admin and Finance are those roles held at the whole Studio; Member and Guest are the person's kind. It is a view of the records above, not another layer of rules ([OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) section 8).
 
 Before a server exists, the local vault runs the same model with you as the only Owner, so the role editor can be built and used from M1.
 
@@ -66,7 +66,7 @@ Before a server exists, the local vault runs the same model with you as the only
 Cadrel has no passwords, no emailed sign-in links and no sessions. **A device is a key.** Each computer or phone makes its own key pair when it joins a Studio; the Studio's server keeps only the public half and checks the signature on every request (a request is also refused if it is old or has been seen before). So "signing in" is *joining once*, and a person is whoever holds an accepted key.
 
 - **The owner's first key** is set when the Studio is built (the Studio Manager). A linked phone is a second owner device.
-- **An invitation is a single-use code**, made on the People page (or by an owner device), shown once, kept by the Studio only as a hash, and valid for a lifetime the Studio sets (7 days by default; see Security policy). It names a person and, optionally, a role, one project and an end date. Opening the link in Cadrel (or Cadrel Reader for a Beta Reader) makes a key on that device and joins it. An invitation that names no role gives no access until the owner gives a role per project.
+- **An invitation is a single-use code**, made on People & access → Invitations (or by an owner device), shown once, kept by the Studio only as a hash, and valid for a lifetime the Studio sets (7 days by default; see Security policy). It names a person and, optionally, a role, one project and an end date. People & access makes the person a Member or a Guest and gives the series role (with its end date) as the invitation is made, so it is waiting when they join. Opening the link in Cadrel (or Cadrel Reader for a Beta Reader) makes a key on that device and joins it. An invitation that names no role gives no access until the owner gives a role per project.
 - **Another device for the same person** needs a new invitation (or, for the owner, *Link a phone*). A lost or stolen device is removed from People (or Studio Manager for an owner device); its key then stops working at once.
 - **Email is optional and only carries invitations.** The Studio can email an invitation itself through Cloudflare Email Service (a beta, Workers Paid, a domain onboarded there); otherwise the owner copies the link or opens their own mail app. Nothing is emailed for sign-in, because there is no sign-in to email.
 
@@ -162,3 +162,7 @@ Settings that are already controlled elsewhere, listed here so they are not look
 - Property tests: no sequence of admin actions lets a person gain a capability the granter lacked; the last Owner is protected; expired and removed assignments deny; adding a confidential flag never widens access.
 - `explain()` and `can()` must agree for every case.
 - Two-client scenarios against the Worker running locally (Miniflare): author vs editor, guest isolation, force release, revoked access.
+
+### Audit log
+
+Every change the server makes writes a row to `audit` (when, who, what, to what, and a JSON detail). People & access → Audit log reads it through `people.audit`, which needs `audit.read` (Owner and Admin). Rows cannot be changed or removed from the app.

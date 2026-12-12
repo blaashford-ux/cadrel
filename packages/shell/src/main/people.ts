@@ -20,7 +20,9 @@ const CALLS: Record<string, string> = {
   createPerson: 'create', updatePerson: 'update', setPersonActive: 'setActive', createPenName: 'createPenName', setPenNamePeople: 'setPenNamePeople',
   createTeam: 'createTeam', renameTeam: 'renameTeam', setTeamMember: 'setTeamMember', deleteTeam: 'deleteTeam',
   createRole: 'createRole', updateRole: 'updateRole', resetRole: 'resetRole', deleteRole: 'deleteRole', acknowledgeCapabilities: 'acknowledgeCapabilities',
-  grant: 'grant', revoke: 'revoke', setExpiry: 'setExpiry'
+  grant: 'grant', revoke: 'revoke', setExpiry: 'setExpiry',
+  // a read, but one that needs `audit.read`: the service checks it like the rest
+  audit: 'audit'
 };
 export type StudioWorkflows = ReturnType<StudioService['as']>['workflows'];
 export type StudioWork = ReturnType<StudioService['as']>['work'];
@@ -192,7 +194,7 @@ export class PeopleHost {
     const p = this.svc.as(this.meId);
     if (!(await p.can('people.read'))) return { available: false, reason: 'Your role does not let you see the people and roles of this Studio.' };
     const [people, deactivated, teams, penNames, roles, assignments] = await Promise.all([p.people.list(), p.people.list({ deactivated: true }), p.people.teams(), p.people.penNames(), p.people.roles(), p.people.assignments()]);
-    const may = { people: await p.can('people.manage'), teams: await p.can('teams.manage'), roles: await p.can('roles.manage') };
+    const may = { people: await p.can('people.manage'), teams: await p.can('teams.manage'), roles: await p.can('roles.manage'), audit: await p.can('audit.read') };
     return { available: true, me: this.meId, studioId: this.studioId, people, deactivated, teams, penNames, roles, assignments, review: may.roles ? await p.people.capabilityReview() : [], may };
   }
 

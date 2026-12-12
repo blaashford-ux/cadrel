@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, step 1: work inside a Series)
+## Unreleased (the overhaul, steps 1 and 2: work inside a Series; People & access)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -13,6 +13,11 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **No more *Project / Everything* switches.** Notes, the Planner and the Editing desk always show the open Series and Book; My Books and the Dashboard always show the whole Studio.
 - **Market is global.** It shows every category whatever Series is open, with no project switch. Finance is the Studio's, as before.
 - Write sits below the Series header.
+- **People & access, in one place.** The People page is now **People & access**, with tabs for Members, Invitations, Access by series, Roles, Teams, Security (moved from Admin) and the Audit log.
+- **A Studio role for everyone.** Each person shows Owner, Admin, Finance, Member or Guest, and it can be changed in their details in one step. Roles on a Series are left alone.
+- **Invite someone straight onto a series.** An invitation can make the person a Guest and give them a role on one series until a date, so an outside editor or beta reader gets exactly that, from one screen.
+- **Access by series** shows who holds what on each series and its books, with roles given and removed from the grid. The Overview's people card now only shows who is on the series, with a link here.
+- **Audit log.** Owners and Admins can read every change the Studio's server recorded, by person and area. The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
 
 ## 0.23.5 (Art: export an asset to a file)
 

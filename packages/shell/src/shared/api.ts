@@ -1,7 +1,7 @@
 import type { BriefKind, BriefRecord, BriefVersion, CompareRow, DataCard, FileRef, FileVersion, ApprovalRecord, DecisionRecord, EditDecisionRecord, PassRecord, QueryCounts, QueryRecord, VerificationRecord, NewApproval, NewTask, TaskPatch, TaskState, AssignmentRecord, PenName, Person, RoleRecord, Team, WorkflowDraft, WorkflowRecord, WorkflowUsage } from '@cadrel/kernel';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
 import type { ThemeSource } from './theme';
-import type { Attachment, ProfilePatch, UserProfile } from '@cadrel/kernel';
+import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
 import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
@@ -625,7 +625,7 @@ export type PeopleState =
       assignments: AssignmentRecord[];
       /** Capabilities a newer version added that no administrator has placed or acknowledged yet. */
       review: string[];
-      may: { people: boolean; teams: boolean; roles: boolean };
+      may: { people: boolean; teams: boolean; roles: boolean; audit: boolean };
     };
 
 /** Every change goes through the permission-checked service as the person using the app; a refusal comes back as its reason in words. */
@@ -649,6 +649,8 @@ export interface PeopleApi {
   grant(i: { subject: { kind: 'person' | 'team'; id: string }; roleId: string; scope: { kind: 'studio' | 'project' | 'file'; id: string }; expiresAt?: string | null }): Promise<AssignmentRecord>;
   revoke(id: string): Promise<void>;
   setExpiry(id: string, expiresAt: string | null): Promise<AssignmentRecord>;
+  /** The audit log, newest first (needs `audit.read`): People & access → Audit. */
+  audit(f?: AuditFilter): Promise<AuditRow[]>;
   /** Why this person can or cannot do something at the studio, or on one project. */
   explainAccess(personId: string, capability: string, projectId?: string | null): Promise<{ allowed: boolean; reason: string }>;
   /** Every capability the person holds at the studio, or on one project when `projectId` is given (`*` means all). */

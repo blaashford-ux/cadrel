@@ -16,6 +16,7 @@ export * from './studioProtocol';
 export * from './ids';
 export * from './catalogue';
 export * from './people';
+export * from './audit';
 export * from './workflow';
 export * from './work';
 export * from './brief';

@@ -1,6 +1,6 @@
 # Cadrel overhaul: one Series, one pipeline, less to manage
 
-**Status: agreed (12 Dec 2026), with the decisions in section 12. Step 1 (the new frame) is built; see "Step 1 as built" under section 10.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+**Status: agreed (12 Dec 2026), with the decisions in section 12. Steps 1 (the new frame) and 2 (People & access) are built; see "Step 1 as built" and "Step 2 as built" under section 10.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
 
 ## 1. What is wrong today
 
@@ -265,7 +265,19 @@ Each step ships as a release and leaves the app usable. **Step 1 is the biggest 
 - **No Project / Everything switches.** A page inside a Series always shows that Series and Book; a Studio page (My Books, the Dashboard) always shows the Studio. **Market is global**: it no longer narrows to the open Series and has no switch. Finance was never narrowed.
 - **Tests.** `seriesFrame.test.tsx` (the rails, the header, what a page shows) and `layout.test.ts`. The Electron end-to-end tests were updated: the scope test now opens a Series from the list, checks the tabs, the rail, Write's position below the header, and that there is no way to another Series from inside; the Market test now checks Market is global; the pages test checks there is no switch.
 
-Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded into the Series list and Overview (step 7; it is still reachable by `navigate('dashboard')` but has no rail entry), People & access (step 2), *Save to series* from Market (step 5), and Market's now-unused scope code (step 7).
+Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded into the Series list and Overview (step 7; it is still reachable by `navigate('dashboard')` but has no rail entry), *Save to series* from Market (step 5), and Market's now-unused scope code (step 7).
+
+### Step 2 as built
+
+- **One page, *People & access*** (`People.tsx`), with tabs **Members**, **Invitations**, **Access by series**, **Roles**, **Teams**, **Security** and **Audit log**. The rail entry is renamed to match. The Security policy moved here from Admin.
+- **Studio role** (`studioRoles.ts`). Each person shows one Studio role: Owner, Admin, Finance, Member or Guest. It is not a new record. Owner, Admin and Finance are those shipped roles held at the whole Studio; Member and Guest are the person's kind (a guest is someone from outside). Changing it in the person's details gives the new role first and takes the old ones away after, so the server's last-Owner rule refuses a change that would leave no Owner. Roles on a Series or Book are never touched.
+- **Invitations bring access with them.** As well as name and email, an invitation now says **Member** or **Guest**, and optionally a **series**, a **role** on it and an **end date**. The role is given as the invitation is made, so it is waiting when the person joins; the end date makes it lapse. This is the step's exit test: an outside editor on one series until a date, from one screen. (Giving a role on one Book is done from the person's details or the Access grid, since a book role is rarer.)
+- **Access by series** is a grid of people and teams against the Studio's series. A cell shows every role the person holds on the series or on one of its books (marked with the book's name and end date). Roles are removed with ×, and given on the series from the cell's **+**. Owners show *all*.
+- **The Overview's people card is read only**, with *Manage access in People & access*, which opens the Access tab. Access is changed in one place.
+- **Audit log.** The server's audit table is now readable: `people.audit` in the service (needs `audit.read`, which Owners and Admins hold), newest first, a page of 50 at a time, filtered by person, by area (the start of the action name) or by date. The Worker revision is 14. The tab shows readable rows, names in place of ids, and *Load older entries*.
+- **Tests.** `studioRoles.test.ts` (reading and changing a Studio role), `peopleAccess.test.tsx` (the tabs, the grid, an invitation with access and an end date, the Studio role chips, the audit log), `service/test/people.test.ts` (who may read the audit log, its order, filters and paging). The Electron tests pass unchanged apart from the rail's label.
+
+Not done in this step, and why: **Studio Manager** stays in Admin for now; moving it to Settings → Server belongs with step 7's clean-up. **Bulk invite** and **resend** wait for the Planner's notifications (step 3), which bring email to more than invitations. **View as** is still the *Explain* and *Sees* panels in a person's details.
 
 ## 11. Constraints and risks I've checked
 

@@ -335,6 +335,9 @@ code.path { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 12px; 
 .pr-list li { display: flex; align-items: center; gap: 8px; }
 .pr-list .link.on { font-weight: 600; }
 .pr-add { display: grid; gap: 6px; margin: 10px 0; }
+.pr-add input, .pr-add select { min-width: 0; width: 100%; box-sizing: border-box; }
+.pr-cols > * { min-width: 0; }
+.pr-detail select { max-width: 100%; }
 .pr-detail h4, .pr-detail h5 { margin: 12px 0 6px; }
 .pr-detail h4 { margin-top: 0; }
 .pr-team { padding: 10px 12px; margin: 8px 0; border: 1px solid var(--raised); border-radius: 8px; display: grid; gap: 8px; }
@@ -463,3 +466,15 @@ button.stat { background: none; border: 0; padding: 0; cursor: pointer; }
 .ctx-menu { position: fixed; margin: 0; padding: 4px; list-style: none; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-pop); min-width: 190px; }
 .ctx-menu button { display: block; width: 100%; text-align: left; background: none; padding: 6px 10px; }
 .ctx-menu button:hover:not(:disabled) { background: var(--hover); }
+
+/* People & access (docs/OVERHAUL-PLAN.md section 8) */
+.people-tabs { margin: 0 0 4px; }
+.access-grid-wrap { overflow-x: auto; }
+.access-grid, .audit-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.access-grid th, .access-grid td, .audit-table th, .audit-table td { border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.2)); padding: 6px 8px; text-align: left; vertical-align: top; }
+.access-grid thead th, .audit-table thead th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.access-grid tbody th { font-weight: 500; white-space: nowrap; }
+.access-grid td { min-width: 140px; }
+.access-chip { display: inline-flex; gap: 4px; align-items: center; margin: 0 4px 4px 0; }
+.access-chip .link { padding: 0 2px; }
+.access-add { width: 44px; padding: 2px 4px; }
