@@ -92,7 +92,20 @@ const api: CadrelApi = {
     requestApproval: (i) => studioCall('shell:work:call', 'requestApproval', i),
     respond: (id, response, reason) => studioCall('shell:work:call', 'respond', id, response, reason),
     withdraw: (id) => studioCall('shell:work:call', 'withdraw', id),
-    recordDecision: (i) => studioCall('shell:work:call', 'record', i)
+    recordDecision: (i) => studioCall('shell:work:call', 'record', i),
+    setStatus: (id, status) => studioCall('shell:work:call', 'setStatus', id, status),
+    detail: (id) => studioCall('shell:work:call', 'detail', id),
+    checklists: (ids) => studioCall('shell:work:call', 'checklists', ids),
+    comment: (i) => studioCall('shell:work:call', 'comment', i),
+    editComment: (id, body) => studioCall('shell:work:call', 'editComment', id, body),
+    deleteComment: (id) => studioCall('shell:work:call', 'deleteComment', id),
+    addCheck: (taskId, text) => studioCall('shell:work:call', 'addCheck', taskId, text),
+    setCheck: (id, patch) => studioCall('shell:work:call', 'setCheck', id, patch),
+    removeCheck: (id) => studioCall('shell:work:call', 'removeCheck', id),
+    watch: (taskId, on) => studioCall('shell:work:call', 'watch', taskId, on),
+    notifications: (f) => studioCall('shell:work:call', 'notifications', f),
+    unreadCount: () => studioCall('shell:work:call', 'unreadCount'),
+    markRead: (ids) => studioCall('shell:work:call', 'markRead', ids)
   },
   editing: {
     state: () => studioCall('shell:editing:state'),

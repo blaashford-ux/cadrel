@@ -478,3 +478,56 @@ button.stat { background: none; border: 0; padding: 0; cursor: pointer; }
 .access-chip { display: inline-flex; gap: 4px; align-items: center; margin: 0 4px 4px 0; }
 .access-chip .link { padding: 0 2px; }
 .access-add { width: 44px; padding: 2px 4px; }
+
+/* The Planner (docs/OVERHAUL-PLAN.md section 7) */
+.planner.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
+.planner-main { min-width: 0; }
+.planner-top { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.new-task input { width: 260px; }
+.planner-filters { flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.planner-filters input[type='search'] { width: 180px; }
+.planner-filters .grow { flex: 1; }
+.board { display: grid; gap: 14px; }
+.lane-name { margin: 4px 0 6px; font-size: 13px; }
+.board-cols { display: grid; grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 10px; overflow-x: auto; }
+.board-col { background: var(--shell); border-radius: 10px; padding: 8px; min-height: 90px; display: flex; flex-direction: column; gap: 6px; border: 2px solid transparent; }
+.board-col.over { border-color: var(--accent); }
+.board-col h5 { margin: 0 0 2px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.board-card { background: var(--panel); border-radius: 8px; padding: 8px 10px; box-shadow: 0 1px 2px rgba(2, 8, 12, 0.18); cursor: grab; border-left: 3px solid transparent; }
+.board-card.prio-urgent { border-left-color: #c0392b; }
+.board-card.prio-high { border-left-color: #d68910; }
+.board-card.prio-low { opacity: 0.85; }
+.board-open { background: none; padding: 0; text-align: left; font-weight: 500; color: var(--fg); width: 100%; }
+.board-card .prio { font-size: 11px; }
+.card-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.avatar-dot { margin-left: auto; width: 22px; height: 22px; border-radius: 50%; background: var(--raised); display: inline-grid; place-items: center; font-size: 10px; font-weight: 600; }
+.quick-add { align-self: flex-start; }
+.task-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.task-table th, .task-table td { border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.2)); padding: 5px 8px; text-align: left; vertical-align: middle; }
+.task-table th .link { color: var(--muted); font-weight: 600; }
+.bulk-bar { gap: 8px; padding: 6px 10px; background: var(--shell); border-radius: 8px; margin-bottom: 8px; }
+.task-panel { position: sticky; top: 0; max-height: calc(100vh - 100px); overflow-y: auto; background: var(--panel); border-radius: 12px; padding: 14px 16px; box-shadow: 0 2px 10px rgba(2, 8, 12, 0.2); }
+.task-panel h4 { margin: 14px 0 6px; font-size: 13px; }
+.tk-head { display: flex; justify-content: space-between; align-items: center; }
+.tk-head .link { font-size: 18px; }
+.tk-title { width: 100%; font-size: 17px; font-weight: 600; margin: 6px 0; box-sizing: border-box; }
+.tk-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.tk-fields label { display: grid; gap: 2px; font-size: 12px; color: var(--muted); }
+.tk-fields label.wide { grid-column: 1 / -1; }
+.tk-fields input, .tk-fields select, .task-panel textarea { width: 100%; box-sizing: border-box; min-width: 0; }
+.tk-checklist li, .tk-subtasks li { display: flex; align-items: center; gap: 6px; }
+.tk-checklist .done { text-decoration: line-through; color: var(--muted); }
+.tk-watch { margin-top: 10px; gap: 8px; }
+.tk-comment { padding: 6px 0; }
+.tk-body { margin: 2px 0; white-space: pre-wrap; }
+.tk-replies { margin-left: 18px; border-left: 2px solid var(--raised); padding-left: 10px; }
+.tk-activity li { padding: 1px 0; }
+.mention-box { position: relative; display: grid; gap: 6px; margin: 6px 0; }
+.mention-offers { position: absolute; z-index: 5; top: 74px; left: 8px; list-style: none; margin: 0; padding: 4px; background: var(--panel); border-radius: 8px; box-shadow: 0 2px 10px rgba(2, 8, 12, 0.25); }
+.mention-offers button { background: none; width: 100%; text-align: left; padding: 4px 10px; }
+.mention-offers button:hover { background: var(--raised); }
+.rail-btn { position: relative; }
+.rail-badge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #c0392b; color: #fff; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
+.inbox-list li { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.15)); }
+.inbox-list li.unread .link { font-weight: 600; }
+.inbox-list li.read { opacity: 0.75; }

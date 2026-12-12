@@ -13,7 +13,11 @@ import type { StudioService } from './studio';
 export class WorkError extends Error {}
 
 /** The changes the pages may ask for, by name. A list, so inherited names such as `constructor` are not reachable. */
-export const WORK_CALL_NAMES = ['createTask', 'updateTask', 'setState', 'addDependency', 'removeDependency', 'requestApproval', 'respond', 'withdraw', 'record'] as const;
+export const WORK_CALL_NAMES = [
+  'createTask', 'updateTask', 'setState', 'addDependency', 'removeDependency', 'requestApproval', 'respond', 'withdraw', 'record',
+  // the Planner (docs/OVERHAUL-PLAN.md section 7)
+  'setStatus', 'detail', 'checklists', 'comment', 'editComment', 'deleteComment', 'addCheck', 'setCheck', 'removeCheck', 'watch', 'notifications', 'unreadCount', 'markRead'
+] as const;
 const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record']);
 
 export class ProjectWork {
@@ -94,21 +98,22 @@ export class ProjectWork {
     try {
       return await this.mineOf();
     } catch (e) {
-      if (e instanceof PermissionDenied) return { available: false, tasks: [], approvals: [] };
+      if (e instanceof PermissionDenied) return { available: false, tasks: [], approvals: [], reviews: [] };
       throw e;
     }
   }
 
   private async mineOf(): Promise<MineState> {
     const work = this.people.work;
-    if (!work) return { available: false, tasks: [], approvals: [] };
+    if (!work) return { available: false, tasks: [], approvals: [], reviews: [] };
     const tree = await this.tree();
     const name = (id: string) => getProject(tree, id)?.name ?? '(removed project)';
-    const [tasks, approvals] = await Promise.all([work.tasks({ assigneeId: this.people.me }), work.waitingForMe()]);
+    const [tasks, approvals, reviewing] = await Promise.all([work.tasks({ assigneeId: this.people.me }), work.waitingForMe(), work.tasks({ reviewerId: this.people.me })]);
     return {
       available: true,
       tasks: tasks.filter((t) => getProject(tree, t.projectId)).map((t) => ({ ...t, projectName: name(t.projectId) })),
-      approvals: approvals.filter((a) => getProject(tree, a.projectId)).map((a) => ({ ...a, projectName: name(a.projectId) }))
+      approvals: approvals.filter((a) => getProject(tree, a.projectId)).map((a) => ({ ...a, projectName: name(a.projectId) })),
+      reviews: reviewing.filter((t) => t.status === 'in_review' && getProject(tree, t.projectId)).map((t) => ({ ...t, projectName: name(t.projectId) }))
     };
   }
 

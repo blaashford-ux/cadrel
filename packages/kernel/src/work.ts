@@ -11,6 +11,7 @@
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
+import { notifyStmts, watchStmts } from './notify';
 
 export type WorkCode = 'invalid' | 'exists' | 'not-found' | 'conflict' | 'blocked';
 export class WorkError extends Error {
@@ -56,6 +57,20 @@ export type TaskKind = (typeof TASK_KINDS)[number];
 export const TASK_STATES = ['open', 'done', 'cancelled'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
+/**
+ * Where a task is (docs/OVERHAUL-PLAN.md section 7). To do, In progress, In review and Blocked are open; Done and Cancelled close it. `state`
+ * is kept as the open/done/cancelled view of the status, so everything that reads `state` keeps working.
+ */
+export const TASK_STATUSES = ['todo', 'in_progress', 'in_review', 'blocked', 'done', 'cancelled'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export const TASK_STATUS_NAMES: Record<TaskStatus, string> = { todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', done: 'Done', cancelled: 'Cancelled' };
+export const stateOfStatus = (s: TaskStatus): TaskState => (s === 'done' ? 'done' : s === 'cancelled' ? 'cancelled' : 'open');
+export const TASK_PRIORITIES = ['urgent', 'high', 'normal', 'low'] as const;
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+/** The parallel lines of work on a Book (section 5): the manuscript, the cover, beta reading, marketing. */
+export const TASK_TRACKS = ['manuscript', 'cover', 'beta', 'marketing'] as const;
+export type TaskTrack = (typeof TASK_TRACKS)[number];
+
 export interface TaskRecord {
   id: string;
   projectId: string;
@@ -66,6 +81,19 @@ export interface TaskRecord {
   /** 2026-11-30, or null. A deadline always has one. */
   due: string | null;
   state: TaskState;
+  status: TaskStatus;
+  priority: TaskPriority;
+  /** When work should start, 2026-11-30, or null. */
+  start: string | null;
+  estimateDays: number | null;
+  phase: string | null;
+  track: TaskTrack | null;
+  /** The task this is a subtask of (one level only), or null. */
+  parentId: string | null;
+  reporterId: string | null;
+  /** Who reviews it when it is In review. */
+  reviewerId: string | null;
+  labels: string[];
   doneAt: string | null;
   /** The tasks that must be done first. */
   dependsOn: string[];
@@ -73,13 +101,23 @@ export interface TaskRecord {
   createdBy: string;
   updatedAt: string;
 }
-interface TaskRow extends Omit<TaskRecord, 'dependsOn'> {}
-const TASK_COLS = 'id, project_id AS projectId, kind, title, notes, assignee_id AS assigneeId, due, state, done_at AS doneAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt';
+interface TaskRow extends Omit<TaskRecord, 'dependsOn' | 'labels' | 'status'> { status: TaskStatus | null }
+const TASK_COLS = 'id, project_id AS projectId, kind, title, notes, assignee_id AS assigneeId, due, state, status, priority, start, estimate_days AS estimateDays, phase, track, parent_id AS parentId, reporter_id AS reporterId, reviewer_id AS reviewerId, done_at AS doneAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt';
 
 async function withDeps(db: Db, rows: TaskRow[]): Promise<TaskRecord[]> {
   if (!rows.length) return [];
-  const deps = await db.all<{ taskId: string; dependsOnId: string }>('SELECT task_id AS taskId, depends_on_id AS dependsOnId FROM task_dependency');
-  return rows.map((r) => ({ ...r, dependsOn: deps.filter((d) => d.taskId === r.id).map((d) => d.dependsOnId).sort() }));
+  const [deps, labels] = await Promise.all([
+    db.all<{ taskId: string; dependsOnId: string }>('SELECT task_id AS taskId, depends_on_id AS dependsOnId FROM task_dependency'),
+    db.all<{ taskId: string; label: string }>('SELECT task_id AS taskId, label FROM task_label')
+  ]);
+  return rows.map((r) => ({
+    ...r,
+    // A task made before statuses reads as To do, Done or Cancelled from its state.
+    status: r.status ?? (r.state === 'open' ? 'todo' : r.state),
+    priority: r.priority ?? 'normal',
+    labels: labels.filter((l) => l.taskId === r.id).map((l) => l.label).sort(),
+    dependsOn: deps.filter((d) => d.taskId === r.id).map((d) => d.dependsOnId).sort()
+  }));
 }
 
 export async function getTask(db: Db, c: Pick<Ctx, 'studioId'>, taskId: string): Promise<TaskRecord | null> {
@@ -92,6 +130,7 @@ export interface TaskFilter {
   /** A project and everything under it (the caller expands the tree). */
   projectIds?: string[];
   assigneeId?: string;
+  reviewerId?: string;
   state?: TaskState | 'any';
   kind?: TaskKind;
   /** Open and due before this date (2026-11-30): what is late. */
@@ -107,6 +146,7 @@ export async function listTasks(db: Db, c: Pick<Ctx, 'studioId'>, f: TaskFilter 
     params.push(...f.projectIds);
   }
   if (f.assigneeId) (where.push('assignee_id = ?'), params.push(f.assigneeId));
+  if (f.reviewerId) (where.push('reviewer_id = ?'), params.push(f.reviewerId));
   if (f.kind) (where.push('kind = ?'), params.push(f.kind));
   const state = f.state ?? 'open';
   if (state !== 'any') (where.push('state = ?'), params.push(state));
@@ -122,37 +162,116 @@ export interface NewTask {
   due?: string | null;
   kind?: TaskKind;
   dependsOn?: string[];
+  status?: TaskStatus;
+  priority?: TaskPriority;
+  start?: string | null;
+  estimateDays?: number | null;
+  phase?: string | null;
+  track?: TaskTrack | null;
+  parentId?: string | null;
+  reviewerId?: string | null;
+  labels?: string[];
 }
+const oneOf = <T extends string>(v: unknown, list: readonly T[], what: string): T => ((list as readonly unknown[]).includes(v) ? (v as T) : fail('invalid', `${what} is one of: ${list.join(', ')}.`));
+const estimate = (v: unknown): number | null => {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 1000 ? Math.round(n * 10) / 10 : fail('invalid', 'An estimate is a number of days, 0 to 1000.');
+};
+/** Labels: trimmed, lower-case, no repeats, at most 20 of 40 characters each. */
+export function cleanLabels(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) return fail('invalid', 'Labels are a list.');
+  const out = [...new Set(v.map((x) => (typeof x === 'string' ? x.trim().toLowerCase().replace(/\s+/g, ' ') : '')).filter(Boolean))];
+  if (out.some((l) => l.length > 40)) fail('invalid', 'A label is 40 characters at most.');
+  return out.length > 20 ? fail('invalid', 'A task has 20 labels at most.') : out.sort();
+}
+/** A subtask's parent: in the same project, not itself a subtask (one level only). */
+async function checkParent(db: Db, c: Pick<Ctx, 'studioId'>, projectId: string, parentId: string | null | undefined, self?: string): Promise<string | null> {
+  if (!parentId) return null;
+  if (parentId === self) fail('invalid', 'A task cannot be its own subtask.');
+  const p = (await getTask(db, c, parentId)) ?? fail('not-found', 'The task it would go under is not there.');
+  if (p.projectId !== projectId) fail('invalid', 'A subtask belongs to the same Series or Book as its task.');
+  if (p.parentId) fail('invalid', 'Subtasks go one level deep: that task is already a subtask.');
+  if (self && (await db.first('SELECT 1 AS x FROM task WHERE parent_id = ? LIMIT 1', [self]))) fail('invalid', 'A task with subtasks cannot become a subtask.');
+  return parentId;
+}
+const labelStmts = (taskId: string, labels: string[]) => [{ sql: 'DELETE FROM task_label WHERE task_id = ?', params: [taskId] }, ...labels.map((l) => ({ sql: 'INSERT INTO task_label (task_id, label) VALUES (?, ?)', params: [taskId, l] }))];
+
 export async function createTask(db: Db, c: Ctx, input: NewTask): Promise<TaskRecord> {
   const kind = input?.kind ?? 'task';
   if (!(TASK_KINDS as readonly string[]).includes(kind)) fail('invalid', 'A task is a task or a deadline.');
   const due = cleanDate(input?.due, 'A due date');
   if (kind === 'deadline' && !due) fail('invalid', 'A deadline needs a date.');
+  const projectId = id(input?.projectId, 'A project');
+  const status = input?.status === undefined ? 'todo' : oneOf(input.status, TASK_STATUSES, 'A status');
+  if (stateOfStatus(status) !== 'open') fail('invalid', 'A new task starts open.');
+  const priority = input?.priority === undefined ? 'normal' : oneOf(input.priority, TASK_PRIORITIES, 'A priority');
+  const track = input?.track ? oneOf(input.track, TASK_TRACKS, 'A track') : null;
+  const start = cleanDate(input?.start, 'A start date');
+  const phase = text(input?.phase ?? '', 'A phase', 60, false) || null;
+  const parentId = await checkParent(db, c, projectId, input?.parentId);
+  const labels = cleanLabels(input?.labels);
   const taskId = newRecordId();
   const deps = [...new Set(input?.dependsOn ?? [])];
   for (const d of deps) if (!(await getTask(db, c, d))) fail('not-found', 'A task it depends on is not there.');
+  const title = text(input?.title, 'A title', 200);
+  const assigneeId = input?.assigneeId || null;
+  const reviewerId = input?.reviewerId || null;
   await write(db, [
-    { sql: 'INSERT INTO task (id, studio_id, project_id, kind, title, notes, assignee_id, due, state, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', params: [taskId, c.studioId, id(input?.projectId, 'A project'), kind, text(input?.title, 'A title', 200), text(input?.notes, 'Notes', 5000, false), input?.assigneeId || null, due, 'open', c.now, c.actor, c.now, c.actor] },
+    { sql: 'INSERT INTO task (id, studio_id, project_id, kind, title, notes, assignee_id, due, state, status, priority, start, estimate_days, phase, track, parent_id, reporter_id, reviewer_id, created_at, created_by, updated_at, updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', params: [taskId, c.studioId, projectId, kind, title, text(input?.notes, 'Notes', 20000, false), assigneeId, due, 'open', status, priority, start, estimate(input?.estimateDays), phase, track, parentId, c.actor, reviewerId, c.now, c.actor, c.now, c.actor] },
     ...deps.map((d) => ({ sql: 'INSERT INTO task_dependency (task_id, depends_on_id) VALUES (?, ?)', params: [taskId, d] })),
-    audit(c, 'task.create', taskId, { projectId: input.projectId, kind, assigneeId: input.assigneeId ?? null, due })
+    ...labels.map((l) => ({ sql: 'INSERT INTO task_label (task_id, label) VALUES (?, ?)', params: [taskId, l] })),
+    ...watchStmts(taskId, [c.actor, assigneeId]),
+    ...notifyStmts(c, [assigneeId], 'assigned', taskId, `assigned you “${title}”`),
+    audit(c, 'task.create', taskId, { projectId, kind, assigneeId, due, parentId })
   ], 'That task already exists.');
   return (await getTask(db, c, taskId))!;
 }
 
-export interface TaskPatch { title?: string; notes?: string; assigneeId?: string | null; due?: string | null }
+export interface TaskPatch {
+  title?: string;
+  notes?: string;
+  assigneeId?: string | null;
+  due?: string | null;
+  priority?: TaskPriority;
+  start?: string | null;
+  estimateDays?: number | null;
+  phase?: string | null;
+  track?: TaskTrack | null;
+  parentId?: string | null;
+  reviewerId?: string | null;
+  labels?: string[];
+}
 export async function updateTask(db: Db, c: Ctx, taskId: string, patch: TaskPatch): Promise<TaskRecord> {
   const t = (await getTask(db, c, taskId)) ?? fail('not-found', 'That task is not there.');
   if (t.state !== 'open') fail('conflict', 'Only an open task can be changed. Reopen it first.');
+  const p = patch ?? {};
   const next = {
-    title: patch.title === undefined ? t.title : text(patch.title, 'A title', 200),
-    notes: patch.notes === undefined ? t.notes : text(patch.notes, 'Notes', 5000, false),
-    assigneeId: patch.assigneeId === undefined ? t.assigneeId : patch.assigneeId || null,
-    due: patch.due === undefined ? t.due : cleanDate(patch.due, 'A due date')
+    title: p.title === undefined ? t.title : text(p.title, 'A title', 200),
+    notes: p.notes === undefined ? t.notes : text(p.notes, 'Notes', 20000, false),
+    assigneeId: p.assigneeId === undefined ? t.assigneeId : p.assigneeId || null,
+    due: p.due === undefined ? t.due : cleanDate(p.due, 'A due date'),
+    priority: p.priority === undefined ? t.priority : oneOf(p.priority, TASK_PRIORITIES, 'A priority'),
+    start: p.start === undefined ? t.start : cleanDate(p.start, 'A start date'),
+    estimateDays: p.estimateDays === undefined ? t.estimateDays : estimate(p.estimateDays),
+    phase: p.phase === undefined ? t.phase : text(p.phase ?? '', 'A phase', 60, false) || null,
+    track: p.track === undefined ? t.track : p.track ? oneOf(p.track, TASK_TRACKS, 'A track') : null,
+    parentId: p.parentId === undefined ? t.parentId : await checkParent(db, c, t.projectId, p.parentId, taskId),
+    reviewerId: p.reviewerId === undefined ? t.reviewerId : p.reviewerId || null
   };
   if (t.kind === 'deadline' && !next.due) fail('invalid', 'A deadline needs a date.');
+  if (next.start && next.due && next.start > next.due) fail('invalid', 'A task cannot start after it is due.');
+  const labels = p.labels === undefined ? null : cleanLabels(p.labels);
+  const reassigned = next.assigneeId !== t.assigneeId ? next.assigneeId : null;
+  const newReviewer = next.reviewerId !== t.reviewerId && t.status === 'in_review' ? next.reviewerId : null;
   await write(db, [
-    { sql: 'UPDATE task SET title = ?, notes = ?, assignee_id = ?, due = ?, updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?', params: [next.title, next.notes, next.assigneeId, next.due, c.now, c.actor, taskId, c.studioId] },
-    audit(c, 'task.update', taskId, patch)
+    { sql: 'UPDATE task SET title = ?, notes = ?, assignee_id = ?, due = ?, priority = ?, start = ?, estimate_days = ?, phase = ?, track = ?, parent_id = ?, reviewer_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?', params: [next.title, next.notes, next.assigneeId, next.due, next.priority, next.start, next.estimateDays, next.phase, next.track, next.parentId, next.reviewerId, c.now, c.actor, taskId, c.studioId] },
+    ...(labels ? labelStmts(taskId, labels) : []),
+    ...watchStmts(taskId, [reassigned]),
+    ...notifyStmts(c, [reassigned], 'assigned', taskId, `assigned you “${next.title}”`),
+    ...notifyStmts(c, [newReviewer], 'review', taskId, `asked you to review “${next.title}”`),
+    audit(c, 'task.update', taskId, p)
   ], 'That task already exists.');
   return (await getTask(db, c, taskId))!;
 }
@@ -162,13 +281,36 @@ export async function setTaskState(db: Db, c: Ctx, taskId: string, state: TaskSt
   if (!(TASK_STATES as readonly string[]).includes(state)) fail('invalid', 'A task is open, done or cancelled.');
   const t = (await getTask(db, c, taskId)) ?? fail('not-found', 'That task is not there.');
   if (t.state === state) return t;
-  if (state === 'done') {
+  return setTaskStatus(db, c, taskId, state === 'open' ? 'todo' : state);
+}
+
+/**
+ * Moves a task to a status (the Board's columns). Done is refused while something it depends on is open. In review tells the reviewer; Done
+ * tells the people watching it and whoever was waiting on it.
+ */
+export async function setTaskStatus(db: Db, c: Ctx, taskId: string, status: TaskStatus): Promise<TaskRecord> {
+  oneOf(status, TASK_STATUSES, 'A status');
+  const t = (await getTask(db, c, taskId)) ?? fail('not-found', 'That task is not there.');
+  if (t.status === status) return t;
+  const state = stateOfStatus(status);
+  if (status === 'done') {
     const waiting = (await Promise.all(t.dependsOn.map((d) => getTask(db, c, d)))).filter((d): d is TaskRecord => !!d && d.state === 'open');
     if (waiting.length) fail('blocked', `Waiting on: ${waiting.map((w) => w.title).join(', ')}.`, waiting.map((w) => w.title));
   }
+  const tell: { sql: string; params: unknown[] }[] = [];
+  if (status === 'in_review') tell.push(...notifyStmts(c, [t.reviewerId], 'review', taskId, `asked you to review “${t.title}”`));
+  if (status === 'done') {
+    const watchers = (await db.all<{ personId: string }>('SELECT person_id AS personId FROM task_watcher WHERE task_id = ?', [taskId])).map((w) => w.personId);
+    tell.push(...notifyStmts(c, watchers, 'done', taskId, `finished “${t.title}”`));
+    const after = await db.all<{ id: string; title: string; assigneeId: string | null }>("SELECT t.id, t.title, t.assignee_id AS assigneeId FROM task_dependency d JOIN task t ON t.id = d.task_id WHERE d.depends_on_id = ? AND t.state = 'open'", [taskId]);
+    for (const a of after) tell.push(...notifyStmts(c, [a.assigneeId], 'unblocked', a.id, `finished “${t.title}”, which “${a.title}” was waiting on`));
+  }
+  if (status === 'blocked' || (t.status === 'in_review' && state === 'open')) tell.push(...notifyStmts(c, [t.assigneeId], 'status', taskId, `moved “${t.title}” to ${TASK_STATUS_NAMES[status]}`));
+  const action = state !== t.state ? `task.${state === 'open' ? 'reopen' : state}` : 'task.status';
   await db.batch([
-    { sql: 'UPDATE task SET state = ?, done_at = ?, updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?', params: [state, state === 'done' ? c.now : null, c.now, c.actor, taskId, c.studioId] },
-    audit(c, `task.${state === 'open' ? 'reopen' : state}`, taskId, { from: t.state })
+    { sql: 'UPDATE task SET state = ?, status = ?, done_at = ?, updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?', params: [state, status, state === 'done' ? (t.state === 'done' ? t.doneAt : c.now) : null, c.now, c.actor, taskId, c.studioId] },
+    ...tell,
+    audit(c, action, taskId, { from: t.status, to: status })
   ]);
   return (await getTask(db, c, taskId))!;
 }

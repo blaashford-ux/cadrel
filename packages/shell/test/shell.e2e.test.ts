@@ -88,7 +88,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('opens on Home with the rail, real data from both modules, and the capture server already listening', async () => {
     const { app, shell } = await launch();
     expect(await shell.title()).toBe('Cadrel');
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Inbox', 'Profile', 'Settings']);
     await shell.getByRole('heading', { level: 2 }).waitFor();
     // No series yet; Market's server is up even though its page was never opened.
     await shell.getByText('Start your first series').waitFor();
@@ -145,7 +145,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await shell.locator('.series-name').innerText()).toBe('Dragon Rider');
     await waitFor(async () => (await tabs()).join('|') === 'Series|Book 1|Book 2', 'the Book tabs');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
     // Every module view has the read-only bridge and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
     const seen: Record<string, Page> = {};
@@ -410,9 +410,11 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Planner: only the Project's Books and tasks.
     await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
-    await shell.getByRole('region', { name: 'Pipeline' }).waitFor();
-    const pipeline = () => shell.getByRole('region', { name: 'Pipeline' }).innerText();
-    await waitFor(async () => (await pipeline()).includes('Book 2: Ash'), 'the pipeline');
+    await shell.getByRole('region', { name: 'Board' }).waitFor();
+    expect(await shell.getByRole('region', { name: 'Board' }).innerText()).not.toContain('Crown timeline');
+    await shell.getByRole('tab', { name: 'Stages' }).click();
+    const pipeline = () => shell.getByRole('region', { name: 'Stages' }).innerText();
+    await waitFor(async () => (await pipeline()).includes('Book 2: Ash'), 'the stages');
     expect(await pipeline()).not.toContain('Lost Book');
     await shell.getByRole('tab', { name: 'Calendar' }).click();
     await shell.getByText('Revise chapter 4').first().waitFor();
@@ -430,6 +432,50 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect((await shell.locator('.project-list li').first().innerText())).toContain('The Lost King');
     expect((await shell.locator('.project-list li').first().innerText())).toContain('last open');
     await app.close();
+  }, 150_000);
+
+  it('Planner: a task on the Board opens in a panel; a status, a checklist item and a comment are saved; a subtask hangs under it; one’s own changes never land in one’s Inbox; it all survives a restart', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'planner-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'planner-data-'));
+    const { app, shell } = await launch({ home: h, userData: ud });
+    const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
+    const mk = (o: Record<string, unknown>) => call<{ id: string }>('manage.create', { template: null, ...o });
+    const dragon = await mk({ name: 'Dragon Rider', kind: 'Series' });
+    const ash = await mk({ name: 'Book 2: Ash', parentId: dragon.id, kind: 'Book' });
+    await call('scope.set', { project: dragon.id, book: ash.id });
+    await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
+    await shell.getByLabel('New task').fill('Write the blurb');
+    await shell.getByRole('button', { name: 'Add task' }).click();
+    const panel = shell.locator('.task-panel');
+    await panel.waitFor();
+    expect(await panel.getAttribute('aria-label')).toBe('Task: Write the blurb');
+    await panel.getByLabel('Status').selectOption('in_progress');
+    await shell.locator('.board-col[aria-label^="In progress, 1"]').waitFor();
+    await panel.getByLabel('Add a checklist item').fill('Hook in the first line');
+    await panel.getByRole('button', { name: 'Add' }).nth(1).click();
+    await panel.getByText('Hook in the first line').waitFor();
+    await panel.getByLabel('Add a subtask').fill('Ask two readers');
+    await panel.getByRole('button', { name: 'Add' }).first().click();
+    await panel.getByRole('button', { name: 'Ask two readers' }).waitFor();
+    await panel.getByLabel('Comment', { exact: true }).fill('First draft is in the notes.');
+    await panel.getByRole('button', { name: 'Comment', exact: true }).click();
+    await panel.locator('.tk-comment', { hasText: 'First draft is in the notes.' }).waitFor();
+    await waitFor(async () => (await shell.locator('.board-card', { hasText: 'Write the blurb' }).innerText()).includes('☑ 0/1'), 'the card to show its checklist');
+    expect(await shell.locator('.board-card', { hasText: 'Write the blurb' }).innerText()).toContain('⊟ 0/1');
+
+    // What one does oneself is never a notification: the Inbox is empty and the rail shows no count.
+    expect(await call<number>('work.unreadCount')).toBe(0);
+    await shell.evaluate(() => (window as any).cadrel.navigate('inbox'));
+    await shell.getByText(/Nothing here\. When someone assigns you a task/).waitFor();
+    expect(await shell.locator('.rail-badge').count()).toBe(0);
+    await app.close();
+
+    // The list of what the panel saved survives a restart.
+    const again = await launch({ home: h, userData: ud });
+    await again.shell.evaluate(() => (window as any).cadrel.navigate('planner'));
+    await again.shell.getByRole('tab', { name: 'List' }).click();
+    await again.shell.locator('.task-table', { hasText: 'Write the blurb' }).waitFor();
+    await again.app.close();
   }, 150_000);
 
   it('the Dashboard shows a project made in Write', async () => {

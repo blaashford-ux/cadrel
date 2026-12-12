@@ -4,12 +4,12 @@ import type { ThemeSource } from './theme';
 import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
 /** The places the rail can go. Home and Dashboard are drawn by the shell; the rest are modules in their own views. */
-export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'profile', 'settings'] as const;
+export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
 export type ModuleId = 'write' | 'market' | 'finance';
 export const isPage = (v: unknown): v is Page => typeof v === 'string' && (PAGES as readonly string[]).includes(v);
@@ -811,6 +811,8 @@ export interface MineState {
   available: boolean;
   tasks: OnProject<TaskRecord>[];
   approvals: OnProject<ApprovalRecord>[];
+  /** Tasks In review that name this person as their reviewer. */
+  reviews: OnProject<TaskRecord>[];
 }
 /** The files of the Studio: the working folder, and every file's state for this person on this computer. */
 export type VaultState =
@@ -1182,6 +1184,26 @@ export interface WorkApi {
   withdraw(id: string): Promise<ApprovalRecord>;
   /** Adds to the ledger. Entries are never changed; `supersedes` replaces an earlier one. */
   recordDecision(i: { projectId?: string | null; title: string; context?: string; outcome: string; supersedes?: string | null }): Promise<DecisionRecord>;
+  // ---- the Planner (docs/OVERHAUL-PLAN.md section 7) ----
+  /** Moves a task to a status. Its reviewer may answer a review (Done, or back to In progress / To do) without owning it. */
+  setStatus(id: string, status: TaskStatus): Promise<TaskRecord>;
+  /** Comments, checklist, watchers and what has happened to it. */
+  detail(id: string): Promise<{ comments: TaskComment[]; checklist: CheckItem[]; watchers: string[]; activity: TaskActivity[] }>;
+  /** Checklist progress by task, for cards. */
+  checklists(ids: string[]): Promise<Record<string, { done: number; total: number }>>;
+  comment(i: { taskId: string; body: string; parentId?: string | null }): Promise<TaskComment>;
+  editComment(id: string, body: string): Promise<TaskComment>;
+  deleteComment(id: string): Promise<void>;
+  addCheck(taskId: string, text: string): Promise<CheckItem>;
+  setCheck(id: string, patch: { text?: string; done?: boolean }): Promise<CheckItem>;
+  removeCheck(id: string): Promise<void>;
+  /** Watch a task (or stop); returns who watches it. */
+  watch(taskId: string, on: boolean): Promise<string[]>;
+  /** One's own notifications, newest first. */
+  notifications(f?: { unread?: boolean; limit?: number }): Promise<NotificationRecord[]>;
+  unreadCount(): Promise<number>;
+  /** These, or all of them. */
+  markRead(ids?: string[] | null): Promise<void>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */

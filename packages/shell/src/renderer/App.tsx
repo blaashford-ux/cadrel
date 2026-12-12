@@ -13,6 +13,7 @@ import { ArtPage } from './Art';
 import { PreflightPage } from './Preflight';
 import { LaunchPage } from './Launch';
 import { Planner } from './Planner';
+import { Inbox, INBOX_CHANGED } from './Inbox';
 import { Files } from './Files';
 import { Dashboard } from './Dashboard';
 import { Home } from './Home';
@@ -28,9 +29,9 @@ import { useScope } from './useScope';
 import { viewScopeOf } from '@cadrel/kernel';
 
 const api = window.cadrel;
-const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', profile: 'Profile', settings: 'Settings' };
+const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
 /** Pages the shell draws itself (the rest are modules in their own views). */
-const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'profile', 'settings']);
+const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings']);
 const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 const NEEDS_OVERVIEW = new Set<Page>(['home', 'overview', 'projects', 'dashboard']);
 const NEEDS_STUDIO = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files']);
@@ -63,6 +64,16 @@ export function App() {
     }
   });
   const studio = useStudio(NEEDS_STUDIO.has(page), page);
+  // The Inbox's badge: counted when the page changes, when the window comes back, when the Inbox reads something, and every minute.
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    const count = () => void window.cadrel.work.unreadCount().then(setUnread, () => undefined);
+    count();
+    const t = window.setInterval(count, 60_000);
+    window.addEventListener('focus', count);
+    window.addEventListener(INBOX_CHANGED, count);
+    return () => (window.clearInterval(t), window.removeEventListener('focus', count), window.removeEventListener(INBOX_CHANGED, count));
+  }, [page]);
   const studios = useStudios();
   const [isAdmin, setIsAdmin] = useState(false);
   const [update, setUpdate] = useState<UpdateStatus | null>(null);
@@ -145,7 +156,7 @@ export function App() {
   const bar = inSeries && scope?.project ? scope : null;
   return (
     <div className={`shell${rounded ? ' rounded' : ''}${win?.overlay ? ' has-controls' : ''}${bar ? ' in-series' : ''}`}>
-      <Rail page={page} onGo={go} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
+      <Rail page={page} onGo={go} unread={unread} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
       <div className="workspace">
       {bar && <SeriesBar scope={bar} onGo={go} overlay={!!win?.overlay} />}
       <main className={`content${own ? '' : ' hidden'}`} aria-label={TITLES[page]}>
@@ -176,6 +187,7 @@ export function App() {
           {page === 'assistants' && <Assistants />}
           {page === 'admin' && <Admin />}
           {page === 'people' && <People />}
+          {page === 'inbox' && <Inbox onUnread={setUnread} />}
           {page === 'profile' && <Profile />}
           {page === 'settings' && <Settings />}
         </div>

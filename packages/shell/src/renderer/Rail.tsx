@@ -61,13 +61,14 @@ const ASSISTANTS: Item = { page: 'assistants', label: 'Extensions', icon: svg('M
 const ADMIN: Item = { page: 'admin', label: 'Admin', icon: svg('M12 3 4.5 6v5.5c0 4.4 3.1 8.1 7.5 9.5 4.4-1.4 7.5-5.1 7.5-9.5V6L12 3Zm-3 9 2.2 2.2L15.5 9.8') };
 const PEOPLE: Item = { page: 'people', label: 'People & access', icon: svg('M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5.5 8c0-3 2.4-5 5.5-5s5.5 2 5.5 5M16.5 11a2.5 2.5 0 1 0 0-5M17 14.2c2 .4 3.5 2 3.5 4.8') };
 const READ: Item = { page: 'read', label: 'Read', icon: svg('M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5V5.5ZM12 6v13.5') };
+const INBOX: Item = { page: 'inbox', label: 'Inbox', icon: svg('M4 13h4l1.5 3h5L16 13h4M5.5 5h13L21 13v5.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V13Z') };
 const SETTINGS: Item = { page: 'settings', label: 'Settings', icon: svg('M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 13.5a7.7 7.7 0 0 0 0-3l1.9-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-.9-2 3.4L4.6 10.5a7.7 7.7 0 0 0 0 3l-1.9 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3.9 2-3.4-1.9-1.5Z') };
 
 /**
  * The left rail. Inside a Series it lists that Series' tools and nothing that leads to another Series (the way out is the header's *Studio*
  * button). Outside one it lists the Studio's pages. Market is global, so it is in both; settings and the profile are at the foot of both.
  */
-export function Rail({ page, onGo, isAdmin, canRead, updateAvailable }: { page: Page; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean }) {
+export function Rail({ page, onGo, isAdmin, canRead, updateAvailable, unread = 0 }: { page: Page; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean; /** Unread notifications, for the Inbox's badge. */ unread?: number }) {
   const inSeries = isSeriesPage(page);
   const item = (it: Item) => (
     <li key={it.page}>
@@ -75,6 +76,7 @@ export function Rail({ page, onGo, isAdmin, canRead, updateAvailable }: { page: 
         {it.icon}
         <span className="rail-label">{it.label}</span>
         {it.page === 'settings' && updateAvailable && <span className="rail-dot" role="img" aria-label="An update is available" />}
+        {it.page === 'inbox' && unread > 0 && <span className="rail-badge" role="img" aria-label={`${unread} unread`}>{unread > 99 ? '99+' : unread}</span>}
       </button>
     </li>
   );
@@ -103,6 +105,7 @@ export function Rail({ page, onGo, isAdmin, canRead, updateAvailable }: { page: 
       <ul className="rail-foot">
         {!inSeries && isAdmin && item(PEOPLE)}
         {!inSeries && isAdmin && item(ADMIN)}
+        {item(INBOX)}
         <li>
           <button type="button" className="rail-btn" aria-label="Profile" aria-current={page === 'profile' ? 'page' : undefined} title="Your profile" onClick={() => onGo('profile')}>
             <Avatar size={26} />

@@ -43,12 +43,12 @@ const tabs = () => [...host.querySelectorAll('.series-tabs [role="tab"]')].map((
 describe('the rail', () => {
   it('inside a Series lists its tools in the order a book is made, and Market, and nothing that leads to another Series', () => {
     act(() => root.render(<Rail page="write" onGo={() => undefined} isAdmin canRead={false} updateAvailable={false} />));
-    expect(labels()).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Profile', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
     expect(host.querySelector('.scope-btn')).toBeNull();
   });
   it('outside a Series lists the Studio’s pages, with Finance and the administrators’ pages', () => {
     act(() => root.render(<Rail page="home" onGo={() => undefined} isAdmin canRead={false} updateAvailable={false} />));
-    expect(labels()).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Profile', 'Settings']);
+    expect(labels()).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Inbox', 'Profile', 'Settings']);
   });
   it('Market and Finance are Studio pages, so going to them leaves the Series’ rail', () => {
     act(() => root.render(<Rail page="market" onGo={() => undefined} isAdmin={false} canRead updateAvailable={false} />));

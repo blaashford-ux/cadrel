@@ -24,7 +24,7 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
   useEffect(() => {
     void window.cadrel.work.mine().then(setM, () => setM(null));
   }, [studio]);
-  if (!m || !m.available || (m.tasks.length === 0 && m.approvals.length === 0)) return null;
+  if (!m || !m.available || (m.tasks.length === 0 && m.approvals.length === 0 && (m.reviews ?? []).length === 0)) return null;
   const today = new Date().toISOString().slice(0, 10);
   return (
     <section className="card" aria-labelledby="h-mine">
@@ -32,6 +32,9 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
       <ul className="plain work-list">
         {m.approvals.map((a) => (
           <li key={a.id}><span className="chip">sign-off</span> <button type="button" className="link" onClick={() => onProject(a.projectId)}>{a.label}</button> <span className="muted small">on {a.projectName}</span></li>
+        ))}
+        {(m.reviews ?? []).map((t) => (
+          <li key={`r-${t.id}`}><span className="chip">review</span> <button type="button" className="link" onClick={() => onProject(t.projectId)}>{t.title}</button> <span className="muted small">on {t.projectName}</span></li>
         ))}
         {m.tasks.map((t) => (
           <li key={t.id}>

@@ -19,6 +19,8 @@ export * from './people';
 export * from './audit';
 export * from './workflow';
 export * from './work';
+export * from './notify';
+export * from './planner';
 export * from './brief';
 export * from './editPass';
 export * from './anchor';

@@ -8,7 +8,7 @@
  */
 import {
   addContribution, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
-  acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
+  acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, setTaskStatus, addComment, editComment, deleteComment, commentAuthor, listComments, listChecklist, checklistCounts, addCheckItem, setCheckItem, removeCheckItem, checkItemTask, listWatchers, setWatching, listNotifications, unreadCount, markNotificationsRead, taskActivity, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
   deleteRole, deleteTeam, effectiveCapabilities, explain, listAudit, type AuditFilter, type AuditRow, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
@@ -38,7 +38,7 @@ import {
   getPolicy, setPolicy, type PolicyChange, type StudioPolicy,
   bookFinanceMonths, listBookFinance, ownedAsins, publishBookFinance, type BookFinanceSummary, type PublishedMonth,
   briefVersions, createBrief, getBrief, listBriefs, reviseBrief, type BriefFilter, type BriefKind, type BriefRecord, type BriefVersion, type NewBrief,
-  type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type ApprovalState,
+  type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type TaskStatus, type TaskComment, type CheckItem, type NotificationRecord, type TaskActivity, type ApprovalState,
   type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility
 } from '@cadrel/kernel';
 
@@ -1226,8 +1226,9 @@ export class StudioAs {
     },
     createTask: async (i: NewTask): Promise<TaskRecord> => {
       await this.mustReach(i?.projectId, 'task.read');
-      await this.needWork(i?.assigneeId && i.assigneeId !== this.personId ? 'task.assign' : 'task.edit', i?.projectId);
-      await this.mustBeAssigned([i?.assigneeId], i.projectId, 'a task');
+      const others = [i?.assigneeId, i?.reviewerId].some((p) => p && p !== this.personId);
+      await this.needWork(others ? 'task.assign' : 'task.edit', i?.projectId);
+      await this.mustBeAssigned([i?.assigneeId, i?.reviewerId], i.projectId, 'a task');
       return createTask(this.o.db, this.ctx(), i);
     },
     updateTask: async (id: string, patch: TaskPatch): Promise<TaskRecord> => {
@@ -1236,8 +1237,71 @@ export class StudioAs {
         if (patch.assigneeId !== this.personId) await this.needWork('task.assign', t.projectId);
         await this.mustBeAssigned([patch.assigneeId], t.projectId, 'a task');
       }
+      if (patch?.reviewerId !== undefined && (patch.reviewerId || null) !== t.reviewerId && patch.reviewerId) {
+        if (patch.reviewerId !== this.personId) await this.needWork('task.assign', t.projectId);
+        await this.mustBeAssigned([patch.reviewerId], t.projectId, 'a task');
+      }
       return updateTask(this.o.db, this.ctx(), id, patch);
     },
+    /**
+     * Moves a task between the Board's columns. Whoever may change the task may; so may its reviewer while it is In review (to pass it to Done,
+     * or send it back), which is how a review is answered.
+     */
+    setStatus: async (id: string, status: TaskStatus): Promise<TaskRecord> => {
+      const t = await this.taskToRead(id);
+      const reviewing = t.status === 'in_review' && t.reviewerId === this.personId && ['done', 'in_progress', 'todo'].includes(status);
+      if (!reviewing) await this.mineToChange(id);
+      return setTaskStatus(this.o.db, this.ctx(), id, status);
+    },
+    /** What the task panel shows beside the task: comments, checklist, watchers and what has happened to it. Anyone who sees the task. */
+    detail: async (id: string): Promise<{ comments: TaskComment[]; checklist: CheckItem[]; watchers: string[]; activity: TaskActivity[] }> => {
+      await this.taskToRead(id);
+      const [comments, checklist, watchers, activity] = await Promise.all([listComments(this.o.db, this.ctx(), id), listChecklist(this.o.db, id), listWatchers(this.o.db, id), taskActivity(this.o.db, id)]);
+      return { comments, checklist, watchers, activity };
+    },
+    /** Checklist progress for many tasks, for the Board's cards. Tasks this person cannot see are left out. */
+    checklists: async (ids: string[]): Promise<Record<string, { done: number; total: number }>> => {
+      await this.needWork('task.read');
+      const reach = await this.reach();
+      const tasks = await Promise.all((Array.isArray(ids) ? ids : []).slice(0, 2000).map((x) => getTask(this.o.db, this.ctx(), x)));
+      return checklistCounts(this.o.db, tasks.filter((t): t is TaskRecord => !!t && (!reach || reach(t.projectId))).map((t) => t.id));
+    },
+    /** Anyone who sees a task can comment on it, and mention people in it. */
+    comment: async (i: { taskId: string; body: string; parentId?: string | null }): Promise<TaskComment> => (await this.taskToRead(i?.taskId), addComment(this.o.db, this.ctx(), i)),
+    /** Only the comment's author may change it; its author or task.manage may remove it. */
+    editComment: async (id: string, body: string): Promise<TaskComment> => {
+      const a = await commentAuthor(this.o.db, this.ctx(), id);
+      if (!a) throw new Error('That comment is not there.');
+      await this.taskToRead(a.taskId);
+      if (a.authorId !== this.personId) throw new PermissionDenied('task.comment', 'only its author can change a comment');
+      return editComment(this.o.db, this.ctx(), id, body);
+    },
+    deleteComment: async (id: string): Promise<void> => {
+      const a = await commentAuthor(this.o.db, this.ctx(), id);
+      if (!a) return;
+      const t = await this.taskToRead(a.taskId);
+      if (a.authorId !== this.personId) await this.needWork('task.manage', t.projectId);
+      return deleteComment(this.o.db, this.ctx(), id);
+    },
+    addCheck: async (taskId: string, text: string): Promise<CheckItem> => (await this.mineToChange(taskId), addCheckItem(this.o.db, this.ctx(), taskId, text)),
+    setCheck: async (id: string, patch: { text?: string; done?: boolean }): Promise<CheckItem> => {
+      const taskId = await checkItemTask(this.o.db, id);
+      if (!taskId) throw new Error('That checklist item is not there.');
+      await this.mineToChange(taskId);
+      return setCheckItem(this.o.db, this.ctx(), id, patch);
+    },
+    removeCheck: async (id: string): Promise<void> => {
+      const taskId = await checkItemTask(this.o.db, id);
+      if (!taskId) return;
+      await this.mineToChange(taskId);
+      return removeCheckItem(this.o.db, this.ctx(), id);
+    },
+    /** Watching is for oneself, on any task one can see. */
+    watch: async (taskId: string, on: boolean): Promise<string[]> => (await this.taskToRead(taskId), setWatching(this.o.db, this.ctx(), taskId, this.personId, !!on)),
+    /** One's own notifications. Nobody reads anyone else's. */
+    notifications: async (f?: { unread?: boolean; limit?: number }): Promise<NotificationRecord[]> => listNotifications(this.o.db, this.ctx(), this.personId, f ?? {}),
+    unreadCount: async (): Promise<number> => unreadCount(this.o.db, this.ctx(), this.personId),
+    markRead: async (ids?: string[] | null): Promise<void> => markNotificationsRead(this.o.db, this.ctx(), this.personId, Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null),
     setState: async (id: string, state: TaskState): Promise<TaskRecord> => (await this.mineToChange(id), setTaskState(this.o.db, this.ctx(), id, state)),
     addDependency: async (id: string, dependsOnId: string): Promise<TaskRecord> => (await this.mineToChange(id), addDependency(this.o.db, this.ctx(), id, dependsOnId)),
     removeDependency: async (id: string, dependsOnId: string): Promise<TaskRecord> => (await this.mineToChange(id), removeDependency(this.o.db, this.ctx(), id, dependsOnId)),
@@ -1602,6 +1666,16 @@ export class StudioAs {
     const b = await getBrief(this.o.db, this.ctx(), id);
     if (!b || !(await this.mayReadBrief(b))) throw new Error('That brief is not there.');
     return b;
+  }
+
+  /** A task this person may see (task.read where it is), or "not there". */
+  private async taskToRead(id: string): Promise<TaskRecord> {
+    await this.needWork('task.read');
+    const t = await getTask(this.o.db, this.ctx(), id);
+    const reach = await this.reach();
+    if (!t || (reach && !reach(t.projectId))) throw new Error('That task is not there.');
+    await this.needWork('task.read', t.projectId);
+    return t;
   }
 
   /** A task this person may change: any task for task.manage, else one assigned to them with task.edit. */

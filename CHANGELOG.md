@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, steps 1 and 2: work inside a Series; People & access)
+## Unreleased (the overhaul, steps 1 to 3: work inside a Series; People & access; the Planner)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -18,6 +18,12 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **Invite someone straight onto a series.** An invitation can make the person a Guest and give them a role on one series until a date, so an outside editor or beta reader gets exactly that, from one screen.
 - **Access by series** shows who holds what on each series and its books, with roles given and removed from the grid. The Overview's people card now only shows who is on the series, with a link here.
 - **Audit log.** Owners and Admins can read every change the Studio's server recorded, by person and area. The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
+- **The Planner is a real tracker.** Tasks have a status (To do, In progress, In review, Blocked, Done, Cancelled), a priority, start and due dates, an estimate, a track, labels, a reviewer and one level of subtasks.
+- **Board and List.** Drag cards between status columns, with swimlanes by Book, person, phase or track. The List sorts by any column and changes several tasks at once. Filters can be saved as views. Calendar and Stages are still there.
+- **Everything about a task in one panel:** fields, description, subtasks, a checklist, what it waits on, watching, comments with @mentions and replies, and what has happened to it.
+- **Inbox.** You are told when you are given a task, mentioned, asked to review, or when something you watch or wait on is finished. What is late or due is at the top. The rail shows how many are unread. Reviews asked of you are also under *Waiting on you*.
+- A reviewer can pass a task in review to Done, or send it back, without owning it.
+- The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
 
 ## 0.23.5 (Art: export an asset to a file)
 
