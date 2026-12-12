@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { Overview, Page, UpdateStatus, WindowInfo } from '../shared/api';
+import { isSeriesPage, type Overview, type Page, type UpdateStatus, type WindowInfo } from '../shared/api';
+import { SeriesBar } from './SeriesBar';
 import { shellCss } from '../shared/theme';
 import { Admin } from './Admin';
 import { People } from './People';
@@ -27,12 +28,12 @@ import { useScope } from './useScope';
 import { viewScopeOf } from '@cadrel/kernel';
 
 const api = window.cadrel;
-const TITLES: Record<Page, string> = { home: 'Home', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Editing', canon: 'Canon', art: 'Art', preflight: 'Preflight', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People', profile: 'Profile', settings: 'Settings' };
+const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People', profile: 'Profile', settings: 'Settings' };
 /** Pages the shell draws itself (the rest are modules in their own views). */
-const OWN = new Set<Page>(['home', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'profile', 'settings']);
-const STUDIO_PAGES = new Set<Page>(['mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
-const NEEDS_OVERVIEW = new Set<Page>(['home', 'projects', 'dashboard']);
-const NEEDS_STUDIO = new Set<Page>(['home', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files']);
+const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'profile', 'settings']);
+const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const NEEDS_OVERVIEW = new Set<Page>(['home', 'overview', 'projects', 'dashboard']);
+const NEEDS_STUDIO = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files']);
 
 /** Puts the app's colours on this page: the shipped ones with the user's changes on top, for both schemes. */
 function usePaint() {
@@ -92,17 +93,33 @@ export function App() {
     }
   }, []);
 
-  // Opening a project from another page (Home, a dashboard row) also makes it the scope; browsing the tree on the Projects page does not.
+  // Opening a project from another page (the Series list, a task, a book) opens its Series at that Series or Book: it becomes the scope and the
+  // Series' Overview shows. Browsing the tree on the Projects page (managing series) does not change the scope.
   const openProject = useCallback(
     (id: string) => {
       select(id);
       const tree = studio.state?.tree;
       const want = tree ? viewScopeOf(tree, id) : null;
-      if (want) void api.scope.set(want).catch(() => undefined);
-      void api.navigate('projects');
+      if (!want) return;
+      void api.scope.set(want).then(() => api.navigate('overview'), () => undefined);
     },
     [select, studio.state?.tree]
   );
+  /** In the Overview, choosing the Series or one of its Books (the Books card) changes the Book in scope, as the header's tabs do. */
+  const chooseInSeries = useCallback(
+    (id: string | null) => {
+      const tree = studio.state?.tree;
+      const want = id && tree ? viewScopeOf(tree, id) : null;
+      if (want) void api.scope.set(want).catch(() => undefined);
+    },
+    [studio.state?.tree]
+  );
+
+  // A Series' tools need a Series: with none in scope (the last one was archived or deleted, or none exists yet) go back to the Studio.
+  const inSeries = isSeriesPage(page);
+  useEffect(() => {
+    if (inSeries && scope && !scope.project) void api.navigate('home');
+  }, [inSeries, scope]);
 
   const refresh = useCallback(() => void api.overview().then(setOverview, () => undefined), []);
   // These pages show live data: load on arrival, on focus, and every so often while they are the page.
@@ -125,20 +142,26 @@ export function App() {
   // maximised or full-screen, where the window has no corners).
   const rounded = !!win?.overlay && !win?.maximized && !win?.fullscreen;
 
+  const bar = inSeries && scope?.project ? scope : null;
   return (
-    <div className={`shell${rounded ? ' rounded' : ''}${win?.overlay ? ' has-controls' : ''}`}>
-      <Rail page={page} onGo={go} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} scope={scope} />
+    <div className={`shell${rounded ? ' rounded' : ''}${win?.overlay ? ' has-controls' : ''}${bar ? ' in-series' : ''}`}>
+      <Rail page={page} onGo={go} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
+      <div className="workspace">
+      {bar && <SeriesBar scope={bar} onGo={go} overlay={!!win?.overlay} />}
       <main className={`content${own ? '' : ' hidden'}`} aria-label={TITLES[page]}>
-        {/* Windows draws the window buttons over the top-right corner; keep clear of them. */}
-        <header className={`strip${win?.overlay ? ' overlay' : ''}`}>
+        {/* Windows draws the window buttons over the top-right corner; keep clear of them (inside a Series the header above does). */}
+        <header className={`strip${win?.overlay && !bar ? ' overlay' : ''}`}>
           <h1 className="strip-title">{TITLES[page]}</h1>
-          {win?.overlay && <span className="strip-gap" aria-hidden="true" />}
+          {win?.overlay && !bar && <span className="strip-gap" aria-hidden="true" />}
         </header>
         <div className={`page page-${page}`}>
           {page === 'home' && <Home overview={overview} studio={studio.state} studios={studios} onGo={go} onProject={openProject} />}
           {blocked && <NotConnected studio={studios!.studios.find((s) => s.id === studios!.activeId)!} />}
           {!blocked && page === 'projects' && (
             <Projects studio={studio.state} overview={overview} error={studio.error} clearError={studio.clearError} act={studio.act} onGo={go} selected={selected} onSelect={select} />
+          )}
+          {!blocked && page === 'overview' && bar?.project && (
+            <Projects studio={studio.state} overview={overview} error={studio.error} clearError={studio.clearError} act={studio.act} onGo={go} selected={bar.book ?? bar.project} onSelect={chooseInSeries} series={bar.project} onLeave={() => go('home')} />
           )}
           {!blocked && page === 'mybooks' && <MyBooks studio={studio.state} act={studio.act} error={studio.error} clearError={studio.clearError} onProject={openProject} />}
           {!blocked && page === 'notes' && <Notes studio={studio.state} error={studio.error} act={studio.act} onGo={go} />}
@@ -157,6 +180,7 @@ export function App() {
           {page === 'settings' && <Settings />}
         </div>
       </main>
+      </div>
     </div>
   );
 }

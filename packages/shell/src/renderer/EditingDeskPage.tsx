@@ -3,7 +3,7 @@ import type { DeskManuscript, DeskNote, DeskText, StudioState } from '../shared/
 import { DeskReportView } from './DeskReport';
 import { DeskNotes, ManuscriptPane, type Selected } from './DeskWorkspace';
 import { Passes } from './Editing';
-import { ScopeToggle, usePageScope } from './PageScope';
+import { usePageScope } from './PageScope';
 
 const api = window.cadrel.desk;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -104,7 +104,6 @@ export function Editing({ studio, onProject }: Props) {
             ))}
           </select>
         </label>
-        <ScopeToggle s={ps} what="All projects" />
         <span className="grow" />
         <button type="button" onClick={() => void upload()} disabled={busy} title="Bring in a Word document, with its tracked changes and comments as notes">Upload document…</button>
         <button type="button" onClick={() => void exportWord()} disabled={busy || !chosen} title="The manuscript with its open notes as Word comments and tracked changes">Export to Word…</button>

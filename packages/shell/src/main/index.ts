@@ -17,9 +17,9 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
+import { isModule, isPage, isSeriesPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
-import { moduleBounds } from './layout';
+import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
 import { marketUnavailable, summariseMarket, summariseWrite, writeUnavailable } from './overview';
 import { runShellSmoke } from './smoke';
@@ -669,7 +669,7 @@ function layout(): void {
   // A module's view is square; its outer corners are rounded off to match the window's (not when maximised, where the window has none).
   const radius = windowIsRounded() ? WINDOW_RADIUS : 0;
   for (const v of Object.values(views)) {
-    v?.setBounds(moduleBounds({ width, height }));
+    v?.setBounds(moduleBounds({ width, height }, moduleTop()));
     v?.setBorderRadius(radius);
   }
   controls?.setBounds(controlsBounds({ width }));
@@ -740,14 +740,14 @@ function ensureView(id: ModuleId): WebContentsView {
   if (id === 'write') write.attach(view.webContents, win!);
   views[id] = view;
   win!.contentView.addChildView(view);
-  view.setBounds(moduleBounds(win!.getContentBounds()));
+  view.setBounds(moduleBounds(win!.getContentBounds(), moduleTop()));
   view.setBorderRadius(windowIsRounded() ? WINDOW_RADIUS : 0);
   raiseControls();
   return view;
 }
 
 /** Pages that show a Studio's own data. A Studio that is not connected here has none, so they say so instead of showing another Studio's. */
-const STUDIO_PAGES = new Set<Page>(['home', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 
 /** Write's window shows the author's side (Write) or a Beta Reader's (Read): the same window, told which. */
 let writeMode: 'write' | 'read' = 'write';
@@ -789,11 +789,15 @@ function publishFiguresSoon(): void {
   figuresTimer.unref();
 }
 
+/** Inside a Series the shell's header sits across the top, and a module's view (Write) sits below it. */
+const moduleTop = (): number => (isSeriesPage(page) ? SERIES_BAR_HEIGHT : 0);
+
 function showPage(next: Page): void {
   if ((next === 'admin' || next === 'people') && !admin.isAdmin()) next = 'home'; // only administrators have the Admin and People pages
   if (next === 'read' && !canRead()) next = 'write';
   if (!win || win.isDestroyed()) return;
   page = next;
+  layout();
   for (const id of ['write', 'market', 'finance'] as const) views[id]?.setVisible(false);
   if (next === 'finance') authorFigures()?.invalidate(); // an Author looking at Finance sees what has been published since they last looked
   const shown: ModuleId | null = next === 'read' ? 'write' : isModule(next) ? next : null; // Read is Write's window, in its reading mode

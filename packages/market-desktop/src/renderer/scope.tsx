@@ -1,11 +1,10 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import type { BookRow, CategorySummary, QueueItem } from '@cadrel/market-library';
 import type { Api } from '../shared/api.js';
 
 /**
- * Market inside Cadrel shows only the Market categories assigned to the Project Cadrel is showing, with a switch to see all of them
- * (docs/UI-MODEL.md). Cadrel tells it the scope through `window.cadrelScope`; Market on its own has none and shows everything. Nothing is
- * filtered in the library: the scope only decides which categories these pages ask for.
+ * Until the overhaul Market inside Cadrel showed only the categories assigned to the Project Cadrel was showing (docs/UI-MODEL.md). It is now
+ * global and always shows everything; `window.cadrelScope` is still offered by Cadrel but Market no longer narrows by it.
  */
 export interface MarketScope {
   project: string | null;
@@ -41,49 +40,12 @@ export const useMarketScope = (): ScopeState => useContext(Ctx);
 /** The category keys a scope assigns to Market (each once). */
 export const categoryKeys = (scope: MarketScope): string[] => [...new Set(scope.links.filter((l) => l.module === 'market').map((l) => l.ref))];
 
-const STORE = 'cadrel.market.scope';
-const readMode = (): ScopeMode => {
-  try {
-    return localStorage.getItem(STORE) === 'all' ? 'all' : 'project';
-  } catch {
-    return 'project';
-  }
-};
-
+/**
+ * Market is global (docs/OVERHAUL-PLAN.md): it shows every category whatever Series Cadrel has open, and research is kept for a Series by
+ * saving it there, not by narrowing Market. The scope machinery stays (a null `keys` means everything) so the pages read the same.
+ */
 export function ScopeProvider({ children }: { children: ReactNode }) {
-  const [scope, setScope] = useState<MarketScope | null>(null);
-  const [mode, setModeState] = useState<ScopeMode>(readMode);
-  useEffect(() => {
-    const bridge = window.cadrelScope;
-    if (!bridge) return;
-    let live = true;
-    void bridge.get().then((s) => live && setScope(s), () => undefined);
-    const off = bridge.onChange((s) => live && setScope(s));
-    return () => {
-      live = false;
-      off();
-    };
-  }, []);
-  const value = useMemo<ScopeState>(() => {
-    if (!scope?.project) return NONE;
-    const keys = mode === 'project' ? categoryKeys(scope) : null;
-    return {
-      available: true,
-      mode,
-      setMode: (m) => {
-        setModeState(m);
-        try {
-          localStorage.setItem(STORE, m);
-        } catch {
-          /* the choice just is not remembered */
-        }
-      },
-      keys,
-      title: scope.bookName ? `${scope.projectName}: ${scope.bookName}` : scope.projectName ?? '',
-      token: `${scope.project}|${mode}|${keys?.join(',') ?? ''}`
-    };
-  }, [scope, mode]);
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={NONE}>{children}</Ctx.Provider>;
 }
 
 /** The categories of a list that are in scope (all of them with no scope). */

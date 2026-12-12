@@ -1,5 +1,7 @@
 # How Cadrel presents work: scope
 
+**Superseded in part by [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) (step 1):** pages inside a Series no longer have a *Project / Everything* switch, the rail's scope button is replaced by the Series header's Book tabs, and Market is global. The scope engine, Books, stages and the assistant's rules below still hold.
+
 **Status: design (Phase 0).** Nothing here is built. It changes how the UI thinks, not how data is stored. A clickable mock is in [mocks/ui-model.html](mocks/ui-model.html). Read with [ARCHITECTURE.md](ARCHITECTURE.md), [FILES.md](FILES.md) and [STUDIOS.md](STUDIOS.md).
 
 ## 1. The idea

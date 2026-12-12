@@ -6,7 +6,7 @@ import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
 import { LensPanel } from './LensPanel';
 import { Glance, StageTag, usePulse, useStages } from './Glance';
-import { ScopeToggle, usePageScope } from './PageScope';
+import { usePageScope } from './PageScope';
 
 const api = window.cadrel;
 
@@ -124,7 +124,7 @@ export function Dashboard({ overview, studio, onGo, onProject, onRefresh }: Prop
 
   return (
     <div className="dashboard">
-      <div className="row"><ScopeToggle s={ps} /></div>
+      
       <LensPanel onGo={onGo} onProject={onProject} studioKey={studio} />
       <Glance pulse={pulse} onGo={onGo} onProject={onProject} />
 

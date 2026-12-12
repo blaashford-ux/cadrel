@@ -2,6 +2,18 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased (the overhaul, step 1: work inside a Series)
+
+See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
+
+- **Open a Series and work inside it.** The Studio home is now the **Series** list. Opening a Series shows a header across the top with **◀ Studio**, the Series' name, a **Series** tab and one tab per Book, and **+ Book**. A tab changes which Book every tool shows and leaves you in the tool you were in. Published Books are behind **Show published**.
+- **The rail follows what you're doing.** Inside a Series it lists the Series' tools in the order a book is made: Overview, Planner, Develop (was Canon), Write, Edit (was Editing), Cover & Art (was Art), Publish (was Preflight), Launch, then Files and Notes, and Market. Outside a Series it lists the Studio's pages: Series, My Books, Market, Finance, Extensions, People and Admin.
+- **No way to another Series from inside one.** The scope button and its menu are gone; you go back to the Series list to open another.
+- **Overview** shows the open Series or Book (its Books, stage, tasks, briefs, manuscript, notes and people) without the project tree. Creating, moving, archiving and deleting series is under **Manage series** on the Series list.
+- **No more *Project / Everything* switches.** Notes, the Planner and the Editing desk always show the open Series and Book; My Books and the Dashboard always show the whole Studio.
+- **Market is global.** It shows every category whatever Series is open, with no project switch. Finance is the Studio's, as before.
+- Write sits below the Series header.
+
 ## 0.23.5 (Art: export an asset to a file)
 
 - **Export an asset.** Each asset in the Art list has an **Export…** button (latest version), and its details page has **Export version N…** for the version shown. A save dialog lets you choose where; the file is saved exactly as stored. Anyone who can read the asset can export it.

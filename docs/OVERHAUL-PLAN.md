@@ -1,6 +1,6 @@
 # Cadrel overhaul: one Series, one pipeline, less to manage
 
-**Status: agreed (12 Dec 2026), with the decisions in section 12. Step 1 is next.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+**Status: agreed (12 Dec 2026), with the decisions in section 12. Step 1 (the new frame) is built; see "Step 1 as built" under section 10.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
 
 ## 1. What is wrong today
 
@@ -254,6 +254,18 @@ Each step ships as a release and leaves the app usable. **Step 1 is the biggest 
 | **5. Tools reshaped to the process** | Develop (series bible + saved market research), Outline as its own tool, Beta as its own tool, Publish bringing blurb/keywords/matter/exports/Preflight/final cover into one checklist, Launch's pre-launch checklist from the template | Each phase can be finished without leaving its tool |
 | **6. Assistant as a team member** | Assistant queue in the MCP server; Cowork runner (and Duet); built-in Agent SDK fallback; tasks start the moment they're assigned; results land as proposals in *In review*; weekly digest | A Book's blurb, keywords and first edit pass arrive as review tasks without being asked for in chat |
 | **7. Clean-up** | Remove the folded-away pages and dead code paths, update docs (UI-MODEL, PLAN, PERMISSIONS), migrate the clickable mock | No page left that isn't reachable from the new frame |
+
+### Step 1 as built
+
+- **Two rails.** Inside a Series: Overview, Planner, Develop, Write, Edit, Cover & Art, Publish, Launch, then Files and Notes, then Market. Outside: Series (the Studio home), My Books, Market, Finance, Read (for a member), Extensions, then People and Admin for administrators. Profile and Settings are at the foot of both. The page ids are unchanged (`canon` is Develop, `editing` is Edit, `art` is Cover & Art, `preflight` is Publish), so links and remembered pages keep working. `SERIES_PAGES` in `shared/api.ts` says which pages are inside a Series.
+- **The Series header** (`SeriesBar.tsx`): *◀ Studio*, the Series' name, a *Series* tab and one tab per open Book (published Books behind *Show published*), and *+ Book*, which opens the Overview's Add book dialog. A standalone novel shows just its Book. The rail's scope button and its native menu are gone, so the only way to another Series is the Studio's Series list.
+- **Write sits below the header.** `moduleBounds` takes the header's height (`SERIES_BAR_HEIGHT`, 44 px) off the top of a module view on a Series page. Market and Finance, being Studio pages, still fill the height.
+- **Overview** is the Projects page focused on the Series or Book in scope, with no tree. Choosing a Book on its Books card changes the tab. Managing series (create, move, archive, delete) is still on the Projects page, reached by *Manage series* on the Series list.
+- **The Series list** (the Studio home) lists the Series with their Books, what is waiting on you, and *Pick up where you left off*. Opening a Series (or a task or note in one) sets the scope and shows its Overview. A Series page with no Series in scope goes back to the Series list.
+- **No Project / Everything switches.** A page inside a Series always shows that Series and Book; a Studio page (My Books, the Dashboard) always shows the Studio. **Market is global**: it no longer narrows to the open Series and has no switch. Finance was never narrowed.
+- **Tests.** `seriesFrame.test.tsx` (the rails, the header, what a page shows) and `layout.test.ts`. The Electron end-to-end tests were updated: the scope test now opens a Series from the list, checks the tabs, the rail, Write's position below the header, and that there is no way to another Series from inside; the Market test now checks Market is global; the pages test checks there is no switch.
+
+Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded into the Series list and Overview (step 7; it is still reachable by `navigate('dashboard')` but has no rail entry), People & access (step 2), *Save to series* from Market (step 5), and Market's now-unused scope code (step 7).
 
 ## 11. Constraints and risks I've checked
 

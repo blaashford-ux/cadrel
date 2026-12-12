@@ -88,10 +88,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('opens on Home with the rail, real data from both modules, and the capture server already listening', async () => {
     const { app, shell } = await launch();
     expect(await shell.title()).toBe('Cadrel');
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Home', 'My Books', 'Dashboard', 'Planner', 'Editing', 'Canon', 'Art', 'Preflight', 'Launch', 'Projects', 'Files', 'Notes', 'Write', 'Market', 'Finance', 'Extensions', 'People', 'Admin', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People', 'Admin', 'Profile', 'Settings']);
     await shell.getByRole('heading', { level: 2 }).waitFor();
-    // Write has no projects yet; Market's server is up even though its page was never opened.
-    await shell.getByText('No projects yet').waitFor();
+    // No series yet; Market's server is up even though its page was never opened.
+    await shell.getByText('Start your first series').waitFor();
     await shell.getByText(`Listening for captures on port ${PORT}`).waitFor();
     expect(await get(PORT)).toBeGreaterThan(0);
     // Neither module's view exists until it is first opened.
@@ -101,26 +101,26 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('a module view cannot drive the shell', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
-    const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
+    const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     // The view has no cadrel bridge, so even a hand-rolled IPC call is the only route; it must be refused.
     const refused = await app.evaluate(async ({ ipcMain, BrowserWindow }) => {
       const view = BrowserWindow.getAllWindows()[0]!.contentView.children[0] as any;
       const handler = (ipcMain as any)._invokeHandlers.get('shell:navigate');
       try {
-        await handler({ sender: view.webContents }, 'market');
+        await handler({ sender: view.webContents }, 'finance');
         return false;
       } catch {
         return true;
       }
     });
     expect(refused).toBe(true);
-    expect(await shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')).toBe('Write');
-    void write;
+    expect(await shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')).toBe('Market');
+    void market;
     await app.close();
   }, 60_000);
 
-  it('Scope: the rail shows the Project and Book, every module view is told, only the shell can change it, and it survives a restart', async () => {
+  it('Scope: a Series opens with its header and Book tabs, every module view is told, only the shell can change it, there is no way to another Series from inside one, and it survives a restart', async () => {
     // Its own Studio: the projects made here must not be in the one the other tests share.
     const h = fs.mkdtempSync(path.join(tmp, 'scope-home-'));
     const ud = fs.mkdtempSync(path.join(tmp, 'scope-data-'));
@@ -128,17 +128,26 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = first;
     const studio = (fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => (window as any).cadrel.studio[f as string](...(a as unknown[])), [fn, args] as const);
     const scopeNow = () => shell.evaluate(() => (window as any).cadrel.scope.get());
-    expect(await shell.locator('.scope-btn').count()).toBe(0); // no projects: nothing to scope
+    const tabs = () => shell.locator('.series-tabs [role="tab"]').allInnerTexts();
+    // No series: a Series' page cannot be shown and goes back to the Studio.
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
+    await waitFor(async () => (await shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')) === 'Series', 'the Studio page');
+    expect(await shell.locator('.series-bar').count()).toBe(0);
 
     const series = (await studio('createProject', { name: 'Dragon Rider', kind: 'Series' })) as { id: string };
-    await shell.locator('.scope-btn').waitFor();
-    expect(await shell.locator('.scope-btn').innerText()).toBe('Dragon Rider');
     const b1 = (await studio('createProject', { name: 'Book 1', parentId: series.id, kind: 'Book' })) as { id: string };
     const b2 = (await studio('createProject', { name: 'Book 2', parentId: series.id, kind: 'Book' })) as { id: string };
-    await waitFor(async () => (await shell.locator('.scope-btn').innerText()).includes('All books'), 'the rail to offer all books');
+    await shell.getByRole('button', { name: 'Market', exact: true }).click(); // come back to the Series list, which reads the Studio again
+    await shell.getByRole('button', { name: 'Series', exact: true }).click();
+    // Opened from the Studio's Series list: the header shows the Series and its Books, and the rail shows the Series' tools.
+    await shell.locator('.project-list li', { hasText: 'Dragon Rider' }).getByRole('button', { name: 'Dragon Rider' }).click();
+    await shell.locator('.series-bar').waitFor();
+    expect(await shell.locator('.series-name').innerText()).toBe('Dragon Rider');
+    await waitFor(async () => (await tabs()).join('|') === 'Series|Book 1|Book 2', 'the Book tabs');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Profile', 'Settings']);
 
-    // Every module view has the read-only bridge and hears about a change.
+    // Every module view has the read-only bridge and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
     const seen: Record<string, Page> = {};
     for (const [label, id] of [['Write', 'write'], ['Market', 'market'], ['Finance', 'finance']] as const) {
       await shell.getByRole('button', { name: label, exact: true }).click();
@@ -149,12 +158,20 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
         (window as any).heard = [];
         (window as any).cadrelScope.onChange((s: { bookName: string | null }) => (window as any).heard.push(s.bookName));
       });
+      const top = await waitFor(async () => (await views(app)).find((v) => v.visible && v.x > 0), `the ${label} view to show`);
+      expect(top.y).toBe(id === 'write' ? 44 : 0);
     }
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
-    const afterSet = await shell.evaluate((id) => (window as any).cadrel.scope.set({ book: id }), b2.id);
-    expect(afterSet.bookName).toBe('Book 2');
+    // Back into the Series from the Studio, and a Book tab changes the Book for every view.
+    await shell.getByRole('button', { name: 'Series', exact: true }).click();
+    await shell.locator('.project-list li', { hasText: 'Dragon Rider' }).getByRole('button', { name: 'Dragon Rider' }).click();
+    await shell.locator('.series-tabs').getByRole('tab', { name: 'Book 2' }).click();
+    await waitFor(async () => (await scopeNow()).bookName === 'Book 2', 'the Book tab to choose Book 2');
     for (const id of ['write', 'market', 'finance']) await waitFor(async () => (await seen[id]!.evaluate(() => (window as any).heard)).includes('Book 2'), `the ${id} view to hear the change`);
-    expect(await shell.locator('.scope-btn').innerText()).toContain('Book 2');
+    expect(await shell.locator('.series-tabs [aria-selected="true"]').innerText()).toBe('Book 2');
+    // Nothing inside a Series leads to another one: no scope menu, and the header's only way out is to the Studio.
+    expect(await shell.locator('.scope-btn').count()).toBe(0);
+    await shell.locator('.series-back').click();
+    await waitFor(async () => (await shell.locator('.series-bar').count()) === 0, 'the Studio page');
 
     // A module view can ask but not change, even by calling the channel itself.
     const refused = await app.evaluate(async ({ ipcMain, BrowserWindow }) => {
@@ -178,13 +195,18 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await studio('archiveProject', b2.id, true);
     await waitFor(async () => (await scopeNow()).bookImplied === true, 'the scope to move off the archived Book');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: b1.id });
-    await shell.evaluate((id) => (window as any).cadrel.scope.set({ project: id }), other.id);
+    // Opening the other Series from the Studio's list is how the Series changes.
+    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.getByRole('button', { name: 'Series', exact: true }).click();
+    await shell.locator('.project-list li', { hasText: 'The Lost King' }).getByRole('button', { name: 'The Lost King' }).click();
+    await waitFor(async () => (await shell.locator('.series-name').count()) === 1 && (await shell.locator('.series-name').innerText()) === 'The Lost King', 'The Lost King to open');
     expect(await scopeNow()).toMatchObject({ projectName: 'The Lost King', book: lostBook.id, bookImplied: true });
+    expect(await tabs()).toEqual(['The Lost King']); // one Book: nothing to choose
     await app.close();
 
-    // Remembered for the Studio across a restart.
+    // Remembered for the Studio across a restart, page and all.
     const second = await launch({ home: h, userData: ud });
-    await second.shell.locator('.scope-btn').waitFor();
+    await second.shell.locator('.series-bar').waitFor();
     expect(await second.shell.evaluate(() => (window as any).cadrel.scope.get().then((s: any) => s.projectName))).toBe('The Lost King');
     await second.app.close();
   }, 150_000);
@@ -205,7 +227,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await stageOf(b2.id)).toBe('Planning');
 
     // The Project page: Books, not a stage, for the Project; a stage for the Book.
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByRole('heading', { level: 3, name: 'Books' }).waitFor();
     expect(await shell.getByRole('heading', { level: 3, name: 'Stage of this book' }).count()).toBe(0);
     expect(await shell.locator('.book-list li').allInnerTexts()).toEqual([expect.stringContaining('Book 1'), expect.stringContaining('Book 2')]);
@@ -241,7 +263,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const before = (await call<any>('studio.state')).tree.links.find((l: any) => l.module === 'write' && l.projectId === old.id);
     expect(before).toBeTruthy();
     await shell.evaluate((id) => (window as any).cadrel.scope.set({ project: id }), old.id);
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     // the project was made behind the page's back (an API call, not the page): the page asks again when its window gets focus, as it does for a change made elsewhere
     await shell.evaluate(() => window.dispatchEvent(new Event('focus')));
     await shell.locator('.tree-row', { hasText: 'Old Project' }).click();
@@ -266,7 +288,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const ud = fs.mkdtempSync(path.join(tmp, 'wscope-data-'));
     const { app, shell } = await launch({ home: h, userData: ud });
     const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     const folder = (name: string) => write.evaluate(async (n) => { const api = (window as any).cadrelWrite; const cfg = await api.getProjectsConfig(); await api.createProject(n, cfg.templates[0].id); }, name);
@@ -320,7 +342,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.close();
   }, 150_000);
 
-  it('Market shows only the categories assigned to the Project in scope, with a switch to all, and says so when none are assigned', async () => {
+  it('Market is global: whatever Series is open, it shows every category and offers no switch to narrow it', async () => {
     const h = fs.mkdtempSync(path.join(tmp, 'mscope-home-'));
     const ud = fs.mkdtempSync(path.join(tmp, 'mscope-data-'));
     const lib = path.join(tmp, 'mscope-library');
@@ -340,31 +362,22 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('studio.link', series.id, 'market', 'amazon.com:kindle:214873986011'); // Cozy
     await call('scope.set', { project: series.id });
 
-    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
     const options = () => market.getByLabel('Category').locator('option').allInnerTexts();
-    await waitFor(async () => JSON.stringify(await options()) === JSON.stringify(['All of this project’s categories', 'Cozy']), 'Market to offer only Dragon Rider’s category');
-    expect(await market.getByRole('group', { name: 'Which categories' }).innerText()).toContain('Dragon Rider');
-
-    // Library lists only that category's card, and All brings back both.
+    await waitFor(async () => (await options()).includes('Cozy') && (await options()).some((o) => /Humorous/.test(o)), 'Market to offer every category');
+    expect(await market.getByRole('group', { name: 'Which categories' }).count()).toBe(0);
     await market.getByRole('tab', { name: 'Library' }).click();
-    await waitFor(async () => (await market.locator('.card h3, .card h2, .card strong').allInnerTexts()).some((t) => /Cozy/.test(t)), 'the Cozy card');
-    expect((await market.locator('.grid3 .card').allInnerTexts()).join(' ')).not.toContain('Humorous');
-    await market.getByRole('button', { name: 'All', exact: true }).click();
-    await waitFor(async () => (await market.locator('.grid3 .card').allInnerTexts()).join(' ').includes('Humorous'), 'All to show every category');
-    await market.getByRole('button', { name: 'Dragon Rider', exact: true }).click();
-    await waitFor(async () => !(await market.locator('.grid3 .card').allInnerTexts()).join(' ').includes('Humorous'), 'the Project to narrow it again');
-
-    // A Project with nothing assigned says so, and offers the way out; the choice sticks across Projects.
+    await waitFor(async () => (await market.locator('.grid3 .card').allInnerTexts()).join(' ').includes('Humorous'), 'every category in the Library');
+    // Another Series, or one with nothing assigned, changes nothing.
     await call('scope.set', { project: lost.id });
-    await market.getByRole('heading', { name: /No categories are assigned to The Lost King/ }).waitFor();
-    await market.getByRole('button', { name: 'Show all categories' }).click();
-    await waitFor(async () => (await market.locator('.grid3 .card').allInnerTexts()).join(' ').includes('Humorous'), 'all categories');
+    expect(await market.getByRole('heading', { name: /No categories are assigned/ }).count()).toBe(0);
+    expect((await market.locator('.grid3 .card').allInnerTexts()).join(' ')).toContain('Cozy');
     await app.close();
   }, 150_000);
 
-  it('Notes, Planner, Dashboard and Home follow the Project in scope, each with a switch to everything', async () => {
+  it('Notes and the Planner show only the open Series and Book, with no switch to everything; the Studio’s pages show the whole Studio', async () => {
     const h = fs.mkdtempSync(path.join(tmp, 'pages-home-'));
     const ud = fs.mkdtempSync(path.join(tmp, 'pages-data-'));
     const { app, shell } = await launch({ home: h, userData: ud });
@@ -385,20 +398,18 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('work.createTask', { projectId: lostBook.id, title: 'Crown timeline', due });
     await call('scope.set', { project: dragon.id, book: ash.id });
 
-    // Notes: the Book's, and the series' own; not the other Book's, nor another Project's. Everything is one click away.
-    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    // Notes: the Book's, and the series' own; not the other Book's, nor another Series'. Inside a Series there is no way to everything.
+    await shell.evaluate(() => (window as any).cadrel.navigate('notes'));
     const notes = () => shell.locator('.cn-note').allInnerTexts().then((t) => t.join(' | '));
     await waitFor(async () => (await notes()).includes('Chapter 4 drags'), 'Notes to load');
     let text = await notes();
     expect(text).toContain('Dragons never speak');
     expect(text).not.toContain('Ember note');
     expect(text).not.toContain('crown timeline');
-    await shell.getByRole('group', { name: 'What to show' }).getByRole('button', { name: 'Everything' }).click();
-    await waitFor(async () => (await notes()).includes('crown timeline'), 'Notes to show everything');
-    await shell.getByRole('group', { name: 'What to show' }).getByRole('button', { name: /Dragon Rider/ }).click();
+    expect(await shell.getByRole('group', { name: 'What to show' }).count()).toBe(0);
 
     // Planner: only the Project's Books and tasks.
-    await shell.getByRole('button', { name: 'Planner', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
     await shell.getByRole('region', { name: 'Pipeline' }).waitFor();
     const pipeline = () => shell.getByRole('region', { name: 'Pipeline' }).innerText();
     await waitFor(async () => (await pipeline()).includes('Book 2: Ash'), 'the pipeline');
@@ -407,27 +418,23 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByText('Revise chapter 4').first().waitFor();
     expect(await shell.locator('.planner').innerText()).not.toContain('Crown timeline');
 
-    // Dashboard: only the Project's rows.
-    await shell.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    // The Dashboard is the Studio's: every Series, whatever is open.
+    await shell.evaluate(() => (window as any).cadrel.navigate('dashboard'));
     const projectsTable = () => shell.getByRole('region', { name: 'Projects' }).or(shell.locator('section[aria-labelledby="d-projects"]')).first().innerText();
-    await waitFor(async () => (await projectsTable()).includes('Dragon Rider'), 'the dashboard');
-    expect(await projectsTable()).not.toContain('The Lost King');
-    await shell.getByRole('group', { name: 'What to show' }).getByRole('button', { name: 'Everything' }).click();
-    await waitFor(async () => (await projectsTable()).includes('The Lost King'), 'the dashboard to show everything');
-    await shell.getByRole('group', { name: 'What to show' }).getByRole('button', { name: /Dragon Rider/ }).click();
+    await waitFor(async () => (await projectsTable()).includes('Dragon Rider') && (await projectsTable()).includes('The Lost King'), 'the dashboard');
 
-    // Home lists the Project in scope first.
+    // The Series list puts the one last open first.
     await call('scope.set', { project: lost.id });
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
-    await waitFor(async () => (await shell.locator('.project-list li').count()) === 2, 'Home to list the projects');
+    await shell.evaluate(() => (window as any).cadrel.navigate('home'));
+    await waitFor(async () => (await shell.locator('.project-list li').count()) === 2, 'the Series list');
     expect((await shell.locator('.project-list li').first().innerText())).toContain('The Lost King');
-    expect((await shell.locator('.project-list li').first().innerText())).toContain('current');
+    expect((await shell.locator('.project-list li').first().innerText())).toContain('last open');
     await app.close();
   }, 150_000);
 
-  it('Dashboard and Home show a project made in Write', async () => {
+  it('the Dashboard shows a project made in Write', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     await write.evaluate(async () => {
@@ -435,27 +442,25 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       const cfg = await api.getProjectsConfig();
       await api.createProject('The Lost King', cfg.templates[0].id);
     });
-    await shell.getByRole('button', { name: 'Dashboard', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('dashboard'));
     await shell.getByRole('row', { name: /The Lost King/ }).waitFor();
     expect(await shell.getByText('1 project').count()).toBeGreaterThan(0);
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
-    await shell.locator('.project-name', { hasText: 'The Lost King' }).waitFor();
     await app.close();
   }, 90_000);
 
   it('remembers the page it was on', async () => {
     const first = await launch();
-    await first.shell.getByRole('button', { name: 'Dashboard', exact: true }).click();
-    await first.shell.getByRole('heading', { name: 'Writing' }).waitFor();
+    await first.shell.evaluate(() => (window as any).cadrel.navigate('finance'));
+    await waitFor(async () => (await first.shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')) === 'Finance', 'Finance to open');
     await first.app.close();
     const second = await launch();
-    await waitFor(async () => (await second.shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')) === 'Dashboard', 'Dashboard to be restored');
+    await waitFor(async () => (await second.shell.locator('.rail-btn[aria-current="page"]').getAttribute('aria-label')) === 'Finance', 'Finance to be restored');
     await second.app.close();
   }, 90_000);
 
   it('Write\'s AI Kit and Market\'s Claude connection are the same single server', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
 
@@ -478,7 +483,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Market: its own "connect to Claude" gives the same server under the same name.
     const market = await (async () => {
-      await shell.getByRole('button', { name: 'Market', exact: true }).click();
+      await shell.evaluate(() => (window as any).cadrel.navigate('market'));
       return waitFor(() => moduleView(app, 'market'), 'the Market view');
     })();
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
@@ -499,7 +504,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const first = await launch();
     const { app, shell } = first;
     // A manuscript made in Write, to link.
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     await write.evaluate(async () => {
@@ -508,7 +513,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       await api.createProject('Dragon Rider 1', cfg.templates[0].id);
     });
 
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByText('Start with a project').waitFor();
     await shell.getByRole('button', { name: 'New project' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Dragon Rider');
@@ -551,9 +556,9 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.locator('.links li', { hasText: 'Editor' }).waitFor();
 
     // Projects are for the people assigned to them; the Owner sees every one, and the People page says so.
-    await shell.getByRole('button', { name: 'People', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('people'));
     await shell.getByText('Every project: the Owner and an Admin see all of them.').waitFor();
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.locator('.tree-row', { hasText: 'Book 1' }).click();
 
     // A note on the book appears on the series (its subprojects count) and on the Notes page.
@@ -561,12 +566,12 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByRole('button', { name: 'Add note' }).click();
     await shell.locator('.cn-note', { hasText: "dragon's age" }).waitFor();
     await shell.locator('.tree-row', { hasText: 'Dragon Rider' }).first().locator('.count').waitFor();
-    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('notes'));
     await shell.locator('.cn-note', { hasText: "dragon's age" }).waitFor();
     await app.close();
 
     const second = await launch();
-    await second.shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await second.shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await second.shell.locator('.tree-row', { hasText: 'Book 1' }).waitFor();
     await second.shell.locator('.tree-row', { hasText: 'Book 1' }).click();
     await second.shell.locator('.links li', { hasText: 'Dragon Rider 1' }).waitFor();
@@ -576,10 +581,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('Settings: one appearance setting recolours Home, Write and Market together', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
-    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
     const css = (page: Page, v: string) => page.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase(), v);
@@ -587,7 +592,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Playwright pins pages to a light colour scheme; let the app's own setting decide.
     for (const p of [shell, write, market]) await p.emulateMedia({ colorScheme: null });
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.getByRole('radio', { name: 'Light' }).click();
     await waitFor(async () => !(await dark(shell)) && !(await dark(write)) && !(await dark(market)), 'every page to be light');
     // Cadrel's own light palette reaches all three: paper for the page (Write's --bg) and the window tone behind it (Market's --bg).
@@ -624,12 +629,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     lib.close();
 
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
-    // Earlier tests left projects in this Studio, so Market starts on the Project in scope, which has no category: look at all of them.
+    // Market is global: every category shows, whatever Series is open.
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
-    const all = market.getByRole('button', { name: 'All', exact: true });
-    await all.waitFor({ timeout: 4000 }).then(() => all.click(), () => undefined); // present once Cadrel has told Market the scope
     await market.getByRole('tab', { name: 'Analysis' }).click();
     await market.getByRole('button', { name: /^Notes/ }).click();
     const box = market.getByRole('dialog', { name: /Notes on/ });
@@ -640,14 +643,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await market.keyboard.press('Escape');
     await market.getByRole('button', { name: /^Notes/ }).locator('.cn-count').waitFor();
 
-    // Same note, studio-wide: on the shell's Notes page, labelled with the Market category it is about.
-    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
-    // A note on a category that belongs to no project is the Studio's, so it is outside a Project's scope; the page says so and offers everything.
-    const outside = shell.getByRole('button', { name: 'Show everything' });
-    await outside.waitFor({ timeout: 4000 }).then(() => outside.click(), () => undefined);
-    const note = shell.locator('.cn-note', { hasText: 'look thin' });
-    await note.waitFor();
-    expect(await note.innerText()).toContain('pricing');
+    // A note on a category that is saved to no Series is the Studio's: it is in the shared Notes store (with its topic), and no Series' Notes page shows it.
+    await waitFor(async () => (await shell.evaluate(() => (window as any).cadrel.studio.state())).notes.some((n: any) => /look thin/.test(n.body) && /pricing/.test(JSON.stringify(n))), 'the note in the shared store');
 
     // Link the category to a project: the note now belongs to it.
     const key = await market.evaluate(async () => (await (window as any).cadrelMarket.categories())[0].key);
@@ -661,7 +658,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await market.getByRole('dialog').getByLabel('New note').fill('Second note, now linked.');
     await market.getByRole('dialog').getByRole('button', { name: 'Add note' }).click();
     await market.getByRole('dialog').locator('.cn-note', { hasText: 'Second note' }).waitFor();
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.locator('.tree-row', { hasText: 'Humorous fantasy line' }).click();
     await shell.locator('.cn-note', { hasText: 'Second note' }).waitFor();
 
@@ -684,7 +681,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     fs.writeFileSync(doc, 'Blake writes fantasy.');
     const first = await launch();
     const { app, shell } = first;
-    await shell.getByRole('button', { name: 'Profile', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('profile'));
     await shell.getByLabel('Name', { exact: true }).fill('Blake Ashford');
     await shell.getByLabel('Pen names').fill('Ashe Wilder, Loric Thorne');
     await shell.getByLabel('Email').fill('not an email');
@@ -743,7 +740,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await pic.getByLabel('AI can read').isChecked()).toBe(true); // the other file is untouched
 
     // The name is what notes are written under, in the shell and in Market.
-    await shell.getByRole('button', { name: 'Notes', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('notes'));
     await shell.getByLabel('New note').fill('Written as me.');
     await shell.getByRole('button', { name: 'Add note' }).click();
     await shell.locator('.cn-note', { hasText: 'Written as me.' }).locator('.cn-meta strong', { hasText: 'Blake Ashford' }).waitFor();
@@ -751,7 +748,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Everything is still there after a restart; the attached file's content is a copy under Cadrel's folder, the original untouched.
     const second = await launch();
-    await second.shell.getByRole('button', { name: 'Profile', exact: true }).click();
+    await second.shell.evaluate(() => (window as any).cadrel.navigate('profile'));
     await second.shell.getByLabel('Name', { exact: true }).waitFor();
     expect(await second.shell.getByLabel('Name', { exact: true }).inputValue()).toBe('Blake Ashford');
     expect(await second.shell.getByLabel('Pen names').inputValue()).toBe('Ashe Wilder, Loric Thorne');
@@ -779,7 +776,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('Write: Export works on the file you choose, from the tree by right-click or from the open file, and nothing is picked for you', async () => {
     const { app, shell } = await launch();
     // Projects are made on the Projects page; Write only opens them.
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByRole('button', { name: 'New project' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Export Test');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
@@ -826,17 +823,17 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     let { app, shell } = first;
 
     // Nothing was set up, yet the Studio has its places under <home>/Cadrel/<Studio>.
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.locator('.kv dd', { hasText: path.join(h, 'Cadrel') }).first().waitFor();
     for (const d of ['Projects', 'Write', 'Market']) expect(fs.existsSync(path.join(h, 'Cadrel', 'My Studio', d))).toBe(true);
     expect(await shell.getByText('chosen separately').count()).toBe(0);
 
     // Write shows its projects straight away (no welcome dialog), and Market is already working on its library.
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     expect(await write.getByText('Welcome to Cadrel Write').count()).toBe(0);
-    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
     expect(JSON.parse(fs.readFileSync(path.join(ud, 'studios', 'local', 'market', 'config.json'), 'utf8')).libraryRoot).toBe(path.join(h, 'Cadrel', 'My Studio', 'Market'));
@@ -849,7 +846,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.evaluate(({ dialog }, d) => {
       (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
     }, mine);
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.getByRole('button', { name: 'Change Projects' }).click();
     await shell.locator('.kv dd', { hasText: mine }).first().waitFor();
     await shell.getByText('chosen separately').first().waitFor();
@@ -860,7 +857,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // The AI server is pinned to this Studio: it looks only where the app says, never at another Studio's folders.
     const { rootCandidates } = await import('@cadrel/write/mcp/root');
     const { nodeFs } = await import('@cadrel/write/electron/nodeFs');
-    await shell.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('assistants'));
     await shell.getByRole('tab', { name: 'Claude Code' }).click();
     const snippet = await shell.locator('pre.snippet').innerText();
     // The configuration names no Studio, only the file the app keeps for the active one; that file is what pins the server to this Studio.
@@ -881,7 +878,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.evaluate(({ dialog }, d) => {
       (dialog as any).showOpenDialog = async () => ({ canceled: false, filePaths: [d] });
     }, other);
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.getByRole('button', { name: 'Change Cadrel folder' }).click();
     await shell.getByText(/will move to/).waitFor();
     expect(fs.existsSync(path.join(h, 'Cadrel', 'My Studio', 'Market'))).toBe(true);
@@ -889,7 +886,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.waitForEvent('close').catch(() => undefined);
 
     ({ app, shell } = await launch({ home: h, userData: ud }));
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.locator('.kv dd', { hasText: path.join(other, 'Cadrel') }).first().waitFor();
     expect(fs.existsSync(path.join(h, 'Cadrel'))).toBe(false);
     expect(fs.existsSync(path.join(other, 'Cadrel', 'My Studio', 'Market', 'scout.db'))).toBe(true);
@@ -905,7 +902,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('Projects manages the project folders: create from a template, rename, archive, delete; Write only opens them', async () => {
     const { app, shell } = await launch({ userData: path.join(tmp, 'manage-userdata'), home: path.join(tmp, 'manage-home') });
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByRole('button', { name: 'New project' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Managed Book');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
@@ -923,7 +920,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByRole('button', { name: 'Restore', exact: true }).click();
 
     // Write lists it, offers no way to create, rename or delete it, and opens it.
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('button', { name: /Open Renamed Book/ }).waitFor();
     expect(await write.getByRole('button', { name: /New Project/ }).count()).toBe(0);
@@ -933,7 +930,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     for (const gone of ['Rename…', 'Delete…', 'Duplicate…', 'Archive']) expect(await menu.getByRole('menuitem', { name: gone }).count()).toBe(0);
     await write.keyboard.press('Escape');
 
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByRole('button', { name: 'Delete…' }).click();
     await shell.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click();
     await shell.locator('.tree-row', { hasText: 'Renamed Book' }).waitFor({ state: 'detached' });
@@ -942,7 +939,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('Admin: templates are central. Edited on the Admin page, used by Projects, not editable in Write', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Admin', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
     await shell.getByRole('heading', { name: 'Governed by administrators' }).waitFor();
     // Make a new template with a name of its own and save it.
     await shell.getByRole('button', { name: 'New', exact: true }).click();
@@ -951,7 +948,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByText(/Saved\. New projects use these templates/).waitFor();
 
     // Projects offers it, and the folder it makes is in the Projects folder.
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.getByRole('button', { name: 'New project' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Serial One');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption({ label: /Serial Fiction/ as never }).catch(async () => {
@@ -963,7 +960,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(fs.existsSync(path.join(home, 'Cadrel', 'My Studio', 'Projects', 'Serial One', '.cadrel', 'project.json'))).toBe(true);
 
     // Write has no templates of its own: no Projects/Templates tab in its settings.
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     expect(await write.evaluate(() => (window as any).cadrelWrite.getProjectsConfig().then((c: any) => c.templates.some((t: any) => t.name === 'Serial Fiction')))).toBe(true);
@@ -985,7 +982,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('Extensions: the kit and the Claude extension download from one page, and the settings can be copied', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Extensions', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('assistants'));
     await shell.getByRole('heading', { name: 'Download' }).waitFor();
     await shell.getByRole('button', { name: 'Download the AI Kit' }).click();
     const saved = shell.getByRole('status').filter({ hasText: /Saved to .*Cadrel AI Kit/ });
@@ -1004,7 +1001,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByRole('heading', { name: /Online apps/ }).waitFor();
     expect(await shell.getByText('Access token', { exact: true }).count()).toBe(0);
     // The old places are gone: Market's own settings point here instead.
-    await shell.getByRole('button', { name: 'Market', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Settings' }).click();
     await market.getByLabel('AI assistants').waitFor();
@@ -1019,7 +1016,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch({ env: { CADREL_TEST_RELEASES: file, CADREL_TEST_VERSION: '0.2.0-dev.7' } });
     // It looks by itself shortly after starting, and the rail says so.
     await shell.locator('.rail-dot').waitFor();
-    await shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await shell.getByText(/development build: updates come from development releases only/).waitFor();
     await shell.getByRole('button', { name: 'Check for updates' }).click();
     await shell.getByText('Version 0.2.0-dev.20 is available.').waitFor(); // not 0.9.0
@@ -1033,7 +1030,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Up to date: no note, no dot.
     fs.writeFileSync(file, JSON.stringify([rel('v0.2.0-dev.7', true)]));
     const again = await launch({ env: { CADREL_TEST_RELEASES: file, CADREL_TEST_VERSION: '0.2.0-dev.7' } });
-    await again.shell.getByRole('button', { name: 'Settings', exact: true }).click();
+    await again.shell.evaluate(() => (window as any).cadrel.navigate('settings'));
     await again.shell.getByRole('button', { name: 'Check for updates' }).click();
     await again.shell.getByText(/Cadrel is up to date/).waitFor();
     expect(await again.shell.locator('.rail-dot').count()).toBe(0);
@@ -1051,7 +1048,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await switcher().locator('option').allInnerTexts()).toEqual(['My Studio']);
 
     // Admin → Studio Manager starts switched off, and one press turns it on.
-    await shell.getByRole('button', { name: 'Admin', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
     await shell.getByRole('heading', { name: 'Studio Manager' }).waitFor();
     expect(await shell.getByLabel('New Studio name').count()).toBe(0);
     await shell.getByRole('button', { name: 'Enable Studio Manager' }).click();
@@ -1070,25 +1067,25 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(fs.readFileSync(path.join(ud, 'studios.json'), 'utf8')).not.toContain('cf-token');
 
     // Switching restarts Cadrel into the other Studio's folders, and an unbuilt Studio explains itself on every page.
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('home'));
     await switcher().selectOption({ label: 'Acme Books' });
     await app.waitForEvent('close');
     ({ app, shell } = await launch({ userData: ud, home: h }));
     await shell.getByRole('heading', { name: 'Acme Books is not connected yet' }).waitFor();
-    expect(await shell.getByText('Your projects').count()).toBe(0);
-    for (const p of ['Projects', 'Notes', 'Write', 'Market']) {
-      await shell.getByRole('button', { name: p, exact: true }).click();
+    expect(await shell.getByText('Your series').count()).toBe(0);
+    for (const p of ['projects', 'notes', 'write', 'market']) {
+      await shell.evaluate((to) => (window as any).cadrel.navigate(to), p);
       await shell.getByRole('heading', { name: 'Acme Books is not connected yet' }).waitFor();
     }
     expect((await views(app)).every((v) => !v.visible)).toBe(true);
 
     // Remove it from this computer: back to My Studio at the next start.
-    await shell.getByRole('button', { name: 'Admin', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
     await shell.getByRole('button', { name: 'Acme Books' }).click();
     await shell.getByRole('button', { name: 'Remove from this computer…' }).click();
     await shell.getByRole('button', { name: 'Remove', exact: true }).click();
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
-    await shell.getByText('Your projects').waitFor();
+    await shell.evaluate(() => (window as any).cadrel.navigate('home'));
+    await shell.getByText('Your series').waitFor();
     await app.close();
   }, 120_000);
 
@@ -1103,7 +1100,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       // Something in My Studio, to show it does not appear in the other one.
       await shell.evaluate(() => (window as any).cadrel.studio.createProject({ name: 'Secret Series', kind: 'Series' }));
 
-      await shell.getByRole('button', { name: 'Admin', exact: true }).click();
+      await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
       await shell.getByRole('button', { name: 'Enable Studio Manager' }).click();
       await shell.getByLabel('New Studio name').fill('Acme Books');
       await shell.getByRole('button', { name: 'Create Studio' }).click();
@@ -1155,8 +1152,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
       // The owner sees them join, and can remove them.
       await detail.getByText('Ready', { exact: true }).waitFor(); // still on the same screen
-      await shell.getByRole('button', { name: 'Home', exact: true }).click();
-      await shell.getByRole('button', { name: 'Admin', exact: true }).click();
+      await shell.evaluate(() => (window as any).cadrel.navigate('home'));
+      await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
       await shell.getByRole('button', { name: 'Acme Books' }).click();
       const now = await peopleOf();
       expect(now.members.filter((m) => !m.revokedAt).map((m) => m.name)).toEqual(['Alice Author']);
@@ -1182,11 +1179,11 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       expect(gone.status).toBe(401); // unsigned; and a signed request from Alice's key is refused by the server (see the server tests)
 
       // The owner opens the Studio: its own folders, and none of My Studio's projects.
-      await shell.getByRole('button', { name: 'Home', exact: true }).click();
+      await shell.evaluate(() => (window as any).cadrel.navigate('home'));
       await shell.getByLabel('Studio', { exact: true }).selectOption({ label: 'Acme Books' });
       await app.waitForEvent('close');
       ({ app, shell } = await launch({ userData: udA, home: hA, env }));
-      await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+      await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
       await shell.getByText('Start with a project').waitFor();
       expect(await shell.getByText('Secret Series').count()).toBe(0);
       expect(fs.existsSync(path.join(hA, 'Cadrel', 'Acme Books', 'Projects'))).toBe(true);
@@ -1200,7 +1197,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
   it('closing with unsaved edits in Write brings Write forward, asks it, and only then closes', async () => {
     const { app, shell } = await launch();
-    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
     await write.getByRole('main', { name: 'Projects' }).waitFor();
     // Write's own page answers the question (it really has nothing unsaved, so it says yes). To observe the moment
@@ -1215,7 +1212,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       (window as any).cadrelWrite.onCloseRequested(() => (window as any).__asked++);
       (window as any).cadrelWrite.setDirtyFiles(['chapter-1.md']); // the shell only asks when Write reports unsaved files
     });
-    await shell.getByRole('button', { name: 'Home', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('home'));
     await waitFor(async () => (await views(app)).every((x) => !x.visible), 'Write to be hidden');
 
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());

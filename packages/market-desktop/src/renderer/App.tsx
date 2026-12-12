@@ -70,12 +70,6 @@ function Pages() {
           <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
         ))}
         <span className="spacer" />
-        {scoped.available && (
-          <span className="seg" role="group" aria-label="Which categories">
-            <button type="button" className="tab" aria-pressed={scoped.mode === 'project'} onClick={() => scoped.setMode('project')} title="Only the categories assigned to this project">{scoped.title}</button>
-            <button type="button" className="tab" aria-pressed={scoped.mode === 'all'} onClick={() => scoped.setMode('all')} title="Every category in the library">All</button>
-          </span>
-        )}
         <span className={`dot ${status.serverRunning ? 'on' : 'off'}`} title={status.serverError ?? ''}>
           {status.serverRunning ? `Listening on port ${status.port}` : status.serverError ?? 'Not listening'}
         </span>

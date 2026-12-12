@@ -9,11 +9,17 @@ import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSe
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
 /** The places the rail can go. Home and Dashboard are drawn by the shell; the rest are modules in their own views. */
-export const PAGES = ['home', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'profile', 'settings'] as const;
+export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'profile', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
 export type ModuleId = 'write' | 'market' | 'finance';
 export const isPage = (v: unknown): v is Page => typeof v === 'string' && (PAGES as readonly string[]).includes(v);
 export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'market' || p === 'finance';
+/**
+ * The pages inside an open Series (docs/OVERHAUL-PLAN.md): they show the Series' header with its Book tabs, follow the Series and Book in scope, and
+ * have no way to another Series. Everything else is the Studio's (or, for Market, global). In the order of making a book.
+ */
+export const SERIES_PAGES = ['overview', 'planner', 'canon', 'write', 'editing', 'art', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
+export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
 
 export interface WindowInfo {
   platform: string;
@@ -1204,6 +1210,8 @@ export interface ScopeView extends ResolvedViewScope {
   projectName: string | null;
   /** The chosen Book's name, or null for all books. */
   bookName: string | null;
+  /** The name of each of the Project's Books (open and closed), by id, for the Series header's tabs. */
+  bookNames: Record<string, string>;
   /** Every module's records that are inside the scope (the Write folders and Market categories of this Project and Book). */
   links: ScopeLink[];
   /** Records of projects the person cannot see: no view lists them, even when it shows everything. */

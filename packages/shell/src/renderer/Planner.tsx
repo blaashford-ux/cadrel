@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inViewScope } from '@cadrel/kernel';
 import type { PlanProject, PlanState, StudioState } from '../shared/api';
-import { ScopeToggle, usePageScope } from './PageScope';
+import { usePageScope } from './PageScope';
 import { byDate, lateTasks, monthGrid, monthTitle, relativeDay, shiftMonth } from './calendar';
 
 const api = window.cadrel.work;
@@ -33,7 +33,7 @@ export function Planner({ studio, onProject }: Props) {
   const view: Ready = ps.scope && studio ? { ...plan, projects: plan.projects.filter((p) => inViewScope(studio.tree, ps.scope!, p.id)), tasks: plan.tasks.filter((t) => inViewScope(studio.tree, ps.scope!, t.projectId)) } : plan;
   return (
     <div className="planner">
-      <div className="row"><ScopeToggle s={ps} /></div>
+      
       <div className="tabs" role="tablist" aria-label="Planner">
         {(['pipeline', 'calendar'] as const).map((t) => (
           <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'pipeline' ? 'Pipeline' : 'Calendar'}</button>
