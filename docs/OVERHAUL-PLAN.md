@@ -1,6 +1,6 @@
 # Cadrel overhaul: one Series, one pipeline, less to manage
 
-**Status: plan, for agreement. Nothing here is built yet.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+**Status: agreed (12 Dec 2026), with the decisions in section 12. Step 1 is next.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
 
 ## 1. What is wrong today
 
@@ -123,13 +123,14 @@ A **production template** describes how the Studio makes a Series and its Books.
 |---|---|---|
 | 1. Book details | Book premise ✱, Book-only characters and places, target length | |
 | 2. Outline | Chapter outline ✱, outline review sign-off ✱ | **Cover** starts here |
-| 3. Write | Draft to target words ✱ (progress from the word count), chapter milestones | Cover concepts |
-| 4. Edit | Developmental pass ✱, revisions, line pass ✱, copy pass ✱, continuity check ✱ | Cover final ✱ |
-| 5. Beta | Choose readers, open round ✱, collect notes, triage notes ✱ (all resolved), revisions | Blurb draft |
-| 6. Publish | Blurb ✱, keywords ✱ (7 × 50), categories ✱, front/back matter, EPUB ✱, print PDF ✱, final cover (eBook + print) ✱, Preflight clear ✱, upload to KDP, pre-order live | |
-| 7. Launch | Pre-launch checklist (ARC, newsletter, ads, social, series page update), release day, post-launch review at +30 days ✱ | |
+| 3. Write | Draft to target words ✱ (progress from the word count), chapter milestones | Cover concepts; **Beta** can start |
+| 4. Edit | Developmental pass ✱, revisions, line pass ✱, copy pass ✱, continuity check ✱ | Cover final ✱; Blurb draft |
+| 5. Publish | Blurb ✱, keywords ✱ (7 × 50), categories ✱, front/back matter, EPUB ✱, print PDF ✱, final cover (eBook + print) ✱, Preflight clear ✱, upload to KDP, pre-order live | |
+| 6. Launch | Pre-launch checklist (ARC, newsletter, ads, social, series page update), release day, post-launch review at +30 days ✱ | |
 
-The **cover track** runs in parallel: brief (when the outline is approved) → concepts → feedback → approved eBook cover → print wrap once the page count is known from the print PDF. These are ordinary tasks with dependencies, so they show on the timeline beside the manuscript track.
+**Beta reading is its own track, not a phase.** It opens as soon as the draft has started, and any number of rounds can run at any time after that, alongside writing or editing (early chapters while drafting, the whole book after an edit). Each round is: choose readers and chapters → open round ✱ → collect notes → triage notes ✱ (all resolved). Rounds never block the Edit or Publish phases, and the template doesn't create them automatically. *Start a beta round* is offered from the Beta tool, the Write tool and the Overview once a draft exists.
+
+The **cover track** runs in parallel from the outline: brief (when the outline is approved) → concepts → feedback → approved eBook cover → print wrap once the page count is known from the print PDF. These are ordinary tasks with dependencies, so they show on the timeline beside the manuscript track.
 
 ### 5.2 How a task knows it's done
 
@@ -155,7 +156,12 @@ This is the test for every screen: **does this make the user do bookkeeping?** I
 
 1. **One-step starts.** *New series* asks for a name and a one-line idea, then opens Develop with the Series Developer ready to run. *Add book* asks for a title and a release date, then makes the folder, manuscript, outline file, tasks, dates and cover brief.
 2. **The next action is always one click.** Overview's top card is "Next: *Write the chapter outline* → [Open Outline] [Ask the assistant]".
-3. **The assistant as a team member.** A task can be assigned to **Assistant**. Assigning it runs the matching skill with the Series/Book scope already set (series-developer, premise-to-outline, beat-to-draft, outline-to-blurb, outline-to-keywords, the three edit passes, continuity check, format-for-kdp, preflight review). The result comes back as a **proposal to review** (a task in *In review* assigned to you), never as a finished change. That matches the existing rule that the assistant proposes and people decide.
+3. **The assistant as a team member.** A task can be assigned to **Assistant**. Assigning it **starts it straight away** (decided) and runs the matching skill with the Series/Book scope already set (series-developer, premise-to-outline, beat-to-draft, outline-to-blurb, outline-to-keywords, the three edit passes, continuity check, format-for-kdp, preflight review). The result comes back as a **proposal to review** (a task in *In review* assigned to you), never as a finished change. That matches the existing rule that the assistant proposes and people decide.
+   **Runners.** Cadrel doesn't run the model itself. It puts the task in an **assistant queue** that its MCP server exposes (`assistant_queue`, `assistant_claim`, `assistant_submit`). A task carries its skill, its Series/Book scope, and the files to read and write. Whatever runner is connected claims it at once:
+   - **Claude Cowork** (preferred): a Cowork scheduled task or session connected to Cadrel's MCP server claims queued tasks and runs the skill with Cadrel's tools. Cadrel pings it when a task is queued, so work starts within seconds, not at the next schedule.
+   - **Duet:** to be confirmed (see section 12). It plugs into the same queue.
+   - **Built-in fallback:** the Claude Agent SDK run from Cadrel's main process with the user's API key, for when no external runner is connected.
+   A claimed task shows *In progress — Assistant (Cowork)* with a live log. A task nobody claims within a few minutes says so and offers *Run here*. Results always come back as a proposal in *In review*. The AI-access security policy and confidential Series still apply: a confidential Series' tasks are never queued.
 4. **Status from records** (5.2) and **dates from the template** (5.3).
 5. **Market research saves into the Series.** In global Market, *Save to series…* on a category, comp, keyword set or analysis links it to a Series. It then shows in that Series' Develop → Market, and the matching tasks tick themselves.
 6. **A weekly digest** on Studio home: what moved, what's late, what's next week, and which proposals are waiting for you. It's computed, so there's nothing to write.
@@ -246,7 +252,7 @@ Each step ships as a release and leaves the app usable. **Step 1 is the biggest 
 | **3. Planner core** | Task fields, statuses, board, list, comments, mentions, subtasks, labels, notifications inbox | The Planner replaces any outside tracker for one Book |
 | **4. Production template** | Default template, *Add book* generating tasks and dates, completion rules, derived phase, Overview's next action, re-plan proposals, timeline view | A new Book goes from premise to "Publish" with no task typed by hand and every task ticked by the work itself |
 | **5. Tools reshaped to the process** | Develop (series bible + saved market research), Outline as its own tool, Beta as its own tool, Publish bringing blurb/keywords/matter/exports/Preflight/final cover into one checklist, Launch's pre-launch checklist from the template | Each phase can be finished without leaving its tool |
-| **6. Assistant as a team member** | Assign tasks to the Assistant; skills run with scope; results land as proposals in *In review*; weekly digest | A Book's blurb, keywords and first edit pass arrive as review tasks without being asked for in chat |
+| **6. Assistant as a team member** | Assistant queue in the MCP server; Cowork runner (and Duet); built-in Agent SDK fallback; tasks start the moment they're assigned; results land as proposals in *In review*; weekly digest | A Book's blurb, keywords and first edit pass arrive as review tasks without being asked for in chat |
 | **7. Clean-up** | Remove the folded-away pages and dead code paths, update docs (UI-MODEL, PLAN, PERMISSIONS), migrate the clickable mock | No page left that isn't reachable from the new frame |
 
 ## 11. Constraints and risks I've checked
@@ -257,9 +263,11 @@ Each step ships as a release and leaves the app usable. **Step 1 is the biggest 
 - **The free Cloudflare allowance.** Notifications and the board must use the existing "ask the change counter first" pattern, not polling.
 - **Market's `Project | All` toggle and Finance scoping** were decided and built differently (UI-MODEL decisions 6 and §4). This plan reverses them on purpose, as asked.
 
-## 12. Questions for you
+## 12. Decisions
 
-1. **Default production template.** Is the task list in 5.1 right for how you work? In particular: is beta reading before or after the copy edit, and does the cover start at outline or at draft?
-2. **Studio roles.** Is Owner / Admin / Member / Guest / Finance right at Studio level, with the existing production roles inside a Series?
-3. **Assistant tasks.** Should the assistant start an assigned task straight away, or wait until you press *Run*? (Cost and AI-access policy apply either way.)
-4. **Order.** I've put the new frame first because it fixes the "disjointed" feeling without touching data. If the Planner is the bigger pain today, steps 3–4 could come first instead.
+1. **Default production template:** as in 5.1. **Beta reading is a separate track**, open any time after the draft starts and unconnected to editing. **The cover starts at the outline.**
+2. **Studio roles:** Owner / Admin / Member / Guest / Finance at Studio level; the production roles inside a Series.
+3. **Assistant tasks start straight away**, through Cowork (and Duet) where possible, with a built-in fallback (section 6, item 3).
+4. **Order:** the new frame (step 1) first.
+
+Open: **what "Duet" is** (which product, and how it connects: MCP, an API, or something else), so it can be wired to the assistant queue.
