@@ -478,6 +478,44 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await again.app.close();
   }, 150_000);
 
+  it('Production: a Book added with a release date gets its tasks and dates; an outline written in its folder ticks its task by itself; the Timeline draws it', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'prod-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'prod-data-'));
+    const { app, shell } = await launch({ home: h, userData: ud });
+    const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
+    const dragon = await call<{ id: string }>('manage.create', { template: null, name: 'Dragon Rider', kind: 'Series' });
+    await call('scope.set', { project: dragon.id });
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
+    // Add book, as a person does it: a name, the release date, and the plan made with it.
+    await shell.getByRole('button', { name: 'Add book' }).click();
+    const dialog = shell.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Embers');
+    await dialog.getByLabel('Target release date').fill('2027-09-01');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    const card = shell.locator('section.production');
+    await card.locator('.next-action', { hasText: 'Book premise' }).waitFor({ timeout: 20_000 });
+    expect(await card.locator('.phase-step.current').innerText()).toContain('Book details');
+    const plan = await call<{ available: true; tasks: { title: string; projectId: string; due: string | null; templateKey: string | null; state: string }[] }>('work.plan');
+    const mine = plan.tasks.filter((t) => t.templateKey?.startsWith('b.'));
+    expect(mine.length).toBe(28);
+    expect(mine.find((t) => t.templateKey === 'b.release')!.due).toBe('2027-09-01');
+
+    // Writing the outline is the work: the task closes itself, with the reason, and the Book moves on.
+    const book = mine[0]!.projectId;
+    const m = await call<{ folder: string }>('manage.manuscript', book);
+    fs.writeFileSync(path.join(m.folder, 'Outline.md'), `# Outline\n\n${'Chapter one: the ember wakes and the rider answers. '.repeat(12)}\n`);
+    const closed = await call<{ title: string; reason: string }[]>('work.syncProduction', book);
+    expect(closed.map((c) => c.title)).toEqual(['Chapter outline']);
+    const after = await call<{ tasks: { templateKey: string | null; state: string; doneReason: string | null }[] }>('work.plan');
+    expect(after.tasks.find((t) => t.templateKey === 'b.outline')).toMatchObject({ state: 'done', doneReason: 'The chapter outline is saved.' });
+
+    await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
+    await shell.getByRole('tab', { name: 'Timeline' }).click();
+    await shell.locator('.tl-bar[aria-label="Release day, due 2027-09-01"]').waitFor();
+    expect(await shell.locator('.tl-bar').count()).toBe(28);
+    await app.close();
+  }, 150_000);
+
   it('the Dashboard shows a project made in Write', async () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
@@ -581,7 +619,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByRole('dialog').getByLabel('Name').fill('book 1');
     await shell.getByRole('button', { name: 'Create' }).click();
     await shell.getByRole('alert').getByText(/already exists/).waitFor();
-    await shell.getByRole('button', { name: 'Cancel' }).click();
+    await shell.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 
     // Link the manuscript to the book, and the book's words roll up (the template manuscript is short, so just check the link and the picker).
     await shell.locator('.tree-row', { hasText: 'Book 1' }).click();

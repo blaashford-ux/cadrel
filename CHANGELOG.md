@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, steps 1 to 3: work inside a Series; People & access; the Planner)
+## Unreleased (the overhaul, steps 1 to 4: work inside a Series; People & access; the Planner; the production template)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -23,6 +23,11 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **Everything about a task in one panel:** fields, description, subtasks, a checklist, what it waits on, watching, comments with @mentions and replies, and what has happened to it.
 - **Inbox.** You are told when you are given a task, mentioned, asked to review, or when something you watch or wait on is finished. What is late or due is at the top. The rail shows how many are unread. Reviews asked of you are also under *Waiting on you*.
 - A reviewer can pass a task in review to Done, or send it back, without owning it.
+- **Add a book with a release date and its tasks are planned for you.** Every task from premise to post-launch review, in phases (Book details, Outline, Write, Edit, Publish, Launch) and tracks (manuscript, cover, marketing), with dates that work back from the release. The cover starts from the outline. A Series can be planned the same way (Concept, Market, Characters & world, Series arc, Series look).
+- **Tasks tick themselves when the work is there:** the premise brief is written, the outline is saved, the draft reaches its word goal, an editorial pass closes, the cover is approved, Preflight is clear, and so on. The task says why. Reopen one and it stays open.
+- **Overview shows where a Book is**: its phase, the next thing to do, and how many days it is behind. **Re-plan** shows every task's old and new date before anything moves. *Plan this book…* plans a Book or Series made before, adding only the phases that have no tasks.
+- **Timeline** in the Planner: every dated task as a bar, by Book and track, with the release date, today and what waits on what.
+- **Admin → Production template**: change the tasks, their phases, dates and durations. Each save is a new version; Books already planned keep theirs.
 - The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
 
 ## 0.23.5 (Art: export an asset to a file)

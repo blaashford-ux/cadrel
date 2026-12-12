@@ -34,7 +34,8 @@ import { spawn } from 'node:child_process';
 import { NOTES_VERSION, linksOf, NoteError, viewScopeOf, type ViewScope, PROJECT_TREE_VERSION, ProjectError, STUDIO_SCHEMA_VERSION, UserError, type UserProfile } from '@cadrel/kernel';
 import { PeopleHost } from './people';
 import { ProjectStages } from './stages';
-import { projectOutlines } from './outlines';
+import { folderHasOutline, projectOutlines } from './outlines';
+import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
 import { EditingDesk } from './editingDesk';
@@ -1396,7 +1397,9 @@ function registerShellIpc(): void {
   manageLike('editing:reviseBrief', async (id: string, input: never) => editorial().reviseBrief(String(id), input));
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
-  manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages).call(String(name), args));
+  /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
+  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder) };
+  manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages, localSources).call(String(name), args));
   manageLike('people:state', async () => peopleHost.state());
   manageLike('people:call', async (name: string, ...args: unknown[]) => peopleHost.call(String(name), ...args));
   manageLike('people:effective', async (personId: string, projectId?: string | null) => peopleHost.effective(String(personId), projectId));

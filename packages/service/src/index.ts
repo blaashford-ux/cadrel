@@ -39,8 +39,23 @@ import {
   bookFinanceMonths, listBookFinance, ownedAsins, publishBookFinance, type BookFinanceSummary, type PublishedMonth,
   briefVersions, createBrief, getBrief, listBriefs, reviseBrief, type BriefFilter, type BriefKind, type BriefRecord, type BriefVersion, type NewBrief,
   type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type TaskStatus, type TaskComment, type CheckItem, type NotificationRecord, type TaskActivity, type ApprovalState,
-  type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility
+  type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility,
+  getProductionTemplate, listProductionVersions, saveProductionTemplate, listProjectPlans, getProjectPlan, layoutPlan, phasesWithTasks, planProject, closeMetTasks, derivePhase, slipDays,
+  proposeReplan, applyReplan, NO_PRODUCTION_FACTS, WorkError, cleanDate, addDays,
+  type ProductionTemplate, type ProjectPlan, type PlanLevel, type PlannedTask, type ProductionFacts, type ReplanProposal, type TaskTrack, type PhaseView, type ProductionPhase
 } from '@cadrel/kernel';
+
+/** Where a Series or Book stands in production (docs/OVERHAUL-PLAN.md section 5). */
+export interface ProductionView {
+  plan: ProjectPlan | null;
+  level: PlanLevel;
+  phases: ProductionPhase[];
+  view: PhaseView;
+  /** Days the open work has slipped past its dates, from a forward pass from today. */
+  slipDays: number;
+  today: string;
+  templateVersion: number;
+}
 
 import { PermissionDenied } from './errors';
 export { PermissionDenied };
@@ -1301,6 +1316,84 @@ export class StudioAs {
     /** One's own notifications. Nobody reads anyone else's. */
     notifications: async (f?: { unread?: boolean; limit?: number }): Promise<NotificationRecord[]> => listNotifications(this.o.db, this.ctx(), this.personId, f ?? {}),
     unreadCount: async (): Promise<number> => unreadCount(this.o.db, this.ctx(), this.personId),
+    // ---- the production template (docs/OVERHAUL-PLAN.md section 5) -------------------------------------------------------------
+    /** The Studio's production template: its newest version, or `version` (a plan's), or the shipped default. Anyone who sees tasks reads it. */
+    productionTemplate: async (version?: number | null): Promise<ProductionTemplate> => {
+      await this.needWork('task.read');
+      return getProductionTemplate(this.o.db, this.ctx(), typeof version === 'number' ? version : undefined);
+    },
+    productionVersions: async (): Promise<{ version: number; name: string; createdAt: string; createdBy: string }[]> => {
+      await this.needWork('task.read');
+      return listProductionVersions(this.o.db, this.ctx());
+    },
+    /** Saves an edited template as a new version. Needs workflow.design, as the workflows it replaces did. */
+    saveProductionTemplate: async (i: { name?: string; body: unknown; basedOn: number }): Promise<ProductionTemplate> => {
+      await this.need('workflow.design');
+      return saveProductionTemplate(this.o.db, this.ctx(), i);
+    },
+    /** Which template version each project was planned from and its target date: for the projects given, those this person can see. */
+    plans: async (projectIds: string[]): Promise<ProjectPlan[]> => {
+      await this.needWork('task.read');
+      const reach = await this.reach();
+      return listProjectPlans(this.o.db, this.ctx(), (Array.isArray(projectIds) ? projectIds : []).filter((p) => typeof p === 'string' && (!reach || reach(p))));
+    },
+    /** The tasks planning would make, without making them: the phases that already have tasks are left out. */
+    previewPlan: async (i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
+      await this.mustReach(i?.projectId);
+      await this.needWork('task.read', i.projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), i.projectId);
+      const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId: i.projectId, state: 'any' });
+      const level = i.level === 'series' ? 'series' : 'book';
+      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks) });
+    },
+    /**
+     * Plans a Series or Book from the template. Needs task.manage there (a Series Lead or above), and task.assign is part of that; everyone it
+     * names must be assigned to the project.
+     */
+    planProject: async (i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>> }): Promise<{ plan: ProjectPlan; created: number }> => {
+      await this.mustReach(i?.projectId);
+      await this.needWork('task.manage', i.projectId);
+      await this.mustBeAssigned([i.assignee, ...Object.values(i.assignees ?? {})], i.projectId, 'a task');
+      return planProject(this.o.db, this.ctx(), i);
+    },
+    /**
+     * Closes the project's planned tasks whose rule the records now meet. The Studio's own records (briefs, the series bible, editorial passes,
+     * continuity, covers, Preflight, sign-offs, release plans) are read here; what lives on the computer (the manuscript, its outline and words, the
+     * Market links in the project tree) comes with the call. Anyone who works on the project (task.edit there) may ask.
+     */
+    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.edit', projectId);
+      return closeMetTasks(this.o.db, this.ctx(), projectId, await this.productionFacts(projectId, local ?? {}));
+    },
+    /** Where a Series or Book stands: its plan, phases, the phase it is in, its next action, and how many days it has slipped. */
+    production: async (projectId: string, level: PlanLevel): Promise<ProductionView> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.read', projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), projectId);
+      const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
+      const lv = plan?.level ?? (level === 'series' ? 'series' : 'book');
+      const phases = lv === 'series' ? template.seriesPhases : template.bookPhases;
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
+      const required = new Set(template.tasks.filter((t) => t.required).map((t) => t.key));
+      const today = this.stamp().slice(0, 10);
+      return { plan, level: lv, phases, view: derivePhase(phases, tasks, required), slipDays: slipDays(tasks, today), today, templateVersion: template.version };
+    },
+    /** The re-plan a new release date would make (or, with no date, the date the slip makes necessary). Nothing changes until it is applied. */
+    proposeReplan: async (projectId: string, to?: string | null): Promise<ReplanProposal> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.read', projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), projectId);
+      if (!plan?.targetDate) throw new WorkError('invalid', 'This Book has no release date to move yet.');
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
+      return proposeReplan(tasks, plan.targetDate, to || addDays(plan.targetDate, slipDays(tasks, this.stamp().slice(0, 10))));
+    },
+    applyReplan: async (projectId: string, proposal: ReplanProposal): Promise<ProjectPlan> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.manage', projectId);
+      return applyReplan(this.o.db, this.ctx(), projectId, proposal);
+    },
     markRead: async (ids?: string[] | null): Promise<void> => markNotificationsRead(this.o.db, this.ctx(), this.personId, Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null),
     setState: async (id: string, state: TaskState): Promise<TaskRecord> => (await this.mineToChange(id), setTaskState(this.o.db, this.ctx(), id, state)),
     addDependency: async (id: string, dependsOnId: string): Promise<TaskRecord> => (await this.mineToChange(id), addDependency(this.o.db, this.ctx(), id, dependsOnId)),
@@ -1669,6 +1762,39 @@ export class StudioAs {
   }
 
   /** A task this person may see (task.read where it is), or "not there". */
+  /** What the production rules read about a project: the Studio's records here, and what the computer sent. */
+  private async productionFacts(projectId: string, local: Partial<ProductionFacts>): Promise<ProductionFacts> {
+    const db = this.o.db;
+    const c = this.ctx();
+    const tree = await this.o.projects?.();
+    const ids = tree && getProject(tree, projectId) ? subtreeIds(tree, projectId) : [projectId];
+    const series = tree && getProject(tree, projectId) ? (await this.seriesFor(projectId)).id : projectId;
+    const [briefs, entries, edit, cont, art, approvals, plans] = await Promise.all([
+      listBriefs(db, c, { projectId }), listEntries(db, c, { projectId: series }), editorialFacts(db, c, ids), continuityFacts(db, c, ids), artFacts(db, c, ids),
+      approvedLabels(db, c, projectId), listPlans(db, c, { projectIds: ids, state: 'any' })
+    ]);
+    const canon: Record<string, number> = {};
+    for (const e of entries) canon[e.kind] = (canon[e.kind] ?? 0) + 1;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+    return {
+      ...NO_PRODUCTION_FACTS,
+      briefs: [...new Set(briefs.map((b) => b.kind))],
+      canon,
+      hasManuscript: local.hasManuscript === true,
+      hasOutline: local.hasOutline === true,
+      words: num(local.words),
+      goalWords: num(local.goalWords) || null,
+      marketLinks: num(local.marketLinks),
+      comps: num(local.comps),
+      passesClosed: edit.closed,
+      continuity: { checked: cont.checked, openHigh: cont.openHigh },
+      approvedCovers: art.approvedCovers,
+      preflight: { checked: art.checked, openErrors: art.openErrors },
+      approvals,
+      releasePlans: { live: plans.filter((p) => p.state === 'draft' || p.state === 'approved' || p.state === 'live').length, reviewed: plans.filter((p) => p.state === 'reviewed').length }
+    };
+  }
+
   private async taskToRead(id: string): Promise<TaskRecord> {
     await this.needWork('task.read');
     const t = await getTask(this.o.db, this.ctx(), id);

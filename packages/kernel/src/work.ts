@@ -94,6 +94,12 @@ export interface TaskRecord {
   /** Who reviews it when it is In review. */
   reviewerId: string | null;
   labels: string[];
+  /** The production-template task this was planned from (docs/OVERHAUL-PLAN.md section 5), or null for a task made by hand. */
+  templateKey: string | null;
+  /** What closes it by itself, from the template (a `Rule` in production.ts), or null. */
+  rule: unknown;
+  /** Why it closed by itself ("Outline saved"), once its rule was met; null for a task closed by hand or still open. */
+  doneReason: string | null;
   doneAt: string | null;
   /** The tasks that must be done first. */
   dependsOn: string[];
@@ -101,8 +107,16 @@ export interface TaskRecord {
   createdBy: string;
   updatedAt: string;
 }
-interface TaskRow extends Omit<TaskRecord, 'dependsOn' | 'labels' | 'status'> { status: TaskStatus | null }
-const TASK_COLS = 'id, project_id AS projectId, kind, title, notes, assignee_id AS assigneeId, due, state, status, priority, start, estimate_days AS estimateDays, phase, track, parent_id AS parentId, reporter_id AS reporterId, reviewer_id AS reviewerId, done_at AS doneAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt';
+interface TaskRow extends Omit<TaskRecord, 'dependsOn' | 'labels' | 'status' | 'rule'> { status: TaskStatus | null; rule: string | null }
+const TASK_COLS = 'id, project_id AS projectId, kind, title, notes, assignee_id AS assigneeId, due, state, status, priority, start, estimate_days AS estimateDays, phase, track, parent_id AS parentId, reporter_id AS reporterId, reviewer_id AS reviewerId, template_key AS templateKey, rule, done_reason AS doneReason, done_at AS doneAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt';
+
+const safeJson = (s: string): unknown => {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return null;
+  }
+};
 
 async function withDeps(db: Db, rows: TaskRow[]): Promise<TaskRecord[]> {
   if (!rows.length) return [];
@@ -115,6 +129,7 @@ async function withDeps(db: Db, rows: TaskRow[]): Promise<TaskRecord[]> {
     // A task made before statuses reads as To do, Done or Cancelled from its state.
     status: r.status ?? (r.state === 'open' ? 'todo' : r.state),
     priority: r.priority ?? 'normal',
+    rule: r.rule ? safeJson(r.rule) : null,
     labels: labels.filter((l) => l.taskId === r.id).map((l) => l.label).sort(),
     dependsOn: deps.filter((d) => d.taskId === r.id).map((d) => d.dependsOnId).sort()
   }));

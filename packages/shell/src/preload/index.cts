@@ -105,7 +105,17 @@ const api: CadrelApi = {
     watch: (taskId, on) => studioCall('shell:work:call', 'watch', taskId, on),
     notifications: (f) => studioCall('shell:work:call', 'notifications', f),
     unreadCount: () => studioCall('shell:work:call', 'unreadCount'),
-    markRead: (ids) => studioCall('shell:work:call', 'markRead', ids)
+    markRead: (ids) => studioCall('shell:work:call', 'markRead', ids),
+    productionTemplate: (version) => studioCall('shell:work:call', 'productionTemplate', version),
+    productionVersions: () => studioCall('shell:work:call', 'productionVersions'),
+    saveProductionTemplate: (i) => studioCall('shell:work:call', 'saveProductionTemplate', i),
+    plans: (ids) => studioCall('shell:work:call', 'plans', ids),
+    previewPlan: (i) => studioCall('shell:work:call', 'previewPlan', i),
+    planProject: (i) => studioCall('shell:work:call', 'planProject', i),
+    productionState: (id, force) => studioCall('shell:work:call', 'productionState', id, force),
+    syncProduction: (id) => studioCall('shell:work:call', 'syncProduction', id),
+    proposeReplan: (id, to) => studioCall('shell:work:call', 'proposeReplan', id, to),
+    applyReplan: (id, p) => studioCall('shell:work:call', 'applyReplan', id, p)
   },
   editing: {
     state: () => studioCall('shell:editing:state'),

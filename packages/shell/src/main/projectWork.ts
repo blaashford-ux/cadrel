@@ -9,6 +9,7 @@ import type { MineState, PlanState, WorkState } from '../shared/api';
 import type { PeopleHost } from './people';
 import type { ProjectStages } from './stages';
 import type { StudioService } from './studio';
+import { localFacts, planLevelOf, throttle, type LocalSources } from './production';
 
 export class WorkError extends Error {}
 
@@ -16,12 +17,16 @@ export class WorkError extends Error {}
 export const WORK_CALL_NAMES = [
   'createTask', 'updateTask', 'setState', 'addDependency', 'removeDependency', 'requestApproval', 'respond', 'withdraw', 'record',
   // the Planner (docs/OVERHAUL-PLAN.md section 7)
-  'setStatus', 'detail', 'checklists', 'comment', 'editComment', 'deleteComment', 'addCheck', 'setCheck', 'removeCheck', 'watch', 'notifications', 'unreadCount', 'markRead'
+  'setStatus', 'detail', 'checklists', 'comment', 'editComment', 'deleteComment', 'addCheck', 'setCheck', 'removeCheck', 'watch', 'notifications', 'unreadCount', 'markRead',
+  // the production template (docs/OVERHAUL-PLAN.md section 5)
+  'productionTemplate', 'productionVersions', 'saveProductionTemplate', 'plans', 'previewPlan', 'planProject', 'proposeReplan', 'applyReplan', 'productionState', 'syncProduction'
 ] as const;
-const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record']);
+const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record', 'planProject']);
+/** Shared by every ProjectWork, which is made per call: a project's rules are checked against the records at most once a minute unless forced. */
+const syncs = throttle<{ taskId: string; title: string; reason: string }[]>(60_000);
 
 export class ProjectWork {
-  constructor(private readonly studio: StudioService, private readonly people: PeopleHost, private readonly stages: ProjectStages | null = null) {}
+  constructor(private readonly studio: StudioService, private readonly people: PeopleHost, private readonly stages: ProjectStages | null = null, private readonly local: LocalSources | null = null) {}
 
   private async tree() {
     return this.studio.tree();
@@ -127,6 +132,30 @@ export class ProjectWork {
       if (!p) throw new WorkError('There is no such project.');
       if (p.status === 'archived') throw new WorkError('That project is archived. Restore it first.');
     }
-    return (work as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
+    if (name === 'syncProduction') return this.sync(String(args[0]), true);
+    if (name === 'productionState') return this.production(String(args[0]), args[1] === true);
+    const r = await (work as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
+    // What is already done closes as soon as the plan is made.
+    if (name === 'planProject') await this.sync(String((args[0] as { projectId: string }).projectId), true).catch(() => null);
+    return r;
+  }
+
+  /** Closes the project's planned tasks whose rule is now met (throttled unless forced). Null when it was checked a moment ago. */
+  async sync(projectId: string, force = false): Promise<{ taskId: string; title: string; reason: string }[] | null> {
+    const work = this.people.work;
+    if (!work) return null;
+    const tree = await this.tree();
+    if (!getProject(tree, projectId)) throw new WorkError('There is no such project.');
+    const local = this.local ? await localFacts(tree, projectId, this.local) : undefined;
+    return syncs(`${this.people.me}|${projectId}`, () => work.syncProduction(projectId, local), force);
+  }
+
+  /** Where a Series or Book stands in production, after closing what the work has finished. A role that may not tick tasks still sees where it stands. */
+  async production(projectId: string, force = false) {
+    const work = this.people.work;
+    if (!work) throw new WorkError('Tasks and sign-offs for this Studio are managed by its owner.');
+    const tree = await this.tree();
+    const closed = await this.sync(projectId, force).catch((e) => (e instanceof PermissionDenied ? null : Promise.reject(e)));
+    return { ...(await work.production(projectId, planLevelOf(tree, projectId))), closed: closed ?? [] };
   }
 }

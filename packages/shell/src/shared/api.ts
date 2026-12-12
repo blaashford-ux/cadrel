@@ -4,7 +4,7 @@ import type { ThemeSource } from './theme';
 import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
@@ -1204,6 +1204,38 @@ export interface WorkApi {
   unreadCount(): Promise<number>;
   /** These, or all of them. */
   markRead(ids?: string[] | null): Promise<void>;
+  // ---- the production template (docs/OVERHAUL-PLAN.md section 5) ----
+  /** The Studio's newest template, or a given version (0 is the shipped default). */
+  productionTemplate(version?: number | null): Promise<ProductionTemplate>;
+  productionVersions(): Promise<{ version: number; name: string; createdAt: string; createdBy: string }[]>;
+  /** Saves an edited template as a new version; refused if `basedOn` is no longer the newest. Needs workflow.design. */
+  saveProductionTemplate(i: { name?: string; body: ProductionBody; basedOn: number }): Promise<ProductionTemplate>;
+  plans(projectIds: string[]): Promise<ProjectPlan[]>;
+  /** The tasks planning would make; phases that already have tasks are left out. */
+  previewPlan(i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
+  /** Makes the template's tasks for a Series or Book. Needs task.manage there. */
+  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>> }): Promise<{ plan: ProjectPlan; created: number }>;
+  /** Where a Series or Book stands, after closing what the work has finished (checked at most once a minute unless `force`). */
+  productionState(projectId: string, force?: boolean): Promise<ProductionState>;
+  /** Closes the planned tasks whose rule the records now meet. */
+  syncProduction(projectId: string): Promise<{ taskId: string; title: string; reason: string }[] | null>;
+  /** The re-plan a new release date makes; with no date, the date the slip makes necessary. */
+  proposeReplan(projectId: string, to?: string | null): Promise<ReplanProposal>;
+  applyReplan(projectId: string, proposal: ReplanProposal): Promise<ProjectPlan>;
+}
+
+/** Where a Series or Book stands in production (docs/OVERHAUL-PLAN.md section 5). */
+export interface ProductionState {
+  plan: ProjectPlan | null;
+  level: PlanLevel;
+  phases: ProductionPhase[];
+  view: PhaseView;
+  /** Days the open work has slipped past its dates. */
+  slipDays: number;
+  today: string;
+  templateVersion: number;
+  /** Tasks this look closed because the work is there. */
+  closed: { taskId: string; title: string; reason: string }[];
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */

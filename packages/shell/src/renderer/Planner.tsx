@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { inViewScope } from '@cadrel/kernel';
 import type { PlanProject, PlanState, StudioState } from '../shared/api';
 import { usePageScope } from './PageScope';
@@ -11,12 +11,12 @@ import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, type TaskStatus } fr
 import { TaskPanel } from './TaskPanel';
 import { useStudios } from './useStudios';
 import {
-  BOARD_COLUMNS, NO_FILTER, byUrgency, filterTasks, labelsIn, lanes, loadViews, saveViews, sortTasks, type PlannerFilter, type PlannerTask, type SavedView, type SortKey, type Swimlane
+  BOARD_COLUMNS, NO_FILTER, PRODUCTION_CHANGED, byUrgency, filterTasks, labelsIn, lanes, loadViews, saveViews, sortTasks, timelineModel, type TimelineBar, type PlannerFilter, type PlannerTask, type SavedView, type SortKey, type Swimlane
 } from './plannerModel';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-type Tab = 'board' | 'list' | 'calendar' | 'stages';
-const TAB_NAMES: Record<Tab, string> = { board: 'Board', list: 'List', calendar: 'Calendar', stages: 'Stages' };
+type Tab = 'board' | 'list' | 'timeline' | 'calendar' | 'stages';
+const TAB_NAMES: Record<Tab, string> = { board: 'Board', list: 'List', timeline: 'Timeline', calendar: 'Calendar', stages: 'Stages' };
 
 /** Another page asks the Planner to open a task (a notification, a task on the Overview). */
 let wantedTask: string | null = null;
@@ -58,6 +58,10 @@ export function Planner({ studio, onProject }: Props) {
   }, []);
   useEffect(reload, [studio, reload]);
   useEffect(() => {
+    window.addEventListener(PRODUCTION_CHANGED, reload);
+    return () => window.removeEventListener(PRODUCTION_CHANGED, reload);
+  }, [reload]);
+  useEffect(() => {
     if (plan?.available && plan.tasks.length) void api.checklists(plan.tasks.map((t) => t.id)).then(setChecks, () => undefined);
   }, [plan]);
 
@@ -91,7 +95,7 @@ export function Planner({ studio, onProject }: Props) {
       <div className="planner-main">
         <div className="row planner-top">
           <div className="tabs" role="tablist" aria-label="Planner">
-            {(['board', 'list', 'calendar', 'stages'] as const).map((t) => (
+            {(['board', 'list', 'timeline', 'calendar', 'stages'] as const).map((t) => (
               <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>
             ))}
           </div>
@@ -103,12 +107,108 @@ export function Planner({ studio, onProject }: Props) {
         {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
         {tab === 'board' && <Board tasks={shown} all={tasks} lane={lane} showBook={!ps.scope?.book} nameOf={nameOf} checks={checks} today={plan.today} onOpen={setOpenId} onMove={move} onAdd={home ? (title, status, projectId) => add(title, { status, projectId }) : null} />}
         {tab === 'list' && <TaskTable tasks={shown} people={plan.people} me={plan.me} nameOf={nameOf} today={plan.today} onOpen={setOpenId} onChanged={reload} onError={setError} />}
+        {tab === 'timeline' && <Timeline tasks={tasks} today={plan.today} onOpen={setOpenId} />}
         {tab === 'calendar' && <Calendar plan={view} onProject={onProject} onOpen={setOpenId} />}
         {tab === 'stages' && <Pipeline plan={view} onProject={onProject} />}
       </div>
       {opened && <TaskPanel task={opened} tasks={plan.tasks as PlannerTask[]} people={plan.people} me={plan.me} onClose={() => setOpenId(null)} onChanged={reload} onOpen={setOpenId} />}
     </div>
   );
+}
+
+/**
+ * The Timeline (docs/OVERHAUL-PLAN.md section 5.3): every dated task as a bar from its start to its due date, by Book and then by track, with
+ * each Book's release date, today, and a line from each task to what waits on it.
+ */
+function Timeline({ tasks, today, onOpen }: { tasks: PlannerTask[]; today: string; onOpen: (id: string) => void }) {
+  const [releases, setReleases] = useState<Record<string, string | null>>({});
+  const ids = useMemo(() => [...new Set(tasks.map((t) => t.projectId))].sort(), [tasks]);
+  useEffect(() => {
+    let live = true;
+    void window.cadrel.work.plans(ids).then((ps) => live && setReleases(Object.fromEntries(ps.map((p) => [p.projectId, p.targetDate]))), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [ids.join('|')]);
+  const m = useMemo(() => timelineModel(tasks, today, releases), [tasks, today, releases]);
+  if (!m.groups.length) return <p className="muted pad">No task has a date yet. Plan a Book with a release date (on its Overview) and its tasks appear here.</p>;
+  // Rows, in order, so a dependency can be drawn from one bar to another.
+  const rows: { bar: TimelineBar }[] = [];
+  for (const g of m.groups) for (const l of g.lanes) for (const b of l.bars) rows.push({ bar: b });
+  const rowOf = new Map(rows.map((r, i) => [r.bar.id, i]));
+  const ROW = 24;
+  let index = 0;
+  return (
+    <div className="timeline" aria-label="Timeline">
+      <div className="tl-head">
+        <div className="tl-label" />
+        <div className="tl-axis">{m.months.map((x) => <span key={x.left} className="tl-month" style={{ left: `${x.left}%` }}>{x.label}</span>)}</div>
+      </div>
+      <div className="tl-body">
+        <div className="tl-labels">
+          {m.groups.map((g) => (
+            <div key={g.projectId} className="tl-group">
+              <div className="tl-book">{g.projectName}{g.release && <span className="muted small">{' · release '}{g.release.date}</span>}</div>
+              {g.lanes.map((l) => (
+                <div key={l.track} className="tl-lane">
+                  <div className="tl-track muted small">{l.track ? l.track.charAt(0).toUpperCase() + l.track.slice(1) : 'Other'}</div>
+                  {l.bars.map((b) => <div key={b.id} className="tl-rowlabel" style={{ height: ROW }} title={b.title}>{b.title}</div>)}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="tl-chart">
+          {m.today !== null && <div className="tl-today" style={{ left: `${m.today}%` }} title={`Today, ${today}`} />}
+          {m.groups.map((g) => (
+            <div key={g.projectId} className="tl-group">
+              <div className="tl-book">{g.release && <span className="tl-release" style={{ left: `${g.release.left}%` }} title={`Release ${g.release.date}`}>◆</span>}</div>
+              {g.lanes.map((l) => (
+                <div key={l.track} className="tl-lane">
+                  <div className="tl-track" />
+                  {l.bars.map((b) => {
+                    index++;
+                    return (
+                      <div key={b.id} className="tl-row" style={{ height: ROW }}>
+                        <button type="button" className={`tl-bar track-${b.track ?? 'other'}${b.late ? ' late' : ''}${b.done ? ' done' : ''}${b.deadline ? ' deadline' : ''}`} style={{ left: `${b.left}%`, width: `${b.width}%` }} title={`${b.title}: ${b.start === b.due ? b.due : `${b.start} → ${b.due}`}`} onClick={() => onOpen(b.id)} aria-label={`${b.title}, due ${b.due}`} data-row={index} />
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          ))}
+          <TimelineLinks rows={rows} rowOf={rowOf} />
+        </div>
+      </div>
+      {m.undated > 0 && <p className="muted small">{m.undated} open task{m.undated === 1 ? ' has' : 's have'} no date and {m.undated === 1 ? 'is' : 'are'} not shown.</p>}
+    </div>
+  );
+}
+
+/** The dependency lines, drawn once the bars are laid out: from the end of what a task waits on to the start of the task. */
+function TimelineLinks({ rows, rowOf }: { rows: { bar: TimelineBar }[]; rowOf: Map<string, number> }) {
+  const ref = useRef<SVGSVGElement | null>(null);
+  const [lines, setLines] = useState<{ key: string; d: string }[]>([]);
+  useLayoutEffect(() => {
+    const svg = ref.current;
+    const chart = svg?.parentElement;
+    if (!svg || !chart) return;
+    const box = chart.getBoundingClientRect();
+    const rect = (id: string) => (chart.querySelector(`[data-row="${(rowOf.get(id) ?? -1) + 1}"]`) as HTMLElement | null)?.getBoundingClientRect();
+    const out: { key: string; d: string }[] = [];
+    for (const { bar } of rows) {
+      const to = rect(bar.id);
+      for (const d of bar.dependsOn) {
+        const from = rowOf.has(d) ? rect(d) : undefined;
+        if (!from || !to) continue;
+        const x1 = from.right - box.left, y1 = from.top + from.height / 2 - box.top, x2 = to.left - box.left, y2 = to.top + to.height / 2 - box.top;
+        out.push({ key: `${d}>${bar.id}`, d: `M${x1},${y1} C${x1 + 12},${y1} ${x2 - 12},${y2} ${x2},${y2}` });
+      }
+    }
+    setLines(out);
+  }, [rows, rowOf]);
+  return <svg ref={ref} className="tl-links" aria-hidden="true">{lines.map((l) => <path key={l.key} d={l.d} />)}</svg>;
 }
 
 function NewTask({ onAdd }: { onAdd: (title: string) => Promise<unknown> }) {

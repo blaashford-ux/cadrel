@@ -531,3 +531,55 @@ button.stat { background: none; border: 0; padding: 0; cursor: pointer; }
 .inbox-list li { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127, 127, 127, 0.15)); }
 .inbox-list li.unread .link { font-weight: 600; }
 .inbox-list li.read { opacity: 0.75; }
+
+/* ---- Production (docs/OVERHAUL-PLAN.md section 5) ---------------------------------------------------------------------------- */
+.production .phase-steps { list-style: none; display: flex; gap: 4px; padding: 0; margin: 8px 0 10px; flex-wrap: wrap; }
+.phase-step { flex: 1 1 0; min-width: 88px; padding: 6px 9px; border-radius: 9px; background: var(--panel); display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.phase-step.done { background: var(--accent-soft); color: var(--fg); }
+.phase-step.done .phase-name::before { content: '✓ '; }
+.phase-step.current { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.phase-count { font-variant-numeric: tabular-nums; opacity: 0.8; }
+.next-action { margin: 4px 0 8px; }
+.next-action .late, .tl-bar.late { color: var(--gold); }
+.modal.wide { width: min(760px, 92vw); max-height: 86vh; overflow: auto; }
+.plan-preview { max-height: 46vh; overflow: auto; border-top: 1px solid var(--raised); margin-top: 8px; }
+.plan-preview h4 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.plan-preview ul { list-style: none; padding: 0; margin: 0; }
+.plan-preview li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; border-bottom: 1px dashed var(--raised); }
+.plan-new { border: 0; padding: 0; margin: 0; }
+table.replan { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--raised); }
+.prod-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.prod-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px; }
+.prod-table td { padding: 2px 4px; border-top: 1px solid var(--raised); }
+.prod-table td input:not([type='checkbox']) { width: 100%; }
+.prod-table input.num { width: 64px; }
+.tk-rule { margin: 2px 0 8px; }
+
+/* The Timeline */
+.timeline { --tl-label: 220px; font-size: 12.5px; overflow: auto; }
+.tl-head, .tl-body { display: grid; grid-template-columns: var(--tl-label) 1fr; min-width: 820px; }
+.tl-axis { position: relative; height: 22px; border-bottom: 1px solid var(--raised); }
+.tl-month { position: absolute; white-space: nowrap; top: 3px; color: var(--muted); font-size: 11.5px; padding-left: 3px; border-left: 1px solid var(--raised); }
+.tl-chart { position: relative; }
+.tl-book { height: 28px; display: flex; align-items: center; font-weight: 600; border-top: 1px solid var(--raised); position: relative; }
+.tl-track { height: 20px; display: flex; align-items: flex-end; text-transform: uppercase; letter-spacing: 0.05em; font-size: 10.5px; }
+.tl-rowlabel { display: flex; align-items: center; padding-right: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-row { position: relative; }
+.tl-bar { position: absolute; top: 5px; height: 14px; padding: 0; border-radius: 5px; background: var(--accent); opacity: 0.85; min-width: 4px; z-index: 1; }
+.tl-bar:hover { opacity: 1; }
+.tl-bar.track-cover { background: #8a5a9c; }
+.tl-bar.track-marketing { background: var(--gold); }
+.tl-bar.track-beta { background: #3f7d6b; }
+.tl-bar.done { opacity: 0.35; }
+.tl-bar.late { outline: 2px solid var(--gold); outline-offset: 1px; }
+.tl-bar.deadline { width: 12px !important; height: 12px; top: 6px; transform: translateX(-6px) rotate(45deg); border-radius: 2px; }
+.tl-release { position: absolute; transform: translateX(-50%); color: var(--gold); font-size: 14px; }
+.tl-today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--gold); opacity: 0.6; z-index: 2; pointer-events: none; }
+.tl-links { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.tl-links path { fill: none; stroke: var(--faint); stroke-width: 1.2; }
+.production > .row.between { justify-content: space-between; align-items: baseline; }
+.plan-new { display: flex; flex-direction: column; gap: 8px; }
+.plan-new > label.inline { display: flex; gap: 8px; align-items: center; }
+.prod-table td input.num { width: 72px; }
+.prod-table td:first-child { width: 32%; }

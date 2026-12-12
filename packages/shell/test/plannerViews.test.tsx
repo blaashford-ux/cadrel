@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const T = '2026-06-01T00:00:00.000Z';
 const task = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, projectId: 'b1', projectName: 'Book One', kind: 'task', title, notes: '', assigneeId: null, due: null, state: 'open', status: 'todo', priority: 'normal', start: null, estimateDays: null,
-  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], doneAt: null, dependsOn: [], createdAt: T, createdBy: 'ana', updatedAt: T, ...o
+  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], createdAt: T, createdBy: 'ana', updatedAt: T, ...o
 });
 const tasks = [task('t1', 'Write blurb', { assigneeId: 'ana', priority: 'urgent' }), task('t2', 'Cover brief', { status: 'in_progress' }), task('t3', 'Sub of blurb', { parentId: 't1' })];
 const plan = () => ({ available: true, me: 'ana', today: '2026-06-01', people: [{ id: 'ana', name: 'Ana' }, { id: 'bo', name: 'Bo Lind' }], workflows: [], projects: [], tasks });

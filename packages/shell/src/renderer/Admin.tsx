@@ -6,6 +6,7 @@ import { defaultProjectsSettings, templateErrors, type ProjectsConfig } from '@c
 import type { AdminView } from '../shared/api';
 import { StudioManager } from './StudioManager';
 import { WorkflowBuilder } from './WorkflowBuilder';
+import { ProductionTemplateEditor } from './Production';
 
 const api = window.cadrel;
 // The template editor is Write's own form; here it gets its fonts from the shell.
@@ -51,6 +52,7 @@ export function Admin() {
   return (
     <div className="settings admin">
       <StudioManager />
+      <ProductionTemplateEditor />
       <WorkflowBuilder />
       <section className="card" aria-labelledby="a-templates">
         <h3 id="a-templates">Governed by administrators</h3>

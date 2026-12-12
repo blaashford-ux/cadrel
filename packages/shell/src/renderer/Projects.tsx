@@ -10,6 +10,7 @@ import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
 import { BriefCard } from './BriefCard';
 import { WorkCard } from './WorkCard';
+import { ProductionCard } from './Production';
 import { Associations } from './Associations';
 import { ProjectPeople } from './ProjectPeople';
 import { useScope } from './useScope';
@@ -49,14 +50,18 @@ interface Props {
 
 type Dialog = { kind: 'new'; parentId: string | null } | { kind: 'rename'; id: string } | { kind: 'delete'; id: string } | null;
 
-function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null): void; onCancel(): void }) {
+function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null } | null): void; onCancel(): void }) {
   const [name, setName] = useState(initialName);
   const [kind, setKind] = useState(initialKind);
   const [template, setTemplate] = useState<string>(defaultTemplate ?? '');
   const [workflow, setWorkflow] = useState<string>(workflows?.find((w) => w.defaultFor.includes('subproject'))?.id ?? workflows?.[0]?.id ?? '');
+  const [plan, setPlan] = useState(true);
+  const [target, setTarget] = useState('');
+  // A new Book, or a new Series, can be planned from the production template as it is made (docs/OVERHAUL-PLAN.md section 5).
+  const plannable = askKind && (forBook || /^series$/i.test(kind.trim()));
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null))}>
+      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null } : null))}>
         <h3>{title}</h3>
         <label className="field">
           <span className="field-label">Name</span>
@@ -78,6 +83,18 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
             </select>
             <span className="field-hint">The stages this book moves through. Chosen now, and it can’t be changed afterwards.</span>
           </label>
+        )}
+        {plannable && (
+          <fieldset className="plan-new">
+            <label className="inline"><input type="checkbox" checked={plan} onChange={(e) => setPlan(e.target.checked)} /> {forBook ? 'Plan its tasks from the production template' : 'Plan the series tasks from the production template'}</label>
+            {forBook && plan && (
+              <label className="field">
+                <span className="field-label">Target release date</span>
+                <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
+                <span className="field-hint">Every task’s due date works back from this. Leave it empty for “no date yet”.</span>
+              </label>
+            )}
+          </fieldset>
         )}
         {templates && (
           <label className="field">
@@ -332,6 +349,7 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
         <button type="button" className="quiet" onClick={() => openDialog({ kind: 'delete', id: p.id })}>Delete…</button>
       </div>
 
+      {(level === 'project' || level === 'book') && <ProductionCard key={p.id} projectId={p.id} projectName={p.name} level={level === 'project' ? 'series' : 'book'} onChanged={() => setWorkTick((n) => n + 1)} />}
       {level === 'project' && <BooksCard p={p} studio={studio} act={act} onSelect={onSelect} openDialog={openDialog} />}
       {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
 
@@ -418,12 +436,19 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
   if (!studio) return <p className="muted">Loading…</p>;
   const active = current ?? (rows[0]?.project as Project | undefined);
 
-  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null) => {
+  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null } | null) => {
     const d = dialog;
     if (!d) return;
     if (d.kind === 'new') {
       const r = await act(() => manage.create({ name, parentId: d.parentId, kind: kind || undefined, template, workflowId }));
       if (r.ok) {
+        if (plan) {
+          // The project is made either way; a plan the person may not make is said, not undone.
+          await act(async () => {
+            const who = await window.cadrel.work.plan();
+            return window.cadrel.work.planProject({ projectId: r.value.id, level: d.parentId ? 'book' : 'series', target: plan.target, assignee: who.available ? who.me : null });
+          });
+        }
         onSelect(r.value.id);
         setDialog(null);
       }
@@ -497,7 +522,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           workflows={dialog.kind === 'new' && wf?.available ? wf.workflows : undefined}
           forBook={dialog.kind === 'new' && !!dialog.parentId && viewLevel(studio.tree, dialog.parentId) === 'project'}
           action={dialog.kind === 'rename' ? 'Rename' : 'Create'}
-          onSubmit={(n, k, t, w) => void submit(n, k, t, w)}
+          onSubmit={(n, k, t, w, pl) => void submit(n, k, t, w, pl)}
           onCancel={() => setDialog(null)}
         />
       )}

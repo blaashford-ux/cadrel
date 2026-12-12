@@ -104,3 +104,57 @@ export function loadViews(studioId: string, store: Pick<Storage, 'getItem'> = lo
 export function saveViews(studioId: string, views: SavedView[], store: Pick<Storage, 'setItem'> = localStorage): void {
   store.setItem(viewsKey(studioId), JSON.stringify(views.slice(0, 30)));
 }
+
+// ---- the Timeline (docs/OVERHAUL-PLAN.md section 5.3) ------------------------------------------------------------------------------
+
+/** Sent when a plan or its dates change, so the Planner and the Overview reload. */
+export const PRODUCTION_CHANGED = 'cadrel:production-changed';
+
+const DAY = 86_400_000;
+const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / DAY;
+const dayStr = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
+
+export interface TimelineBar { id: string; title: string; track: string | null; start: string; due: string; left: number; width: number; late: boolean; done: boolean; deadline: boolean; dependsOn: string[] }
+export interface TimelineGroup { projectId: string; projectName: string; release: { date: string; left: number } | null; lanes: { track: string; bars: TimelineBar[] }[] }
+export interface TimelineModel { from: string; to: string; today: number | null; months: { left: number; label: string }[]; groups: TimelineGroup[]; undated: number }
+
+const TRACK_ORDER = ['manuscript', 'cover', 'beta', 'marketing', ''];
+/**
+ * The dated tasks as bars on one time axis, grouped by Book and then by track, each Book's release date marked. Positions are percentages of the
+ * span from the earliest start to the latest due date (with a little room either side). A task with only a due date is a one-day bar.
+ */
+export function timelineModel(tasks: PlannerTask[], today: string, releases: Record<string, string | null> = {}): TimelineModel {
+  const dated = tasks.filter((t) => t.due && t.state !== 'cancelled' && !t.parentId);
+  const undated = tasks.filter((t) => !t.due && t.state === 'open' && !t.parentId).length;
+  const points = dated.flatMap((t) => [t.start ?? t.due!, t.due!]).concat(Object.values(releases).filter((d): d is string => !!d));
+  if (!points.length) return { from: today, to: today, today: null, months: [], groups: [], undated };
+  const lo = Math.min(...points.map(dayNum)) - 3;
+  const hi = Math.max(...points.map(dayNum)) + 4;
+  const span = hi - lo;
+  const at = (d: string) => ((dayNum(d) - lo) / span) * 100;
+  const months: TimelineModel['months'] = [];
+  for (let d = new Date(lo * DAY); d.getTime() / DAY <= hi; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
+    const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / DAY;
+    if (first >= lo) months.push({ left: ((first - lo) / span) * 100, label: new Date(first * DAY).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }) });
+  }
+  const byBook = new Map<string, PlannerTask[]>();
+  for (const t of dated) byBook.set(t.projectId, [...(byBook.get(t.projectId) ?? []), t]);
+  const groups = [...byBook].map(([projectId, list]): TimelineGroup => {
+    const tracks = [...new Set(list.map((t) => t.track ?? ''))].sort((a, b) => TRACK_ORDER.indexOf(a) - TRACK_ORDER.indexOf(b));
+    const rel = releases[projectId] ?? null;
+    return {
+      projectId,
+      projectName: list[0]!.projectName,
+      release: rel ? { date: rel, left: at(rel) } : null,
+      lanes: tracks.map((track) => ({
+        track,
+        bars: list.filter((t) => (t.track ?? '') === track).sort((a, b) => (a.start ?? a.due!).localeCompare(b.start ?? b.due!) || a.due!.localeCompare(b.due!)).map((t) => {
+          const start = t.start && t.start <= t.due! ? t.start : t.due!;
+          return { id: t.id, title: t.title, track: t.track, start, due: t.due!, left: at(start), width: Math.max(((dayNum(t.due!) - dayNum(start) + 1) / span) * 100, 0.6), late: t.state === 'open' && t.due! < today, done: t.state === 'done', deadline: t.kind === 'deadline', dependsOn: t.dependsOn };
+        })
+      }))
+    };
+  }).sort((a, b) => (a.release?.date ?? '9999').localeCompare(b.release?.date ?? '9999') || a.projectName.localeCompare(b.projectName));
+  const t = dayNum(today);
+  return { from: dayStr(lo), to: dayStr(hi), today: t >= lo && t <= hi ? ((t - lo) / span) * 100 : null, months, groups, undated };
+}
