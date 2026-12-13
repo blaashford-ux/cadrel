@@ -23,6 +23,7 @@ import { sidecarPathFor } from '../src/shared/export/sidecar';
 import { sanitizeFileName } from '../src/shared/export/outputs';
 import { TRIM_SIZES } from '../src/shared/export/trim';
 import { nodeFs } from './nodeFs';
+import type { BookBuild } from '../src/shared/export/assemble';
 
 export const INGRAM_NOTE = 'Cadrel doesn’t make IngramSpark print files (they need PDF/X). Use a KDP paperback or hardcover edition, or convert the PDF with another tool.';
 
@@ -35,6 +36,8 @@ export interface FormatToolsOptions {
   fontsDir: string;
   /** Makes the print PDF. Absent where Chromium is not available (the AI server on its own). */
   buildPdf?: ExportDeps['buildPdf'];
+  /** Lays the book out and returns images of chosen pages (the app's layout). Absent where the app is not reachable. */
+  previewPages?: (book: BookBuild, pages: number[]) => Promise<{ images: Uint8Array[]; pages: number }>;
 }
 
 export interface BookRef {
@@ -304,6 +307,36 @@ export class FormatTools {
     return { book: b.title, restored: id };
   }
 
+  // ---- format_preview --------------------------------------------------------------------------
+
+  /** Page images of a print edition (the first print edition unless one is named), so the look can be checked. */
+  async preview(ref: string, req: { edition?: string; pages?: number[] } = {}) {
+    await this.ready();
+    if (!this.o.previewPages) fail('Page previews need the Cadrel app, which is not available to this connection. Open Cadrel, or look at the Format page.');
+    const b = await this.locate(ref);
+    const defaults = await this.sources.defaultsFor(b.file);
+    const loaded = await loadDetails(b.file, defaults);
+    const print = loaded.editions.filter((e) => isPrint(e.kind));
+    const chosen = req.edition ? print.find((e) => lower(e.name) === lower(req.edition!) || e.id === req.edition) ?? print.find((e) => lower(e.name).startsWith(lower(req.edition!))) : print[0];
+    if (!chosen) fail(req.edition ? `“${b.title}” has no print edition “${req.edition}”. Its print editions: ${print.map((e) => `“${e.name}”`).join(', ') || 'none'}.` : `“${b.title}” has no print edition to preview. Apply a profile with a paperback or hardcover first.`);
+    const details = structuredClone(loaded.details);
+    if (!details.title.trim() || !details.author.trim()) fail('The book needs a title and an author before it can be laid out. Use format_set.');
+    applyEditions(details, [chosen!]);
+    details.export.outputs = { epub: false, pdf: true, docx: false };
+    let captured: BookBuild | null = null;
+    const deps: ExportDeps = {
+      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f)),
+      loadDetails: async () => details,
+      writeBytes: async () => undefined,
+      mkdirp: async () => undefined,
+      buildPdf: async (book) => ((captured = book), { bytes: new Uint8Array(), pages: 0, gutter: 0, warnings: [] })
+    };
+    const r = await runExport(b.file, deps);
+    if (!captured) fail(r.errors.join(' ') || 'The book could not be assembled.');
+    const out = await this.o.previewPages!(captured!, req.pages?.length ? req.pages : [1]);
+    return { book: b.title, edition: chosen!.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images };
+  }
+
   // ---- format_export ---------------------------------------------------------------------------
 
   /**
@@ -373,3 +406,4 @@ export class FormatTools {
 }
 
 export { editionFromTemplate };
+

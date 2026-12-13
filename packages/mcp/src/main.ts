@@ -21,6 +21,7 @@ import { listOutlines, readOutline } from '@cadrel/write/src/shared/agent/tools'
 import type { OutlineSource } from '@cadrel/market-library';
 import type { ServerOptions as WriteOptions } from '@cadrel/write/mcp/server';
 import { resolveLibraryRoot } from '@cadrel/market-mcp/src/config.js';
+import { appLayout } from '@cadrel/write/electron/export/pdfBridge';
 import { formatModule } from './modules/format.js';
 import { capabilitiesOf, composeInstructions, createCadrelServer, SERVER_NAME, type McpModule } from './server.js';
 import { writeModule } from './modules/write.js';
@@ -95,8 +96,21 @@ const both = (a: McpModule, b: McpModule): McpModule => ({ ...a, instructions: `
 type Viewer = NonNullable<Parameters<typeof makeProjectResolver>[0]['view']>;
 type RecordsParts = { assistant?: McpModule; closedBooks?: ClosedBooks; view?: Viewer; stageForNewBook?: () => Promise<{ workflowId: string; stage: string } | null> };
 const studioFor = (w: Found<{ options: WriteOptions }>, r?: RecordsParts) => studioModule({ studio, user, ...(flag('community-links') ? { communityLinks: flag('community-links')! } : {}), ...(r?.closedBooks ? { closed: r.closedBooks } : {}), ...(r?.view ? { view: r.view } : {}), ...(r?.stageForNewBook ? { stageForNewBook: r.stageForNewBook } : {}), ...(w.ok ? { write: { fs: nodeFs, root: w.value.options.root } } : {}) });
+/** The print PDF is laid out by the Cadrel app (running, or started headless); the server has no browser of its own. */
+function pdfFromApp() {
+  const raw = flag('app-launch');
+  let launch: { command: string; args: string[] } | undefined;
+  try {
+    const v = raw ? (JSON.parse(raw) as { command?: unknown; args?: unknown }) : undefined;
+    if (v && typeof v.command === 'string' && Array.isArray(v.args)) launch = { command: v.command, args: v.args.map(String) };
+  } catch {
+    /* an unreadable launch line means the app can only be used while it is running */
+  }
+  const app = appLayout({ socketPath: flag('pdf-socket')!, ...(launch ? { launch } : {}) });
+  return { buildPdf: (book: Parameters<typeof app.pdf>[0], say: (m: string) => void) => app.pdf(book, say), previewPages: app.preview };
+}
 /** Format tools, where Write's data and font folders were given (the app passes them). */
-const formatFor = (w: Found<{ options: WriteOptions }>): McpModule[] => (w.ok && flag('format-data') && flag('fonts') ? [formatModule({ root: w.value.options.root, dataDir: flag('format-data')!, fontsDir: flag('fonts')! })] : []);
+const formatFor = (w: Found<{ options: WriteOptions }>): McpModule[] => (w.ok && flag('format-data') && flag('fonts') ? [formatModule({ root: w.value.options.root, dataDir: flag('format-data')!, fontsDir: flag('fonts')!, ...(flag('pdf-socket') ? pdfFromApp() : {}) })] : []);
 /** Write's options with the Project and Book resolution of the studio's tree (which folder a Project or Book means, what came before a Book). */
 const scoped = (o: WriteOptions, closed?: ClosedBooks, view?: Viewer): WriteOptions => {
   const r = makeProjectResolver({ studio, closed, view });

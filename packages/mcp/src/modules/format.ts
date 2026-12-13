@@ -7,7 +7,7 @@ import { FormatTools, type FormatToolsOptions } from '@cadrel/write/electron/for
 import type { McpModule } from '../server.js';
 
 export const FORMAT_INSTRUCTIONS =
-  'Format tools style a book without changing its text. format_options lists the profiles (a design set + matter sets + editions in one name, such as "LitRPG"), design sets, matter sets and edition templates; format_status shows a book\'s current settings and problems. format_apply applies a profile or named parts (it refuses to replace a book\'s own edition choices unless replace_own is true) and returns an undo id; format_set changes named fields; format_export makes the files (EPUB, DOCX; print PDF only where the app\'s layout is available) and reports each edition as made, made with warnings, or not made with the reason and a fix. format_undo restores the settings from before an apply or set. To "format this book as EPUB and paperback using the LitRPG profile", call format_export with profile "LitRPG" and editions naming the kinds wanted. An unknown profile or book name is refused with the candidates: pick one, never guess. IngramSpark print files are not made.';
+  'Format tools style a book without changing its text. format_options lists the profiles (a design set + matter sets + editions in one name, such as "LitRPG"), design sets, matter sets and edition templates; format_status shows a book\'s current settings and problems. format_apply applies a profile or named parts (it refuses to replace a book\'s own edition choices unless replace_own is true) and returns an undo id; format_set changes named fields; format_export makes the files (EPUB, DOCX; print PDF only where the app\'s layout is available) and reports each edition as made, made with warnings, or not made with the reason and a fix. format_preview returns page images of a print edition. format_undo restores the settings from before an apply or set. To "format this book as EPUB and paperback using the LitRPG profile", call format_export with profile "LitRPG" and editions naming the kinds wanted. An unknown profile or book name is refused with the candidates: pick one, never guess. IngramSpark print files are not made.';
 
 const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
 const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] });
@@ -47,6 +47,18 @@ export function formatModule(o: FormatToolsOptions): McpModule {
         ({ book: b, fields, edition }) => guarded(() => tools.set(b, fields, edition))
       );
       server.registerTool('format_export', { description: 'Makes the files for a book\'s editions (all, or those named), applying a profile first if given. Each edition is reported made / made with warnings / not made, with the reason and a fix.', inputSchema: { book, ...parts }, annotations: write(false) }, ({ book: b, ...req }) => guarded(() => tools.export(b, req)));
+      server.registerTool(
+        'format_preview',
+        { description: 'Page images of a print edition (default: its first page), so the look can be checked. Needs the Cadrel app (it is started if closed).', inputSchema: { book, edition: z.string().optional().describe('A print edition by name; default the first one.'), pages: z.array(z.number().int().min(1)).max(12).optional().describe('Page numbers, 1-based; default [1].') }, annotations: readOnly },
+        async ({ book: b, edition, pages }) => {
+          try {
+            const r = await tools.preview(b, { ...(edition ? { edition } : {}), ...(pages ? { pages } : {}) });
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ book: r.book, edition: r.edition, pageCount: r.pageCount, pagesShown: r.shown }) }, ...r.images.map((i) => ({ type: 'image' as const, data: Buffer.from(i).toString('base64'), mimeType: 'image/png' }))] };
+          } catch (e) {
+            return failure(e instanceof Error ? e.message : String(e));
+          }
+        }
+      );
       server.registerTool('format_undo', { description: 'Restores a book\'s format settings from before a format_apply or format_set, using its undo id.', inputSchema: { book, undo: z.string().describe('The undo id returned earlier.') }, annotations: write(true) }, ({ book: b, undo }) => guarded(() => tools.undo(b, undo)));
     }
   };

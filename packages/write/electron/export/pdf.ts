@@ -160,3 +160,49 @@ export async function buildPrintPdf(
   if (s.gutter !== 'auto' && result.gutter < 0.375) warnings.push('The inside margin is narrower than KDP recommends (0.375 in minimum).');
   return { bytes: new Uint8Array(result.output), pages: result.pages, gutter: result.gutter, warnings };
 }
+
+export interface PreviewResult {
+  /** PNG images of the requested pages, in the order asked. */
+  images: Uint8Array[];
+  /** Pages in the whole layout. */
+  pages: number;
+}
+
+/** Lays the book out once and returns PNG images of chosen pages (1-based; default the first). Runs in the Electron main process. */
+export async function buildPrintPreview(book: BookBuild, resources: PdfResources, want: number[] = [1], signal?: AbortSignal): Promise<PreviewResult> {
+  const s = book.settings.pdf;
+  const [fontCss, paged] = await Promise.all([loadBookFontCss(resources.fontsDir, s), fs.readFile(resources.pagedJsPath, 'utf8')]);
+  const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
+  const gutter = s.gutter === 'auto' ? 0.5 : s.gutter;
+  const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
+  const html = buildPrintHtml(book, layout, { fontCss, scripts });
+  const win = new BrowserWindow({ show: false, width: 1000, height: 1400, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, offscreen: true } });
+  win.webContents.setFrameRate(60);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cadrel-preview-'));
+  const stop = () => !win.isDestroyed() && win.destroy();
+  signal?.addEventListener('abort', stop);
+  try {
+    const file = path.join(dir, 'book.html');
+    await fs.writeFile(file, html);
+    await win.loadFile(file);
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
+    const pages: number = await win.webContents.executeJavaScript(
+      `window.PagedPolyfill.preview().then(() => window.__cadrelWritePostLayout(${JSON.stringify(book.chapters[0].id)}, ${JSON.stringify(postLayoutConfig(book))}))`
+    );
+    const images: Uint8Array[] = [];
+    for (const n of want.map((x) => Math.min(Math.max(1, Math.floor(x)), Math.max(1, pages))).slice(0, 12)) {
+      const rect: { x: number; y: number; width: number; height: number } = await win.webContents.executeJavaScript(
+        `(() => { const el = document.querySelectorAll('.pagedjs_page')[${n - 1}]; el.scrollIntoView({ block: 'start' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`
+      );
+      await new Promise((r) => setTimeout(r, 100));
+      win.setContentSize(Math.max(1000, rect.x + rect.width + 20), Math.max(1400, rect.y + rect.height + 20));
+      const img = await win.webContents.capturePage(rect);
+      images.push(new Uint8Array(img.toPNG()));
+    }
+    return { images, pages };
+  } finally {
+    signal?.removeEventListener('abort', stop);
+    stop();
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
+  }
+}

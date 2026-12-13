@@ -111,3 +111,33 @@ describe('format_export', () => {
     expect(r.results.find((x) => x.kind === 'ebook')!.status).toBe('made');
   });
 });
+
+describe('print through the app’s layout', () => {
+  const withApp = (root: string, data: string) =>
+    new FormatTools({
+      root,
+      dataDir: data,
+      fontsDir: path.resolve(__dirname, '../assets/fonts'),
+      buildPdf: async (book) => ({ bytes: new TextEncoder().encode(`%PDF ${book.meta.title} ${book.settings.pdf.trim}`), pages: 120, gutter: 0.5, warnings: [] }),
+      previewPages: async (book, pages) => ({ images: pages.map((n) => new Uint8Array([n])), pages: 120 })
+    });
+  it('makes the paperback PDF and the EPUB in one call when the app can lay it out', async () => {
+    const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));
+    await t.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await t.export('The Lost King', { profile: 'LitRPG', editions: ['kindle', 'pb-6x9'] });
+    const by = Object.fromEntries(r.results.map((x) => [x.kind, x]));
+    expect(by.ebook?.status).toMatch(/^made/);
+    expect(by.paperback?.status).toMatch(/^made/);
+    expect(await readFile(by.paperback!.file!, 'utf8')).toContain('%PDF The Lost King');
+  });
+  it('previews pages of a print edition, and refuses when there is none', async () => {
+    const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));
+    await t.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    await expect(t.preview('The Lost King', { edition: 'Hardcover' })).rejects.toThrow(/no print edition “Hardcover”/);
+    await t.apply('The Lost King', { profile: 'Pulp' });
+    const r = await t.preview('The Lost King', { pages: [1, 7] });
+    expect(r.images.map((i) => i[0])).toEqual([1, 7]);
+    expect(r.pageCount).toBe(120);
+    await expect(tools.preview('The Lost King')).rejects.toThrow(/need the Cadrel app/);
+  });
+});

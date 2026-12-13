@@ -11,6 +11,9 @@ import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
 import { fileFromArgv } from '@cadrel/write/electron/launch';
+import { runHeadlessRequest, servePdf, socketPathFor } from '@cadrel/write/electron/export/pdfBridge';
+import { buildPrintPreview } from '@cadrel/write/electron/export/pdf';
+import { makeExportDeps, pdfResources, setAssetsDir } from '@cadrel/write/electron/export/deps';
 import { createMarketModule, type MarketModule } from '@cadrel/market-desktop/src/main/module.js';
 import { createFinanceModule, type FinanceModule } from '@cadrel/finance-desktop/src/main/module.js';
 import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/launcher.js';
@@ -80,6 +83,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const TEST = process.env.CADREL_TEST === '1';
 // `Cadrel.exe --smoke-test=<file>` runs a headless self-test of the installed app and exits (see smoke.ts).
 const smokeArg = process.argv.find((a) => a.startsWith('--smoke-test='));
+// `Cadrel.exe --format-export <request.json>` lays out one print PDF for the AI server with no window, writes `<request.json>.result.json` and exits.
+let pdfServer: { close(): void } | null = null;
+const exportReqArg = process.argv.indexOf('--format-export') >= 0 ? process.argv[process.argv.indexOf('--format-export') + 1] : undefined;
 
 // A development build (its version ends -dev.N) is a separate program beside the stable one: its own name and Windows identity, so both
 // can be installed and each has its own Start menu entry. It deliberately uses the stable app's data folder (%APPDATA%\Cadrel), so it sees
@@ -218,7 +224,7 @@ const mcpFile = () => path.join(here, 'mcp.mjs');
 const activeFile = () => path.join(userData, 'mcp-active.json');
 const activeArgs = (): string[] => {
   const library = market?.service.status().libraryRoot;
-  return ['--root', projectsFolder(), '--studio', studioFile(), '--ai-access', aiAccessFile(), '--community-links', path.join(writeData(), 'community-links.json'), '--format-data', writeData(), '--fonts', path.join(here, 'assets', 'fonts'), ...peopleHost.mcpArgs(recordsFile(), path.join(studioDir, 'vault-blobs')), ...penNameArgs(), ...(library ? ['--library', library] : [])];
+  return ['--root', projectsFolder(), '--studio', studioFile(), '--ai-access', aiAccessFile(), '--community-links', path.join(writeData(), 'community-links.json'), '--format-data', writeData(), '--fonts', path.join(here, 'assets', 'fonts'), '--pdf-socket', socketPathFor(writeData()), '--app-launch', JSON.stringify({ command: process.execPath, args: app.isPackaged ? [] : [app.getAppPath()] }), ...peopleHost.mcpArgs(recordsFile(), path.join(studioDir, 'vault-blobs')), ...penNameArgs(), ...(library ? ['--library', library] : [])];
 };
 /** Writes the active Studio's server arguments, if they are not what the file already says (so an unchanged Studio never restarts the AI server). */
 function publishActiveStudio(): void {
@@ -1903,7 +1909,7 @@ function registerShellIpc(): void {
 
 // ---- startup ------------------------------------------------------------------------------------
 
-if (!TEST && !smokeArg && !app.requestSingleInstanceLock()) {
+if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
   // The other program (stable or dev) is using the same data. It is brought to the front by its own second-instance handler.
   if (DEV_BUILD) dialog.showErrorBox('Cadrel is already open', 'Cadrel (or another build of it) is already running and uses the same data. Close it first to open Cadrel Dev.');
   app.quit();
@@ -1922,6 +1928,14 @@ if (!TEST && !smokeArg && !app.requestSingleInstanceLock()) {
   });
 
   app.whenReady().then(async () => {
+    if (exportReqArg) {
+      app.dock?.hide();
+      setAssetsDir(path.join(here, 'assets'));
+      const deps = makeExportDeps();
+      await runHeadlessRequest(exportReqArg, { pdf: (book, say) => deps.buildPdf(book, say), preview: (book, pages) => buildPrintPreview(book, pdfResources(), pages) });
+      app.exit(0);
+      return;
+    }
     if (smokeArg) {
       app.exit(await runShellSmoke(smokeArg.slice('--smoke-test='.length), here));
       return;
@@ -2055,6 +2069,11 @@ if (!TEST && !smokeArg && !app.requestSingleInstanceLock()) {
         return { cover, blurb: typeof d === 'string' ? plainBlurb(d) : '' };
       }
     });
+    // The AI server's print PDFs are laid out here, by the same code the Format page uses, while the app is open.
+    if (!TEST) {
+      const pdfDeps = makeExportDeps();
+      pdfServer = await servePdf(socketPathFor(writeData()), { pdf: (book, say) => pdfDeps.buildPdf(book, say), preview: (book, pages) => buildPrintPreview(book, pdfResources(), pages) }).catch(() => null);
+    }
     // Projects made before workflows existed are given the default for their level, once, starting in the status they had.
     await stages.adoptLegacy(async (projectId) => {
       const link = linksOf(await studio.tree(), projectId, 'write')[0];
@@ -2176,6 +2195,7 @@ app.on('before-quit', (e) => {
 // Windows are closed and nothing can cancel the quit now (a person still deciding about unsaved edits has not got here): from this point the process is
 // gone within 8 s whatever is still winding down, because a Cadrel that is "closed" but still running is what stops the next install or update.
 app.on('will-quit', () => {
+  pdfServer?.close();
   void assistantDoor.stop();
   setTimeout(() => app.exit(0), 8000).unref();
 });
