@@ -202,24 +202,26 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
 }
 
 /** Chapter-heading style, quotes and scene-break symbol. */
-export function TextForm({ details, edit }: ExportFormProps) {
+export function TextForm({ details, edit, quotesOnly }: ExportFormProps & { /** Only the quotes choice: the Design step has its own controls for headings and scene breaks. */ quotesOnly?: boolean }) {
   const e = details.export;
   return (
             <section>
               <h4>Text</h4>
-              <Field label="Scene-break symbol" value={e.sceneBreak} width={220} path="export.sceneBreak" onChange={(v) => edit((d) => void (d.export.sceneBreak = v))} hint="Shown centred where your file has * * * or ---" />
+              {!quotesOnly && <Field label="Scene-break symbol" value={e.sceneBreak} width={220} path="export.sceneBreak" onChange={(v) => edit((d) => void (d.export.sceneBreak = v))} hint="Shown centred where your file has * * * or ---" />}
               <More>
               <div className="row2">
-                <Select
+                {!quotesOnly && <Select
                   label="Chapter headings"
                   value={e.chapterHeading}
                   options={[
                     { value: 'verbatim', label: 'Exactly as I wrote them' },
-                    { value: 'numberWord', label: 'Number words (Chapter Twelve: Title)' }
+                    { value: 'numberWord', label: 'Number words (Chapter Twelve: Title)' },
+                    { value: 'numeral', label: 'Numerals (Chapter 12: Title)' },
+                    { value: 'roman', label: 'Roman numerals (Chapter XII: Title)' }
                   ]}
                   path="export.chapterHeading" onChange={(v) => edit((d) => void (d.export.chapterHeading = v))}
                   hint="“Chapter 12: Title” becomes “Chapter Twelve:” plus an italic title."
-                />
+                />}
                 <Select
                   label="Typographic (curly) quotes"
                   value={e.smartQuotes}

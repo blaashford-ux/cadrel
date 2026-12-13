@@ -942,3 +942,14 @@ button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var
 .editor .md-fence-part { text-align: center; font-weight: 600; }
 .editor .md-fence-void, .editor .md-fence-space, .editor .md-fence-page-break { margin: 0.9em 0; padding: 0.15em 0; border: 0; border-top: 1px dashed var(--faint); text-align: center; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
 .editor .md-fence-void::before { content: attr(data-label); }
+
+/* Design step */
+.design-block { margin: 18px 0; }
+.design-block h4 { margin-bottom: 8px; }
+.design-sample { margin: 6px 0 10px; max-height: 340px; overflow: auto; border-radius: 6px; }
+.heading-gallery { margin: 6px 0; }
+.font-library-list { list-style: none; margin: 6px 0 10px; padding: 0; }
+.font-library-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border, rgba(128, 128, 128, 0.25)); }
+.font-library-list .badge { font-size: 10.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; padding: 1px 6px; border-radius: 8px; background: var(--info-bg); }
+.font-library .banner { margin: 6px 0 0; }
+.field input[type="color"] { width: 64px; height: 30px; padding: 2px; cursor: pointer; }

@@ -71,3 +71,28 @@ By hand (not automated):
 4. A stat sheet taller than a page runs over onto the next page without losing a row (tested). The plan also asked for a "continued" mark on the second piece; I tried two ways (a repeated title row, a marker on the split piece) and Paged.js did not apply either, so the mark is **not** built.
 
 Known limits: how `art:` ids map to files is the project's `.cadrel/art.json` index (version → file, `approved`); nothing in the app writes that file yet, so until Art's sync does, pictures from Art resolve only when the index is present. A plain path inside the Write folder always works. Elements are edited as their written text in a styled box (not a custom per-element widget). Text-message sides default to "first speaker left, others right"; Format choosing the names comes with the design sets (F3).
+
+## F3. Design (heading designs, ornaments, element styles, starter sets, font library)
+
+Exit test (plan): a Book switched between the starter sets changes in the preview and both outputs; an uploaded font that forbids embedding is refused with the reason; a member on another computer exports with the uploaded font.
+
+| Check | Where it is tested |
+|---|---|
+| 24 heading designs, 14 ornaments; numbering `verbatim / numberWord / numeral / roman` with a prefix; case, tracking, alignment, size; optional chapter-head picture from Art | `src/shared/export/design.test.ts` (every design builds a valid EPUB; flanked/laurel/roman book passes EPUBCheck) |
+| First paragraph: drop cap (ebook and print), lead-in small caps (words or line), no indent; scene-break glyph or ornament; element borders, fills, B&W-safe greys, bubble colours, verse indent, element fonts | `design.test.ts`, `elements.test.ts` |
+| Switching Classic / Pulp / LitRPG / Romance changes the preview, the EPUB (EPUBCheck clean, each set's own fonts embedded) and the Word file | `electron/f3.exit.test.ts` |
+| Same four sets in the real print layout: heading page found, every font embedded, four different font sets (Cinzel; JetBrains Mono + Inter; Caveat + Playfair) | `electron/export/pdf.integration.test.ts` ("design sets in the real print layout", real Electron under xvfb) |
+| OS/2 `fsType` reader: restricted and bitmap-only fonts refused with the reason, preview-and-print accepted for print only, woff/ttc/damaged files refused | `src/shared/export/fontLibrary.test.ts` (real font files, patched flags) |
+| Upload store, duplicates, removal; sync through the Studio vault (font file first, then its name card); a font arriving with a forbidden licence or wrong hash is refused on the receiving side | `electron/fontLibrary.test.ts` |
+| A member on another computer syncs, then exports an EPUB embedding the uploaded font byte for byte (no OFL file: the owner's licence is theirs), named in Word; without the font the export warns and falls back | `electron/f3.exit.test.ts` |
+| An uploaded font is embedded in the real print PDF, also with a print-only licence | `pdf.integration.test.ts` ("an uploaded font in the real print layout") |
+| A print-only font is not put in the EPUB, and the export says so | `electron/fontLibrary.test.ts` |
+| Bundled fonts grown: Inter, Open Sans (sans); JetBrains Mono, Courier Prime (mono); Caveat (handwriting); Cinzel, Bebas Neue (display). All OFL, no Reserved Font Name, every file permits embedding | `src/shared/export/fonts.test.ts` |
+| Design step UI: heading gallery with live samples, controls, live samples for first paragraph / scene breaks / elements, "Show in the preview", font library panel with the refusal reason | `src/renderer/DesignStep.test.tsx` (also looked at in a real browser) |
+
+Known limits (not built or not verified):
+- Fonts are shared through the Studio vault (a `Studio Fonts` folder; `electron/fontVault.ts`, wired in the shell). The vault adapter is tested against a stand-in for `LocalVault`, and the sync logic against two simulated computers. It has **not** been run between two real Cadrel installs against a live Studio server.
+- Removing a font removes it from that computer only; it stays in the vault and other members keep it.
+- The format page's existing print controls (fonts, margins) stay on the Editions step; print-only design pieces (drop cap in print) are on the Design step.
+- A Word file names an uploaded font but cannot embed it; shipped fonts are not named (Word has none of them), so Word keeps Garamond.
+- The MCP server uses the library as last synced by the app; it does not sync itself.

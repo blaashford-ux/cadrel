@@ -1,6 +1,6 @@
 # Format, from export tool to full formatting tool: implementation plan
 
-Status: **F1, F1.5 and F2 built; F3 to F8 planned** (see FORMAT-EXIT-TEST.md) (13 December 2026; revised the same day to decide the open risks and drop IngramSpark print). Planned against the overhaul (`claude/keen-rubin-g61nq4`, steps 1–7), where Format, Matter and the Series frame live; work starts once that ships. Decisions marked *decided* were taken with the owner on 13 December 2026; the rest are recommendations to confirm at the start of each step.
+Status: **F1, F1.5, F2 and F3 built; F4 to F8 planned** (see FORMAT-EXIT-TEST.md) (13 December 2026; revised the same day to decide the open risks and drop IngramSpark print). Planned against the overhaul (`claude/keen-rubin-g61nq4`, steps 1–7), where Format, Matter and the Series frame live; work starts once that ships. Decisions marked *decided* were taken with the owner on 13 December 2026; the rest are recommendations to confirm at the start of each step.
 
 ## What it is
 

@@ -5,6 +5,7 @@
  */
 import { describeElements, summarizeElements, type ElementSummary } from '../shared/fences';
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
+import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
@@ -19,7 +20,7 @@ import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms
 import { BookPicker, MatterSetBar, NoBooks, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
-import { KINDS, OutputsForm, TextForm } from './exportForms';
+import { KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
 import { applyEditions, DesignSetBar, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
@@ -298,8 +299,11 @@ function BookFormat({
                 {step === 'design' && (
                   <>
                     <DesignSetBar file={file} books={books} sets={designSets} linked={designSets.find((x) => x.id === loaded?.design?.design)} current={view} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
-                    <TextForm details={view} edit={layer.edit} />
-                    <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook look" noCover noToggle />
+                    <DesignControls details={view} edit={layer.edit} preview={preview?.preview ?? null} onShow={goTo} canManageFonts={caps.design} />
+                    <More label="Body text and fonts">
+                      <TextForm details={view} edit={layer.edit} quotesOnly />
+                      <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook text and fonts" noCover noToggle />
+                    </More>
                   </>
                 )}
                 {step === 'editions' && (
