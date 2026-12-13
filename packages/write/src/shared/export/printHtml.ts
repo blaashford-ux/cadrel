@@ -16,6 +16,8 @@ export interface PrintLayout {
   outer: number;
   top: number;
   bottom: number;
+  /** Inches the page runs past the trim on the top, bottom and outer edges (0.125 for an edition printed with bleed; 0 = none). */
+  bleed?: number;
 }
 
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -35,7 +37,10 @@ function paragraphCss(style: ParagraphStyle): string {
 export function pageCss(book: BookBuild, layout: PrintLayout): string {
   const s = book.settings.pdf;
   const trim = trimByKey(layout.trimKey);
-  const { gutter: g, outer: o, top: t, bottom: b } = layout;
+  const bl = layout.bleed ?? 0;
+  // a bleed page is the trim plus the bleed on the outer edge, top and foot; the text keeps its place on the trimmed page
+  const { gutter: g } = layout;
+  const o = layout.outer + bl, t = layout.top + bl, b = layout.bottom + bl;
   
   const rightBoxes: string[] = [];
   const leftBoxes: string[] = [];
@@ -53,7 +58,7 @@ export function pageCss(book: BookBuild, layout: PrintLayout): string {
 
   const off = '@bottom-left { content: none; } @bottom-right { content: none; } @top-center { content: none; }';
 
-  return `@page { size: ${fmt(trim.width)}in ${fmt(trim.height)}in; }
+  return `@page { size: ${fmt(trim.width + bl)}in ${fmt(trim.height + 2 * bl)}in; }
 @page :right { margin: ${fmt(t)}in ${fmt(o)}in ${fmt(b)}in ${fmt(g)}in; ${rightBoxes.join(' ')} }
 @page :left { margin: ${fmt(t)}in ${fmt(g)}in ${fmt(b)}in ${fmt(o)}in; ${leftBoxes.join(' ')} }
 @page front { ${off} }
@@ -69,8 +74,9 @@ export function printCss(book: BookBuild, layout: PrintLayout): string {
   const stack = fontStack(s.font);
   const headStack = fontStack(headingFamily(s));
   const trimBox = trimByKey(layout.trimKey);
-  const trimW = fmt(trimBox.width);
-  const trimH = fmt(trimBox.height);
+  const bl = layout.bleed ?? 0;
+  const trimW = fmt(trimBox.width + bl);
+  const trimH = fmt(trimBox.height + 2 * bl);
   const contentH = fmt(Math.max(1, trimBox.height - layout.top - layout.bottom - 0.3));
   return `${pageCss(book, layout)}
 
@@ -122,7 +128,7 @@ p.linkline { text-align: left; text-indent: 0; margin: 0 0 0.6em; overflow-wrap:
 .backpage p.bookcover img { max-height: 2.6in; max-width: 60%; width: auto; height: auto; box-shadow: none; }
 .backpage p.weburl { text-align: center; font-size: 0.85em; margin: 0 0 0.8em; overflow-wrap: anywhere; break-after: avoid; }
 .backpage p.weburl a { color: inherit; text-decoration: underline; }
-p.scenebreak { text-align: center; margin: 1.2em 0; text-indent: 0; }
+p.scenebreak { text-align: center; margin: 1.2em 0; text-indent: 0; break-after: avoid; }
 
 
 /* Book elements */
@@ -342,6 +348,22 @@ window.__cadrelWritePostLayout = function (firstBodyId, config) {
  * chunk's page count (see printPlan.ts). `lead` is the number of padding pages at the start of a chunk that opens on a left-hand page.
  */
 export const CHUNK_SCRIPT = `
+window.__cadrelWriteGrey = function () {
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('img'));
+  return Promise.all(imgs.map(function (img) {
+    return (img.decode ? img.decode() : Promise.resolve()).then(function () {
+      var c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      var x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      var d = x.getImageData(0, 0, c.width, c.height), p = d.data;
+      for (var i = 0; i < p.length; i += 4) { var g = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); p[i] = p[i + 1] = p[i + 2] = g; }
+      x.putImageData(d, 0, 0);
+      img.src = c.toDataURL(/^data:image\\/png/.test(img.src) ? 'image/png' : 'image/jpeg', 0.92);
+      return img.decode ? img.decode() : null;
+    }).catch(function () {});
+  })).then(function () { return imgs.length; });
+};
 window.__cadrelWriteCount = function () { return document.querySelectorAll('.pagedjs_pages .pagedjs_page').length; };
 window.__cadrelWriteApplyChunk = function (cfg) {
   var area = document.querySelector('.pagedjs_pages');
@@ -367,7 +389,7 @@ window.__cadrelWriteProblems = function (cfg) {
   pages.forEach(function (pg, i) {
     var content = pg.querySelector('.pagedjs_page_content');
     if (!content) return;
-    var cr = content.getBoundingClientRect();
+    var cr = (pg.querySelector('.pagedjs_area') || content).getBoundingClientRect();
     var used = 0;
     content.querySelectorAll('p, figure, table, aside, li, blockquote, h1, h2').forEach(function (el) {
       var r = el.getBoundingClientRect();
@@ -405,8 +427,18 @@ window.__cadrelWriteProblems = function (cfg) {
       }
       if (worst >= 3) out.push({ page: i, kind: 'stackedHyphens', para: paraOf(p), snippet: snip(p) });
     });
+    content.querySelectorAll('figure.img img, p.bookcover img').forEach(function (img) {
+      var w = img.getBoundingClientRect().width;
+      if (!w || !img.naturalWidth) return;
+      var dpi = img.naturalWidth / (w / 96);
+      if (dpi < (cfg.minDpi || 200)) out.push({ page: i, kind: 'lowResolution', para: -1, snippet: (img.getAttribute('alt') || '') + ' (' + Math.round(dpi) + ' dpi)' });
+    });
     var fa = pg.querySelector('.pagedjs_footnote_area');
-    if (fa && fa.scrollHeight > fa.clientHeight + 2) out.push({ page: i, kind: 'footnoteOverflow', para: -1, snippet: snip(fa) });
+    if (fa) {
+      var fr = fa.getBoundingClientRect();
+      // a note longer than the room there is runs past the page, and what runs past is lost from the print
+      if (fr.height > cr.height + 2 || fr.top < cr.top - 2 || fa.scrollHeight > fa.clientHeight + 2) out.push({ page: i, kind: 'footnoteOverflow', para: -1, snippet: snip(fa) });
+    }
     if (cfg.last && i === pages.length - 1 && pages.length > 1 && used > 0 && used < cr.height * 0.12) {
       var ps = content.querySelectorAll('p[data-p]');
       var lp = ps.length ? ps[ps.length - 1] : null;

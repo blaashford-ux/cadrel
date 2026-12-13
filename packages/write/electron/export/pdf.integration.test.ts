@@ -522,9 +522,9 @@ describe.skipIf(!haveEnv)('print settings, problems and tweaks in the real print
     }
   }, 240_000);
 
-  it('by default (two lines) the layout leaves no widows or orphans for a person to fix', async () => {
+  it('by default (two lines) the layout leaves no widows, orphans or overflow for a person to fix', async () => {
     const r = await render(() => undefined, md);
-    expect(problemsOf(r).filter((p) => p.kind === 'widow' || p.kind === 'orphan')).toEqual([]);
+    expect(problemsOf(r).filter((p) => p.kind === 'widow' || p.kind === 'orphan' || p.kind === 'overflow')).toEqual([]);
   }, 240_000);
 
   it('a tweak fixes a widow, survives an unrelated edit, and goes stale when its paragraph changes', async () => {
@@ -578,5 +578,91 @@ describe.skipIf(!haveEnv)('print settings, problems and tweaks in the real print
     const head = (p: PdfPage) => p.lines.filter((l) => l.y < 50).map((l) => l.text).join(' ');
     expect(head(r.pages[i3 + 1])).not.toContain('The Lost King');
     expect(head(r.pages[chapterPage(r.pages, 4) + 1])).toContain('The Lost King');
+  }, 240_000);
+});
+
+/** The most colour in any pixel of one page of a PDF (0 = pure grey), and whether its four corners are painted. */
+function pageColour(pdfPath: string, page: number): { chroma: number; corners: boolean } {
+  const ppm = execFileSync('pdftoppm', ['-r', '30', '-f', String(page), '-l', String(page), pdfPath], { maxBuffer: 64 * 1024 * 1024 });
+  const m = /^P6\s+(\d+)\s+(\d+)\s+255\s/.exec(ppm.subarray(0, 40).toString('latin1'))!;
+  const w = Number(m[1]), h = Number(m[2]);
+  const data = ppm.subarray(ppm.length - w * h * 3);
+  let chroma = 0;
+  for (let i = 0; i < data.length; i += 3) chroma = Math.max(chroma, Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2]));
+  const painted = (x: number, y: number) => { const o = (y * w + x) * 3; return Math.min(data[o], data[o + 1], data[o + 2]) < 245 || Math.max(data[o], data[o + 1], data[o + 2]) - Math.min(data[o], data[o + 1], data[o + 2]) > 20; };
+  return { chroma, corners: painted(0, 0) && painted(w - 1, 0) && painted(0, h - 1) && painted(w - 1, h - 1) };
+}
+
+describe.skipIf(!haveEnv)('pictures, colour, bleed and footnotes in the real print layout', () => {
+  const png = Buffer.from(PNG_BASE64, 'base64');
+  const files = { 'a.png': png, '.cadrel/art.json': JSON.stringify({ assets: { 'map-1': { versions: [{ n: 1, file: 'a.png', approved: true }] } } }) };
+  const md = '# Chapter 1: Pictures\n\nIntro text.\n\n::: image full-bleed\n![Bleed](art:map-1)\n:::\n\nMiddle text.\n\n::: image full-page\n![Page](art:map-1)\n:::\n\n![Small](art:map-1)\n\nEnd paragraph.\n';
+
+  it('a black-and-white edition prints greyscale pictures; a colour edition keeps colour', async () => {
+    const bw = await render((d) => { d.export.pdf.colour = 'bw'; }, md, files);
+    const colour = await render((d) => { d.export.pdf.colour = 'colour'; }, md, files);
+    const chroma = (r: Run) => Array.from({ length: r.pages.length }, (_, i) => pageColour(r.out, i + 1).chroma);
+    const cb = chroma(bw), cc = chroma(colour);
+    console.log(`[images] max chroma bw ${Math.max(...cb)}, colour ${Math.max(...cc)}`);
+    expect(Math.max(...cb)).toBeLessThanOrEqual(6);
+    expect(cc.filter((c) => c > 80).length).toBeGreaterThanOrEqual(3);
+  }, 240_000);
+
+  it('bleed adds 0.125 in on the outer edge, top and bottom, and a full-bleed picture covers all of it', async () => {
+    const flat = await render(() => undefined, md, files);
+    const bled = await render((d) => { d.export.pdf.bleed = true; }, md, files);
+    expect(bled.pages[0].width).toBeCloseTo(flat.pages[0].width + 9, 0);
+    expect(bled.pages[0].height).toBeCloseTo(flat.pages[0].height + 18, 0);
+    expect(bled.pages.every((p) => Math.abs(p.width - bled.pages[0].width) < 0.5 && Math.abs(p.height - bled.pages[0].height) < 0.5)).toBe(true);
+    expect(bled.meta.pages).toBe(flat.meta.pages);
+    const covers = (r: Run) => Array.from({ length: r.pages.length }, (_, i) => pageColour(r.out, i + 1)).filter((c) => c.corners).length;
+    expect(covers(bled)).toBeGreaterThanOrEqual(1);
+    expect(covers(flat)).toBeGreaterThanOrEqual(1);
+  }, 240_000);
+
+  it('flags a picture that prints below 200 pixels per inch, with advice', async () => {
+    const r = await render(() => undefined, md, files);
+    const low = problemsOf(r).filter((p) => p.kind === 'lowResolution');
+    expect(low.length).toBeGreaterThanOrEqual(1);
+    expect(low[0].fixes.some((f) => (f as { advice?: string }).advice)).toBe(true);
+  }, 240_000);
+
+  it('never leaves a scene break alone at the foot of a page', async () => {
+    const r = await render(() => undefined, manuscript(8, 40));
+    const glyph = /^[•\s]+$/;
+    for (const [i, p] of r.pages.entries()) {
+      const body = p.lines.filter((l) => l.y > 40 && l.y < p.height - 40);
+      if (body.length) expect(glyph.test(body[body.length - 1].text), `page ${i + 1} ends with a scene break`).toBe(false);
+    }
+    expect(r.pages.some((p) => p.lines.some((l) => glyph.test(l.text)))).toBe(true);
+  }, 240_000);
+
+  it('footnotes as endnotes: the notes follow the chapter, and nothing is left at the page foot', async () => {
+    const notes = Array.from({ length: 6 }, (_, i) => `Para ${i} has a note.[^${i + 1}] ${'More words follow. '.repeat(30)}`).join('\n\n');
+    const defs = Array.from({ length: 6 }, (_, i) => `[^${i + 1}]: Note number ${i + 1} says something.`).join('\n');
+    const text = `# Chapter 1: Marks\n\n${notes}\n\n${defs}\n\n# Chapter 2: Next\n\nNothing here.\n`;
+    const foot = await render(() => undefined, text);
+    const end = await render((d) => { d.export.pdf.footnotes = 'endnotes'; }, text);
+    const joined = (r: Run) => r.pages.map((p) => p.lines.map((l) => l.text).join(' '));
+    const endPages = joined(end);
+    const at = endPages.findIndex((t) => /Note number 1 says/.test(t));
+    expect(at).toBeGreaterThan(-1);
+    expect(endPages[at]).toContain('Notes');
+    for (let n = 1; n <= 6; n++) expect(endPages.some((t) => t.includes(`Note number ${n} says`)), `note ${n}`).toBe(true);
+    // the page-foot mode puts the note under the paragraph that cites it, with no Notes heading
+    expect(joined(foot).some((t) => /Notes/.test(t) && /Note number/.test(t))).toBe(false);
+    expect(problemsOf(end).filter((p) => p.kind === 'footnoteOverflow')).toEqual([]);
+  }, 240_000);
+
+  it('a footnote that cannot fit on its page is a problem page, and the endnote switch is the fix', async () => {
+    const long = Array.from({ length: 260 }, (_, i) => `sentence ${i} of a very long note that goes on and on.`).join(' ');
+    const text = `# Chapter 1: Heavy\n\n${Array.from({ length: 6 }, (_, i) => `Paragraph ${i}. ${'Plain words to fill the line. '.repeat(25)}${i === 2 ? '[^1]' : ''}`).join('\n\n')}\n\n[^1]: ${long}\n`;
+    const r = await render(() => undefined, text);
+    const bad = problemsOf(r).filter((p) => p.kind === 'footnoteOverflow');
+    console.log(`[footnotes] ${bad.length} overflow problems, ${r.meta.pages} pages`);
+    expect(bad.length).toBeGreaterThan(0);
+    expect(bad[0].fixes.some((f) => f.set?.path === 'export.pdf.footnotes' && f.set.value === 'endnotes')).toBe(true);
+    const fixed = await render((d) => { d.export.pdf.footnotes = 'endnotes'; }, text);
+    expect(problemsOf(fixed).filter((p) => p.kind === 'footnoteOverflow')).toEqual([]);
   }, 240_000);
 });

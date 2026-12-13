@@ -3,7 +3,7 @@ import type { PrintTweak, TweakKind } from './model';
 import { anchorFor } from './printTweaks';
 
 /** The kinds of problem the print layout can find on a page (FORMAT-PLAN.md, F4). */
-export const PROBLEM_KINDS = ['widow', 'orphan', 'stackedHyphens', 'nearEmptyLastPage', 'overflow', 'footnoteOverflow'] as const;
+export const PROBLEM_KINDS = ['widow', 'orphan', 'stackedHyphens', 'nearEmptyLastPage', 'overflow', 'footnoteOverflow', 'lowResolution'] as const;
 export type PrintProblemKind = (typeof PROBLEM_KINDS)[number];
 
 /** What the page found, before the book is consulted. */
@@ -22,6 +22,8 @@ export interface ProblemFix {
   tweak?: { kind: TweakKind; anchor: Pick<PrintTweak, 'chapter' | 'quote' | 'before' | 'hash'> };
   /** …or change this setting. */
   set?: { path: string; value: string | number | boolean };
+  /** …or what to do by hand, when no setting or tweak can fix it. */
+  advice?: string;
 }
 
 export interface PrintProblem {
@@ -40,7 +42,8 @@ export const PROBLEM_LABEL: Record<PrintProblemKind, string> = {
   stackedHyphens: 'Three or more lines in a row end in a hyphen',
   nearEmptyLastPage: 'The chapter’s last page has only a few lines',
   overflow: 'Something runs past the page’s text area',
-  footnoteOverflow: 'The footnotes do not fit on the page'
+  footnoteOverflow: 'The footnotes do not fit on the page',
+  lowResolution: 'A picture prints below 200 pixels per inch'
 };
 
 /** The fixes offered for a problem: print tweaks for a paragraph, or the setting that removes the cause. */
@@ -58,6 +61,8 @@ export function fixFor(kind: PrintProblemKind, anchor: ProblemFix['tweak'] exten
       return [{ label: 'Print footnotes as endnotes at the end of each chapter', set: { path: 'export.pdf.footnotes', value: 'endnotes' } }];
     case 'overflow':
       return tw('breakBefore', 'Start a new page at this paragraph');
+    case 'lowResolution':
+      return [{ label: 'Replace the picture with a larger one', advice: 'Use a picture at least 300 pixels per inch at the size it prints (Art → the picture → upload a larger version), or set it to a smaller size on the page.' }];
   }
 }
 

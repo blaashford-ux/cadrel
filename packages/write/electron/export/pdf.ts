@@ -31,6 +31,9 @@ export interface PdfProgress {
   pass?: number;
 }
 
+/** The bleed KDP asks for, in inches, on the top, bottom and outer edges. */
+export const BLEED_IN = 0.125;
+
 export interface PdfResult {
   bytes: Uint8Array;
   pages: number;
@@ -166,7 +169,7 @@ export async function buildPrintPdf(
     estimatedPages: estimate,
     render: async (gutter) => {
       pass++;
-      const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
+      const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
       const r = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), onProgress: (p) => onProgress({ stage: 'laying-out', page: p.pages, pass }) });
       onProgress({ stage: 'printing', pass });
       return { output: r, pages: r.pages };
@@ -216,7 +219,7 @@ export async function buildPrintPreview(
     render: async (gutter) => {
       got = new Map();
       const mine = got;
-      const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
+      const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
       const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), capture: { pages, onImage: (n, png) => { mine.set(n, png); onImage?.(n, png); } } });
       return { output: out, pages: out.pages };
     }

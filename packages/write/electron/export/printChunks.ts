@@ -53,6 +53,8 @@ async function layoutChunk(book: BookBuild, layout: PrintLayout, env: ChunkEnv, 
     await fs.writeFile(file, buildChunkHtml(book, layout, env, section, verso));
     await win.loadFile(file);
     await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
+    // a black-and-white interior has greyscale pictures: converted before layout, so the layout and the print agree
+    if (book.settings.pdf.colour === 'bw' && section.html.includes('<img')) await win.webContents.executeJavaScript('window.__cadrelWriteGrey()');
     const total: number = await win.webContents.executeJavaScript('window.PagedPolyfill.preview().then(() => window.__cadrelWriteCount())');
     return { win, dir, pages: total - (verso ? 1 : 0) };
   } catch (e) {
@@ -252,7 +254,8 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     if (env.capture) return { pdf: new Uint8Array(0), pages: all.total, placement: all, problems: sortProblems(problems) };
     // every chunk's labels were worked out as it was printed, from the pages before it, which is what `all` holds too
     const merged = await PDFDocument.create();
-    const blankSize: [number, number] = [trim.width * 72, trim.height * 72];
+    const bl = layout.bleed ?? 0;
+    const blankSize: [number, number] = [(trim.width + bl) * 72, (trim.height + 2 * bl) * 72];
     for (let i = 0; i < n; i++) {
       const p = all.chunks[i];
       if (p.blankBefore) merged.addPage(blankSize);
