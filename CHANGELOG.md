@@ -48,6 +48,8 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **Write's Export… and Book Details… open Format.** Inside Cadrel, Write's right-click *Export…*, *Book Details…* and Ctrl+E go to the Format page, which is where the title page, the front and back matter and the export are set. Write on its own keeps its dialogs.
 - **Market no longer carries the old project switch's code.** Its category lists always offer *All categories* (and, in the Library and Queue, *Uncategorised*).
 - Every page is reached from the rail, the Series list or the profile; the tests check this.
+- **A planned Book's stage follows its phase.** Once a Book has a production plan, its stage moves on by itself as each phase's required tasks are done: Planning through Book details and Outline, Drafting while writing, Revising while editing, Editing through Publish and Launch, and Published (closed) when everything is done. No gate holds it back: the required tasks are the gate now. By hand it can only be put on hold, closed, or taken out of either. Books without a plan work as before.
+- **Admin → Production template** sets which stage goes with each Book phase, and the **Workflow Builder** has moved under it, as *Advanced: stages and workflows*.
 
 ## 0.23.5 (Art: export an asset to a file)
 

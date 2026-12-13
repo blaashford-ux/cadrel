@@ -184,7 +184,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
 
 /** Where the project is in the workflow it was made with, and the moves open from here (each checked against the gates). */
 function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: Props['act'] }) {
-  const [info, setInfo] = useState<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[] } | null | undefined>(undefined);
+  const [info, setInfo] = useState<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[]; followsPhases?: boolean } | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     setInfo(undefined);
@@ -202,10 +202,11 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
         {info.current ? <span className="stage-chip" style={{ borderColor: info.current.color, color: info.current.color }}>{info.current.name}</span> : <span className="muted">no stage</span>}
         <span className="muted small">in the “{info.workflowName}” workflow, fixed when the book was made{info.current?.category === 'done' ? ' · closed' : ''}</span>
       </p>
+      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Admin → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
       {info.current?.category !== 'done' && info.options.some((o) => o.category === 'done') && (
         <p><button type="button" onClick={() => void act(() => stagesApi.close(p.id))} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
       )}
-      {info.options.length === 0 ? <p className="muted small">No moves are set up from here.</p> : (
+      {info.options.length === 0 ? (info.followsPhases ? null : <p className="muted small">No moves are set up from here.</p>) : (
         <ul className="plain stage-moves" aria-label="Move to">
           {info.options.map((o) => (
             <li key={o.key}>

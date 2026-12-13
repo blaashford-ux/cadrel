@@ -1,6 +1,6 @@
 # Cadrel overhaul: one Series, one pipeline, less to manage
 
-**Status: agreed (12 Dec 2026), with the decisions in section 12. Steps 1 to 7 are built; see the "as built" notes under section 10, and *Still to come* at the end of it for what was left on purpose.** Read with [UI-MODEL.md](UI-MODEL.md) (scope, and the frame as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+**Status: agreed (12 Dec 2026), with the decisions in section 12. Steps 1 to 7 are built; see the "as built" notes under section 10. Stages now follow phases and the Workflow Builder is under the production template (the last note there).** Read with [UI-MODEL.md](UI-MODEL.md) (scope, and the frame as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
 
 ## 1. What is wrong today
 
@@ -307,7 +307,7 @@ Not in this step: per-Studio statuses (above), notification email and the digest
 - **Who may** (service, in the `work` calls): reading the template, a project's plan, phase and a re-plan proposal needs `task.read` there; planning and applying a re-plan need `task.manage` there (a Series Lead or above), and everyone a plan gives tasks to must be assigned to the project; asking for the rules to be checked needs `task.edit` there; saving the template needs `workflow.design`.
 - **Tests**: `kernel/test/production.test.ts` (the template is valid, layout both ways, planning only the empty phases, every rule, closing and not re-closing, phase and next action, slip, re-plan and its conflict, versions), the production cases in `service/test/work.test.ts`, `shell/test/production.test.ts` (what the computer knows, throttling, the Timeline's layout), `shell/test/productionViews.test.tsx` (the card, planning with a preview, the re-plan, the Timeline tab, the editor), and the end-to-end test that is this step's exit test: a Book added from the Overview with a release date gets its 28 tasks and dates, an outline written in its folder ticks *Chapter outline* by itself, and the Timeline draws it.
 
-Not in this step: **stages are not yet derived from phases.** The workflow, gates and stage moves are unchanged and still shown on a Book's Overview; section 5.4's "gates become required tasks" and moving the Workflow Builder under the template wait for step 7's clean-up, once phases have been used on real Books. The Series' release cadence proposing the next Book's date waits for the Series arc to be a record. Per-Studio statuses still wait (step 3). Changing who a plan's tasks go to by role (say, every cover task to the Studio's cover artist) is a choice in the plan dialog for the cover track only; more tracks follow when the assistant takes tasks (step 6).
+Not in this step: **stages are not yet derived from phases** (since done; see *Stages from phases* at the end of this section). The workflow, gates and stage moves are unchanged and still shown on a Book's Overview; section 5.4's "gates become required tasks" and moving the Workflow Builder under the template wait for step 7's clean-up, once phases have been used on real Books. The Series' release cadence proposing the next Book's date waits for the Series arc to be a record. Per-Studio statuses still wait (step 3). Changing who a plan's tasks go to by role (say, every cover task to the Studio's cover artist) is a choice in the plan dialog for the cover track only; more tracks follow when the assistant takes tasks (step 6).
 
 ### Step 5 as built
 
@@ -367,10 +367,18 @@ Asked for after step 5: front and back matter split off as things that are saved
 - **Docs**: UI-MODEL.md opens with *The frame today*; PLAN.md and PERMISSIONS.md say where the Dashboard's parts and the Studio Manager went; the clickable mock (`docs/mocks/ui-model.html`) is the new frame, with the two rails, the Series header and its Book tabs, Manage series, and Market global.
 - **Exit test** (`shell/test/shell.e2e.test.ts`, *Step 7 exit*): clicks every rail button outside a Series and inside one (with its Book), follows *Manage series* and the header's *Studio* button, and checks that every page in `PAGES` was reached. *Read* is the one page not reached, on purpose: it is on the rail only for a member of someone else's Studio, and an owner asking for it is shown Write.
 
-### Still to come
+### Stages from phases, and the Workflow Builder under the template (after step 7)
 
-- **Stages derived from phases, and the Workflow Builder moved under the template** (section 5.4). Left as it is: the plan was to do this once phases had been used on real Books, and they have not been yet. Stages, gates and stage moves still work as before beside the phases, and the Workflow Builder is still in Admin. Doing it now would change what every existing Book's gates mean before anyone has seen phases on a real Book.
-- The Series' release cadence proposing the next Book's date, and per-Studio statuses (see step 4).
+Section 5.4, done once asked for rather than waiting for phases to be tried on real Books.
+
+- **Each Book phase names a stage** (`ProductionPhase.stage`), and the template names the stage of a finished Book (`doneStage`). The shipped template: Book details and Outline → Planning, Write → Drafting, Edit → Revising, Publish and Launch → Editing, every phase done → Published. Launch stays Editing because Published is a Done stage, which closes the Book and hides it from the scope, and the Book is not finished until release day is ticked. A template saved before this borrows the shipped stage for a phase of the same key; one that chose its own leaves a phase without a stage where it is. `stageForPhase` (kernel) works it out; the service's production view carries it as `stage`.
+- **A planned Book's stage follows its phase** (`ProjectStages.follow`, called by `ProjectWork` whenever a Book's production state is read, its rules are synced, it is planned, or one of its tasks is finished, reopened or changed). The move skips the workflow's gates: for a planned Book the gates are the required tasks of each phase, which is what the Book's phase already waits on. A stage the Book's workflow does not have is ignored. Unplanned Books keep their workflow, gates and moves by hand exactly as before.
+- **By hand**, a planned Book can only be put on hold, closed (a Done stage), or taken back out of either, on the Stage card in Manage series and through the MCP `studio_stage` tool; any other move says the Book follows its phases. While on hold or closed it stays put; taken out, the next look puts it in its phase's stage. Through the hand moves the workflow's gates still apply.
+- **Admin → Production template** has, for Books, a *Stage of a Book in each phase* table (the stages of the workflow new Books start in, plus *stays where it is*), and under it **Advanced: stages and workflows**, which is the Workflow Builder, no longer a card of its own on Admin.
+- Stored data is unchanged: the two fields live in the template's JSON body, and a project's stage is the same field it always was. No server upgrade.
+- **Tests**: `kernel/test/production.test.ts` (*stages follow phases*), `shell/test/stages.test.ts` (*a planned Book follows its phases*: past a gate it could not pass by hand, on hold and back, closed when finished; an unplanned Book keeps its gates), and the e2e *Admin: the production template gives each Book phase its stage*.
+
+Still to come: the Series' release cadence proposing the next Book's date, and per-Studio statuses (see step 4).
 
 ## 11. Constraints and risks I've checked
 

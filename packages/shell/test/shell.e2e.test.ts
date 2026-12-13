@@ -1321,6 +1321,32 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await m.app.close();
   }, 120_000);
 
+  it('Admin: the production template gives each Book phase its stage, and the Workflow Builder is under it as an advanced option', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'phase-stage-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'phase-stage-data-'));
+    const { app, shell } = await launch({ home: h, userData: ud });
+    await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
+    const editor = shell.locator('section.prod-template');
+    await editor.getByRole('heading', { name: 'Production template' }).waitFor();
+    // the Book level (the default) lists a stage for each phase and for a finished Book, the shipped workflow's
+    expect(await editor.getByLabel('Stage during Write').inputValue()).toBe('drafting');
+    expect(await editor.getByLabel('Stage during Edit').inputValue()).toBe('revising');
+    expect(await editor.getByLabel('Stage when every phase is done').inputValue()).toBe('published');
+    // the builder is no longer a card of its own on Admin: it is folded under the template
+    expect(await shell.locator('.admin > section.workflow-builder').count()).toBe(0);
+    await editor.getByText('Advanced: stages and workflows').click();
+    await editor.locator('.prod-advanced').getByRole('heading', { name: 'Workflows' }).waitFor();
+    // a change is saved as a new version and comes back
+    await editor.getByLabel('Stage during Edit').selectOption('editing');
+    await editor.getByRole('button', { name: 'Save as a new version' }).click();
+    await editor.getByText(/Saved as a new version/).waitFor();
+    const t = await shell.evaluate(() => (window as any).cadrel.work.productionTemplate()) as { version: number; bookPhases: { key: string; stage?: string }[]; doneStage?: string };
+    expect(t.version).toBe(1);
+    expect(t.bookPhases.find((p) => p.key === 'edit')?.stage).toBe('editing');
+    expect(t.doneStage).toBe('published');
+    await app.close();
+  }, 120_000);
+
   it('Extensions: the kit and the Claude extension download from one page, and the settings can be copied', async () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('assistants'));

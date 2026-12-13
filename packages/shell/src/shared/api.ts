@@ -1239,6 +1239,10 @@ export interface ProductionState {
   closed: { taskId: string; title: string; reason: string }[];
   /** The project's own top-level tasks (cancelled ones left out): what each tool's phase checklist lists. */
   tasks: TaskRecord[];
+  /** For a planned Book: the workflow stage its phase puts it in (it follows its phases; docs/OVERHAUL-PLAN.md 5.4). Null otherwise. */
+  stage: string | null;
+  /** Whether this look moved the Book to that stage. */
+  stageMoved?: boolean;
 }
 
 /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
@@ -1264,7 +1268,8 @@ export interface StagesApi {
   /** Every project's stage (by project id), for the tree and the lists. */
   views(): Promise<Record<string, ProjectStageView>>;
   /** Where one project can go, and for each move whether it is open now and what is in the way. Null for a project with no workflow. */
-  options(projectId: string): Promise<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[] } | null>;
+  /** `followsPhases`: a planned Book, whose stage moves on by itself as its required tasks are done; only on hold, closing and back are moves by hand. */
+  options(projectId: string): Promise<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[]; followsPhases?: boolean } | null>;
   move(projectId: string, to: string): Promise<void>;
   /** Closes a Book: moves it to the first Done stage open to this person from where it is. */
   close(bookId: string): Promise<void>;

@@ -3,11 +3,12 @@
  * how far it has slipped), planning a project from the template with a preview, the re-plan proposal, and the template's editor in Admin.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, TaskTrack } from '@cadrel/kernel';
+import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, Stage, TaskTrack, WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
 import type { ProductionState } from '../shared/api';
 import { openTask } from './Planner';
 import { PRODUCTION_CHANGED } from './plannerModel';
+import { WorkflowBuilder } from './WorkflowBuilder';
 
 const api = window.cadrel;
 const TRACK_NAMES: Record<string, string> = { manuscript: 'Manuscript', cover: 'Cover', beta: 'Beta', marketing: 'Marketing' };
@@ -283,13 +284,17 @@ export function ProductionTemplateEditor() {
   const [level, setLevel] = useState<PlanLevel>('book');
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [workflows, setWorkflows] = useState<WorkflowRecord[]>([]);
+  const bodyOf = (x: ProductionBody): ProductionBody => ({ seriesPhases: x.seriesPhases, bookPhases: x.bookPhases, tasks: x.tasks, ...(x.doneStage ? { doneStage: x.doneStage } : {}) });
   const load = (x: ProductionTemplate) => {
     setT(x);
-    setDraft({ seriesPhases: x.seriesPhases, bookPhases: x.bookPhases, tasks: x.tasks });
+    setDraft(bodyOf(x));
   };
   useEffect(() => void api.work.productionTemplate().then(load, (e) => setError((e as Error).message)), []);
+  const [advanced, setAdvanced] = useState(false);
+  useEffect(() => void api.workflow?.state().then((s) => setWorkflows(s.available ? s.workflows : []), () => undefined), []);
   if (!t || !draft) return error ? <section className="card"><h3>Production template</h3><p className="error small">{error}</p></section> : null;
-  const dirty = JSON.stringify(draft) !== JSON.stringify({ seriesPhases: t.seriesPhases, bookPhases: t.bookPhases, tasks: t.tasks });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(bodyOf(t));
   const phases = level === 'series' ? draft.seriesPhases : draft.bookPhases;
   const set = (key: string, patch: Partial<ProductionTask>) => setDraft({ ...draft, tasks: draft.tasks.map((x) => (x.key === key ? { ...x, ...patch } : x)) });
   const add = () => {
@@ -333,11 +338,62 @@ export function ProductionTemplateEditor() {
       </table>
       {error && <p className="error small" role="alert">{error}</p>}
       {note && <p className="muted small" role="status">{note}</p>}
+      {level === 'book' && <PhaseStages draft={draft} workflows={workflows} onChange={setDraft} />}
       <div className="actions">
         <button type="button" onClick={add}>Add a task</button>
         <button type="button" disabled={!dirty} onClick={() => load(t)}>Discard changes</button>
         <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>Save as a new version</button>
       </div>
+      <details className="prod-advanced" onToggle={(e) => setAdvanced((e.currentTarget as HTMLDetailsElement).open)}>
+        <summary>Advanced: stages and workflows</summary>
+        <p className="muted small">The stages above come from these workflows. A Book with a production plan moves through them as its phases finish, so their gates only matter for Books made without a plan; for a planned Book, each phase’s required tasks are its gate.</p>
+        {advanced && <WorkflowBuilder />}
+      </details>
     </section>
+  );
+}
+
+/**
+ * Which workflow stage a planned Book is in during each of its phases, and once it is finished (docs/OVERHAUL-PLAN.md 5.4). The stages offered are
+ * those of the workflow new Books start in (else every workflow's). A phase left on "stays where it is" does not move the Book.
+ */
+function PhaseStages({ draft, workflows, onChange }: { draft: ProductionBody; workflows: WorkflowRecord[]; onChange: (b: ProductionBody) => void }) {
+  const forBooks = workflows.find((w) => w.defaultFor.includes('subproject'));
+  const stages: Stage[] = forBooks ? forBooks.stages : [...new Map(workflows.flatMap((w) => w.stages).map((x) => [x.key, x])).values()];
+  // A template saved before phases had stages shows (and saves) the shipped default's.
+  const shipped: Record<string, string | undefined> = { details: 'planning', outline: 'planning', write: 'drafting', edit: 'revising', publish: 'editing', launch: 'editing' };
+  const anySet = draft.bookPhases.some((p) => p.stage);
+  const stageOf = (key: string) => draft.bookPhases.find((p) => p.key === key)?.stage ?? (anySet ? '' : shipped[key] ?? '');
+  const done = draft.doneStage ?? (anySet ? '' : 'published');
+  const options = (value: string) => (
+    <>
+      <option value="">— stays where it is</option>
+      {stages.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+      {value && !stages.some((x) => x.key === value) && <option value={value}>{value} (not in the workflow)</option>}
+    </>
+  );
+  const fill = () => draft.bookPhases.map((p) => ({ ...p, stage: stageOf(p.key) || undefined }));
+  const setPhase = (key: string, stage: string) => onChange({ ...draft, doneStage: done || undefined, bookPhases: fill().map((p) => (p.key === key ? { ...p, stage: stage || undefined } : p)) });
+  const setDone = (stage: string) => onChange({ ...draft, bookPhases: fill(), doneStage: stage || undefined });
+  return (
+    <div className="phase-stages">
+      <h4>Stage of a Book in each phase</h4>
+      <p className="muted small">A planned Book’s stage follows its phase: when the last required task of a phase is done it moves to the next phase’s stage, with no gate to pass. On hold and closing stay moves made by hand.{forBooks ? ` Stages of “${forBooks.name}”, the workflow new Books start in.` : ''}</p>
+      <table className="phase-stage-table">
+        <thead><tr><th>Phase</th><th>Stage</th></tr></thead>
+        <tbody>
+          {draft.bookPhases.map((p) => (
+            <tr key={p.key}>
+              <td>{p.name}</td>
+              <td><select value={stageOf(p.key)} onChange={(e) => setPhase(p.key, e.target.value)} aria-label={`Stage during ${p.name}`}>{options(stageOf(p.key))}</select></td>
+            </tr>
+          ))}
+          <tr>
+            <td><i>Every phase done</i></td>
+            <td><select value={done} onChange={(e) => setDone(e.target.value)} aria-label="Stage when every phase is done">{options(done)}</select></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }

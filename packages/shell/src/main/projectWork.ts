@@ -21,6 +21,8 @@ export const WORK_CALL_NAMES = [
   // the production template (docs/OVERHAUL-PLAN.md section 5)
   'productionTemplate', 'productionVersions', 'saveProductionTemplate', 'plans', 'previewPlan', 'planProject', 'proposeReplan', 'applyReplan', 'productionState', 'syncProduction'
 ] as const;
+/** Calls that can finish or reopen a task, and so move its Book on to another phase. */
+const TASK_MOVES = new Set(['setState', 'setStatus', 'updateTask']);
 const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record', 'planProject']);
 /** Shared by every ProjectWork, which is made per call: a project's rules are checked against the records at most once a minute unless forced. */
 const syncs = throttle<{ taskId: string; title: string; reason: string }[]>(60_000);
@@ -132,12 +134,35 @@ export class ProjectWork {
       if (!p) throw new WorkError('There is no such project.');
       if (p.status === 'archived') throw new WorkError('That project is archived. Restore it first.');
     }
-    if (name === 'syncProduction') return this.sync(String(args[0]), true);
+    if (name === 'syncProduction') {
+      const closed = await this.sync(String(args[0]), true);
+      await this.followStage(String(args[0])).catch(() => false);
+      return closed;
+    }
     if (name === 'productionState') return this.production(String(args[0]), args[1] === true);
     const r = await (work as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
-    // What is already done closes as soon as the plan is made.
-    if (name === 'planProject') await this.sync(String((args[0] as { projectId: string }).projectId), true).catch(() => null);
+    // What is already done closes as soon as the plan is made, and the Book's stage goes where its phase is.
+    if (name === 'planProject') {
+      const projectId = String((args[0] as { projectId: string }).projectId);
+      await this.sync(projectId, true).catch(() => null);
+      await this.followStage(projectId).catch(() => false);
+    }
+    // A task done (or reopened) can change its Book's phase, and so its stage.
+    if (TASK_MOVES.has(name)) {
+      const projectId = (r as { projectId?: unknown } | null)?.projectId;
+      if (typeof projectId === 'string') await this.followStage(projectId).catch(() => false);
+    }
     return r;
+  }
+
+  /** Puts a planned Book in the stage its phase calls for (docs/OVERHAUL-PLAN.md 5.4). Returns whether it moved. */
+  async followStage(projectId: string, known?: { stage: string | null }): Promise<boolean> {
+    const work = this.people.work;
+    if (!work || !this.stages) return false;
+    const tree = await this.tree();
+    if (planLevelOf(tree, projectId) !== 'book') return false;
+    const stage = known ? known.stage : (await work.production(projectId, 'book')).stage;
+    return this.stages.follow(projectId, stage);
   }
 
   /** Closes the project's planned tasks whose rule is now met (throttled unless forced). Null when it was checked a moment ago. */
@@ -156,6 +181,8 @@ export class ProjectWork {
     if (!work) throw new WorkError('Tasks and sign-offs for this Studio are managed by its owner.');
     const tree = await this.tree();
     const closed = await this.sync(projectId, force).catch((e) => (e instanceof PermissionDenied ? null : Promise.reject(e)));
-    return { ...(await work.production(projectId, planLevelOf(tree, projectId))), closed: closed ?? [] };
+    const view = await work.production(projectId, planLevelOf(tree, projectId));
+    const moved = await this.followStage(projectId, view).catch(() => false);
+    return { ...view, closed: closed ?? [], stageMoved: moved };
   }
 }

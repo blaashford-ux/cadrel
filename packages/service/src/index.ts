@@ -42,7 +42,7 @@ import {
   briefVersions, createBrief, getBrief, listBriefs, reviseBrief, type BriefFilter, type BriefKind, type BriefRecord, type BriefVersion, type NewBrief,
   type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type TaskStatus, type TaskComment, type CheckItem, type NotificationRecord, type TaskActivity, type ApprovalState,
   type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility,
-  getProductionTemplate, listProductionVersions, saveProductionTemplate, listProjectPlans, getProjectPlan, layoutPlan, phasesWithTasks, planProject, closeMetTasks, derivePhase, slipDays,
+  getProductionTemplate, listProductionVersions, saveProductionTemplate, listProjectPlans, getProjectPlan, layoutPlan, phasesWithTasks, planProject, closeMetTasks, derivePhase, stageForPhase, slipDays,
   proposeReplan, applyReplan, NO_PRODUCTION_FACTS, WorkError, cleanDate, addDays,
   type ProductionTemplate, type ProjectPlan, type PlanLevel, type PlannedTask, type ProductionFacts, type ReplanProposal, type TaskTrack, type PhaseView, type ProductionPhase
 } from '@cadrel/kernel';
@@ -59,6 +59,8 @@ export interface ProductionView {
   templateVersion: number;
   /** The project's own top-level tasks, cancelled ones left out: what each tool's phase checklist lists. */
   tasks: TaskRecord[];
+  /** For a planned Book: the workflow stage its phase puts it in (docs/OVERHAUL-PLAN.md 5.4). Null for a Series, an unplanned Book, or a phase with no stage. */
+  stage: string | null;
 }
 
 import { PermissionDenied } from './errors';
@@ -1517,7 +1519,9 @@ export class StudioAs {
       const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
       const required = new Set(template.tasks.filter((t) => t.required).map((t) => t.key));
       const today = this.stamp().slice(0, 10);
-      return { plan, level: lv, phases, view: derivePhase(phases, tasks, required), slipDays: slipDays(tasks, today), today, templateVersion: template.version, tasks: tasks.filter((t) => t.state !== 'cancelled' && !t.parentId) };
+      const view = derivePhase(phases, tasks, required);
+      const stage = plan && lv === 'book' ? stageForPhase(template, view) : null;
+      return { plan, level: lv, phases, view, slipDays: slipDays(tasks, today), today, templateVersion: template.version, tasks: tasks.filter((t) => t.state !== 'cancelled' && !t.parentId), stage };
     },
     /** The re-plan a new release date would make (or, with no date, the date the slip makes necessary). Nothing changes until it is applied. */
     proposeReplan: async (projectId: string, to?: string | null): Promise<ReplanProposal> => {

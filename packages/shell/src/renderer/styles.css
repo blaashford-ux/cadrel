@@ -552,6 +552,14 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .prod-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
 .prod-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px; }
 .prod-table td { padding: 2px 4px; border-top: 1px solid var(--raised); }
+.phase-stages { margin-top: 14px; }
+.phase-stages h4 { margin: 0 0 4px; font-size: 14px; }
+.phase-stage-table { border-collapse: collapse; font-size: 13px; margin: 8px 0; min-width: 360px; }
+.phase-stage-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 4px; }
+.phase-stage-table td { padding: 2px 4px; border-top: 1px solid var(--raised); }
+.prod-advanced { margin-top: 16px; border-top: 1px solid var(--raised); padding-top: 10px; }
+.prod-advanced > summary { cursor: pointer; font-weight: 600; }
+.prod-advanced > .card { margin-top: 10px; box-shadow: none; }
 .prod-table td input:not([type='checkbox']) { width: 100%; }
 .prod-table input.num { width: 64px; }
 .tk-rule { margin: 2px 0 8px; }

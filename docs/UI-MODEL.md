@@ -9,6 +9,7 @@
 - **No Project / Everything switches.** A page inside a Series shows that Series (and Book); a Studio page shows the Studio. **Market is global** (it saves research *to* the open Series, but never narrows to it); Finance is the Studio's.
 - **Reached by a link, not the rail:** **Manage series** (the projects tree: create, rename, move, archive, delete) from the Series list, and **Settings → Server** (the Studio Manager) for the owner and Admins.
 - **Gone:** the Dashboard (its cards are *The studio at a glance* on the Series list, its tables are Manage series and Write's own, Market's capture controls are on the Series list's Market card) and the rail's scope button. Inside Cadrel, Write's own Export and Book Details dialogs lead to **Format**; Write on its own keeps them.
+- **Stages follow phases.** A Book with a production plan moves through its workflow's stages as its phases finish (Admin → Production template says which stage goes with which phase); by hand it only goes on hold, closes, or comes back. The Workflow Builder is under the production template as an advanced option. A Book with no plan keeps its stages and gates as in section 3.
 - The e2e test *Step 7 exit* walks both rails and the links and checks every page in `PAGES` is reached.
 
 **Status of the rest of this document: design (Phase 0), since built in phases (section 9).** A clickable mock of the frame is in [mocks/ui-model.html](mocks/ui-model.html). Read with [ARCHITECTURE.md](ARCHITECTURE.md), [FILES.md](FILES.md) and [STUDIOS.md](STUDIOS.md).

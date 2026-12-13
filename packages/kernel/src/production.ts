@@ -227,7 +227,15 @@ export function cleanRule(v: unknown): Rule {
 // ---- the template ------------------------------------------------------------------------------------------------------------------
 
 export type PlanLevel = 'series' | 'book';
-export interface ProductionPhase { key: string; name: string }
+export interface ProductionPhase {
+  key: string;
+  name: string;
+  /**
+   * Book phases only: the workflow stage a planned Book is in while this is its phase (docs/OVERHAUL-PLAN.md 5.4, stages as a by-product). A
+   * stage the Book's workflow does not have is ignored, and the Book stays where it is.
+   */
+  stage?: string;
+}
 export interface ProductionTask {
   key: string;
   title: string;
@@ -251,6 +259,8 @@ export interface ProductionBody {
   seriesPhases: ProductionPhase[];
   bookPhases: ProductionPhase[];
   tasks: ProductionTask[];
+  /** The stage a planned Book moves to once every phase's required tasks are done (a Done stage closes it). */
+  doneStage?: string;
 }
 export interface ProductionTemplate extends ProductionBody {
   key: string;
@@ -277,14 +287,17 @@ export const DEFAULT_PRODUCTION: ProductionTemplate = {
     { key: 'arc', name: 'Series arc' },
     { key: 'look', name: 'Series look' }
   ],
+  // Each Book phase names the stage of the shipped workflow (MDEdit's statuses) that goes with it. Launch is still Editing: the Book is
+  // only Published (a Done stage, which closes it) once release day is ticked.
   bookPhases: [
-    { key: 'details', name: 'Book details' },
-    { key: 'outline', name: 'Outline' },
-    { key: 'write', name: 'Write' },
-    { key: 'edit', name: 'Edit' },
-    { key: 'publish', name: 'Publish' },
-    { key: 'launch', name: 'Launch' }
+    { key: 'details', name: 'Book details', stage: 'planning' },
+    { key: 'outline', name: 'Outline', stage: 'planning' },
+    { key: 'write', name: 'Write', stage: 'drafting' },
+    { key: 'edit', name: 'Edit', stage: 'revising' },
+    { key: 'publish', name: 'Publish', stage: 'editing' },
+    { key: 'launch', name: 'Launch', stage: 'editing' }
   ],
+  doneStage: 'published',
   tasks: [
     // Series
     T('s.premise', 'Series premise', 'series', 'concept', { durationDays: 3, rule: { kind: 'brief', brief: 'manuscript' } }),
@@ -342,20 +355,22 @@ const KEY = /^[a-z0-9][a-z0-9_.-]{0,59}$/;
 /** Checks a template body: phases unique per level, task keys unique, a task's phase among its level's, dependencies earlier and at the same level. */
 export function cleanBody(raw: unknown): ProductionBody {
   const b = (raw ?? {}) as Partial<ProductionBody>;
-  const phases = (v: unknown, what: string): ProductionPhase[] => {
+  const phases = (v: unknown, what: string, staged: boolean): ProductionPhase[] => {
     if (!Array.isArray(v) || !v.length || v.length > 20) return fail('invalid', `${what} are a list of 1 to 20.`);
     const out = v.map((p) => {
       const key = String((p as ProductionPhase)?.key ?? '');
       const name = String((p as ProductionPhase)?.name ?? '').trim();
       if (!KEY.test(key)) fail('invalid', `“${key}” is not a phase key (lower-case letters, digits, . _ -).`);
       if (!name || name.length > 60) fail('invalid', 'A phase’s name is 1 to 60 characters.');
-      return { key, name };
+      const stage = staged ? cleanStageKey((p as ProductionPhase)?.stage, `The stage of “${name}”`) : undefined;
+      return { key, name, ...(stage ? { stage } : {}) };
     });
     if (new Set(out.map((p) => p.key)).size !== out.length) fail('invalid', `${what} have a key twice.`);
     return out;
   };
-  const seriesPhases = phases(b.seriesPhases, 'Series phases');
-  const bookPhases = phases(b.bookPhases, 'Book phases');
+  const seriesPhases = phases(b.seriesPhases, 'Series phases', false);
+  const bookPhases = phases(b.bookPhases, 'Book phases', true);
+  const doneStage = cleanStageKey(b.doneStage, 'The stage of a finished Book');
   if (!Array.isArray(b.tasks) || b.tasks.length > 200) fail('invalid', 'A template has at most 200 tasks.');
   const seen = new Map<string, PlanLevel>();
   const tasks = (b.tasks as unknown[]).map((x): ProductionTask => {
@@ -384,7 +399,27 @@ export function cleanBody(raw: unknown): ProductionBody {
       ...(t.deadline ? { deadline: true } : {})
     };
   });
-  return { seriesPhases, bookPhases, tasks };
+  return { seriesPhases, bookPhases, tasks, ...(doneStage ? { doneStage } : {}) };
+}
+/** A workflow stage key (as workflow.ts makes them), or nothing. */
+function cleanStageKey(v: unknown, what: string): string | undefined {
+  if (v === undefined || v === null || v === '') return undefined;
+  const k = String(v);
+  return /^[a-z0-9][a-z0-9-]{0,39}$/.test(k) ? k : fail('invalid', `${what} is not a stage key.`);
+}
+
+/**
+ * The stage a planned Book's phase puts it in (docs/OVERHAUL-PLAN.md 5.4): its current phase's stage, or the template's done stage once every
+ * phase is done. A template saved before phases had stages borrows the shipped default's for a phase of the same key. Null when nothing is
+ * planned, or the phase names no stage.
+ */
+export function stageForPhase(body: Pick<ProductionBody, 'bookPhases' | 'doneStage'>, view: Pick<PhaseView, 'current' | 'complete'>): string | null {
+  if (view.complete) return body.doneStage ?? (body.bookPhases.some((p) => p.stage) ? null : DEFAULT_PRODUCTION.doneStage ?? null);
+  if (!view.current) return null;
+  const phase = body.bookPhases.find((p) => p.key === view.current!.key);
+  if (phase?.stage) return phase.stage;
+  if (body.bookPhases.some((p) => p.stage)) return null; // the template chose its stages and left this phase without one
+  return DEFAULT_PRODUCTION.bookPhases.find((p) => p.key === view.current!.key)?.stage ?? null;
 }
 
 interface TemplateRow { key: string; version: number; name: string; body: string; createdAt: string; createdBy: string }

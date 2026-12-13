@@ -4,7 +4,6 @@ import { fontService } from '@cadrel/write/src/renderer/fontService';
 import { defaultAppDefaults } from '@cadrel/write/src/shared/appDefaults';
 import { defaultProjectsSettings, templateErrors, type ProjectsConfig } from '@cadrel/write/src/shared/projects';
 import type { AdminView } from '../shared/api';
-import { WorkflowBuilder } from './WorkflowBuilder';
 import { ProductionTemplateEditor } from './Production';
 
 const api = window.cadrel;
@@ -51,7 +50,6 @@ export function Admin() {
   return (
     <div className="settings admin">
       <ProductionTemplateEditor />
-      <WorkflowBuilder />
       <section className="card" aria-labelledby="a-templates">
         <h3 id="a-templates">Governed by administrators</h3>
         <p className="muted small">

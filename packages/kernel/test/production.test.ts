@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_PRODUCTION, NO_PRODUCTION_FACTS, PROJECT_DOCS, describeRule, cleanRule, WorkError, applyReplan, cleanBody, closeMetTasks, createPerson, createTask, derivePhase, evaluateRule, getProductionTemplate,
-  getProjectPlan, layoutPlan, listNotifications, listTasks, planProject, proposeReplan, saveProductionTemplate, setTaskStatus, slipDays, type Ctx, type ProductionFacts
+  getProjectPlan, layoutPlan, listNotifications, listTasks, planProject, proposeReplan, saveProductionTemplate, setTaskStatus, slipDays, stageForPhase, type Ctx, type ProductionFacts
 } from '../src/index';
 import type { Db } from '../src/vault';
 import { memoryDb } from './sqlite';
@@ -178,5 +178,31 @@ describe('the Studio’s template', () => {
     expect((await getProjectPlan(db, at(ana), 'new'))!.templateVersion).toBe(1);
     expect((await getProjectPlan(db, at(ana), 'old'))!.templateVersion).toBe(0);
     expect((await listTasks(db, at(ana), { projectId: 'new' })).some((t) => t.templateKey === 'b.print')).toBe(false);
+  });
+
+  describe('stages follow phases (docs/OVERHAUL-PLAN.md 5.4)', () => {
+    const phase = (key: string) => ({ current: DEFAULT_PRODUCTION.bookPhases.find((p) => p.key === key)!, complete: false });
+    it('a Book’s phase gives its stage, and a finished one the done stage', () => {
+      expect(['details', 'outline', 'write', 'edit', 'publish', 'launch'].map((k) => stageForPhase(DEFAULT_PRODUCTION, phase(k)))).toEqual(['planning', 'planning', 'drafting', 'revising', 'editing', 'editing']);
+      expect(stageForPhase(DEFAULT_PRODUCTION, { current: null, complete: true })).toBe('published');
+      expect(stageForPhase(DEFAULT_PRODUCTION, { current: null, complete: false })).toBeNull(); // nothing planned
+    });
+    it('a template saved before phases had stages borrows the shipped ones; one that chose its own keeps them, a phase left out included', () => {
+      const old = { bookPhases: DEFAULT_PRODUCTION.bookPhases.map(({ key, name }) => ({ key, name })) };
+      expect(stageForPhase(old, phase('write'))).toBe('drafting');
+      expect(stageForPhase(old, { current: null, complete: true })).toBe('published');
+      const own = { bookPhases: DEFAULT_PRODUCTION.bookPhases.map((p) => (p.key === 'write' ? { key: p.key, name: p.name } : { ...p, stage: 'custom' })) };
+      expect(stageForPhase(own, phase('edit'))).toBe('custom');
+      expect(stageForPhase(own, phase('write'))).toBeNull();
+      expect(stageForPhase(own, { current: null, complete: true })).toBeNull();
+    });
+    it('the template keeps a stage on each Book phase and the done stage, checks their keys, and drops a stage from a Series phase', () => {
+      const body = cleanBody({ ...DEFAULT_PRODUCTION, seriesPhases: DEFAULT_PRODUCTION.seriesPhases.map((p) => ({ ...p, stage: 'drafting' })) });
+      expect(body.bookPhases.map((p) => p.stage)).toEqual(['planning', 'planning', 'drafting', 'revising', 'editing', 'editing']);
+      expect(body.doneStage).toBe('published');
+      expect(body.seriesPhases.every((p) => !('stage' in p))).toBe(true);
+      expect(() => cleanBody({ ...DEFAULT_PRODUCTION, doneStage: 'Not A Key!' })).toThrow(/not a stage key/);
+      expect(cleanBody({ ...DEFAULT_PRODUCTION, doneStage: '' }).doneStage).toBeUndefined();
+    });
   });
 });

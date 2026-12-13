@@ -1243,7 +1243,7 @@ function registerShellIpc(): void {
   manageLike('stages:views', async () => stages.views());
   manageLike('stages:options', async (projectId: string) => {
     const r = await stages.options(String(projectId));
-    return r && { workflowName: r.workflow.name, current: r.current, options: r.options };
+    return r && { workflowName: r.workflow.name, current: r.current, options: r.options, followsPhases: r.followsPhases };
   });
   manageLike('stages:move', async (projectId: string, to: string) => stages.move(String(projectId), String(to)));
   manageLike('stages:close', async (bookId: string) => stages.closeBook(String(bookId)));
