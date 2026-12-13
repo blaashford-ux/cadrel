@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.0.0 (Cadrel 1.0)
+
+- **First stable release.** No code changes since 0.23.5: this marks Cadrel as 1.0, including the Cover Designer (reopen a design with **Edit design**, start one from an existing picture, darken behind pictures and shapes) and exporting an asset from Art.
+
 ## 0.23.5 (Art: export an asset to a file)
 
 - **Export an asset.** Each asset in the Art list has an **Export…** button (latest version), and its details page has **Export version N…** for the version shown. A save dialog lets you choose where; the file is saved exactly as stored. Anyone who can read the asset can export it.
