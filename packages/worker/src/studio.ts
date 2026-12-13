@@ -9,6 +9,7 @@ import { admitMember, personForInvite, personIdFor, readTree, ROLELESS } from '.
 import { d1Db, readVersions } from './d1';
 import { exportRecords, importRecords, ownerOf, type ImportRequest } from './import';
 import { isServerRoute, serverRoutes } from './server';
+import { CONNECTOR_PATH, connectorRoute } from './connector';
 
 /** Cloudflare Email Service's send binding, as far as this server uses it. */
 export interface Mailer {
@@ -74,7 +75,7 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
-  const isRoute = isServerRoute(path) || path === '/v1/records/import' || path === '/v1/records/export' || path === '/v1/info' || path === '/v1/invites' || path === '/v1/join' || path === '/v1/members' || path === '/v1/devices' || path === '/v1/me' || path === '/v1/version' || /^\/v1\/(members|invites|devices)\/[\w-]+$/.test(path);
+  const isRoute = path === CONNECTOR_PATH || isServerRoute(path) || path === '/v1/records/import' || path === '/v1/records/export' || path === '/v1/info' || path === '/v1/invites' || path === '/v1/join' || path === '/v1/members' || path === '/v1/devices' || path === '/v1/me' || path === '/v1/version' || /^\/v1\/(members|invites|devices)\/[\w-]+$/.test(path);
   if (!isRoute) return null;
 
   let schemaVersion: number;
@@ -84,6 +85,9 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
     // Say what failed instead of a bare 500, so an upgrade that stops here tells the person why.
     return fail(503, `The Studio's database could not be brought up to date: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500));
   }
+
+  // The assistant connector (Claude Duet): its own token, not a device signature.
+  if (path === CONNECTOR_PATH) return connectorRoute(request, env, now);
 
   // Public: what a person joining needs to check they are at the Studio they were told about.
   if (method === 'GET' && path === '/v1/info') {

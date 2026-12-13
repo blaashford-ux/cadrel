@@ -49,3 +49,5 @@ export * from './canon';
 export * from './continuity';
 export * from './continuityGate';
 export * from './production';
+export * from './assistant';
+export * from './assistantTools';

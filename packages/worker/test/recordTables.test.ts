@@ -7,7 +7,7 @@ import { MIGRATIONS } from '../src/migrations';
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
 /** Tables that are not records a backup or a move to the server carries: the Studio's own settings and sign-in keys, and SQLite's. */
-const NOT_RECORDS = new Set(['studio_meta', 'member', 'invite', 'request_nonce', 'sqlite_sequence']);
+const NOT_RECORDS = new Set(['studio_meta', 'member', 'invite', 'request_nonce', 'sqlite_sequence', 'assistant_token']);
 
 describe('the tables a backup and a move carry', () => {
   it('are every table in the schema, apart from the few that are not records', () => {

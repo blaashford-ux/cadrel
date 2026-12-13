@@ -103,11 +103,13 @@ export interface TaskRecord {
   doneAt: string | null;
   /** The tasks that must be done first. */
   dependsOn: string[];
+  /** The assistant's job on it while it is the assistant's (queued, under way, sent for review, or failed), else null (assistant.ts). */
+  assistant: { jobId: string; status: 'queued' | 'claimed' | 'submitted' | 'failed'; skill: string; runner: string | null } | null;
   createdAt: string;
   createdBy: string;
   updatedAt: string;
 }
-interface TaskRow extends Omit<TaskRecord, 'dependsOn' | 'labels' | 'status' | 'rule'> { status: TaskStatus | null; rule: string | null }
+interface TaskRow extends Omit<TaskRecord, 'dependsOn' | 'labels' | 'status' | 'rule' | 'assistant'> { status: TaskStatus | null; rule: string | null }
 const TASK_COLS = 'id, project_id AS projectId, kind, title, notes, assignee_id AS assigneeId, due, state, status, priority, start, estimate_days AS estimateDays, phase, track, parent_id AS parentId, reporter_id AS reporterId, reviewer_id AS reviewerId, template_key AS templateKey, rule, done_reason AS doneReason, done_at AS doneAt, created_at AS createdAt, created_by AS createdBy, updated_at AS updatedAt';
 
 const safeJson = (s: string): unknown => {
@@ -120,9 +122,10 @@ const safeJson = (s: string): unknown => {
 
 async function withDeps(db: Db, rows: TaskRow[]): Promise<TaskRecord[]> {
   if (!rows.length) return [];
-  const [deps, labels] = await Promise.all([
+  const [deps, labels, jobs] = await Promise.all([
     db.all<{ taskId: string; dependsOnId: string }>('SELECT task_id AS taskId, depends_on_id AS dependsOnId FROM task_dependency'),
-    db.all<{ taskId: string; label: string }>('SELECT task_id AS taskId, label FROM task_label')
+    db.all<{ taskId: string; label: string }>('SELECT task_id AS taskId, label FROM task_label'),
+    db.all<{ taskId: string; jobId: string; status: 'queued' | 'claimed' | 'submitted' | 'failed'; skill: string; runner: string | null }>("SELECT task_id AS taskId, id AS jobId, status, skill, runner FROM assistant_job WHERE status IN ('queued', 'claimed', 'submitted', 'failed')")
   ]);
   return rows.map((r) => ({
     ...r,
@@ -131,7 +134,8 @@ async function withDeps(db: Db, rows: TaskRow[]): Promise<TaskRecord[]> {
     priority: r.priority ?? 'normal',
     rule: r.rule ? safeJson(r.rule) : null,
     labels: labels.filter((l) => l.taskId === r.id).map((l) => l.label).sort(),
-    dependsOn: deps.filter((d) => d.taskId === r.id).map((d) => d.dependsOnId).sort()
+    dependsOn: deps.filter((d) => d.taskId === r.id).map((d) => d.dependsOnId).sort(),
+    assistant: ((j) => (j ? { jobId: j.jobId, status: j.status, skill: j.skill, runner: j.runner } : null))(jobs.find((j) => j.taskId === r.id))
   }));
 }
 

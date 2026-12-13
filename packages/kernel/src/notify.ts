@@ -5,7 +5,7 @@
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 
-export const NOTIFICATION_KINDS = ['assigned', 'mentioned', 'review', 'comment', 'done', 'unblocked', 'status', 'proposal'] as const;
+export const NOTIFICATION_KINDS = ['assigned', 'mentioned', 'review', 'comment', 'done', 'unblocked', 'status', 'proposal', 'digest'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 /** The statements that tell each of `people` (once each, never the actor) about something. */

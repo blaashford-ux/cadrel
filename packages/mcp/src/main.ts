@@ -40,6 +40,7 @@ import { expandActive } from './active.js';
 import { closedBookIds, initialStage } from '@cadrel/kernel';
 import { makeProjectResolver } from './scope.js';
 import { projectsModule, PROJECTS_INSTRUCTIONS } from './modules/projects.js';
+import { ASSISTANT_INSTRUCTIONS } from '@cadrel/kernel';
 
 const VERSION = process.env.CADREL_VERSION || '0.0.0';
 
@@ -91,7 +92,7 @@ type ClosedBooks = () => Promise<ReadonlySet<string>>;
 /** Two modules served as one, so the records and the project-management tools come and go together. */
 const both = (a: McpModule, b: McpModule): McpModule => ({ ...a, instructions: `${a.instructions} ${b.instructions}`, register: (server) => (a.register(server), b.register(server)) });
 type Viewer = NonNullable<Parameters<typeof makeProjectResolver>[0]['view']>;
-type RecordsParts = { closedBooks?: ClosedBooks; view?: Viewer; stageForNewBook?: () => Promise<{ workflowId: string; stage: string } | null> };
+type RecordsParts = { assistant?: McpModule; closedBooks?: ClosedBooks; view?: Viewer; stageForNewBook?: () => Promise<{ workflowId: string; stage: string } | null> };
 const studioFor = (w: Found<{ options: WriteOptions }>, r?: RecordsParts) => studioModule({ studio, user, ...(flag('community-links') ? { communityLinks: flag('community-links')! } : {}), ...(r?.closedBooks ? { closed: r.closedBooks } : {}), ...(r?.view ? { view: r.view } : {}), ...(r?.stageForNewBook ? { stageForNewBook: r.stageForNewBook } : {}), ...(w.ok ? { write: { fs: nodeFs, root: w.value.options.root } } : {}) });
 /** Write's options with the Project and Book resolution of the studio's tree (which folder a Project or Book means, what came before a Book). */
 const scoped = (o: WriteOptions, closed?: ClosedBooks, view?: Viewer): WriteOptions => {
@@ -111,7 +112,8 @@ async function findRecords(open: boolean, write?: Found<{ options: WriteOptions 
   const studioId = flag('studio-id');
   if ((!file && !door) || !person || !studioId) return { ok: false, reason: 'no records given (Cadrel passes --records, or --door for a Studio on a server, with --person and --studio-id)' };
   const stub: McpModule = { id: 'records', title: "Tasks, sign-offs, decisions, books and files (the studio's records)", instructions: `${RECORDS_INSTRUCTIONS} ${EDITORIAL_INSTRUCTIONS} ${CANON_INSTRUCTIONS} ${ART_INSTRUCTIONS} ${LAUNCH_INSTRUCTIONS} ${PROJECTS_INSTRUCTIONS}`, register: () => undefined };
-  if (!open) return { ok: true, value: { module: stub, close: () => undefined } };
+  const assistantStub: McpModule = { id: 'assistant', title: 'The assistant queue (tasks given to the assistant)', instructions: ASSISTANT_INSTRUCTIONS, prompts: true, register: () => undefined };
+  if (!open) return { ok: true, value: { module: stub, assistant: assistantStub, close: () => undefined } };
   let db: StudioDb | undefined;
   try {
     const { recordsModule } = await import('./modules/records.js');
@@ -120,6 +122,7 @@ async function findRecords(open: boolean, write?: Found<{ options: WriteOptions 
     const { artModule } = await import('./modules/art.js');
     const { launchModule } = await import('./modules/launch.js');
     const { readSeriesLedgers } = await import('@cadrel/write/src/shared/agent/trackers');
+    const { assistantModule } = await import('./modules/assistant.js');
     // Where the records are: a file on this computer, or the Studio's server through the app's door. Either way the same service answers.
     let service: StudioService;
     let vault: VaultStore;
@@ -156,7 +159,8 @@ async function findRecords(open: boolean, write?: Found<{ options: WriteOptions 
     const parts = [recordsModule({ service, personId: person, studio, studioId, vault }), editorialModule({ service, personId: person, studio, vault, ...(blobs ? { blobs } : {}) }), canonModule({ service, personId: person, studio, vault, ...(blobs ? { blobs } : {}), ...(ledgers ? { ledgers } : {}) }), artModule({ service, personId: person, studio, vault, ...(blobs ? { blobs } : {}) }), launchModule({ service, personId: person, studio })];
     // The project tools (create, move, stage) change the project tree, which only the owner does on a server; they are served for a local Studio.
     const module = db ? both(both(both(both(both(parts[0]!, parts[1]!), parts[2]!), parts[3]!), parts[4]!), projectsModule({ service, personId: person, studio, view, ...(write?.ok ? { write: { fs: nodeFs, root: write.value.options.root } } : {}) })) : both(both(both(both(parts[0]!, parts[1]!), parts[2]!), parts[3]!), parts[4]!);
-    return { ok: true, value: { module, close, closedBooks, view, stageForNewBook } };
+    const assistant = assistantModule({ service, personId: person, studio });
+    return { ok: true, value: { module, assistant, close, closedBooks, view, stageForNewBook } };
   } catch (e) {
     db?.close();
     return { ok: false, reason: `the records could not be opened (${e instanceof Error ? e.message : String(e)})` };
@@ -247,7 +251,7 @@ async function main(): Promise<void> {
   if (process.argv.includes('--print-handshake')) {
     const market = await findMarket(false);
     const records = await findRecords(false, write);
-    const modules = [studioFor(write), ...(records.ok ? [records.value.module] : []), ...(write.ok ? [writeModule(write.value.options)] : []), ...(market.ok ? [market.value.module] : [])];
+    const modules = [studioFor(write), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(write.value.options)] : []), ...(market.ok ? [market.value.module] : [])];
     process.stdout.write(
       JSON.stringify({ serverInfo: { name: SERVER_NAME, version: VERSION }, capabilities: capabilitiesOf(modules), instructions: composeInstructions(modules), protocolVersions: SUPPORTED_PROTOCOL_VERSIONS })
     );
@@ -266,7 +270,7 @@ async function main(): Promise<void> {
       ...write.value.options,
       token,
       port: Number(flag('port') ?? 47831),
-      makeServer: (o) => createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module] : []), writeModule(scoped(o, records.ok ? records.value.closedBooks : undefined, records.ok ? records.value.view : undefined)), ...(market?.ok ? [market.value.module] : [])] })
+      makeServer: (o) => createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), writeModule(scoped(o, records.ok ? records.value.closedBooks : undefined, records.ok ? records.value.view : undefined)), ...(market?.ok ? [market.value.module] : [])] })
     });
     watchLifecycle({ retireFile: retireFile(), onStop: (why) => stopNow(why, () => { records.ok && records.value.close(); market?.ok && market.value.close(); }) });
     say(`Cadrel AI access ready on http://${http.host}:${http.port}  (MCP: /mcp, REST: /api, description: /openapi.json)`);
@@ -282,7 +286,7 @@ async function main(): Promise<void> {
   if (!market.ok) say(`Market tools left out: ${market.reason}.`);
   const closed = records.ok ? records.value.closedBooks : undefined;
   const view = records.ok ? records.value.view : undefined;
-  const server = createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module] : []), ...(write.ok ? [writeModule(scoped(write.value.options, closed, view))] : []), ...(market.ok ? [market.value.module] : [])] });
+  const server = createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(scoped(write.value.options, closed, view))] : []), ...(market.ok ? [market.value.module] : [])] });
   await server.connect(new StdioServerTransport());
   const closeAll = () => {
     if (market.ok) market.value.close();
