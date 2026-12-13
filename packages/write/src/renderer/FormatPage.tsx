@@ -3,6 +3,7 @@
  * setting are edited on the left, in the order a book is put together; the right shows the EPUB as it will be, page by page, with its
  * Contents, and follows each change. The EPUB, print PDF and DOCX are made from the last step.
  */
+import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { splitChapters } from '../shared/chapters';
@@ -26,7 +27,7 @@ import { useBookLayers } from './useBookLayers';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
-type Step = 'book' | 'front' | 'back' | 'design' | 'editions' | 'export';
+type Step = FixStep;
 const STEPS: { id: Step; label: string; hint: string }[] = [
   { id: 'book', label: 'Manuscript & cover', hint: 'What the book is made from' },
   { id: 'front', label: 'Front matter', hint: 'Title page, copyright, dedication' },
@@ -185,6 +186,7 @@ function BookFormat({
     setStep(s);
     goTo(focusFor(s, preview?.preview ?? null));
   };
+  const runFix = (f: Fix) => ('step' in f ? pick(f.step) : layer?.edit(f.edit));
   // the first time there is something to show, show where the step is
   const shownOnce = useRef(false);
   useEffect(() => {
@@ -313,7 +315,7 @@ function BookFormat({
                   </>
                 )}
                 {step === 'export' && (
-                  <ExportStep file={file} details={view} layer={layer} saveAll={saveAll} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} previewErrors={preview?.errors ?? []} onDone={onSaved} />
+                  <ExportStep file={file} details={view} layer={layer} saveAll={saveAll} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} previewErrors={preview?.errors ?? []} onDone={onSaved} onFix={runFix} />
                 )}
               </LayerProvider>
             </BookToolsProvider>
@@ -332,7 +334,7 @@ function BookFormat({
             )}
           </div>
         </aside>
-        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
+        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
       </div>
     </div>
   );
@@ -432,7 +434,7 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
 
 // ---- last step: check, then make the files ---------------------------------------------------------
 
-function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManuscript, previewErrors, onDone }: { file: string; details: BookDetails; layer: Parameters<typeof SettingsReview>[0]['layer']; saveAll(): Promise<void>; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; previewErrors: string[]; onDone(): void }) {
+function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManuscript, previewErrors, onDone, onFix }: { file: string; details: BookDetails; layer: Parameters<typeof SettingsReview>[0]['layer']; saveAll(): Promise<void>; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; previewErrors: string[]; onDone(): void; onFix(f: Fix): void }) {
   const [confirmed, setConfirmed] = useState(false);
   const [plan, setPlan] = useState<ExportPlan | null>(null);
   const [phase, setPhase] = useState<'form' | 'running' | 'done'>('form');
@@ -486,7 +488,7 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
   if (phase === 'done' && result)
     return (
       <section aria-live="polite">
-        <ExportOutcome result={result} />
+        <ExportOutcome result={result} fixes={(m) => <FixButton message={m} onFix={onFix} />} />
         <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
         <button type="button" onClick={() => setPhase('form')}>
           Back to the checks
@@ -538,7 +540,9 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
       {problems.length > 0 && (
         <div className="banner error" role="alert">
           {problems.map((p) => (
-            <div key={p}>{p}</div>
+            <div key={p}>
+              {p} <FixButton message={p} onFix={onFix} />
+            </div>
           ))}
         </div>
       )}
@@ -648,7 +652,17 @@ function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview
   return <div ref={host} className="preview-pages" style={{ ['--page-w' as string]: `${width}px` }} />;
 }
 
-function PreviewPane({ result, busy, focus, onJump, extra }: { extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
+/** The button that resolves a problem, when its sentence is one Format knows how to fix. */
+function FixButton({ message, onFix }: { message: string; onFix(f: Fix): void }) {
+  const f = fixFor(message);
+  return f ? (
+    <button type="button" className="link-button" onClick={() => onFix(f)}>
+      {f.label}
+    </button>
+  ) : null;
+}
+
+function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: Fix): void; extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
   const [device, setDevice] = useState<(typeof DEVICES)[number]['id']>('ereader');
   const width = DEVICES.find((d) => d.id === device)!.width;
   const p = result?.preview ?? null;
@@ -686,12 +700,12 @@ function PreviewPane({ result, busy, focus, onJump, extra }: { extra?: React.Rea
         <div className="preview-notes">
           {result.errors.map((e) => (
             <div key={e} className="bad small">
-              {e}
+              {e} <FixButton message={e} onFix={onFix} />
             </div>
           ))}
           {result.warnings.map((w) => (
             <div key={w} className="muted small">
-              {w}
+              {w} <FixButton message={w} onFix={onFix} />
             </div>
           ))}
         </div>

@@ -317,7 +317,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
 }
 
 /** What an export made: each file with Open and Show in folder, then its problems and notes. */
-export function ExportOutcome({ result }: { result: ExportResult }) {
+export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?: (message: string) => React.ReactNode }) {
   return (
     <>
             <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
@@ -337,7 +337,7 @@ export function ExportOutcome({ result }: { result: ExportResult }) {
                       <div className="muted small path">{o.path}</div>
                       {o.warnings.map((w) => (
                         <div key={w} className="warn-text small">
-                          ⚠ {w}
+                          ⚠ {w} {fixes?.(w)}
                         </div>
                       ))}
                     </div>
@@ -356,7 +356,9 @@ export function ExportOutcome({ result }: { result: ExportResult }) {
             {result.errors.length > 0 && (
               <div className="banner error" role="alert">
                 {result.errors.map((m) => (
-                  <div key={m}>{m}</div>
+                  <div key={m}>
+                    {m} {fixes?.(m)}
+                  </div>
                 ))}
               </div>
             )}
@@ -365,7 +367,9 @@ export function ExportOutcome({ result }: { result: ExportResult }) {
                 <h5>Notes about your manuscript</h5>
                 <ul className="notes">
                   {result.warnings.map((w) => (
-                    <li key={w}>{w}</li>
+                    <li key={w}>
+                      {w} {fixes?.(w)}
+                    </li>
                   ))}
                 </ul>
               </>

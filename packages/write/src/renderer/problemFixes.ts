@@ -1,0 +1,32 @@
+/**
+ * Every problem Format shows comes with its fix (FORMAT-PLAN.md): the step that holds the field, or the one change that resolves it.
+ * Problems are the plain sentences the export code produces, so this reads them by their wording; a sentence it doesn't know shows no button.
+ */
+import { DEFAULT_FONT } from '../shared/export/fonts';
+import type { BookDetails } from '../shared/export/model';
+
+export type FixStep = 'book' | 'front' | 'back' | 'design' | 'editions' | 'export';
+export type Fix = { label: string; step: FixStep } | { label: string; edit: (d: BookDetails) => void };
+
+const RULES: { match: RegExp; fix: Fix | ((m: RegExpMatchArray) => Fix) }[] = [
+  { match: /needs a title|needs an author|no title|no author/i, fix: { label: 'Fill in the title page', step: 'front' } },
+  { match: /Choose at least one output/i, fix: { label: 'Choose editions', step: 'editions' } },
+  { match: /no chapters to export|Every chapter needs a Heading/i, fix: { label: 'Check the chapter heading level', step: 'book' } },
+  { match: /Text before the first Heading/i, fix: { label: 'Review the manuscript', step: 'book' } },
+  { match: /chapters? (was|were) excluded/i, fix: { label: 'Review the chapters', step: 'book' } },
+  { match: /cover image/i, fix: { label: 'Choose a cover', step: 'book' } },
+  { match: /Patreon page is switched on, but your profile has no Patreon link/i, fix: { label: 'Switch the Patreon page off', edit: (d) => void (d.back.patreon.enabled = false) } },
+  { match: /isn’t a web or email address/i, fix: { label: 'Fix the link', step: 'back' } },
+  { match: /heading font “[^”]+” isn’t installed/i, fix: { label: 'Use the body font for headings', edit: (d) => void (d.export.pdf.headingFont = '') } },
+  { match: /The font “[^”]+” isn’t installed/i, fix: { label: `Use ${DEFAULT_FONT}`, edit: (d) => void (d.export.pdf.font = DEFAULT_FONT) } },
+  { match: /font files for “[^”]+” couldn’t be read/i, fix: { label: 'Choose a font', step: 'design' } },
+  { match: /output folder/i, fix: { label: 'Change the output folder', step: 'export' } }
+];
+
+export function fixFor(message: string): Fix | null {
+  for (const r of RULES) {
+    const m = message.match(r.match);
+    if (m) return typeof r.fix === 'function' ? r.fix(m) : r.fix;
+  }
+  return null;
+}

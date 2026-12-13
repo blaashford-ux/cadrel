@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { defaultBookDetails } from '../shared/export/model';
+import { fixFor } from './problemFixes';
+
+describe('fixes for the problems Format shows', () => {
+  it('points each known problem at the step that holds it', () => {
+    expect(fixFor('The book needs a title (Book Details → Title page).')).toMatchObject({ step: 'front' });
+    expect(fixFor('Choose at least one output (Editions).')).toMatchObject({ step: 'editions' });
+    expect(fixFor('There are no chapters to export. Every chapter needs a Heading 1 (a line starting with “# ”).')).toMatchObject({ step: 'book' });
+    expect(fixFor('The cover image isn’t a JPEG or PNG, so it was left out.')).toMatchObject({ step: 'book' });
+  });
+  it('offers the change itself where one change resolves it', () => {
+    const d = defaultBookDetails();
+    d.back.patreon.enabled = true;
+    const f = fixFor('The Patreon page is switched on, but your profile has no Patreon link, so it was left out. Add one in your Profile.');
+    expect(f && 'edit' in f).toBe(true);
+    if (f && 'edit' in f) f.edit(d);
+    expect(d.back.patreon.enabled).toBe(false);
+    d.export.pdf.font = 'Nonesuch';
+    const g = fixFor('The font “Nonesuch” isn’t installed on this computer, so the print PDF used Crimson Pro instead.');
+    if (g && 'edit' in g) g.edit(d);
+    expect(d.export.pdf.font).not.toBe('Nonesuch');
+  });
+  it('shows no button for a sentence it does not know', () => {
+    expect(fixFor('Straight quotes were converted to typographic quotes.')).toBeNull();
+  });
+});

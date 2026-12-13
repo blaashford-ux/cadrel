@@ -917,3 +917,10 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 .preview-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 18px 40px; }
 .preview-empty { text-align: center; margin-top: 20%; }
 .format-step .results li { flex-wrap: wrap; }
+
+/* the rest of a step's settings, folded away (Format) */
+details.more { margin: 10px 0 4px; }
+details.more > summary { cursor: pointer; font-size: 12px; font-weight: 600; opacity: 0.8; padding: 4px 0; }
+details.more[open] > summary { margin-bottom: 8px; }
+/* a button that reads as a link: the fix beside a problem */
+button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent, #3b6fd4); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; }
