@@ -277,6 +277,7 @@ export const NO_SESSION: FormatAsSession = { open: false, done: null };
 
 export function FormatAs({
   file,
+  books,
   current,
   bookSetup,
   designs,
@@ -290,6 +291,8 @@ export function FormatAs({
   session: FormatAsSession;
   setSession(s: FormatAsSession): void;
   file: string;
+  /** The Series' Books, for applying a profile to the others. */
+  books: { file: string; label: string; closed: boolean }[];
   /** The Book's details as they look now, for the pictures. */
   current: BookDetails;
   /** The Book's design, matter links and editions, for saving them as a profile. */
@@ -311,6 +314,8 @@ export function FormatAs({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newName, setNewName] = useState('');
+  const [others, setOthers] = useState<{ id: string; message: string | null } | null>(null);
+  const otherBooks = books.filter((b) => b.file !== file && !b.closed);
   const reload = async (pick?: string) => {
     const list = await api.listFormatProfiles!();
     setProfiles(list);
@@ -469,8 +474,31 @@ export function FormatAs({
                   Apply
                 </button>
                 {canManage && profile && (
-                  <button type="button" disabled={busy} title="Books added to this Series start from this profile" onClick={() => void run(() => api.setDefaultFormatProfile!(file, chosen))}>
+                  <button type="button" disabled={busy} title="Books added to this Series start from this profile" onClick={() => void run(async () => (await api.setDefaultFormatProfile!(file, chosen), setOthers({ id: chosen, message: null })))}>
                     Make it this Series’ default
+                  </button>
+                )}
+                {others?.id === chosen && others.message === null && otherBooks.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const done: string[] = [];
+                        const asked: string[] = [];
+                        for (const b of otherBooks) {
+                          try {
+                            await api.applyFormatProfile!(b.file, chosen, false);
+                            done.push(b.label);
+                          } catch {
+                            asked.push(b.label); // it would replace look settings that Book set itself: apply it there, where the choice is shown
+                          }
+                        }
+                        setOthers({ id: chosen, message: `Applied to ${done.length} other book${done.length === 1 ? '' : 's'}.${asked.length ? ` ${asked.join(', ')} ${asked.length === 1 ? 'has' : 'have'} look settings of their own: open ${asked.length === 1 ? 'it' : 'each'} and use Format as… to choose.` : ''}` });
+                      })
+                    }
+                  >
+                    Apply to the other {otherBooks.length} book{otherBooks.length === 1 ? '' : 's'}
                   </button>
                 )}
               </div>
@@ -486,6 +514,7 @@ export function FormatAs({
               )}
             </p>
           )}
+          {others?.message && <p role="status">{others.message}</p>}
           {error && <div className="banner error">{error}</div>}
         </section>
       )}

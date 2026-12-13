@@ -232,7 +232,7 @@ function BookFormat({
           </span>
         </div>
         {picker}
-        <FormatAs session={formatAs} setSession={setFormatAs} file={file} current={view} bookSetup={{ design: loaded?.design?.design ?? null, front: link.front, back: link.back, editions }} designs={designSets} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
+        <FormatAs session={formatAs} setSession={setFormatAs} file={file} books={books} current={view} bookSetup={{ design: loaded?.design?.design ?? null, front: link.front, back: link.back, editions }} designs={designSets} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
         <span className="spacer" />
         {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
         <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), setEditionsDraft(null), onChanged())}>

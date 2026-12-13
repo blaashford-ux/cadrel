@@ -25,3 +25,32 @@ Each step of docs/FORMAT-PLAN.md has automated tests and a short manual walk-thr
 6. Sign in as an Author: Book details still save and export as before; editions and design links are read-only.
 
 **Known limits at F1**: the edition picker only changes which edition the preview stands for (print page previews arrive in F4); per-edition overrides are stored but not yet applied; the first print edition's trim drives the PDF.
+
+## F1.5. Profiles, easy defaults, Format over MCP
+
+**Automated** (all run in CI; the headless ones on Linux, Windows and macOS through the `headless-export` job):
+
+| Exit test | Where |
+|---|---|
+| Profiles: shipped ones use sets and templates that exist; planning, replacing a Book's own fields only when told, names matched by id, name or unique prefix, unknown names refused with the candidates, a profile made from a Book | `packages/write/src/shared/formatProfiles.test.ts` |
+| Applying a profile links its sets, replaces the editions worked out from outputs with its own, and `undo` restores the earlier settings byte for byte | `packages/write/electron/formatApply.test.ts` |
+| A new Book with no settings takes its Series' default profile on first visit (page) and on its first `format_export` (MCP); a Book with settings is never touched | `packages/write/src/renderer/BookPages.test.tsx`, `packages/write/electron/formatTools.test.ts` |
+| Format as… shows pictures, the plan, asks before replacing, applies, undoes; the Series default and *Apply to the other N books*; save, duplicate, delete profiles | `packages/write/src/renderer/BookPages.test.tsx` |
+| Each problem Format shows names its fix; the change fixes the field | `packages/write/src/renderer/problemFixes.test.ts` |
+| Tools: options, status, apply, set (unknown field refused with the valid ones), undo, export (EPUB equals the Format page's), IngramSpark refused with the in-app wording, no title or author refused | `packages/write/electron/formatTools.test.ts` |
+| The print PDF and page images over the app bridge (running app, headless start, failures) | `packages/write/electron/export/pdfBridge.test.ts` |
+| **With the app closed, one `format_export` call ("EPUB and paperback, LitRPG profile") on a fresh Book returns *made* for both**, and a page image comes back as a PNG, through the real Electron started with `--format-export` | `packages/write/electron/export/headless.integration.test.ts` (and `.github/workflows/build.yml`, job `headless-export`, three platforms) |
+| The `format` MCP module registers its tools beside the others with no name collision | `packages/mcp/test` |
+| Starter profiles link the shipped matter sets; the Reader pages set follows the author's profile | `packages/write/electron/formatTools.test.ts` |
+
+**Manual walk-through** (Cadrel):
+
+1. In *Manage series*, note the Series. Open Format on its *Format as…* panel and choose **LitRPG**, then **Make it this Series' default**, then **Apply to the other N books**.
+2. Add a new Book to the Series. Open Format: a banner says it was set up with the LitRPG profile (Undo is there). Open *Export*, confirm the title readback, press Export: an EPUB and a 6 × 9 paperback PDF. That is three clicks, with nothing typed.
+3. Format as… → another profile: the plan lists what changes. Pictures show the first chapter in each design. *Save this Book's setup as a profile*, then Duplicate, Rename, Delete it.
+4. Cause a problem (clear the author) and see **Fill in the title page** beside it; switch a Patreon page on with no profile link and see **Switch the Patreon page off**.
+5. With the AI app connected and Cadrel **closed**, ask: "format *The Lost King* as EPUB and paperback using the LitRPG profile". Both files appear in the Exports folder; Cadrel does not stay open. Ask the same with Cadrel open: the same files, laid out by the running app.
+6. Ask for an IngramSpark file: it says plainly that Cadrel doesn't make those and suggests KDP. Ask for a profile that doesn't exist: it lists the real ones. Say "undo that": the earlier settings return.
+7. Give a *Format the book* task to the Assistant on a Book: it lands in *In review* with the files listed; the *Print PDF* task closes when the PDF exists.
+
+**Known limits at F1.5**: several editions of one *print* kind (a 5 × 8 and a 6 × 9 paperback together) make only the first per run until F4; ebook and Word editions of one kind share one file until their layouts differ (F5). The print preview in the Format page still shows the ebook until F4. The assistant's *Format the book* skill runs on the AI app's own session: it needs the AI Kit connected and the format tools available (Cadrel passes them to the server).

@@ -7,6 +7,11 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { assembleBook } from '../../src/shared/export/assemble';
 import { defaultBookDetails } from '../../src/shared/export/model';
+import { defaultTemplates } from '../../src/shared/projects';
+import { FormatTools } from '../formatTools';
+import { createProject, updateMeta } from '../projects';
+import { appLayout } from './pdfBridge';
+import { mkdir } from 'node:fs/promises';
 
 /**
  * The AI server's print path, for real: a request file, the app started with `--format-export`, and the result it writes. Run in CI on all
@@ -67,4 +72,28 @@ describe.skipIf(!haveEnv)('--format-export', () => {
     expect(result.images).toHaveLength(2);
     for (const i of result.images) expect(Buffer.from(i, 'base64').subarray(1, 4).toString()).toBe('PNG');
   }, 120_000);
+
+  it('one format_export call on a fresh Book makes the EPUB and the paperback PDF with the app closed', async () => {
+    process.env.CADREL_HARNESS_ROOT = root;
+    const projects = path.join(work, 'projects');
+    const data = path.join(work, 'data');
+    await mkdir(projects, { recursive: true });
+    await mkdir(data, { recursive: true });
+    const p = await createProject(projects, 'Saga Book 1', defaultTemplates().find((t) => t.id === 'blank')!, {});
+    const file = path.join(p.path, 'The Lost King.md');
+    writeFileSync(file, '# Chapter 1: One\n\n"Hi," she said.\n\n# Chapter 2: Two\n\nBye.\n');
+    await updateMeta(p.path, { manuscripts: ['The Lost King.md'] });
+    const launch = linuxNeedsXvfb ? { command: 'xvfb-run', args: ['-a', electronBin, '--no-sandbox', harness] } : { command: electronBin, args: [harness] };
+    const app = appLayout({ socketPath: path.join(work, 'nobody-listens.sock'), launch });
+    const tools = new FormatTools({ root: projects, dataDir: data, fontsDir: path.join(root, 'assets', 'fonts'), buildPdf: (b, say) => app.pdf(b, say), previewPages: app.preview });
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await tools.export('The Lost King', { profile: 'LitRPG', editions: ['kindle', 'pb-6x9'] });
+    const by = Object.fromEntries(r.results.map((x) => [x.kind, x]));
+    expect(by.ebook?.status).toMatch(/^made/);
+    expect(by.paperback?.status, JSON.stringify(by.paperback)).toMatch(/^made/);
+    expect(readFileSync(by.paperback!.file!).subarray(0, 5).toString()).toBe('%PDF-');
+    expect(readFileSync(by.ebook!.file!).subarray(0, 2).toString()).toBe('PK');
+    const pv = await tools.preview('The Lost King', { pages: [1] });
+    expect(Buffer.from(pv.images[0]!).subarray(1, 4).toString()).toBe('PNG');
+  }, 180_000);
 });

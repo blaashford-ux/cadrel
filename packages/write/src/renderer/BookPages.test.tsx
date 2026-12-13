@@ -387,6 +387,10 @@ describe('Format page', () => {
     await waitFor(() => !!button('Make it this Series’ default'), 'the button');
     await click(button('Make it this Series’ default'));
     expect(bridge.setDefaultFormatProfile).toHaveBeenCalledWith(ONE, 'starter-classic');
+    await waitFor(() => !!button('Apply to the other 1 book'), 'the offer to apply it to the other Book');
+    await click(button('Apply to the other 1 book'));
+    expect(bridge.applyFormatProfile).toHaveBeenCalledWith(TWO, 'starter-classic', false);
+    expect(host.textContent).toContain('Applied to 1 other book.');
   });
 
   it('sets a Book with no settings up with its default profile on the first visit, and offers to undo it', async () => {
