@@ -198,6 +198,11 @@ export class PeopleHost {
     return { available: true, me: this.meId, studioId: this.studioId, people, deactivated, teams, penNames, roles, assignments, review: may.roles ? await p.people.capabilityReview() : [], may };
   }
 
+  /** The assistant's jobs, tokens and digest as the person using the app (docs/OVERHAUL-PLAN.md step 6); null where this computer holds no records. */
+  get assistant(): ReturnType<StudioService['as']>['assistant'] | null {
+    return this.svc ? this.svc.as(this.meId).assistant : null;
+  }
+
   /** Tasks, approvals and decisions as the person using the app; null where this computer holds no records for the Studio. */
   get work(): StudioWork | null {
     return this.svc ? (this.svc.as(this.meId).work as StudioWork) : null;

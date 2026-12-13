@@ -28,7 +28,7 @@ const rel = (p) => path.relative(pkgs, p);
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
-const NATIVE = ['electron', 'sqlite-vec', '@huggingface/transformers', 'onnxruntime-node', 'sharp', 'tesseract.js', '@tesseract.js-data/eng', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs'];
+const NATIVE = ['electron', '@anthropic-ai/claude-agent-sdk', 'sqlite-vec', '@huggingface/transformers', 'onnxruntime-node', 'sharp', 'tesseract.js', '@tesseract.js-data/eng', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs'];
 const esmBanner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
 const page = (dir, out) => vite({ root: dir, base: './', plugins: [react()], build: { outDir: out, emptyOutDir: true }, logLevel: 'warn' });
 const preloadCjs = (entry, out) => esbuild({ entryPoints: [entry], outfile: out, bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], logLevel: 'warning' });

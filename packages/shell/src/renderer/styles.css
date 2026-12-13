@@ -598,3 +598,11 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .tool-split .file-list button { display: block; width: 100%; text-align: left; }
 .tool-split .file-list button[aria-current='true'] { font-weight: 600; }
 .beta-round { border-top: 1px solid var(--raised); padding-top: 8px; margin-top: 8px; }
+
+/* The assistant as a team member (step 6) */
+.assistant-box { border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.assistant-log { max-height: 10em; overflow: auto; }
+.assistant-file { max-height: 18em; overflow: auto; white-space: pre-wrap; font-size: 0.85em; background: var(--surface-2, rgba(0,0,0,0.04)); padding: 6px; }
+.assistant-chip { font-size: 0.8em; }
+.inbox-list .digest { text-align: left; }
+.inbox-list .digest-text { display: block; white-space: pre-wrap; font-weight: normal; }

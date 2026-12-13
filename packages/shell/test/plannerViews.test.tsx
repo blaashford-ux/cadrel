@@ -10,12 +10,19 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const T = '2026-06-01T00:00:00.000Z';
 const task = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, projectId: 'b1', projectName: 'Book One', kind: 'task', title, notes: '', assigneeId: null, due: null, state: 'open', status: 'todo', priority: 'normal', start: null, estimateDays: null,
-  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], createdAt: T, createdBy: 'ana', updatedAt: T, ...o
+  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], assistant: null, createdAt: T, createdBy: 'ana', updatedAt: T, ...o
 });
 const tasks = [task('t1', 'Write blurb', { assigneeId: 'ana', priority: 'urgent' }), task('t2', 'Cover brief', { status: 'in_progress' }), task('t3', 'Sub of blurb', { parentId: 't1' })];
 const plan = () => ({ available: true, me: 'ana', today: '2026-06-01', people: [{ id: 'ana', name: 'Ana' }, { id: 'bo', name: 'Bo Lind' }], workflows: [], projects: [], tasks });
 const scope = { project: 's1', book: 'b1', showClosed: false, books: ['b1'], closed: [], bookImplied: false, projectName: 'Dragon', bookName: 'Book One', bookNames: { b1: 'Book One' }, links: [], hidden: [] };
 const bridge = {
+  assistant: {
+    state: vi.fn(async () => ({ available: true, me: 'ana', settings: { autoRun: false, unclaimedMinutes: 3, model: '', digest: true }, hasKey: false, canRunHere: true, running: [], connector: null, tokens: [], skills: [], jobs: [], series: [] })),
+    jobs: vi.fn(async (): Promise<unknown[]> => []),
+    mayWorkOn: vi.fn(async () => ({ ok: true })),
+    queue: vi.fn(async () => ({})), runHere: vi.fn(async () => ({})), accept: vi.fn(async () => ({ written: ['Marketing/Blurb.md'] })), sendBack: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), stop: vi.fn(async () => false),
+    onChanged: vi.fn(() => () => undefined)
+  },
   navigate: vi.fn(async () => undefined),
   scope: { get: vi.fn(async () => scope), set: vi.fn(), onChange: vi.fn(() => () => undefined) },
   studios: { get: vi.fn(async () => ({ activeId: 'st', studios: [] })), onChange: vi.fn(() => () => undefined) },
@@ -26,7 +33,11 @@ const bridge = {
     state: vi.fn(async () => ({ available: true, assignable: [{ id: 'ana', name: 'Ana' }, { id: 'bo', name: 'Bo Lind' }] })),
     detail: vi.fn(async () => ({ comments: [], checklist: [], watchers: ['ana'], activity: [{ at: T, actor: 'ana', action: 'task.create', detail: null }] })),
     comment: vi.fn(async () => ({})),
-    notifications: vi.fn(async () => [{ id: 'n1', kind: 'mentioned', taskId: 't2', actor: 'bo', text: 'mentioned you on “Cover brief”', createdAt: T, readAt: null }]),
+    notifications: vi.fn(async () => [
+      { id: 'n1', kind: 'mentioned', taskId: 't2', actor: 'bo', text: 'mentioned you on “Cover brief”', createdAt: T, readAt: null },
+      { id: 'n2', kind: 'proposal', taskId: 't1', actor: 'assistant', text: 'proposes “Write blurb” for your review', createdAt: T, readAt: T },
+      { id: 'n3', kind: 'digest', taskId: null, actor: 'assistant', text: 'This week: 3 tasks done.', createdAt: T, readAt: T }
+    ]),
     unreadCount: vi.fn(async () => 1), markRead: vi.fn(async () => undefined),
     mine: vi.fn(async () => ({ available: true, tasks: [task('t1', 'Write blurb', { due: '2026-05-01' })], approvals: [], reviews: [] }))
   }
@@ -122,11 +133,63 @@ describe('the task panel', () => {
   });
 });
 
+describe('the assistant on a task', () => {
+  const job = (o: Record<string, unknown> = {}) => ({
+    id: 'j1', taskId: 't5', taskTitle: 'Blurb draft', projectId: 'b1', skill: 'outline-to-blurb', status: 'submitted', requestedBy: 'ana', requestedAt: T, brief: '', reads: ['Outline.md'], writes: ['Marketing/Blurb.md'],
+    hasInputs: true, runner: 'cowork', claimedBy: 'ana', claimedAt: T, log: [{ at: T, text: 'Started (Cowork).' }], result: { summary: 'A spoiler-free blurb.', files: [{ path: 'Marketing/Blurb.md', text: 'The storm came.' }] },
+    submittedAt: T, closedAt: null, closedBy: null, attempts: 1, updatedAt: T, ready: true, waitingOn: [], readySince: T, ...o
+  });
+  const withTask = (a: Record<string, unknown> | null, o: Record<string, unknown> = {}) => bridge.work.plan.mockImplementation(async () => ({ ...plan(), tasks: [...tasks, task('t5', 'Blurb draft', { assigneeId: 'ana', status: 'in_review', assistant: a, ...o })] }));
+  afterEach(() => (bridge.work.plan.mockImplementation(async () => plan()), bridge.assistant.jobs.mockImplementation(async () => [])));
+
+  it('a proposal shows on its card and in the panel, and accepting it saves the file', async () => {
+    withTask({ jobId: 'j1', status: 'submitted', skill: 'outline-to-blurb', runner: 'cowork' });
+    bridge.assistant.jobs.mockImplementation(async () => [job()]);
+    await render();
+    expect(byText('.board-card, .card', 'Blurb draft')?.textContent ?? host.textContent).toContain('Assistant · to review');
+    await click(byText('.board-open', 'Blurb draft'));
+    expect(q('.assistant-box').textContent).toContain('A spoiler-free blurb.');
+    await click(byText('.assistant-box button', 'Marketing/Blurb.md'));
+    expect(q('pre[aria-label="Proposed Marketing/Blurb.md"]').textContent).toBe('The storm came.');
+    await click(byText('.assistant-box button', 'Accept and save the file'));
+    expect(bridge.assistant.accept).toHaveBeenCalledWith('j1');
+  });
+
+  it('a job nobody picked up says so and offers Run here; one in progress shows its runner and log', async () => {
+    withTask({ jobId: 'j1', status: 'queued', skill: 'outline-to-blurb', runner: null }, { status: 'todo' });
+    bridge.assistant.jobs.mockImplementation(async () => [job({ status: 'queued', runner: null, result: null, readySince: '2026-01-01T00:00:00.000Z' })]);
+    await render();
+    await click(byText('.board-open', 'Blurb draft'));
+    expect((q('select[aria-label="Assignee"]') as HTMLSelectElement).value).toBe('__assistant');
+    expect(q('.assistant-box').textContent).toContain('Nobody has picked this up yet.');
+    await click(byText('.assistant-box button', 'Run here'));
+    expect(bridge.assistant.runHere).toHaveBeenCalledWith('j1');
+    bridge.assistant.jobs.mockImplementation(async () => [job({ status: 'claimed', result: null, log: [{ at: T, text: 'Started (Cowork).' }, { at: T, text: 'Reading the outline.' }] })]);
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await render();
+    await click(byText('.board-open', 'Blurb draft'));
+    expect(q('.assistant-box').textContent).toContain('In progress — Assistant (Cowork)');
+    expect(q('[aria-label="Assistant log"]').textContent).toContain('Reading the outline.');
+  });
+
+  it('choosing Assistant as the assignee gives the task to the assistant', async () => {
+    await render();
+    await click(byText('.board-open', 'Cover brief'));
+    await pick(q('select[aria-label="Assignee"]') as HTMLSelectElement, '__assistant');
+    expect(bridge.assistant.queue).toHaveBeenCalledWith({ taskId: 't2' });
+    expect(bridge.work.updateTask).not.toHaveBeenCalled();
+  });
+});
+
 describe('the Inbox', () => {
   it('lists notifications and late work; opening one marks it read and opens its task', async () => {
     await act(async () => root.render(<Inbox />));
     await settle();
     expect(q('.inbox-list').textContent).toContain('mentioned you on “Cover brief”');
+    // the assistant's proposals and the weekly digest are from the Assistant, not from someone unknown
+    expect(byText('.inbox-list li', 'proposes').textContent).toContain('Assistant proposes “Write blurb”');
+    expect(byText('.inbox-list li', 'This week:').textContent).toContain('Your week');
     expect(host.textContent).toContain('was due 2026-05-01');
     await click(byText('.inbox-list .link', 'Cover brief'));
     expect(bridge.work.markRead).toHaveBeenCalledWith(['n1']);

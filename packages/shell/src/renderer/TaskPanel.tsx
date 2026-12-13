@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, TASK_TRACKS, describeRule, type CheckItem, type TaskActivity, type TaskComment, type TaskPatch, type TaskStatus } from '@cadrel/kernel';
 import { insertMention, mentionQuery, type PlannerTask } from './plannerModel';
+import { AssistantBox } from './AssistantBox';
+
+/** The Assignee picker's value for the assistant. */
+const ASSISTANT = '__assistant';
 
 const api = window.cadrel.work;
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -68,6 +72,8 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
   const sameProject = tasks.filter((t) => t.projectId === task.projectId && t.id !== task.id);
   const watching = !!detail?.watchers.includes(me);
   const choose = assignable.length ? assignable : people;
+  // the task stays the person's; while the assistant has a live job on it, the assistant is shown as doing it
+  const withAssistant = !!task.assistant && (task.assistant.status === 'queued' || task.assistant.status === 'claimed');
 
   return (
     <aside className="task-panel" role="dialog" aria-label={`Task: ${task.title}`}>
@@ -95,8 +101,9 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
           </select>
         </label>
         <label>Assignee
-          <select aria-label="Assignee" value={task.assigneeId ?? ''} disabled={!open} onChange={(e) => void patch({ assigneeId: e.target.value || null })}>
+          <select aria-label="Assignee" value={withAssistant ? ASSISTANT : task.assigneeId ?? ''} disabled={!open} onChange={(e) => void (e.target.value === ASSISTANT ? run(() => window.cadrel.assistant.queue({ taskId: task.id })) : patch({ assigneeId: e.target.value || null }))}>
             <option value="">Unassigned</option>
+            {(withAssistant || task.kind === 'task') && <option value={ASSISTANT}>Assistant{withAssistant ? '' : ' (start now)'}</option>}
             {choose.map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === me ? ' (you)' : ''}</option>)}
           </select>
         </label>
@@ -118,6 +125,8 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
         <label>Phase<input aria-label="Phase" defaultValue={task.phase ?? ''} key={`p${task.phase}`} disabled={!open} onBlur={(e) => (e.target.value.trim() || null) !== task.phase && void patch({ phase: e.target.value.trim() || null })} /></label>
         <label className="wide">Labels<input aria-label="Labels" placeholder="comma separated" value={draft.labels} disabled={!open} onChange={(e) => setDraft({ ...draft, labels: e.target.value })} onBlur={() => draft.labels !== task.labels.join(', ') && void patch({ labels: draft.labels.split(',').map((l) => l.trim()).filter(Boolean) })} /></label>
       </div>
+
+      {task.assistant && <AssistantBox taskId={task.id} onChanged={onChanged} />}
 
       <h4>Description</h4>
       <textarea aria-label="Description" rows={5} value={draft.notes} disabled={!open} placeholder="What is needed, links, acceptance notes…" onChange={(e) => setDraft({ ...draft, notes: e.target.value })} onBlur={() => draft.notes !== task.notes && void patch({ notes: draft.notes })} />

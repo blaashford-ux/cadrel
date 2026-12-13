@@ -28,6 +28,8 @@ asarUnpack:
   - node_modules/tesseract.js/**
   - node_modules/tesseract.js-core/**
   - node_modules/@tesseract.js-data/**
+  # the Agent SDK starts its native Claude Code binary (the built-in assistant runner)
+  - node_modules/@anthropic-ai/claude-agent-sdk*/**
 extraResources:
   # outside the asar: Explorer can open the extension folder, and users sideload the zip
   - from: dist/assets/icon.png

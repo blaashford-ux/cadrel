@@ -1,7 +1,7 @@
 import type { BriefKind, BriefRecord, BriefVersion, CompareRow, DataCard, FileRef, FileVersion, ApprovalRecord, DecisionRecord, EditDecisionRecord, PassRecord, QueryCounts, QueryRecord, VerificationRecord, NewApproval, NewTask, TaskPatch, TaskState, AssignmentRecord, PenName, Person, RoleRecord, Team, WorkflowDraft, WorkflowRecord, WorkflowUsage } from '@cadrel/kernel';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
 import type { ThemeSource } from './theme';
-import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile } from '@cadrel/kernel';
+import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile, AssistantJob, AssistantSkill, AssistantToken, Digest } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
 import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
@@ -1214,7 +1214,8 @@ export interface WorkApi {
   /** The tasks planning would make; phases that already have tasks are left out. */
   previewPlan(i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
   /** Makes the template's tasks for a Series or Book. Needs task.manage there. */
-  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>> }): Promise<{ plan: ProjectPlan; created: number }>;
+  /** With `assistantKeys`, the tasks of those template keys go to the assistant straight away (docs/OVERHAUL-PLAN.md step 6). */
+  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
   /** Where a Series or Book stands, after closing what the work has finished (checked at most once a minute unless `force`). */
   productionState(projectId: string, force?: boolean): Promise<ProductionState>;
   /** Closes the planned tasks whose rule the records now meet. */
@@ -1785,7 +1786,56 @@ export interface DeskApi {
   exportReportPdf(project: string, file: string): Promise<string | null>;
 }
 
+/** The assistant as a team member (docs/OVERHAUL-PLAN.md section 6, step 6), as the pages see it. */
+export interface AssistantPageState {
+  available: boolean;
+  reason?: string;
+  me: string;
+  settings: { autoRun: boolean; unclaimedMinutes: number; model: string; digest: boolean };
+  /** Whether a key is kept for the built-in runner (never the key itself). */
+  hasKey: boolean;
+  /** The built-in runner can run here now. */
+  canRunHere: boolean;
+  /** The jobs running on this computer now. */
+  running: string[];
+  /** Claude Duet's connector address, where the Studio has a server; null otherwise. */
+  connector: string | null;
+  tokens: AssistantToken[];
+  skills: AssistantSkill[];
+  /** The jobs this person gave, still open, newest first. */
+  jobs: AssistantJob[];
+  /** Each Series: whether it is confidential, and whether this person may change that. */
+  series: { id: string; name: string; confidential: boolean; may: boolean }[];
+}
+export interface AssistantApi {
+  state(): Promise<AssistantPageState>;
+  /** The jobs on a task, or on projects. */
+  jobs(f: { taskId?: string; projectIds?: string[] }): Promise<AssistantJob[]>;
+  job(id: string): Promise<AssistantJob | null>;
+  mayWorkOn(projectId: string): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Gives a task to the assistant: it starts as soon as the task waits on nothing. */
+  queue(i: { taskId: string; skill?: string | null; brief?: string }): Promise<AssistantJob>;
+  /** Runs a job on this computer (the built-in runner). */
+  runHere(id: string): Promise<AssistantJob>;
+  stop(id: string): Promise<boolean>;
+  /** Writes the proposed files into the Write folder and closes the task. */
+  accept(id: string): Promise<{ written: string[] }>;
+  /** Sends a proposal (or a failed job) back to the queue with a note. */
+  sendBack(id: string, note?: string): Promise<AssistantJob>;
+  cancel(id: string): Promise<AssistantJob>;
+  setSettings(patch: Partial<AssistantPageState['settings']>): Promise<AssistantPageState>;
+  /** Keeps the key in the operating system's store; empty removes it. */
+  setApiKey(key: string): Promise<AssistantPageState>;
+  /** A token for Claude Duet's connector. It is shown once. */
+  makeToken(label: string): Promise<{ token: string; record: AssistantToken }>;
+  revokeToken(id: string): Promise<void>;
+  setConfidential(projectId: string, on: boolean): Promise<AssistantPageState>;
+  digest(): Promise<Digest>;
+  onChanged(cb: () => void): () => void;
+}
+
 export interface CadrelApi {
+  assistant: AssistantApi;
   scope: ScopeApi;
   studios: StudiosApi;
   stages: StagesApi;

@@ -9,6 +9,7 @@ type Ready = Extract<PlanState, { available: true }>;
 
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, type TaskStatus } from '@cadrel/kernel';
 import { TaskPanel } from './TaskPanel';
+import { assistantBadge } from './AssistantBox';
 import { useStudios } from './useStudios';
 import {
   BOARD_COLUMNS, NO_FILTER, PRODUCTION_CHANGED, byUrgency, filterTasks, labelsIn, lanes, loadViews, saveViews, sortTasks, timelineModel, type TimelineBar, type PlannerFilter, type PlannerTask, type SavedView, type SortKey, type Swimlane
@@ -61,6 +62,8 @@ export function Planner({ studio, onProject }: Props) {
     window.addEventListener(PRODUCTION_CHANGED, reload);
     return () => window.removeEventListener(PRODUCTION_CHANGED, reload);
   }, [reload]);
+  // the assistant claims, logs and submits in the background: its badges follow
+  useEffect(() => window.cadrel.assistant.onChanged(reload), [reload]);
   useEffect(() => {
     if (plan?.available && plan.tasks.length) void api.checklists(plan.tasks.map((t) => t.id)).then(setChecks, () => undefined);
   }, [plan]);
@@ -325,6 +328,7 @@ function Board({ tasks, all, lane, showBook, nameOf, checks, today, onOpen, onMo
                           {t.due && <span className={late ? 'warn' : 'muted'}>{late ? 'late ' : ''}{t.due.slice(5)}</span>}
                           {subs.length > 0 && <span className="muted" title="Subtasks done">⊟ {subs.filter((x) => x.state === 'done').length}/{subs.length}</span>}
                           {c && c.total > 0 && <span className="muted" title="Checklist">☑ {c.done}/{c.total}</span>}
+                          {assistantBadge(t.assistant) && <span className="chip assistant-chip" title="The assistant has this task">✦ {assistantBadge(t.assistant)}</span>}
                           {t.assigneeId && <span className="avatar-dot" title={nameOf(t.assigneeId)}>{initials(nameOf(t.assigneeId))}</span>}
                         </div>
                       </div>
@@ -405,7 +409,7 @@ function TaskTable({ tasks, people, me, nameOf, today, onOpen, onChanged, onErro
           {rows.map((t) => (
             <tr key={t.id}>
               <td><input type="checkbox" aria-label={`Choose ${t.title}`} checked={picked.has(t.id)} onChange={(e) => setPicked((old) => { const n = new Set(old); if (e.target.checked) n.add(t.id); else n.delete(t.id); return n; })} /></td>
-              <td><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.parentId ? '↳ ' : ''}{t.title}</button></td>
+              <td><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.parentId ? '↳ ' : ''}{t.title}</button>{assistantBadge(t.assistant) && <span className="chip assistant-chip small"> ✦ {assistantBadge(t.assistant)}</span>}</td>
               <td>
                 <select aria-label={`Status of ${t.title}`} value={t.status} onChange={(e) => void one(api.setStatus(t.id, e.target.value as TaskStatus))}>
                   {TASK_STATUSES.map((s) => <option key={s} value={s}>{TASK_STATUS_NAMES[s]}</option>)}

@@ -578,6 +578,70 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.close();
   }, 180_000);
 
+  it('Step 6 exit: a Book planned with the assistant on gets its first edit pass, blurb and keywords back as review tasks, nobody asking in chat', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'assistant-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'assistant-data-'));
+    // the stand-in runner (no model, no key) and a fast pass; everything else is the real app
+    const { app, shell } = await launch({ home: h, userData: ud, env: { CADREL_FAKE_ASSISTANT: '1', CADREL_ASSISTANT_TICK_MS: '700' } });
+    const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
+    type Task = { id: string; title: string; projectId: string; templateKey: string | null; state: string; status: string; dependsOn: string[]; assistant: { status: string; runner: string | null } | null };
+    const tasks = async () => (await call<{ tasks: Task[] }>('work.plan')).tasks;
+    const byKey = async (k: string) => (await tasks()).find((t) => t.templateKey === k)!;
+    // the one preference: a job nobody else picks up runs on this computer straight away
+    await call('assistant.setSettings', { autoRun: true, unclaimedMinutes: 0 });
+
+    const series = await call<{ id: string }>('manage.create', { template: null, name: 'Tidewater', kind: 'Series' });
+    await call('scope.set', { project: series.id });
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
+    await shell.getByRole('button', { name: 'Add book' }).click();
+    const dialog = shell.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Salt');
+    await dialog.getByLabel('Target release date').fill('2027-10-01');
+    expect(await dialog.getByLabel('Give the assistant the tasks it can do').isChecked()).toBe(true);
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await shell.locator('section.production .next-action').waitFor({ timeout: 20_000 });
+
+    // The three tasks are the assistant's from the start, each waiting on what comes before it.
+    const book = (await byKey('b.dev')).projectId;
+    for (const k of ['b.dev', 'b.blurb', 'b.keywords']) expect((await byKey(k)).assistant?.status).toBe('queued');
+    const m = await call<{ folder: string }>('manage.manuscript', book);
+    fs.writeFileSync(path.join(m.folder, 'Outline.md'), '# Outline\n\nA salt marsh, a missing sister, a tide that keeps secrets.\n');
+
+    // The draft is finished: the first edit pass starts by itself and comes back for review.
+    const close = async (id: string): Promise<void> => {
+      const all = await tasks();
+      const t = all.find((x) => x.id === id)!;
+      if (t.state === 'done') return;
+      for (const d of t.dependsOn) await close(d);
+      await call('work.setStatus', id, 'done');
+    };
+    await close((await byKey('b.draft')).id);
+    await waitFor(async () => (await byKey('b.dev')).status === 'in_review', 'the developmental pass to come back', 30_000);
+    expect((await byKey('b.dev')).assistant).toMatchObject({ status: 'submitted', runner: 'here' });
+    const [dev] = await call<{ id: string }[]>('assistant.jobs', { taskId: (await byKey('b.dev')).id });
+    await call('assistant.accept', dev!.id);
+    expect(fs.existsSync(path.join(m.folder, 'Assistant', 'Developmental edit.md'))).toBe(true);
+
+    // The pass accepted, the blurb starts; it is reviewed in the Planner and accepted there, which writes it into the Book's folder.
+    await waitFor(async () => (await byKey('b.blurb')).status === 'in_review', 'the blurb to come back', 30_000);
+    await call('scope.set', { project: series.id, book });
+    await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
+    const card = shell.locator('.board-card', { hasText: 'Blurb' }).first();
+    await waitFor(async () => (await card.innerText()).includes('Assistant · to review'), 'the blurb card to say so');
+    await card.locator('.board-open').click();
+    const panel = shell.locator('.task-panel');
+    await panel.locator('.assistant-box').getByText('Done: Blurb.').waitFor();
+    await panel.getByRole('button', { name: 'Accept and save the file' }).click();
+    await waitFor(async () => (await byKey('b.blurb')).state === 'done', 'the blurb task to close');
+    expect(fs.readFileSync(path.join(m.folder, 'Marketing', 'Blurb.md'), 'utf8')).toContain('Proposed by the test assistant from Outline.md');
+
+    // ...and the keywords follow by themselves, with the proposal in the Inbox.
+    await waitFor(async () => (await byKey('b.keywords')).status === 'in_review', 'the keywords to come back', 30_000);
+    const inbox = await call<{ kind: string; actor: string; text: string }[]>('work.notifications', { limit: 50 });
+    expect(inbox.filter((n) => n.kind === 'proposal' && n.actor === 'assistant').length).toBeGreaterThanOrEqual(3);
+    await app.close();
+  }, 180_000);
+
   it('Matter and Format: front and back matter are saved sets any Book uses; Format previews the EPUB as it will be and makes it; both are Write’s view in another mode', async () => {
     const h = fs.mkdtempSync(path.join(tmp, 'matter-home-'));
     const ud = fs.mkdtempSync(path.join(tmp, 'matter-data-'));
@@ -1079,7 +1143,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { nodeFs } = await import('@cadrel/write/electron/nodeFs');
     await shell.evaluate(() => (window as any).cadrel.navigate('assistants'));
     await shell.getByRole('tab', { name: 'Claude Code' }).click();
-    const snippet = await shell.locator('pre.snippet').innerText();
+    const snippet = await shell.locator('pre.snippet:not(.cowork-prompt)').innerText();
     // The configuration names no Studio, only the file the app keeps for the active one; that file is what pins the server to this Studio.
     const activeFile = path.join(ud, 'mcp-active.json');
     expect(snippet).toContain(`--active ${activeFile}`);
@@ -1215,7 +1279,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(fs.existsSync((await ext.innerText()).match(/Saved (.*Cadrel\.mcpb)\./)![1]!)).toBe(true);
     // The hand setup names the one server; the assistant reads the Projects folder.
     await shell.getByRole('tab', { name: 'Claude Code' }).click();
-    expect(await shell.locator('pre.snippet').innerText()).toMatch(/claude mcp add cadrel/);
+    expect(await shell.locator('pre.snippet:not(.cowork-prompt)').innerText()).toMatch(/claude mcp add cadrel/);
     await shell.getByText(path.join(home, 'Cadrel', 'My Studio', 'Projects')).first().waitFor();
     // Online access stays off until turned on.
     await shell.getByRole('heading', { name: /Online apps/ }).waitFor();

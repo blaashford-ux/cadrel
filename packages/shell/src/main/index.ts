@@ -23,7 +23,7 @@ import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
 import { marketUnavailable, summariseMarket, summariseWrite, writeUnavailable } from './overview';
 import { runShellSmoke } from './smoke';
-import { SettingsStore } from './settings';
+import { SettingsStore, sanitizeAssistant } from './settings';
 import { ScopeHost, scopeMenu } from './scope';
 import { StudioService } from './studio';
 import { ProjectManager, type WriteFolders } from './manage';
@@ -36,6 +36,8 @@ import { PeopleHost } from './people';
 import { ProjectStages } from './stages';
 import { folderHasOutline, projectOutlines } from './outlines';
 import { ProjectDocs } from './projectDocs';
+import { AssistantHost } from './assistantHost';
+import { agentRunner, fakeRunner } from './agentRunner';
 import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
@@ -1419,6 +1421,51 @@ function registerShellIpc(): void {
   manageLike('docs:save', async (projectId: string, file: string, text: string, create?: boolean) => projectDocs.save(await needFolder(projectId), String(file), String(text), create === true));
   manageLike('docs:newOutline', async (projectId: string, title: string) => projectDocs.newOutline(await needFolder(projectId), String(title || 'Untitled')));
   manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages, localSources).call(String(name), args));
+  /**
+   * The assistant as a team member (docs/OVERHAUL-PLAN.md step 6): adds the files to the jobs this person gave, offers and runs the built-in runner,
+   * writes an accepted proposal into the Write folder, and puts the weekly digest in the Inbox. The API key is kept in the operating system's store.
+   */
+  const assistantKey = new Secrets(path.join(userData, 'assistant'), cipher, TEST);
+  const writeLinkOf = (tree: Awaited<ReturnType<typeof studio.tree>>, id: string | null | undefined) => (id ? linksOf(tree, id, 'write')[0]?.ref ?? null : null);
+  const assistantHost = new AssistantHost({
+    service: () => peopleHost.assistant,
+    me: () => peopleHost.me,
+    tree: () => studio.tree(),
+    task: async (id) => (await peopleHost.work?.task(id).catch(() => null)) ?? null,
+    files: {
+      folders: async (projectId) => {
+        const tree = await studio.tree();
+        const p = getProject(tree, projectId);
+        return [writeLinkOf(tree, p?.id), writeLinkOf(tree, p?.parentId)].filter((x): x is string => !!x);
+      },
+      read: async (folder, file) => (await projectDocs.read(folder, file))?.text ?? null,
+      manuscript: async (folder) => projectDocs.manuscript(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []),
+      save: async (folder, file, text) => void (await projectDocs.save(folder, file, text, false))
+    },
+    settings: () => settings.get().assistant ?? {},
+    saveSettings: (change) => settings.update((s) => {
+      const a = { ...(s.assistant ?? {}) };
+      change(a);
+      s.assistant = sanitizeAssistant(a);
+    }),
+    apiKey: { get: () => assistantKey.get('anthropic-api-key'), put: (k) => assistantKey.put('anthropic-api-key', k), delete: () => assistantKey.delete('anthropic-api-key') },
+    makeRunner: (apiKey, model) => agentRunner({ apiKey, ...(model ? { model } : {}), clientApp: `cadrel/${app.getVersion()}` }),
+    fakeRunner: TEST && process.env.CADREL_FAKE_ASSISTANT === '1' ? fakeRunner : null,
+    server: () => {
+      const a = studios.active();
+      return a.recordsOnServer && a.url ? a.url : null;
+    },
+    mayMarkConfidential: async (projectId) => (await peopleHost.mayOn('catalogue.edit', projectId)) || (await peopleHost.may('security.policy')),
+    setConfidential: (projectId, on) => studio.studio.setConfidential(projectId, on),
+    changed: () => {
+      if (win && !win.isDestroyed()) win.webContents.send('shell:assistant:changed');
+    }
+  });
+  manageLike('assistant:state', async () => assistantHost.state());
+  manageLike('assistant:call', async (name: string, ...args: unknown[]) => assistantHost.call(String(name), args));
+  const assistantTickMs = Number(process.env.CADREL_ASSISTANT_TICK_MS) > 0 ? Number(process.env.CADREL_ASSISTANT_TICK_MS) : 30_000;
+  setInterval(() => void assistantHost.tick(), assistantTickMs).unref();
+  setTimeout(() => void assistantHost.tick(), 5_000).unref();
   manageLike('people:state', async () => peopleHost.state());
   manageLike('people:call', async (name: string, ...args: unknown[]) => peopleHost.call(String(name), ...args));
   manageLike('people:effective', async (personId: string, projectId?: string | null) => peopleHost.effective(String(personId), projectId));

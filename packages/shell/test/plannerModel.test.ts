@@ -5,7 +5,7 @@ import { NO_FILTER, filterTasks, insertMention, lanes, loadViews, mentionQuery, 
 let n = 0;
 const task = (o: Partial<PlannerTask>): PlannerTask => ({
   id: `t${++n}`, projectId: 'b1', projectName: 'Book One', kind: 'task', title: 'Task', notes: '', assigneeId: null, due: null, state: 'open', status: 'todo', priority: 'normal',
-  start: null, estimateDays: null, phase: null, track: null, parentId: null, reporterId: null, reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], createdAt: `2026-01-0${n % 9}`, createdBy: 'a', updatedAt: 'x', ...o
+  start: null, estimateDays: null, phase: null, track: null, parentId: null, reporterId: null, reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], assistant: null, createdAt: `2026-01-0${n % 9}`, createdBy: 'a', updatedAt: 'x', ...o
 });
 const name = (id: string) => ({ ana: 'Ana', bo: 'Bo' })[id] ?? id;
 

@@ -8,7 +8,9 @@ const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 /** Tells the rail to count again (a notification read here). */
 export const INBOX_CHANGED = 'cadrel:inbox-changed';
 
-const KIND: Record<string, string> = { assigned: 'Assigned', mentioned: 'Mentioned', review: 'Review', comment: 'Comment', done: 'Done', unblocked: 'Ready to start', status: 'Status', proposal: 'Proposal' };
+const KIND: Record<string, string> = { assigned: 'Assigned', mentioned: 'Mentioned', review: 'Review', comment: 'Comment', done: 'Done', unblocked: 'Ready to start', status: 'Status', proposal: 'Proposal', digest: 'This week' };
+/** Who a notification is from: a person, or the assistant (its proposals and the weekly digest). */
+const ASSISTANT_ACTOR = 'assistant';
 
 /** Due tomorrow, or late: worked out from one's open tasks each time, so it is never stale and never piles up. */
 export function dueSoon(tasks: MineState['tasks'], today: string): { late: MineState['tasks']; tomorrow: MineState['tasks'] } {
@@ -78,7 +80,11 @@ export function Inbox({ onUnread }: { onUnread?: (n: number) => void }) {
           {list?.map((n) => (
             <li key={n.id} className={n.readAt ? 'read' : 'unread'}>
               <span className="chip">{KIND[n.kind] ?? n.kind}</span>{' '}
-              <button type="button" className="link" onClick={() => open(n)}><strong>{people[n.actor] ?? 'Someone'}</strong> {n.text}</button>{' '}
+              {n.kind === 'digest' ? (
+                <button type="button" className="link digest" onClick={() => open(n)}><strong>Your week</strong><span className="digest-text">{n.text}</span></button>
+              ) : (
+                <button type="button" className="link" onClick={() => open(n)}><strong>{n.actor === ASSISTANT_ACTOR ? 'Assistant' : people[n.actor] ?? 'Someone'}</strong> {n.text}</button>
+              )}{' '}
               <span className="muted small">{new Date(n.createdAt).toLocaleString()}</span>
               {!n.readAt && <button type="button" className="link small" aria-label="Mark read" onClick={() => void read([n.id])}>✓</button>}
             </li>

@@ -8,6 +8,7 @@
 import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import type { AgentContext } from '@cadrel/write/src/shared/agent/tools';
 import { listProjectFiles, readProjectFile, writeProjectFile, type ProjectFileInfo } from '@cadrel/write/src/shared/agent/projectFiles';
+import { listFiles } from '@cadrel/write/src/shared/agent/tools';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,8 @@ export interface ProjectDocsList {
   exports: { name: string; format: string; modified: string }[];
 }
 
+/** A manuscript is Markdown in the Manuscript folder; analyses and reports kept beside it are not (the same rule as the Editing desk). */
+const isManuscriptFile = (rel: string) => /^manuscripts?\//i.test(rel) && /\.(md|markdown)$/i.test(rel) && !/( - analysis( \d+)?|editing report)\.md$/i.test(rel);
 const EXPORT_FORMAT = /\.(epub|pdf|docx)$/i;
 const words = (text: string) => (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
 
@@ -58,6 +61,21 @@ export class ProjectDocs {
     const name = () => (n === 1 ? 'Outline.md' : `Outline ${n}.md`);
     while (have.has(name().toLowerCase())) n++;
     return { file: (await writeProjectFile(this.ctx(), folder, name(), OUTLINE_SKELETON(title), 'create')).file };
+  }
+
+  /**
+   * The manuscript as one text, for the assistant to read: the files the project set as manuscripts, else the Markdown in its Manuscript folder
+   * (analyses and reports beside it left out), in order. Null when there is none.
+   */
+  async manuscript(folder: string, designated: string[] = []): Promise<string | null> {
+    if (/[\\/]/.test(folder) || folder.startsWith('.')) return null;
+    const md = /\.(md|markdown)$/i;
+    const files = (await listFiles(this.ctx(), folder).catch(() => [])).map((f) => f.file).filter((f) => (designated.length ? designated.includes(f) && md.test(f) : isManuscriptFile(f)));
+    if (!files.length) return null;
+    const parts: string[] = [];
+    for (const f of files) parts.push(await nodeFs.readText(path.join(this.root(), folder, f)).catch(() => ''));
+    const text = parts.filter((t) => t.trim()).join('\n\n');
+    return text.trim() ? text : null;
   }
 
   /** What the production rules read: the documents in PROJECT_DOCS that have enough words to count, and the export formats present. */

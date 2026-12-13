@@ -55,7 +55,7 @@ describe('throttling the checks', () => {
 let n = 0;
 const task = (o: Partial<PlannerTask>): PlannerTask => ({
   id: `t${++n}`, projectId: 'b', projectName: 'Book One', kind: 'task', title: 'Task', notes: '', assigneeId: null, due: null, state: 'open', status: 'todo', priority: 'normal', start: null, estimateDays: null,
-  phase: null, track: null, parentId: null, reporterId: null, reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], createdAt: 'x', createdBy: 'a', updatedAt: 'x', ...o
+  phase: null, track: null, parentId: null, reporterId: null, reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], assistant: null, createdAt: 'x', createdBy: 'a', updatedAt: 'x', ...o
 });
 
 describe('the Timeline', () => {

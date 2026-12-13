@@ -5,6 +5,7 @@ import {
 import type { NotesApi } from '@cadrel/ui';
 import { type ManuscriptMeta, type ManuscriptTemplate, type ModuleId, type Overview, type ProjectStageView, type StageMoveOption, type StudioState, type WorkflowState } from '../shared/api';
 import type { WorkflowRecord } from '@cadrel/kernel';
+import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
 import { NotesPanel } from '@cadrel/ui';
 import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
@@ -50,18 +51,19 @@ interface Props {
 
 type Dialog = { kind: 'new'; parentId: string | null } | { kind: 'rename'; id: string } | { kind: 'delete'; id: string } | null;
 
-function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null } | null): void; onCancel(): void }) {
+function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null; assistant?: boolean } | null): void; onCancel(): void }) {
   const [name, setName] = useState(initialName);
   const [kind, setKind] = useState(initialKind);
   const [template, setTemplate] = useState<string>(defaultTemplate ?? '');
   const [workflow, setWorkflow] = useState<string>(workflows?.find((w) => w.defaultFor.includes('subproject'))?.id ?? workflows?.[0]?.id ?? '');
   const [plan, setPlan] = useState(true);
   const [target, setTarget] = useState('');
+  const [assistant, setAssistant] = useState(true);
   // A new Book, or a new Series, can be planned from the production template as it is made (docs/OVERHAUL-PLAN.md section 5).
   const plannable = askKind && (forBook || /^series$/i.test(kind.trim()));
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null } : null))}>
+      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
         <h3>{title}</h3>
         <label className="field">
           <span className="field-label">Name</span>
@@ -93,6 +95,9 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
                 <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
                 <span className="field-hint">Every task’s due date works back from this. Leave it empty for “no date yet”.</span>
               </label>
+            )}
+            {forBook && plan && (
+              <label className="inline"><input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} aria-label="Give the assistant the tasks it can do" /> Give the assistant the tasks it can do (blurb, keywords, first edit pass)</label>
             )}
           </fieldset>
         )}
@@ -436,7 +441,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
   if (!studio) return <p className="muted">Loading…</p>;
   const active = current ?? (rows[0]?.project as Project | undefined);
 
-  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null } | null) => {
+  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null; assistant?: boolean } | null) => {
     const d = dialog;
     if (!d) return;
     if (d.kind === 'new') {
@@ -446,7 +451,8 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           // The project is made either way; a plan the person may not make is said, not undone.
           await act(async () => {
             const who = await window.cadrel.work.plan();
-            return window.cadrel.work.planProject({ projectId: r.value.id, level: d.parentId ? 'book' : 'series', target: plan.target, assignee: who.available ? who.me : null });
+            // the assistant takes what it can do where it may (the service says nothing is queued where it may not: a confidential Series, a role without it)
+            return window.cadrel.work.planProject({ projectId: r.value.id, level: d.parentId ? 'book' : 'series', target: plan.target, assignee: who.available ? who.me : null, ...(plan.assistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
           });
         }
         onSelect(r.value.id);

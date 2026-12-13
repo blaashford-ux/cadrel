@@ -164,6 +164,10 @@ Settings that are already controlled elsewhere, listed here so they are not look
 - `explain()` and `can()` must agree for every case.
 - Two-client scenarios against the Worker running locally (Miniflare): author vs editor, guest isolation, force release, revoked access.
 
+### The assistant's queue
+
+Giving a task to the assistant, running, reviewing and accepting its work all go through the Studio's service and are checked at each step: the person needs `assistant.use` on the task's project, the Studio's *assistant* policy must be on, and the project must not be in a **confidential** Series. A job runs with the permissions of the person who gave the task, whichever runner takes it. A proposal may only hold the files its skill writes (or files under `Assistant/`), and nothing is written until that person accepts. Marking a Series confidential needs `catalogue.edit` on it or `security.policy`, and cancels its waiting jobs. Claude Duet's connector on the Studio's server takes a per-person token (`Authorization: Bearer`): only its hash is stored, it acts as its person and no more, and the person can revoke it.
+
 ### Audit log
 
 Every change the server makes writes a row to `audit` (when, who, what, to what, and a JSON detail). People & access → Audit log reads it through `people.audit`, which needs `audit.read` (Owner and Admin). Rows cannot be changed or removed from the app.

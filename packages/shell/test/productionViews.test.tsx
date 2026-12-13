@@ -10,7 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const T = '2026-06-01T00:00:00.000Z';
 const task = (id: string, title: string, o: Record<string, unknown> = {}) => ({
   id, projectId: 'b1', projectName: 'Book One', kind: 'task', title, notes: '', assigneeId: null, due: null, state: 'open', status: 'todo', priority: 'normal', start: null, estimateDays: null,
-  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], createdAt: T, createdBy: 'ana', updatedAt: T, ...o
+  phase: null, track: null, parentId: null, reporterId: 'ana', reviewerId: null, labels: [], templateKey: null, rule: null, doneReason: null, doneAt: null, dependsOn: [], assistant: null, createdAt: T, createdBy: 'ana', updatedAt: T, ...o
 });
 const phases = [{ key: 'details', name: 'Book details' }, { key: 'outline', name: 'Outline' }, { key: 'write', name: 'Write' }];
 const next = task('t2', 'Chapter outline', { phase: 'outline', due: '2026-05-20', templateKey: 'b.outline', rule: { kind: 'outline' } });
@@ -23,6 +23,13 @@ const template = {
   tasks: [{ key: 'b.premise', title: 'Book premise', level: 'book', phase: 'details', offsetDays: -175, durationDays: 3, required: true, rule: { kind: 'brief', brief: 'manuscript' } }, { key: 's.premise', title: 'Series premise', level: 'series', phase: 'concept', offsetDays: 0, durationDays: 3, required: true }]
 };
 const bridge = {
+  assistant: {
+    state: vi.fn(async () => ({ available: true, me: 'ana', settings: { autoRun: false, unclaimedMinutes: 3, model: '', digest: true }, hasKey: false, canRunHere: true, running: [], connector: null, tokens: [], skills: [], jobs: [], series: [] })),
+    jobs: vi.fn(async (): Promise<unknown[]> => []),
+    mayWorkOn: vi.fn(async () => ({ ok: true })),
+    queue: vi.fn(async () => ({})), runHere: vi.fn(async () => ({})), accept: vi.fn(async () => ({ written: ['Marketing/Blurb.md'] })), sendBack: vi.fn(async () => ({})), cancel: vi.fn(async () => ({})), stop: vi.fn(async () => false),
+    onChanged: vi.fn(() => () => undefined)
+  },
   navigate: vi.fn(async () => undefined),
   scope: { get: vi.fn(async () => null), set: vi.fn(), onChange: vi.fn(() => () => undefined) },
   studios: { get: vi.fn(async () => ({ activeId: 'st', studios: [] })), onChange: vi.fn(() => () => undefined) },
@@ -114,7 +121,8 @@ describe('the Overview’s production card', () => {
     expect(bridge.work.previewPlan).toHaveBeenLastCalledWith({ projectId: 'b1', level: 'book', target: '2026-12-01' });
     await pick(q('select[aria-label="Cover tasks to"]') as HTMLSelectElement, 'bo');
     await click(byText('.modal button', 'Make these tasks'));
-    expect(bridge.work.planProject).toHaveBeenCalledWith({ projectId: 'b1', level: 'book', target: '2026-12-01', assignee: 'ana', assignees: { cover: 'bo' } });
+    // the assistant may work on this Book, so the tasks it can do go to it from the start
+    expect(bridge.work.planProject).toHaveBeenCalledWith({ projectId: 'b1', level: 'book', target: '2026-12-01', assignee: 'ana', assignees: { cover: 'bo' }, assistantKeys: ['b.blurb', 'b.keywords', 'b.dev'] });
   });
 });
 

@@ -4,6 +4,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, TaskTrack } from '@cadrel/kernel';
+import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
 import type { ProductionState } from '../shared/api';
 import { openTask } from './Planner';
 import { PRODUCTION_CHANGED } from './plannerModel';
@@ -105,6 +106,13 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [phaseNames, setPhaseNames] = useState<Record<string, string>>({});
+  // the tasks the assistant can do (blurb, keywords, first edit pass) go to it from the start, where it may work on this Book
+  const [giveAssistant, setGiveAssistant] = useState(false);
+  const [assistantOff, setAssistantOff] = useState<string | null>(null);
+  useEffect(() => {
+    if (level !== 'book') return;
+    void window.cadrel.assistant.mayWorkOn(projectId).then((m) => (m.ok ? (setGiveAssistant(true), setAssistantOff(null)) : setAssistantOff(m.reason)), (e) => setAssistantOff((e as Error).message));
+  }, [projectId, level]);
   useEffect(() => {
     void api.work.productionTemplate().then((t) => setPhaseNames(Object.fromEntries((level === 'series' ? t.seriesPhases : t.bookPhases).map((p) => [p.key, p.name]))), () => undefined);
     void api.work.plan().then((p) => {
@@ -128,7 +136,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
     setBusy(true);
     setError(null);
     try {
-      const r = await api.work.planProject({ projectId, level, target: target || null, assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}) });
+      const r = await api.work.planProject({ projectId, level, target: target || null, assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}), ...(giveAssistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
       onDone(r.created);
     } catch (e) {
       setError((e as Error).message);
@@ -164,6 +172,13 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
             </label>
           )}
         </div>
+        {level === 'book' && (
+          <label className="inline field">
+            <input type="checkbox" checked={giveAssistant} disabled={!!assistantOff} onChange={(e) => setGiveAssistant(e.target.checked)} aria-label="Give the assistant the tasks it can do" />{' '}
+            Give the assistant the tasks it can do (blurb, keywords, first edit pass). Each starts as soon as what it waits on is done, and comes back to you to review.
+            {assistantOff && <span className="field-hint"> The assistant is off here: {assistantOff}.</span>}
+          </label>
+        )}
         {error && <p className="error small" role="alert">{error}</p>}
         {preview && preview.length === 0 && <p className="muted">Every phase already has tasks; there is nothing to add.</p>}
         {preview && preview.length > 0 && (

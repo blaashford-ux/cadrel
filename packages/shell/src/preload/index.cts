@@ -10,6 +10,29 @@ const studioCall = async (channel: string, ...args: unknown[]) => {
 
 // Sandboxed preload (CommonJS). Everything the shell's page may do is listed here; nothing generic is exposed.
 const api: CadrelApi = {
+  assistant: {
+    state: () => studioCall('shell:assistant:state'),
+    jobs: (f) => studioCall('shell:assistant:call', 'jobs', f),
+    job: (id) => studioCall('shell:assistant:call', 'job', id),
+    mayWorkOn: (projectId) => studioCall('shell:assistant:call', 'mayWorkOn', projectId),
+    queue: (i) => studioCall('shell:assistant:call', 'queue', i),
+    runHere: (id) => studioCall('shell:assistant:call', 'runHere', id),
+    stop: (id) => studioCall('shell:assistant:call', 'stop', id),
+    accept: (id) => studioCall('shell:assistant:call', 'accept', id),
+    sendBack: (id, note) => studioCall('shell:assistant:call', 'sendBack', id, note),
+    cancel: (id) => studioCall('shell:assistant:call', 'cancel', id),
+    setSettings: (patch) => studioCall('shell:assistant:call', 'setSettings', patch),
+    setApiKey: (key) => studioCall('shell:assistant:call', 'setApiKey', key),
+    makeToken: (label) => studioCall('shell:assistant:call', 'makeToken', label),
+    revokeToken: (id) => studioCall('shell:assistant:call', 'revokeToken', id),
+    setConfidential: (projectId, on) => studioCall('shell:assistant:call', 'setConfidential', projectId, on),
+    digest: () => studioCall('shell:assistant:call', 'digest'),
+    onChanged: (cb) => {
+      const h = () => cb();
+      ipcRenderer.on('shell:assistant:changed', h);
+      return () => ipcRenderer.removeListener('shell:assistant:changed', h);
+    }
+  },
   scope: {
     get: () => ipcRenderer.invoke('shell:scope:get'),
     set: (change) => ipcRenderer.invoke('shell:scope:set', change),
