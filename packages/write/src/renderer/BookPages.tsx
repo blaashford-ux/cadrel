@@ -11,9 +11,7 @@ import { MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, type MatterKind, 
 import { basename } from '../shared/paths';
 import { scopedFolders, type WriteScope } from '../shared/scope';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
-import { BookDetailsDialog } from './BookDetailsDialog';
 import { BookToolsProvider } from './bookTools';
-import { ExportDialog } from './ExportDialog';
 import { LayerProvider, type LayerEditor } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
 
@@ -66,7 +64,7 @@ export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
 }
 
 /** The Studio's saved sets. */
-function useMatterSets(reloadKey: unknown) {
+export function useMatterSets(reloadKey: unknown) {
   const [sets, setSets] = useState<MatterSet[]>([]);
   useEffect(() => {
     let live = true;
@@ -78,7 +76,7 @@ function useMatterSets(reloadKey: unknown) {
   return sets;
 }
 
-function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: string | null; onPick(file: string): void }) {
+export function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: string | null; onPick(file: string): void }) {
   if (books.length < 2) return null;
   return (
     <label className="field inline-field">
@@ -95,7 +93,7 @@ function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: string 
   );
 }
 
-function NoBooks({ what }: { what: string }) {
+export function NoBooks({ what }: { what: string }) {
   return (
     <div className="book-page">
       <h2>{what}</h2>
@@ -179,7 +177,7 @@ export function MatterChooser({
 }
 
 /** The forms for one Book, where the fields of a linked set edit the set (a draft until saved) and everything else edits the Book. */
-function useMatterEditor(layer: LayerEditor | null, link: MatterBook['matter'] | undefined, sets: MatterSet[]) {
+export function useMatterEditor(layer: LayerEditor | null, link: MatterBook['matter'] | undefined, sets: MatterSet[]) {
   const [drafts, setDrafts] = useState<Partial<Record<MatterKind, Overrides>>>({});
   const linked = useMemo(() => {
     const out: Partial<Record<MatterKind, MatterSet>> = {};
@@ -315,11 +313,8 @@ function MatterEditor({
   const ed = useMatterEditor(layer, loaded?.matter ?? book.matter, sets);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [naming, setNaming] = useState<null | { mode: 'new' | 'rename'; name: string }>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
   const anyDirty = dirty || ed.setsDirty;
   const set = ed.linked[tab];
-  const users = set ? books.filter((b) => b.matter[tab] === set.id) : [];
 
   const run = async (job: () => Promise<void>, after = true) => {
     setBusy(true);
@@ -350,87 +345,22 @@ function MatterEditor({
       </div>
       <div className="subtabs" role="tablist">
         {MATTER_KINDS.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => (setTab(k), setNaming(null), setConfirmDelete(false))}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
             {MATTER_LABEL[k]}
           </button>
         ))}
       </div>
-      <div className="matter-bar">
-        <span>Uses</span>
-        <MatterChooser book={{ file: book.file, matter: loaded?.matter ?? book.matter }} kind={tab} sets={sets} disabled={locked || busy} before={saveAll} onChanged={onChanged} />
-        {set ? (
-          <>
-            <span className="muted small">
-              Editing the set “{set.name}” · used by {users.length} book{users.length === 1 ? '' : 's'} here
-            </span>
-            <button type="button" disabled={busy || locked} onClick={() => setNaming({ mode: 'rename', name: set.name })}>
-              Rename
-            </button>
-            <button type="button" disabled={busy || locked} title="This book keeps the set’s pages as its own; the set is left as it is" onClick={() => void run(async () => (await saveAll(), void (await window.cadrelWrite.linkMatter?.(book.file, tab, null, true))))}>
-              Make a copy for this book only
-            </button>
-            <button type="button" className="danger" disabled={busy || locked} onClick={() => setConfirmDelete(true)}>
-              Delete set
-            </button>
-          </>
-        ) : (
-          <button type="button" disabled={busy || locked} onClick={() => setNaming({ mode: 'new', name: '' })}>
-            Save as a set…
-          </button>
-        )}
-      </div>
-      {naming && (
-        <form
-          className="inline matter-name"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const name = naming.name.trim();
-            if (!name) return;
-            void run(async () => {
-              if (naming.mode === 'rename' && set) await window.cadrelWrite.saveMatterSet?.({ id: set.id, name });
-              else {
-                await saveAll();
-                const saved = await window.cadrelWrite.saveMatterSet?.({ kind: tab, name, overrides: matterFrom(tab, ed.view!) });
-                if (saved) await window.cadrelWrite.linkMatter?.(book.file, tab, saved.id);
-              }
-              setNaming(null);
-            });
-          }}
-        >
-          <input autoFocus aria-label="Set name" placeholder={`Name, e.g. “Standard ${tab} matter”`} value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} />
-          <button type="button" onClick={() => setNaming(null)}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!naming.name.trim() || busy}>
-            {naming.mode === 'rename' ? 'Rename' : 'Save set'}
-          </button>
-        </form>
-      )}
-      {confirmDelete && set && (
-        <div className="banner warn" role="alert">
-          Delete “{set.name}”? {users.length > 0 ? `The ${users.length} book${users.length === 1 ? '' : 's'} using it keep${users.length === 1 ? 's' : ''} its pages as ${users.length === 1 ? 'its' : 'their'} own.` : 'No book here uses it.'} Books in other Series that use it go back to their own pages.
-          <div className="inline">
-            <button type="button" onClick={() => setConfirmDelete(false)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="danger"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  await saveAll();
-                  for (const b of users) await window.cadrelWrite.linkMatter?.(b.file, tab, null, true);
-                  await window.cadrelWrite.deleteMatterSet?.(set.id);
-                  setConfirmDelete(false);
-                })
-              }
-            >
-              Delete set
-            </button>
-          </div>
-        </div>
-      )}
+      <MatterSetBar
+        book={{ file: book.file, matter: loaded?.matter ?? book.matter }}
+        books={books}
+        kind={tab}
+        sets={sets}
+        linked={set}
+        current={ed.view}
+        saveFirst={saveAll}
+        locked={locked || busy}
+        onChanged={onChanged}
+      />
       {locked && <div className="banner info">This Book is closed, so its matter can’t be changed here.</div>}
       {error && <div className="banner error">{error}</div>}
       <fieldset className="matter-forms" disabled={locked}>
@@ -459,100 +389,135 @@ function MatterEditor({
   );
 }
 
-/** One Book put together for KDP: manuscript, front matter, back matter, cover, and every export setting. */
-export function ExportPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scope: WriteScope | null; chapterLevel: number; dirtyFiles: Set<string>; saveFile(file: string): Promise<boolean> }) {
-  const [version, setVersion] = useState(0);
-  const bump = () => setVersion((v) => v + 1);
-  const { books, error } = useScopeBooks(scope, version);
-  const sets = useMatterSets(version);
-  const [file, setFile] = useState<string | null>(null);
-  const [detailsFile, setDetailsFile] = useState<string | null>(null);
+/**
+ * Which set a Book uses for one kind of matter, and what can be done with it: rename, copy for this Book only, delete (Books of the
+ * Series that use it keep a copy), or save the Book's own pages as a new set.
+ */
+export function MatterSetBar({
+  book,
+  books,
+  kind,
+  sets,
+  linked,
+  current,
+  saveFirst,
+  locked,
+  onChanged
+}: {
+  book: { file: string; matter: MatterBook['matter'] };
+  /** The Books of the Series, to count and protect the set's users. */
+  books: { file: string; matter: MatterBook['matter'] }[];
+  kind: MatterKind;
+  sets: MatterSet[];
+  linked: MatterSet | undefined;
+  /** The Book as the form shows it now, for *Save as a set*. */
+  current: BookDetails;
+  saveFirst(): Promise<void>;
+  locked: boolean;
+  onChanged(): void;
+}) {
+  const [naming, setNaming] = useState<null | { mode: 'new' | 'rename'; name: string }>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    if (books && (!file || !books.some((b) => b.file === file))) setFile(books[0]?.file ?? null);
-  }, [books, file]);
-
-  if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
-  if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
-  if (books.length === 0 || !file) return <NoBooks what="Export" />;
-  const book = books.find((b) => b.file === file)!;
+    setNaming(null);
+    setConfirmDelete(false);
+  }, [kind, book.file]);
+  const set = linked;
+  const users = set ? books.filter((b) => b.matter[kind] === set.id) : [];
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+      onChanged();
+    } catch (e) {
+      setError(clean(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const off = locked || busy;
   return (
-    <div className="book-page-wrap">
-      <header className="book-page-head">
-        <div>
-          <h2>Export</h2>
-          <p className="muted small">The manuscript, front matter, back matter and cover, put together as EPUB, print PDF and DOCX.</p>
-        </div>
-        <BookPicker books={books} file={file} onPick={setFile} />
-      </header>
-      <ExportDialog
-        key={file}
-        inline
-        chapterLevel={chapterLevel}
-        initialFile={file}
-        dirtyFiles={dirtyFiles}
-        saveFile={saveFile}
-        onEditDetails={setDetailsFile}
-        detailsVersion={version}
-        onClose={() => undefined}
-        lead={({ details, edit, save }) => (
-          <section className="export-parts" aria-label="What goes into the book">
-            <h4>What goes in</h4>
-            <dl className="export-parts-list">
-              <dt>Manuscript</dt>
-              <dd>
-                <code className="path">{book.rel}</code>
-                {dirtyFiles.has(file) && <span className="warn-text small"> · unsaved edits</span>}
-              </dd>
-              {MATTER_KINDS.map((k) => (
-                <div key={k} className="export-part">
-                  <dt>{MATTER_LABEL[k]}</dt>
-                  <dd>
-                    <MatterChooser book={book} kind={k} sets={sets} disabled={book.closed} before={save} onChanged={bump} />
-                    <span className="muted small">{matterSummary(k, details)}</span>
-                  </dd>
-                </div>
-              ))}
-              <dt>Cover</dt>
-              <dd>
-                {details.export.epub.coverImage ? <code className="path">{basename(details.export.epub.coverImage)}</code> : <span className="muted">No cover image (the EPUB goes without one)</span>}
-                <button
-                  type="button"
-                  onClick={async () => {
-                    const p = await window.cadrelWrite.pickCoverImage();
-                    if (p) edit((d) => void (d.export.epub.coverImage = p));
-                  }}
-                >
-                  {details.export.epub.coverImage ? 'Change…' : 'Choose…'}
-                </button>
-                {details.export.epub.coverImage && (
-                  <button type="button" onClick={() => edit((d) => void (d.export.epub.coverImage = ''))}>
-                    Remove
-                  </button>
-                )}
-                <span className="muted small">The ebook cover (JPG or PNG). The print cover is uploaded to KDP on its own.</span>
-              </dd>
-            </dl>
-          </section>
+    <>
+      <div className="matter-bar">
+        <span>Uses</span>
+        <MatterChooser book={book} kind={kind} sets={sets} disabled={off} before={saveFirst} onChanged={onChanged} />
+        {set ? (
+          <>
+            <span className="muted small">
+              Editing the set “{set.name}” · used by {users.length} book{users.length === 1 ? '' : 's'} here
+            </span>
+            <button type="button" disabled={off} onClick={() => setNaming({ mode: 'rename', name: set.name })}>
+              Rename
+            </button>
+            <button type="button" disabled={off} title="This book keeps the set’s pages as its own; the set is left as it is" onClick={() => void run(async () => (await saveFirst(), void (await window.cadrelWrite.linkMatter?.(book.file, kind, null, true))))}>
+              Make a copy for this book only
+            </button>
+            <button type="button" className="danger" disabled={off} onClick={() => setConfirmDelete(true)}>
+              Delete set
+            </button>
+          </>
+        ) : (
+          <button type="button" disabled={off} onClick={() => setNaming({ mode: 'new', name: '' })}>
+            Save as a set…
+          </button>
         )}
-      />
-      {detailsFile && <BookDetailsDialog file={detailsFile} onClose={() => setDetailsFile(null)} onSaved={bump} />}
-    </div>
+      </div>
+      {naming && (
+        <form
+          className="inline matter-name"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const name = naming.name.trim();
+            if (!name) return;
+            void run(async () => {
+              if (naming.mode === 'rename' && set) await window.cadrelWrite.saveMatterSet?.({ id: set.id, name });
+              else {
+                await saveFirst();
+                const saved = await window.cadrelWrite.saveMatterSet?.({ kind, name, overrides: matterFrom(kind, current) });
+                if (saved) await window.cadrelWrite.linkMatter?.(book.file, kind, saved.id);
+              }
+              setNaming(null);
+            });
+          }}
+        >
+          <input autoFocus aria-label="Set name" placeholder={`Name, e.g. “Standard ${kind} matter”`} value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} />
+          <button type="button" onClick={() => setNaming(null)}>
+            Cancel
+          </button>
+          <button type="submit" className="primary" disabled={!naming.name.trim() || busy}>
+            {naming.mode === 'rename' ? 'Rename' : 'Save set'}
+          </button>
+        </form>
+      )}
+      {confirmDelete && set && (
+        <div className="banner warn" role="alert">
+          Delete “{set.name}”? {users.length > 0 ? `The ${users.length} book${users.length === 1 ? '' : 's'} using it keep${users.length === 1 ? 's' : ''} its pages as ${users.length === 1 ? 'its' : 'their'} own.` : 'No book here uses it.'} Books in other Series that use it go back to their own pages.
+          <div className="inline">
+            <button type="button" onClick={() => setConfirmDelete(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await saveFirst();
+                  for (const b of users) await window.cadrelWrite.linkMatter?.(b.file, kind, null, true);
+                  await window.cadrelWrite.deleteMatterSet?.(set.id);
+                  setConfirmDelete(false);
+                })
+              }
+            >
+              Delete set
+            </button>
+          </div>
+        </div>
+      )}
+      {error && <div className="banner error">{error}</div>}
+    </>
   );
-}
-
-/** The pages a kind of matter adds, in a few words. */
-export function matterSummary(kind: MatterKind, d: BookDetails): string {
-  const pages =
-    kind === 'front'
-      ? ['Copyright page', d.dedication.enabled && 'Dedication', d.epigraph.enabled && 'Epigraph']
-      : [
-          d.back.links.enabled && 'Continue the story',
-          d.back.alsoBy.enabled && 'Also by',
-          d.back.community.enabled && 'Community',
-          d.back.patreon.enabled && 'Patreon',
-          d.back.about.enabled && 'About the author',
-          d.back.custom.enabled && (d.back.custom.heading || 'Custom page')
-        ];
-  const on = pages.filter(Boolean) as string[];
-  return on.length ? on.join(' · ') : 'No pages';
 }

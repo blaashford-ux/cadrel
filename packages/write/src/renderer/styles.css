@@ -880,8 +880,40 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 .matter-name { margin-bottom: 12px; }
 .matter-forms { border: 0; padding: 0; margin: 0; min-width: 0; }
 .page-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 0; background: var(--bg, var(--panel)); }
-.export-page .modal-actions { position: sticky; bottom: 0; padding: 12px 0; background: var(--bg, var(--panel)); }
-.export-parts-list { display: grid; grid-template-columns: 140px 1fr; gap: 10px 16px; margin: 0; }
-.export-parts-list .export-part { display: contents; }
-.export-parts-list dt { font-weight: 600; padding-top: 4px; }
-.export-parts-list dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Cadrel's Format page: the steps on the left, the EPUB as it will be on the right; each side scrolls on its own */
+.book-pages:has(.format-page) { overflow: hidden; }
+.format-page { display: flex; flex-direction: column; height: 100%; }
+.format-head { display: flex; align-items: center; gap: 12px; padding: 14px 24px 12px; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); flex: none; }
+.format-page .spacer { flex: 1; }
+.format-title { display: flex; flex-direction: column; }
+.format-title h2 { margin: 0; font-size: 20px; }
+.format-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); }
+.format-panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border, rgba(127, 127, 127, 0.2)); background: var(--panel); }
+.format-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; flex: none; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); }
+.format-steps button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; text-align: left; background: none; padding: 6px 8px; border-radius: 9px; color: var(--muted); }
+.format-steps button:hover:not(.active) { background: var(--raised); color: var(--fg); }
+.format-steps button.active { background: var(--raised); color: var(--fg); }
+.format-steps .step-n { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--shell); font-size: 11.5px; font-weight: 700; flex: none; }
+.format-steps button.active .step-n { background: var(--accent, #6b5bd6); color: #fff; }
+.format-steps .step-text { display: flex; flex-direction: column; min-width: 0; }
+.format-steps .step-label { font-weight: 600; font-size: 13px; }
+.format-steps .step-hint { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.format-step { flex: 1; min-height: 0; overflow: auto; border: 0; margin: 0; padding: 4px 18px 18px; min-width: 0; }
+.format-step h3 { margin: 12px 0 8px; }
+.format-step section { margin-bottom: 18px; }
+.format-step h4 { margin: 12px 0 6px; font-size: 14px; font-weight: 650; }
+.format-step h5 { margin: 14px 0 4px; font-size: 11.5px; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; }
+.format-step .row2, .format-step .row3 { grid-template-columns: 1fr; }
+.format-step .banner { margin: 8px 0; }
+.format-nav { display: flex; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2)); flex: none; }
+.cover-thumb { width: 96px; height: 144px; object-fit: cover; border-radius: 4px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); flex: none; }
+.cover-thumb.empty { display: grid; place-items: center; background: var(--shell); color: var(--muted); font-size: 12px; box-shadow: none; border: 1px dashed var(--border, rgba(127, 127, 127, 0.4)); }
+.format-cover .inline { align-items: flex-start; gap: 14px; }
+.format-preview { display: flex; flex-direction: column; min-height: 0; background: var(--shell); }
+.preview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 18px; flex: none; }
+.preview-bar .device-tabs { margin: 0; }
+.preview-notes { padding: 0 18px 8px; flex: none; }
+.preview-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 18px 40px; }
+.preview-empty { text-align: center; margin-top: 20%; }
+.format-step .results li { flex-wrap: wrap; }

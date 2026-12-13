@@ -145,7 +145,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await shell.locator('.series-name').innerText()).toBe('Dragon Rider');
     await waitFor(async () => (await tabs()).join('|') === 'Series|Book 1|Book 2', 'the Book tabs');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Export', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Format', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
     // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
     const seen: Record<string, Page> = {};
@@ -578,7 +578,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.close();
   }, 180_000);
 
-  it('Matter and Export: front and back matter are saved sets any Book uses; Export puts a Book together; both are Write’s view in another mode', async () => {
+  it('Matter and Format: front and back matter are saved sets any Book uses; Format previews the EPUB as it will be and makes it; both are Write’s view in another mode', async () => {
     const h = fs.mkdtempSync(path.join(tmp, 'matter-home-'));
     const ud = fs.mkdtempSync(path.join(tmp, 'matter-data-'));
     const { app, shell } = await launch({ home: h, userData: ud });
@@ -626,14 +626,26 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await bio(path.join(root, 'Ember', 'Ember.md'))).toBe('Ann writes dragons.');
     expect(JSON.parse(fs.readFileSync(path.join(root, 'Ash', 'Ash.export.json'), 'utf8')).matter.back).toBeTruthy();
 
-    // Export is Write's view in its export mode: manuscript, matter and cover, then the export settings.
-    await shell.getByRole('button', { name: 'Export', exact: true }).click();
-    const parts = write.getByLabel('What goes into the book');
-    await parts.waitFor();
-    expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('export');
-    expect(await parts.innerText()).toContain('Ember.md');
-    expect(await parts.innerText()).toContain('About the author');
-    await write.getByRole('heading', { name: 'Outputs' }).waitFor();
+    // Format is Write's view in its format mode: the steps on the left, the EPUB as it will be on the right, Contents and all.
+    await shell.getByRole('button', { name: 'Format', exact: true }).click();
+    await write.getByRole('heading', { name: 'Format', exact: true }).waitFor();
+    expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('format');
+    const pageLabels = () => write.locator('.preview-pages').evaluate((el) => [...el.shadowRoot!.querySelectorAll('section.epub-page')].map((p) => p.getAttribute('aria-label')));
+    await waitFor(async () => (await pageLabels()).includes('Contents'), 'the EPUB preview');
+    expect(await pageLabels()).toEqual(['Title Page', 'Copyright', 'Contents', 'One', 'ABOUT THE AUTHOR']);
+    expect(await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.textContent)).toContain('Ann writes dragons.');
+    // The author is typed on the Front matter step, and the title page in the preview follows before anything is saved.
+    await write.getByRole('tab', { name: /Front matter/ }).click();
+    await write.getByLabel('Author / pen name').fill('Ann Rider');
+    await waitFor(async () => (await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.querySelector('#page-title')!.textContent)).includes('Ann Rider'), 'the title page to follow');
+    // Only the EPUB, then make it from the last step.
+    await write.getByRole('tab', { name: /Print & Word/ }).click();
+    await write.getByLabel('Print PDF (KDP paperback interior)').uncheck();
+    await write.getByRole('tab', { name: /^6/ }).click();
+    await write.getByLabel('Title, subtitle and author are exactly as they should appear').check();
+    await write.getByRole('button', { name: 'Export EPUB' }).click();
+    await write.getByText('Ember - Ebook.epub').first().waitFor({ timeout: 60_000 });
+    expect(fs.existsSync(path.join(root, 'Ember', 'Exports', 'Ember - Ebook.epub'))).toBe(true);
     // Back to Write: the editor, with no page over it.
     await shell.getByRole('button', { name: 'Write', exact: true }).click();
     await waitFor(async () => (await write.locator('.book-pages').count()) === 0, 'the page to give way to the editor');

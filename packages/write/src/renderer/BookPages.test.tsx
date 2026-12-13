@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Cadrel's Matter and Export pages drawn for real over a stand-in bridge that keeps books and sets in memory the way Write's main process does.
+// Cadrel's Matter and Format pages drawn for real over a stand-in bridge that keeps books and sets in memory the way Write's main process does.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,10 +7,14 @@ import { applyOverrides, LEAF_PATHS, type Overrides } from '../shared/export/lay
 import { defaultBookDetails, type BookDetails } from '../shared/export/model';
 import { applyMatter, linkedOverrides, MATTER_PATHS, matterFrom, type MatterKind, type MatterLink, type MatterSet } from '../shared/matterSets';
 import type { WriteScope } from '../shared/scope';
-import { ExportPage, MatterPage, matterSummary } from './BookPages';
+import { MatterPage } from './BookPages';
+import { FormatPage, matterSummary } from './FormatPage';
+import { previewExport } from '../../electron/export/run';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const SOURCE = '# Chapter One\n\nIt began.\n\n# Chapter Two\n\nIt ended.\n';
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
 const ONE = '/root/Saga Book 1/One.md';
 const TWO = '/root/Saga Book 2/Two.md';
 let sets: MatterSet[];
@@ -57,9 +61,15 @@ const bridge = {
     books[file].own = Object.fromEntries(overrides.map((p) => [p, (p.split('.') as string[]).reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], details)]));
     books[file].title = details.title;
   }),
-  readFile: vi.fn(async () => ({ text: '# One\n\nText.\n', stamp: null })),
+  readFile: vi.fn(async () => ({ text: SOURCE, stamp: null })),
+  readBookText: vi.fn(async () => SOURCE),
+  // the real preview, over the stand-in's manuscript and a cover that is a PNG
+  previewExport: vi.fn((file: string, d: BookDetails) => previewExport(file, { readText: async () => SOURCE, readBytes: async () => PNG }, d)),
   planExport: vi.fn(async () => ({ dir: '/out', outputs: [], errors: [], warnings: [] })),
-  runExport: vi.fn(),
+  runExport: vi.fn(async () => ({ ok: true, errors: [], warnings: [], outputs: [{ kind: 'epub', path: '/out/The Lost King - Ebook.epub', bytes: 4096, warnings: [] }] })),
+  cancelExport: vi.fn(),
+  openOutput: vi.fn(async () => ''),
+  revealOutput: vi.fn(),
   onExportProgress: vi.fn(() => () => undefined),
   pickCoverImage: vi.fn(async () => '/art/cover.jpg'),
   pickFolder: vi.fn(async () => null),
@@ -177,24 +187,67 @@ describe('Matter page', () => {
   });
 });
 
-describe('Export page', () => {
-  it('puts together manuscript, front matter, back matter and cover, with the export settings below', async () => {
-    await draw(<ExportPage scope={scope} chapterLevel={1} dirtyFiles={new Set([ONE])} saveFile={async () => true} />);
-    const parts = host.querySelector('[aria-label="What goes into the book"]')!;
-    expect(parts.textContent).toContain('One.md');
-    expect(parts.textContent).toContain('unsaved edits');
-    expect(parts.textContent).toContain('Copyright page · Dedication');
-    expect(parts.textContent).toContain('About the author');
-    expect((parts.querySelector('select[aria-label="Back matter for One.md"]') as HTMLSelectElement).value).toBe('back1');
-    await click([...parts.querySelectorAll('button')].find((b) => b.textContent === 'Choose…'));
-    expect(parts.textContent).toContain('cover.jpg');
-    expect(host.textContent).toContain('Outputs');
-    expect(button('Save settings')?.disabled).toBe(false);
-    await click(button('Save settings'));
-    expect(bridge.saveBookDetails).toHaveBeenCalledWith(ONE, expect.anything(), expect.arrayContaining(['export.epub.coverImage']));
-    // another Book of the Series
-    await choose('Book', TWO);
-    expect(host.querySelector('[aria-label="What goes into the book"]')!.textContent).toContain('Two.md');
+const shadow = () => host.querySelector('.preview-pages')?.shadowRoot ?? null;
+const waitFor = async (ok: () => boolean, what: string) => {
+  for (let i = 0; i < 40 && !ok(); i++) await settle();
+  expect(ok(), what).toBe(true);
+};
+
+describe('Format page', () => {
+  it('shows the EPUB as it will be: cover, front matter, Contents, chapters and back matter, with the Contents linking into it', async () => {
+    books[ONE].own['export.epub.coverImage'] = '/art/cover.png';
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await waitFor(() => !!shadow()?.querySelector('section.epub-page'), 'the preview to draw');
+    const pages = [...shadow()!.querySelectorAll('section.epub-page')].map((p) => p.getAttribute('aria-label'));
+    expect(pages).toEqual(['Cover', 'Title Page', 'Copyright', 'Dedication', 'Contents', 'Chapter One', 'Chapter Two', 'About the author']);
+    expect([...shadow()!.querySelectorAll('#toc li')].map((l) => l.textContent)).toEqual(['Chapter One', 'Chapter Two', 'About the author']);
+    expect(shadow()!.querySelector('style')!.textContent).toContain('.epub-body, .epub-body p {');
+    expect(host.querySelector('.preview-bar')!.textContent).toContain('2 chapters');
+    // the cover shows on the first step too
+    expect(host.querySelector('img.cover-thumb')?.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
+    // a Contents link moves the preview to the chapter
+    await act(async () => (shadow()!.querySelector('#toc a') as HTMLElement).click());
+    await settle();
+    expect(shadow()!.querySelector('.epub-page.focus')?.id).toBe('page-chapter1');
+  });
+
+  it('follows unsaved edits: a chapter left out leaves the preview at once, before anything is saved', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await waitFor(() => !!shadow()?.querySelector('section.epub-page'), 'the preview to draw');
+    const two = [...host.querySelectorAll('.chapter-list label')].find((l) => l.textContent?.includes('Chapter Two'))!.querySelector('input')!;
+    await act(async () => two.click());
+    await waitFor(() => ![...shadow()!.querySelectorAll('section.epub-page')].some((p) => p.getAttribute('aria-label') === 'Chapter Two'), 'Chapter Two to leave the preview');
+    expect(bridge.saveBookDetails).not.toHaveBeenCalled();
+    expect(button('Save')!.disabled).toBe(false);
+    await click(button('Save'));
+    expect(bridge.saveBookDetails).toHaveBeenCalledWith(ONE, expect.anything(), expect.arrayContaining(['export.excludedChapters']));
+  });
+
+  it('edits the front and back matter in place, a linked set for every Book that uses it, with the steps saying what each adds', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    const steps = [...host.querySelectorAll('.format-steps [role="tab"]')].map((t) => t.querySelector('.step-label')!.textContent);
+    expect(steps).toEqual(['Manuscript & cover', 'Front matter', 'Back matter', 'Ebook style', 'Print & Word', 'Export']);
+    expect(host.querySelector('.format-steps')!.textContent).toContain('Title page · Copyright page · Dedication');
+    await click([...host.querySelectorAll('.format-steps [role="tab"]')].find((t) => t.textContent?.includes('Back matter')));
+    expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
+    const bio = [...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio')!;
+    await typeIn(bio, 'New bio');
+    await waitFor(() => !!shadow()?.textContent?.includes('New bio'), 'the preview to show the new bio');
+    await click(button('Save'));
+    expect(bridge.saveMatterSet).toHaveBeenCalledWith({ id: 'back1', overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) });
+  });
+
+  it('exports from the last step once the title and author are confirmed, and shows what it made', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(button('Next: Front matter →'));
+    for (const next of ['Next: Back matter →', 'Next: Ebook style →', 'Next: Print & Word →', 'Next: Export →']) await click(button(next));
+    const go = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Export EPUB')) as HTMLButtonElement;
+    expect(go.disabled).toBe(true);
+    await click([...host.querySelectorAll('label.toggle')].find((l) => l.textContent?.includes('exactly as they should appear'))!.querySelector('input'));
+    expect(go.disabled).toBe(false);
+    await click(go);
+    expect(bridge.runExport).toHaveBeenCalledWith(ONE);
+    expect(host.textContent).toContain('The Lost King - Ebook.epub');
   });
 
   it('says what each kind of matter adds', () => {

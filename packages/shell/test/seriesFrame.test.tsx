@@ -43,7 +43,7 @@ const tabs = () => [...host.querySelectorAll('.series-tabs [role="tab"]')].map((
 describe('the rail', () => {
   it('inside a Series lists its tools in the order a book is made, and Market, and nothing that leads to another Series', () => {
     act(() => root.render(<Rail page="write" onGo={() => undefined} isAdmin canRead={false} updateAvailable={false} />));
-    expect(labels()).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Export', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
+    expect(labels()).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Format', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
     expect(host.querySelector('.scope-btn')).toBeNull();
   });
   it('outside a Series lists the Studio’s pages, with Finance and the administrators’ pages', () => {

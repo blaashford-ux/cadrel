@@ -7,7 +7,7 @@ import { DraftStore } from './drafts';
 import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
 import { makeExportDeps, pdfResources, setAssetsDir } from './export/deps';
-import { omnibusBooks, planExport, planOmnibus, runExport, runOmnibus } from './export/run';
+import { omnibusBooks, planExport, planOmnibus, previewExport, runExport, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink } from './export/sidecar';
 import { MatterStore } from './matterSets';
@@ -618,6 +618,7 @@ function registerIpc(): void {
   handle('export:plan', (_e, p: string, unsaved?: unknown) =>
     planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined)
   );
+  handle('export:preview', (_e, p: string, unsaved: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved)));
   handle('export:run', async (e, p: string) => {
     const file = mdPath(p);
     if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], outputs: [] };

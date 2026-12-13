@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, steps 1 to 5: work inside a Series; People & access; the Planner; the production template; tools shaped to the process; Matter and Export)
+## Unreleased (the overhaul, steps 1 to 5: work inside a Series; People & access; the Planner; the production template; tools shaped to the process; Matter and Format)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -36,7 +36,7 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **Launch** starts a release plan from the Book's planned release date.
 - **Market: Save to series.** A category or a book in Market can be saved to the open Series. It shows in Develop and counts for the categories and comps tasks.
 - **Front and back matter are saved sets.** A new **Matter** tool, after Cover & Art, lists every Book in the Series with the front and back matter it uses. Save a Book's pages as a set (*Save as a set…*) and choose it for any other Book, in this Series or another. Changing a set changes every Book that uses it. *Make a copy for this book only* lets one Book go its own way. The title, author, year, edition and ISBN stay with each Book.
-- **Export is its own tool.** It puts a Book together from its manuscript, front matter, back matter and cover, with every export setting there was (outputs, text, chapters, the output folder, where each setting comes from) on one page. Publish links to both.
+- **Format** (after Matter) takes a Book from manuscript to finished files, with a **live preview of the EPUB** beside the settings: the cover, the title and copyright pages, the Contents (its links work), every chapter and the back pages, as the ebook will show them, at phone, e-reader or tablet width. It follows each change before you save. Six steps on the left: *Manuscript & cover*, *Front matter*, *Back matter*, *Ebook style*, *Print & Word* and *Export*. They hold every setting the export had, and the front and back steps use and edit the saved sets. Publish links to Matter and Format.
 - The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
 
 ## 0.23.5 (Art: export an asset to a file)

@@ -87,6 +87,7 @@ const api: WriteApi = {
   bookCard: (asin: string) => ipcRenderer.invoke('author:bookCard', asin),
   getBookDetails: (file) => ipcRenderer.invoke('export:getDetails', file),
   readBookText: (file) => ipcRenderer.invoke('export:readBook', file),
+  previewExport: (file, details) => ipcRenderer.invoke('export:preview', file, details),
   saveBookDetails: (file, details, overrides) => ipcRenderer.invoke('export:saveDetails', file, details, overrides),
   setMarked: (file, marked) => ipcRenderer.invoke('export:setMarked', file, marked),
   relinkSidecar: (sidecar, md) => ipcRenderer.invoke('export:relink', sidecar, md),

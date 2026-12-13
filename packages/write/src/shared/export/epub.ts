@@ -135,6 +135,19 @@ ${bodyHtml}
 
 const textHref = (file: string) => `text/${file}.xhtml`;
 
+// ---- the body of each document, shared by the EPUB and its preview so the two cannot drift apart ----------------------------
+/** The cover document's body. */
+export const coverBodyHtml = (src: string): string => `<p class="cover"><img class="cover" src="${esc(src)}" alt="Cover"/></p>`;
+/** The name a front-matter page has in the reader's own lists. */
+export const frontPageTitle = (p: MatterPage): string =>
+  p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
+/** A chapter's body: its heading, then its text. */
+export const chapterBodyHtml = (c: BuiltChapter, sceneBreak: string): string =>
+  `<h1 class="chapter" id="${c.id}">${chapterHeadingHtml(c)}</h1>\n${blocksHtml(c.blocks, 'ebook', sceneBreak)}`;
+/** The Contents page's list (`href` makes each entry's link). */
+export const tocListHtml = (book: BookBuild, href: (id: string) => string): string =>
+  book.toc.map((t) => `<li><a href="${esc(href(t.id))}">${esc(t.label)}</a></li>`).join('\n');
+
 interface Item {
   id: string;
   href: string;
@@ -171,20 +184,19 @@ export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts)
   if (cover) {
     const img = `images/cover.${cover.ext}`;
     items.push({ id: 'cover-image', href: img, type: cover.ext === 'png' ? 'image/png' : 'image/jpeg', properties: 'cover-image' });
-    add('cover', textHref('cover'), page('Cover', `<p class="cover"><img class="cover" src="../${img}" alt="Cover"/></p>`), true, 'application/xhtml+xml');
+    add('cover', textHref('cover'), page('Cover', coverBodyHtml(`../${img}`)), true, 'application/xhtml+xml');
   }
 
   // --- front matter ---
   const front = (p: MatterPage) => matterPageHtml(p, 'ebook');
   for (const p of book.front) {
-    const title = p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
-    add(p.id, textHref(p.id), page(title, front(p)));
+    add(p.id, textHref(p.id), page(frontPageTitle(p), front(p)));
     // the Contents page sits after the copyright page / dedication / epigraph (see below)
   }
 
   // --- nav (EPUB 3 table of contents), after the front matter ---
   const hrefOf = (id: string) => textHref(id);
-  const tocLis = book.toc.map((t) => `<li><a href="${hrefOf(t.id)}">${esc(t.label)}</a></li>`).join('\n');
+  const tocLis = tocListHtml(book, hrefOf);
   const firstChapter = book.chapters[0];
   const nav = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
@@ -217,7 +229,7 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   // --- chapters ---
   const sceneBreak = s.sceneBreak;
   const chapterPage = (c: BuiltChapter) =>
-    page(c.heading.plain || c.title || 'Chapter', `<h1 class="chapter" id="${c.id}">${chapterHeadingHtml(c)}</h1>\n${blocksHtml(c.blocks, 'ebook', sceneBreak)}`);
+    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak));
   for (const c of book.chapters) add(c.id, textHref(c.id), chapterPage(c));
 
   // --- back matter ---

@@ -28,7 +28,7 @@ const ICON = {
   art: svg('M4 5h16v14H4zM4 15l4.5-4.5 4 4 3-3L20 16M15.5 8.5h.01'),
   publish: svg('M5 12.5l4.5 4.5L19 7.5M4 4h16v16H4z'),
   matter: svg('M5 4.5h6v15H5v-15ZM13 4.5h6v15h-6v-15ZM7 8h2M7 11h2M15 8h2M15 11h2M15 14h2'),
-  export: svg('M12 3.5v11M8 10.5l4 4 4-4M5 16.5v3h14v-3'),
+  format: svg('M6 3.5h9l3 3V20.5H6V3.5ZM9 8h6M9 11.5h6M9 15h3.5'),
   launch: svg('M5 19c1-5 4-9 9-12l5-2-2 5c-3 5-7 8-12 9ZM9 15l-3 3M15 9h.01'),
   files: svg('M6 3.5h8l4 4V20.5H6V3.5ZM14 3.5V8h4M9 13h6M9 16.5h6'),
   notes: svg('M5 4.5h14v11.5l-4 4H5v-15.5ZM15 20v-4h4M8 9h8M8 12.5h5'),
@@ -50,7 +50,7 @@ const SERIES: Item[] = [
   { page: 'beta', label: 'Beta', icon: ICON.beta },
   { page: 'art', label: 'Cover & Art', icon: ICON.art },
   { page: 'matter', label: 'Matter', icon: ICON.matter },
-  { page: 'export', label: 'Export', icon: ICON.export },
+  { page: 'format', label: 'Format', icon: ICON.format },
   { page: 'preflight', label: 'Publish', icon: ICON.publish },
   { page: 'launch', label: 'Launch', icon: ICON.launch }
 ];

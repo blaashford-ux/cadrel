@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { BookDetails } from '../shared/export/model';
-import type { LayerEditor } from './layerEditor';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { splitChapters } from '../shared/chapters';
 import { formatBytes } from '../shared/export/outputs';
@@ -24,15 +22,11 @@ interface Props {
   /** Bumped by the parent whenever Book Details were saved, so this dialog reloads them. */
   detailsVersion: number;
   onClose(): void;
-  /** Shown as a page (Cadrel's Export page) instead of a dialog: no Close, settings are saved with a button and before each export. */
-  inline?: boolean;
-  /** Extra sections at the top of the form, editing the same unsaved settings (the Export page's matter and cover). */
-  lead?(ctx: { details: BookDetails; layer: LayerEditor; edit: LayerEditor['edit']; save(): Promise<void> }): ReactNode;
 }
 
 type Phase = 'form' | 'running' | 'done';
 
-export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, onEditDetails, detailsVersion, onClose, inline, lead }: Props) {
+export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, onEditDetails, detailsVersion, onClose }: Props) {
   // The dialog exports the one file it was opened for; to export another, close it and ask for that file.
   const file = initialFile;
   const { layer, dirty, error: loadError, save: saveLayers } = useBookLayers(file, detailsVersion);
@@ -78,7 +72,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   useEffect(() => window.cadrelWrite.onExportProgress((p) => setProgress((prev) => [...prev, p])), []);
 
   const running = phase === 'running';
-  useEscape(() => !inline && !running && closeAndSave());
+  useEscape(() => !running && closeAndSave());
 
   const edit = layer?.edit ?? (() => undefined);
 
@@ -126,9 +120,6 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   const onExportClick = () => (dirtyBook ? setAskDirty(true) : void startExport(false));
 
   // ---- render -----------------------------------------------------------------------------
-  if ((!details || !layer) && inline) {
-    return <div className="book-page" aria-label="Export">{error ?? loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}</div>;
-  }
   if (!details || !layer) {
     return (
       <div className="modal-backdrop">
@@ -148,27 +139,14 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   const setIncluded = (title: string, on: boolean) =>
     edit((d) => void (d.export.excludedChapters = on ? d.export.excludedChapters.filter((t) => t !== title) : [...new Set([...d.export.excludedChapters, title])]));
 
-  // a plain function, not a component: a component made here would be new on each render and remount the form (losing focus)
-  const wrap = (children: ReactNode) =>
-    inline ? (
-      <div className="book-page export-page" aria-label="Export">{children}</div>
-    ) : (
-      <div className="modal-backdrop">
-        <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
-          {children}
-        </div>
-      </div>
-    );
-
-  return wrap(
-    <>
-        {!inline && <h3>Export for KDP</h3>}
+  return (
+    <div className="modal-backdrop">
+      <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
+        <h3>Export for KDP</h3>
 
         {phase === 'form' && (
           <div className="dialog-body">
             <p className="muted small">Exporting <strong>{basename(file)}</strong></p>
-
-            {lead?.({ details, layer, edit, save: saveLayers })}
 
             <section className="readback" aria-label="Confirm title and author">
               <h4>Check these are exactly right</h4>
@@ -287,6 +265,61 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
 
         {phase === 'done' && result && (
           <div className="dialog-body" aria-live="polite">
+            <ExportOutcome result={result} />
+            <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer / KDP’s uploader to confirm KDP is happy.</p>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          {phase === 'form' && !askDirty && (
+            <>
+              <button type="button" onClick={() => void closeAndSave()}>
+                Close
+              </button>
+              <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} onClick={onExportClick} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined}>
+                Export
+              </button>
+            </>
+          )}
+          {phase === 'form' && askDirty && (
+            <div className="confirm-row" key="dirty">
+              <span className="muted">{basename(file)} has unsaved changes.</span>
+              <button type="button" onClick={() => setAskDirty(false)}>
+                Cancel
+              </button>
+              <button type="button" onClick={() => void startExport(false)}>
+                Export saved version
+              </button>
+              <button type="button" className="primary" onClick={() => void startExport(true)}>
+                Save and export
+              </button>
+            </div>
+          )}
+          {phase === 'running' && (
+            <button type="button" onClick={() => window.cadrelWrite.cancelExport()}>
+              Cancel export
+            </button>
+          )}
+          {phase === 'done' && (
+            <>
+              <button type="button" onClick={() => setPhase('form')}>
+                Back to settings
+              </button>
+              <button type="button" className="primary" onClick={onClose}>
+                Close
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** What an export made: each file with Open and Show in folder, then its problems and notes. */
+export function ExportOutcome({ result }: { result: ExportResult }) {
+  return (
+    <>
             <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
               {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
             </div>
@@ -337,59 +370,6 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
                 </ul>
               </>
             )}
-            <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer / KDP’s uploader to confirm KDP is happy.</p>
-          </div>
-        )}
-
-        <div className="modal-actions">
-          {phase === 'form' && !askDirty && (
-            <>
-              {inline ? (
-                <button type="button" disabled={!dirty} onClick={() => void saveLayers().catch((err) => setError(String(err)))}>
-                  {dirty ? 'Save settings' : 'Settings saved'}
-                </button>
-              ) : (
-                <button type="button" onClick={() => void closeAndSave()}>
-                  Close
-                </button>
-              )}
-              <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} onClick={onExportClick} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined}>
-                Export
-              </button>
-            </>
-          )}
-          {phase === 'form' && askDirty && (
-            <div className="confirm-row" key="dirty">
-              <span className="muted">{basename(file)} has unsaved changes.</span>
-              <button type="button" onClick={() => setAskDirty(false)}>
-                Cancel
-              </button>
-              <button type="button" onClick={() => void startExport(false)}>
-                Export saved version
-              </button>
-              <button type="button" className="primary" onClick={() => void startExport(true)}>
-                Save and export
-              </button>
-            </div>
-          )}
-          {phase === 'running' && (
-            <button type="button" onClick={() => window.cadrelWrite.cancelExport()}>
-              Cancel export
-            </button>
-          )}
-          {phase === 'done' && (
-            <>
-              <button type="button" onClick={() => setPhase('form')}>
-                Back to settings
-              </button>
-              {!inline && (
-                <button type="button" className="primary" onClick={onClose}>
-                  Close
-                </button>
-              )}
-            </>
-          )}
-        </div>
     </>
   );
 }

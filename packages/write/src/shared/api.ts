@@ -240,8 +240,8 @@ export interface CoreApi {
   confirmMarkEdited(chapterTitle: string): Promise<boolean>;
 }
 
-/** What Cadrel shows in Write's view: the editor, a Beta Reader's side, the front and back matter, or the export. */
-export type WriteMode = 'write' | 'read' | 'matter' | 'export';
+/** What Cadrel shows in Write's view: the editor, a Beta Reader's side, the front and back matter, or a Book's formatting. */
+export type WriteMode = 'write' | 'read' | 'matter' | 'format';
 
 export interface BookDetailsResult {
   details: BookDetails;
@@ -272,6 +272,8 @@ export interface ExportApi {
   getBookDetails(file: string): Promise<BookDetailsResult>;
   /** A manuscript's text for the export, from any project in the Root Folder (the editor's own reads are kept to the open project). */
   readBookText?(file: string): Promise<string>;
+  /** The EPUB as `details` (unsaved) would make it, page by page, for Cadrel's Format page. */
+  previewExport?(file: string, details: BookDetails): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;
   /** Marks/unmarks a file for export (creates or updates its export-settings file). */

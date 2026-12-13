@@ -61,7 +61,8 @@ import { useRewriteScroll } from './useRewriteScroll';
 import { Tree } from './Tree';
 import { buildRows, chapterKey, chapterLabel, fileNodes, keepFiles, rowsFiles, type Row } from './treeRows';
 import { OmnibusDialog } from './OmnibusDialog';
-import { ExportPage, MatterPage } from './BookPages';
+import { MatterPage } from './BookPages';
+import { FormatPage } from './FormatPage';
 import type { WriteMode } from '../shared/api';
 import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
@@ -1779,12 +1780,12 @@ export function App() {
       />
     )}
     {prompt && !s.root && <PromptDialog spec={prompt} onClose={() => setPrompt(null)} />}
-    {(mode === 'matter' || mode === 'export') && (
+    {(mode === 'matter' || mode === 'format') && (
       <div className="book-pages">
         {mode === 'matter' ? (
           <MatterPage scope={wscope} />
         ) : (
-          <ExportPage
+          <FormatPage
             scope={wscope}
             chapterLevel={s.chapterLevel}
             dirtyFiles={dirtyFiles}
