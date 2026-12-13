@@ -55,6 +55,8 @@ export interface ProductionView {
   slipDays: number;
   today: string;
   templateVersion: number;
+  /** The project's own top-level tasks, cancelled ones left out: what each tool's phase checklist lists. */
+  tasks: TaskRecord[];
 }
 
 import { PermissionDenied } from './errors';
@@ -1362,7 +1364,7 @@ export class StudioAs {
      * continuity, covers, Preflight, sign-offs, release plans) are read here; what lives on the computer (the manuscript, its outline and words, the
      * Market links in the project tree) comes with the call. Anyone who works on the project (task.edit there) may ask.
      */
-    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
+    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
       await this.mustReach(projectId);
       await this.needWork('task.edit', projectId);
       return closeMetTasks(this.o.db, this.ctx(), projectId, await this.productionFacts(projectId, local ?? {}));
@@ -1378,7 +1380,7 @@ export class StudioAs {
       const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
       const required = new Set(template.tasks.filter((t) => t.required).map((t) => t.key));
       const today = this.stamp().slice(0, 10);
-      return { plan, level: lv, phases, view: derivePhase(phases, tasks, required), slipDays: slipDays(tasks, today), today, templateVersion: template.version };
+      return { plan, level: lv, phases, view: derivePhase(phases, tasks, required), slipDays: slipDays(tasks, today), today, templateVersion: template.version, tasks: tasks.filter((t) => t.state !== 'cancelled' && !t.parentId) };
     },
     /** The re-plan a new release date would make (or, with no date, the date the slip makes necessary). Nothing changes until it is applied. */
     proposeReplan: async (projectId: string, to?: string | null): Promise<ReplanProposal> => {
@@ -1776,6 +1778,7 @@ export class StudioAs {
     const canon: Record<string, number> = {};
     for (const e of entries) canon[e.kind] = (canon[e.kind] ?? 0) + 1;
     const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+    const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= 40))].slice(0, 40) : []);
     return {
       ...NO_PRODUCTION_FACTS,
       briefs: [...new Set(briefs.map((b) => b.kind))],
@@ -1786,6 +1789,8 @@ export class StudioAs {
       goalWords: num(local.goalWords) || null,
       marketLinks: num(local.marketLinks),
       comps: num(local.comps),
+      docs: strings(local.docs),
+      exports: strings(local.exports),
       passesClosed: edit.closed,
       continuity: { checked: cont.checked, openHigh: cont.openHigh },
       approvedCovers: art.approvedCovers,

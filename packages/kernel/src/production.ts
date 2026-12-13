@@ -58,8 +58,12 @@ export type Rule =
   /** A release plan is live. */
   | { kind: 'release_plan' }
   /** A release plan has been reviewed after launch. */
-  | { kind: 'launch_review' };
-export const RULE_KINDS = ['manual', 'brief', 'canon', 'manuscript', 'outline', 'words', 'edit_pass', 'continuity', 'cover_approved', 'preflight_clear', 'approval', 'market_links', 'comps', 'release_plan', 'launch_review'] as const;
+  | { kind: 'launch_review' }
+  /** A project document (blurb, keywords, premise, arc) is written in the Book's or Series' Write folder. */
+  | { kind: 'doc'; doc: string }
+  /** An export of this format (epub, pdf, docx) is in the Write folder's Exports. */
+  | { kind: 'export'; format: string };
+export const RULE_KINDS = ['manual', 'brief', 'canon', 'manuscript', 'outline', 'words', 'edit_pass', 'continuity', 'cover_approved', 'preflight_clear', 'approval', 'market_links', 'comps', 'release_plan', 'launch_review', 'doc', 'export'] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
 /** What the rules read about one Series or Book. The caller gathers it (the shell: from the tree, Write and the Studio's records). */
@@ -81,11 +85,27 @@ export interface ProductionFacts {
   comps: number;
   /** Release plans: live (approved or launched) and reviewed. */
   releasePlans: { live: number; reviewed: number };
+  /** Project documents that are written (see PROJECT_DOCS), by name. */
+  docs: string[];
+  /** Export formats present in the Write folder's Exports. */
+  exports: string[];
 }
 export const NO_PRODUCTION_FACTS: ProductionFacts = {
   briefs: [], canon: {}, hasManuscript: false, hasOutline: false, words: 0, goalWords: null, passesClosed: [], continuity: { checked: 0, openHigh: 0 },
-  approvedCovers: 0, preflight: { checked: 0, openErrors: 0 }, approvals: [], marketLinks: 0, comps: 0, releasePlans: { live: 0, reviewed: 0 }
+  approvedCovers: 0, preflight: { checked: 0, openErrors: 0 }, approvals: [], marketLinks: 0, comps: 0, releasePlans: { live: 0, reviewed: 0 }, docs: [], exports: []
 };
+
+/**
+ * The project documents a `doc` rule can name: where each lives in the Write folder and how many words make it written. The shell reads
+ * these files to fill `ProductionFacts.docs`; the tools edit them in place.
+ */
+export const PROJECT_DOCS: Record<string, { file: string; name: string; minWords: number }> = {
+  blurb: { file: 'Marketing/Blurb.md', name: 'blurb', minWords: 30 },
+  keywords: { file: 'Marketing/Keywords.md', name: 'keyword set', minWords: 7 },
+  premise: { file: 'Premise.md', name: 'premise', minWords: 30 },
+  arc: { file: 'Series Arc.md', name: 'series arc', minWords: 50 }
+};
+const docName = (d: string) => PROJECT_DOCS[d]?.name ?? d;
 
 const BRIEF_NAMES: Record<string, string> = { manuscript: 'premise', edit: 'editorial brief', cover: 'cover brief', art: 'art brief', launch: 'marketing brief', campaign: 'campaign brief' };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -142,6 +162,12 @@ export function evaluateRule(rule: unknown, f: ProductionFacts): { met: boolean;
       return f.releasePlans.live + f.releasePlans.reviewed > 0 ? yes('The release plan is made.') : no('There is no release plan yet.');
     case 'launch_review':
       return f.releasePlans.reviewed > 0 ? yes('The launch has been reviewed.') : no('The launch has not been reviewed yet.');
+    case 'doc':
+      return f.docs.includes(r.doc) ? yes(`The ${docName(r.doc)} is written.`) : no(`There is no ${docName(r.doc)} yet.`);
+    case 'export': {
+      const fmt = String(r.format).toUpperCase();
+      return f.exports.includes(String(r.format).toLowerCase()) ? yes(`The ${fmt} is exported.`) : no(`There is no ${fmt} export yet.`);
+    }
     default:
       return no('');
   }
@@ -161,10 +187,12 @@ export function describeRule(rule: unknown): string {
     case 'cover_approved': return 'When the cover is approved';
     case 'preflight_clear': return 'When Preflight is clear';
     case 'approval': return `When signed off “${r.label}”`;
-    case 'market_links': return `When ${plural(Math.max(1, r.min || 1), 'category', 'categories')} are linked`;
-    case 'comps': return `When ${plural(Math.max(1, r.min || 1), 'comp')} are linked`;
+    case 'market_links': return Math.max(1, r.min || 1) === 1 ? 'When a category is linked' : `When ${plural(r.min, 'category', 'categories')} are linked`;
+    case 'comps': return Math.max(1, r.min || 1) === 1 ? 'When a comp is linked' : `When ${plural(r.min, 'comp')} are linked`;
     case 'release_plan': return 'When the release plan is made';
     case 'launch_review': return 'When the launch is reviewed';
+    case 'doc': return `When the ${docName(r.doc)} is written`;
+    case 'export': return `When the ${String(r.format).toUpperCase()} is exported`;
     default: return 'Ticked by hand';
   }
 }
@@ -187,7 +215,12 @@ export function cleanRule(v: unknown): Rule {
     case 'approval': return { kind: 'approval', label: str('label', 'The sign-off label') };
     case 'market_links': return { kind: 'market_links', min: min(1) };
     case 'comps': return { kind: 'comps', min: min(1) };
-    default: return { kind: kind as Exclude<RuleKind, 'brief' | 'canon' | 'words' | 'edit_pass' | 'approval' | 'market_links' | 'comps'> } as Rule;
+    case 'doc': return { kind: 'doc', doc: str('doc', 'The document') };
+    case 'export': {
+      const format = str('format', 'The export format').toLowerCase();
+      return ['epub', 'pdf', 'docx'].includes(format) ? { kind: 'export', format } : fail('invalid', 'An export is epub, pdf or docx.');
+    }
+    default: return { kind: kind as Exclude<RuleKind, 'brief' | 'canon' | 'words' | 'edit_pass' | 'approval' | 'market_links' | 'comps' | 'doc' | 'export'> } as Rule;
   }
 }
 
@@ -288,12 +321,12 @@ export const DEFAULT_PRODUCTION: ProductionTemplate = {
     T('b.cover_concepts', 'Cover concepts and feedback', 'book', 'write', { offsetDays: -110, durationDays: 28, track: 'cover', dependsOn: ['b.cover_brief'] }),
     T('b.cover_ok', 'eBook cover approved', 'book', 'edit', { offsetDays: -60, durationDays: 21, track: 'cover', dependsOn: ['b.cover_concepts'], rule: { kind: 'cover_approved' } }),
     // Book: publish
-    T('b.blurb', 'Blurb', 'book', 'publish', { offsetDays: -35, durationDays: 5, track: 'marketing', dependsOn: ['b.dev'] }),
-    T('b.keywords', 'Keywords (7 × 50 characters)', 'book', 'publish', { offsetDays: -33, durationDays: 2, track: 'marketing', dependsOn: ['b.blurb'] }),
+    T('b.blurb', 'Blurb', 'book', 'publish', { offsetDays: -35, durationDays: 5, track: 'marketing', dependsOn: ['b.dev'], rule: { kind: 'doc', doc: 'blurb' } }),
+    T('b.keywords', 'Keywords (7 × 50 characters)', 'book', 'publish', { offsetDays: -33, durationDays: 2, track: 'marketing', dependsOn: ['b.blurb'], rule: { kind: 'doc', doc: 'keywords' } }),
     T('b.categories', 'Categories', 'book', 'publish', { offsetDays: -35, durationDays: 1, track: 'marketing', rule: { kind: 'market_links', min: 1 } }),
     T('b.matter', 'Front and back matter', 'book', 'publish', { offsetDays: -30, durationDays: 2, track: 'manuscript', dependsOn: ['b.copy'] }),
     T('b.epub', 'EPUB through Preflight', 'book', 'publish', { offsetDays: -21, durationDays: 4, track: 'manuscript', dependsOn: ['b.matter', 'b.continuity'], rule: { kind: 'preflight_clear' } }),
-    T('b.print', 'Print PDF', 'book', 'publish', { offsetDays: -21, durationDays: 3, track: 'manuscript', dependsOn: ['b.matter'], required: false }),
+    T('b.print', 'Print PDF', 'book', 'publish', { offsetDays: -21, durationDays: 3, track: 'manuscript', dependsOn: ['b.matter'], required: false, rule: { kind: 'export', format: 'pdf' } }),
     T('b.wrap', 'Print cover wrap', 'book', 'publish', { offsetDays: -14, durationDays: 7, track: 'cover', dependsOn: ['b.cover_ok', 'b.print'], required: false, notes: 'Needs the page count from the print PDF.' }),
     T('b.upload', 'Upload to KDP', 'book', 'publish', { offsetDays: -14, durationDays: 2, track: 'manuscript', dependsOn: ['b.epub', 'b.cover_ok', 'b.keywords', 'b.categories'] }),
     T('b.preorder', 'Pre-order live', 'book', 'publish', { offsetDays: -10, durationDays: 3, track: 'manuscript', dependsOn: ['b.upload'] }),

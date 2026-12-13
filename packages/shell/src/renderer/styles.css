@@ -583,3 +583,18 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .plan-new > label.inline { display: flex; gap: 8px; align-items: center; }
 .prod-table td input.num { width: 72px; }
 .prod-table td:first-child { width: 32%; }
+
+/* ---- step 5: each tool's checklist and documents (PhaseTools.tsx) ---- */
+.chip.ok { background: color-mix(in srgb, var(--success) 18%, transparent); color: var(--fg); }
+.phase-checklist { margin-bottom: 14px; }
+.checklist-rows li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--raised); }
+.checklist-rows li:last-child { border-bottom: 0; }
+.checklist-rows li.done > .link { text-decoration: line-through; color: var(--muted); }
+.doc-editor { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.doc-editor textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: 8px 10px; resize: vertical; }
+.folder-needed { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.tool-split { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 14px; align-items: start; }
+.tool-split .file-list button { display: block; width: 100%; text-align: left; }
+.tool-split .file-list button[aria-current='true'] { font-weight: 600; }
+.beta-round { border-top: 1px solid var(--raised); padding-top: 8px; margin-top: 8px; }

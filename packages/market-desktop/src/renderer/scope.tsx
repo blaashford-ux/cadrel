@@ -15,7 +15,12 @@ export interface MarketScope {
 
 declare global {
   interface Window {
-    cadrelScope?: { get(): Promise<MarketScope>; onChange(cb: (s: MarketScope) => void): () => void };
+    cadrelScope?: {
+      get(): Promise<MarketScope>;
+      onChange(cb: (s: MarketScope) => void): () => void;
+      /** Keeps a category or a comp (ASIN) with the Series Cadrel is showing; absent in older Cadrel. */
+      save?(module: 'market' | 'comp', ref: string): Promise<{ ok: boolean; project?: string | null; error?: string }>;
+    };
   }
 }
 

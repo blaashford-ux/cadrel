@@ -4,11 +4,13 @@ import { DeskReportView } from './DeskReport';
 import { DeskNotes, ManuscriptPane, type Selected } from './DeskWorkspace';
 import { Passes } from './Editing';
 import { usePageScope } from './PageScope';
+import { ToolChecklist } from './PhaseTools';
+import { useScope } from './useScope';
 
 const api = window.cadrel.desk;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-type Tab = 'edit' | 'report' | 'passes';
+type Tab = 'edit' | 'report' | 'passes' | 'checklist';
 
 interface Props {
   studio: StudioState | null;
@@ -22,6 +24,7 @@ interface Props {
  */
 export function Editing({ studio, onProject }: Props) {
   const ps = usePageScope('editing');
+  const scope = useScope();
   const folders = useMemo(() => (ps.scope ? ps.scope.links.filter((l) => l.module === 'write').map((l) => l.ref) : undefined), [ps.scope]);
   const foldersKey = folders ? folders.join('|') : '*';
   const [list, setList] = useState<DeskManuscript[] | null>(null);
@@ -112,10 +115,13 @@ export function Editing({ studio, onProject }: Props) {
         <button type="button" role="tab" aria-selected={tab === 'edit'} aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>Edit</button>
         <button type="button" role="tab" aria-selected={tab === 'report'} aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Editing Report</button>
         <button type="button" role="tab" aria-selected={tab === 'passes'} aria-pressed={tab === 'passes'} onClick={() => setTab('passes')}>Earlier passes</button>
+        <button type="button" role="tab" aria-selected={tab === 'checklist'} aria-pressed={tab === 'checklist'} onClick={() => setTab('checklist')}>Checklist</button>
       </div>
       {error && <div className="banner error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></div>}
       {notice && <div className="banner info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></div>}
-      {tab === 'passes' ? (
+      {tab === 'checklist' ? (
+        <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed in Earlier passes; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
+      ) : tab === 'passes' ? (
         <Passes studio={studio} onProject={onProject} />
       ) : !chosen ? (
         <section className="card"><p className="muted">{list && list.length === 0 ? 'There are no manuscripts to edit in this project yet. Upload a Word document, or write one in Write.' : 'Choose a manuscript above, or upload a Word document that was edited elsewhere.'}</p></section>

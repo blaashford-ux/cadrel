@@ -10,6 +10,8 @@ import { Assistants } from './Assistants';
 import { Editing } from './EditingDeskPage';
 import { CanonPage } from './Canon';
 import { ArtPage } from './Art';
+import { OutlinePage } from './Outline';
+import { BetaPage } from './Beta';
 import { PreflightPage } from './Preflight';
 import { LaunchPage } from './Launch';
 import { Planner } from './Planner';
@@ -29,12 +31,12 @@ import { useScope } from './useScope';
 import { viewScopeOf } from '@cadrel/kernel';
 
 const api = window.cadrel;
-const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
+const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', outline: 'Outline', beta: 'Beta', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
 /** Pages the shell draws itself (the rest are modules in their own views). */
-const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings']);
-const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings']);
+const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 const NEEDS_OVERVIEW = new Set<Page>(['home', 'overview', 'projects', 'dashboard']);
-const NEEDS_STUDIO = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files']);
+const NEEDS_STUDIO = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files']);
 
 /** Puts the app's colours on this page: the shipped ones with the user's changes on top, for both schemes. */
 function usePaint() {
@@ -180,6 +182,8 @@ export function App() {
           {!blocked && page === 'planner' && <Planner studio={studio.state} onProject={openProject} />}
           {!blocked && page === 'editing' && <Editing studio={studio.state} onProject={openProject} />}
           {!blocked && page === 'canon' && <CanonPage studio={studio.state} onProject={openProject} />}
+          {!blocked && page === 'outline' && <OutlinePage studio={studio.state} />}
+          {!blocked && page === 'beta' && <BetaPage studio={studio.state} />}
           {!blocked && page === 'art' && <ArtPage studio={studio.state} />}
           {!blocked && page === 'preflight' && <PreflightPage studio={studio.state} />}
           {!blocked && page === 'launch' && <LaunchPage studio={studio.state} />}

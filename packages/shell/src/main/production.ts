@@ -5,12 +5,14 @@
  */
 import { ancestorsOf, getProject, linksOf, viewLevel, type ProjectTree } from '@cadrel/kernel';
 
-export interface LocalFacts { hasManuscript: boolean; hasOutline: boolean; words: number; goalWords: number | null; marketLinks: number; comps: number }
+export interface LocalFacts { hasManuscript: boolean; hasOutline: boolean; words: number; goalWords: number | null; marketLinks: number; comps: number; docs: string[]; exports: string[] }
 export interface LocalSources {
   /** The Write projects in the Projects folder: name (the folder), words and goal. */
   write(): Promise<{ name: string; words: number | null; goalWords: number | null }[]>;
   /** Whether a Write folder has an outline document. */
   hasOutline(folder: string): Promise<boolean>;
+  /** The project documents written in a Write folder (blurb, keywords…) and the export formats in it; absent, none. */
+  docs?(folder: string): Promise<{ docs: string[]; exports: string[] }>;
 }
 
 /** What this computer knows about a project. A Book counts the Market links of its Series too, since categories are usually picked once per Series. */
@@ -19,13 +21,16 @@ export async function localFacts(tree: ProjectTree, projectId: string, src: Loca
   const row = folder ? (await src.write().catch(() => [])).find((w) => w.name === folder) : undefined;
   const scope = [projectId, ...ancestorsOf(tree, projectId).map((a) => a.id)];
   const count = (module: string) => new Set(scope.flatMap((id) => linksOf(tree, id, module).map((l) => l.ref))).size;
+  const docs = folder && src.docs ? await src.docs(folder).catch(() => ({ docs: [], exports: [] })) : { docs: [], exports: [] };
   return {
     hasManuscript: !!folder,
     hasOutline: folder ? await src.hasOutline(folder).catch(() => false) : false,
     words: row?.words ?? 0,
     goalWords: row?.goalWords ?? null,
     marketLinks: count('market'),
-    comps: count('comp')
+    comps: count('comp'),
+    docs: docs.docs,
+    exports: docs.exports
   };
 }
 

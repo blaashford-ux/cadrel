@@ -24,7 +24,7 @@ const src = { write: async () => [{ name: 'book-one', words: 41000, goalWords: 9
 
 describe('what this computer knows', () => {
   it('a Book has its Write folder’s words, goal and outline, and counts its Series’ Market links once each', async () => {
-    expect(await localFacts(tree, 'b', src)).toEqual({ hasManuscript: true, hasOutline: true, words: 41000, goalWords: 90000, marketLinks: 2, comps: 1 });
+    expect(await localFacts(tree, 'b', src)).toEqual({ hasManuscript: true, hasOutline: true, words: 41000, goalWords: 90000, marketLinks: 2, comps: 1, docs: [], exports: [] });
   });
   it('a Book with no Write folder has no manuscript, words or outline', async () => {
     expect(await localFacts(tree, 'c', src)).toMatchObject({ hasManuscript: false, hasOutline: false, words: 0, goalWords: null, marketLinks: 1 });

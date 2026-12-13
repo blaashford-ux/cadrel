@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, steps 1 to 4: work inside a Series; People & access; the Planner; the production template)
+## Unreleased (the overhaul, steps 1 to 5: work inside a Series; People & access; the Planner; the production template; tools shaped to the process)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -28,6 +28,13 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - **Overview shows where a Book is**: its phase, the next thing to do, and how many days it is behind. **Re-plan** shows every task's old and new date before anything moves. *Plan this book…* plans a Book or Series made before, adding only the phases that have no tasks.
 - **Timeline** in the Planner: every dated task as a bar, by Book and track, with the release date, today and what waits on what.
 - **Admin → Production template**: change the tasks, their phases, dates and durations. Each save is a new version; Books already planned keep theirs.
+- **Each tool has its own checklist.** Develop, Outline, Edit, Cover & Art, Publish and Launch each list the planned tasks for their part of the book, with what will tick each one. A manual step is ticked right there.
+- **Outline** is a new tool between Develop and Write. Start an outline from a three-act skeleton, write it in place, and ask for the *Outline approved* sign-off from the same page. For the Series it holds the series arc.
+- **Beta** is a new tool after Edit. A beta round can start any time after the draft: pick readers and a due date, and tick each reader off as their notes come in. Readers read and leave notes in Write, as before.
+- **Develop** opens on the premise, the briefs and the Series' Market research. The canon is now its *Series bible* tab.
+- **Publish** puts the blurb and keywords (with a 50-character check per keyword box) and the Book's exports above Preflight. Writing the blurb or keywords ticks their tasks.
+- **Launch** starts a release plan from the Book's planned release date.
+- **Market: Save to series.** A category or a book in Market can be saved to the open Series. It shows in Develop and counts for the categories and comps tasks.
 - The Studio's server needs an upgrade for this (Admin → Studio Manager → Upgrade).
 
 ## 0.23.5 (Art: export an asset to a file)

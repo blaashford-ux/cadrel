@@ -9,7 +9,7 @@ import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSe
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
 /** The places the rail can go. Home and Dashboard are drawn by the shell; the rest are modules in their own views. */
-export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
+export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
 export type ModuleId = 'write' | 'market' | 'finance';
 export const isPage = (v: unknown): v is Page => typeof v === 'string' && (PAGES as readonly string[]).includes(v);
@@ -18,7 +18,7 @@ export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'mark
  * The pages inside an open Series (docs/OVERHAUL-PLAN.md): they show the Series' header with its Book tabs, follow the Series and Book in scope, and
  * have no way to another Series. Everything else is the Studio's (or, for Market, global). In the order of making a book.
  */
-export const SERIES_PAGES = ['overview', 'planner', 'canon', 'write', 'editing', 'art', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
+export const SERIES_PAGES = ['overview', 'planner', 'canon', 'outline', 'write', 'editing', 'beta', 'art', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
 export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
 
 export interface WindowInfo {
@@ -1236,6 +1236,18 @@ export interface ProductionState {
   templateVersion: number;
   /** Tasks this look closed because the work is there. */
   closed: { taskId: string; title: string; reason: string }[];
+  /** The project's own top-level tasks (cancelled ones left out): what each tool's phase checklist lists. */
+  tasks: TaskRecord[];
+}
+
+/** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
+export interface DocsApi {
+  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[] }>;
+  read(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
+  /** Saves a document, keeping the old copy; `create` refuses to overwrite one that is there. */
+  save(projectId: string, file: string, text: string, create?: boolean): Promise<{ file: string; created: boolean }>;
+  /** Starts a chapter outline from the three-act skeleton. */
+  newOutline(projectId: string, title: string): Promise<{ file: string }>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */
@@ -1787,6 +1799,7 @@ export interface CadrelApi {
   preflight: PreflightApi;
   launch: LaunchApi;
   work: WorkApi;
+  docs: DocsApi;
   editing: EditingApi;
   desk: DeskApi;
   vault: VaultApi;

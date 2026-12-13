@@ -2,7 +2,7 @@
 // from the records, the phase is derived, and a slip becomes a re-plan proposal.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  DEFAULT_PRODUCTION, NO_PRODUCTION_FACTS, WorkError, applyReplan, cleanBody, closeMetTasks, createPerson, createTask, derivePhase, evaluateRule, getProductionTemplate,
+  DEFAULT_PRODUCTION, NO_PRODUCTION_FACTS, PROJECT_DOCS, describeRule, cleanRule, WorkError, applyReplan, cleanBody, closeMetTasks, createPerson, createTask, derivePhase, evaluateRule, getProductionTemplate,
   getProjectPlan, layoutPlan, listNotifications, listTasks, planProject, proposeReplan, saveProductionTemplate, setTaskStatus, slipDays, type Ctx, type ProductionFacts
 } from '../src/index';
 import type { Db } from '../src/vault';
@@ -94,6 +94,18 @@ describe('rules', () => {
     expect(evaluateRule({ kind: 'preflight_clear' }, facts({ preflight: { checked: 1, openErrors: 2 } })).missing).toBe('2 Preflight errors still open.');
     expect(evaluateRule({ kind: 'manual' }, facts({ hasOutline: true })).met).toBe(false);
     expect(evaluateRule({ kind: 'from-the-future' }, facts({})).met).toBe(false);
+  });
+  it('a project document or an export closes the publishing tasks', () => {
+    expect(evaluateRule({ kind: 'doc', doc: 'blurb' }, facts({ docs: ['blurb'] }))).toMatchObject({ met: true, reason: 'The blurb is written.' });
+    expect(evaluateRule({ kind: 'doc', doc: 'keywords' }, facts({ docs: ['blurb'] }))).toMatchObject({ met: false, missing: 'There is no keyword set yet.' });
+    expect(evaluateRule({ kind: 'export', format: 'pdf' }, facts({ exports: ['epub', 'pdf'] })).reason).toBe('The PDF is exported.');
+    expect(describeRule({ kind: 'export', format: 'epub' })).toBe('When the EPUB is exported');
+    expect(cleanRule({ kind: 'export', format: 'PDF' })).toEqual({ kind: 'export', format: 'pdf' });
+    expect(() => cleanRule({ kind: 'export', format: 'mobi' })).toThrow(/epub, pdf or docx/);
+    expect(cleanRule({ kind: 'doc', doc: 'blurb' })).toEqual({ kind: 'doc', doc: 'blurb' });
+    const t = (k: string) => DEFAULT_PRODUCTION.tasks.find((x) => x.key === k)!.rule;
+    expect([t('b.blurb'), t('b.keywords'), t('b.print')]).toEqual([{ kind: 'doc', doc: 'blurb' }, { kind: 'doc', doc: 'keywords' }, { kind: 'export', format: 'pdf' }]);
+    expect(PROJECT_DOCS.blurb.file).toBe('Marketing/Blurb.md');
   });
   it('a met rule closes its task with the reason, tells the watchers, and leaves a task reopened by hand alone', async () => {
     await planProject(db, at(ana), { projectId: 'b', level: 'book', target: '2026-09-01', assignee: bo });

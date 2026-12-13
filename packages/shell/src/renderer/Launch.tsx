@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
+import { ToolChecklist } from './PhaseTools';
 import type { ArcReader, DecisionWindow } from '@cadrel/kernel';
 import type { LaunchBriefView, LaunchItemRow, LaunchMarketView, LaunchPlanView, LaunchState, PlanSummary, StudioState } from '../shared/api';
 
@@ -78,6 +79,7 @@ export function LaunchPage({ studio }: Props) {
       </div>
       <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; a plan is for one manuscript, so pick the manuscript (any one marked in the project, whichever book it sits in) to see and make its plans.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
+      {!open && <ToolChecklist scope={scope} heading="Launch checklist" book={{ phases: ['launch'] }} intro="The pre-launch checklist is a release plan: make it below from the Book's release date, and its items carry the ARC, newsletter, ads, social and series-page work." />}
       {open?.kind === 'plan' ? (
         <PlanDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : open?.kind === 'brief' ? (
@@ -133,6 +135,12 @@ function NewPlan({ s, act }: { s: Ready; act: Run }) {
   const [edition, setEdition] = useState('');
   const [marketing, setMarketing] = useState('');
   const [art, setArt] = useState('');
+  // the Book's release date from its production plan, so the pre-launch checklist is laid out from the same day
+  useEffect(() => {
+    let live = true;
+    window.cadrel.work?.plans?.([s.project.id]).then((p) => live && p[0]?.targetDate && setDate((d) => d || p[0]!.targetDate!), () => undefined);
+    return () => void (live = false);
+  }, [s.project.id]);
   const t = s.templates.some((x) => x.id === tpl) ? tpl : s.templates.length === 1 ? s.templates[0]!.id : s.templates.find((x) => x.name === 'Ebook launch')?.id ?? '';
   const e = s.editions.some((x) => x.id === edition) ? edition : s.editions.length === 1 ? s.editions[0]!.id : '';
   return (

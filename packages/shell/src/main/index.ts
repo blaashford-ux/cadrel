@@ -31,10 +31,11 @@ import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import { AI_ACCESS_FILE, accessReader, sanitizeAccess, type AiAccess } from '@cadrel/write/src/shared/agent/access';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { NOTES_VERSION, linksOf, NoteError, viewScopeOf, type ViewScope, PROJECT_TREE_VERSION, ProjectError, STUDIO_SCHEMA_VERSION, UserError, type UserProfile } from '@cadrel/kernel';
+import { NOTES_VERSION, linksOf, getProject, NoteError, viewScopeOf, type ViewScope, PROJECT_TREE_VERSION, ProjectError, STUDIO_SCHEMA_VERSION, UserError, type UserProfile } from '@cadrel/kernel';
 import { PeopleHost } from './people';
 import { ProjectStages } from './stages';
 import { folderHasOutline, projectOutlines } from './outlines';
+import { ProjectDocs } from './projectDocs';
 import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
@@ -748,7 +749,7 @@ function ensureView(id: ModuleId): WebContentsView {
 }
 
 /** Pages that show a Studio's own data. A Studio that is not connected here has none, so they say so instead of showing another Studio's. */
-const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 
 /** Write's window shows the author's side (Write) or a Beta Reader's (Read): the same window, told which. */
 let writeMode: 'write' | 'read' = 'write';
@@ -1398,7 +1399,19 @@ function registerShellIpc(): void {
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
-  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder) };
+  const projectDocs = new ProjectDocs(projectsFolder);
+  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder) };
+  /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5): the tools read and save the ones their phase needs. */
+  const docsFolder = async (projectId: string) => {
+    const tree = await studio.tree();
+    if (!getProject(tree, String(projectId))) throw new Error('There is no such project.');
+    return linksOf(tree, String(projectId), 'write')[0]?.ref ?? null;
+  };
+  const needFolder = async (projectId: string) => (await docsFolder(projectId)) ?? (() => { throw new Error('This has no Write folder yet. Give it a manuscript folder first.'); })();
+  manageLike('docs:list', async (projectId: string) => projectDocs.list(await docsFolder(projectId)));
+  manageLike('docs:read', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
+  manageLike('docs:save', async (projectId: string, file: string, text: string, create?: boolean) => projectDocs.save(await needFolder(projectId), String(file), String(text), create === true));
+  manageLike('docs:newOutline', async (projectId: string, title: string) => projectDocs.newOutline(await needFolder(projectId), String(title || 'Untitled')));
   manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages, localSources).call(String(name), args));
   manageLike('people:state', async () => peopleHost.state());
   manageLike('people:call', async (name: string, ...args: unknown[]) => peopleHost.call(String(name), ...args));
@@ -1599,6 +1612,21 @@ function registerShellIpc(): void {
   ipcMain.handle('scope:get', async (e) => {
     if (!(['write', 'market', 'finance'] as const).some((id) => views[id] && e.sender === views[id]!.webContents)) throw new Error('not allowed');
     return scope.get();
+  });
+  // Market keeps research for the Series Cadrel is showing (docs/OVERHAUL-PLAN.md step 5): a category, or a comparable title by its ASIN.
+  // Only Market's own page may ask, only for those two kinds of link, and only for the Series in scope; the shell picks the project.
+  ipcMain.handle('scope:save', async (e, module: unknown, ref: unknown) => {
+    if (!views.market || e.sender !== views.market.webContents) throw new Error('not allowed');
+    if ((module !== 'market' && module !== 'comp') || typeof ref !== 'string' || !ref.trim() || ref.length > 200) return { ok: false, error: 'That cannot be saved to a series.' };
+    const s = await scope.get();
+    if (!s.project) return { ok: false, error: 'Open a series in Cadrel first.' };
+    try {
+      await studio.link(s.project, module, ref);
+      rescope();
+      return { ok: true, project: s.projectName ?? null };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   });
   studioOp('studio:state', () => studio.state());
   studioOp('studio:createProject', async (o: Parameters<StudioService['createProject']>[0]) => ({ id: (await studio.createProject(o)).id }));

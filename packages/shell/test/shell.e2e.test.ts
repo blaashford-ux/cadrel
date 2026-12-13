@@ -145,14 +145,16 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await shell.locator('.series-name').innerText()).toBe('Dragon Rider');
     await waitFor(async () => (await tabs()).join('|') === 'Series|Book 1|Book 2', 'the Book tabs');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Write', 'Edit', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
-    // Every module view has the read-only bridge and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
+    // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
     const seen: Record<string, Page> = {};
     for (const [label, id] of [['Write', 'write'], ['Market', 'market'], ['Finance', 'finance']] as const) {
       await shell.getByRole('button', { name: label, exact: true }).click();
       seen[id] = await waitFor(() => app.windows().find((w) => w.url().includes(`/modules/${id}/`)), `the ${label} view`);
-      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange']);
+      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange', 'save']);
+      // only Market may keep research with the Series; the shell refuses anyone else
+      if (id !== 'market') expect(await seen[id]!.evaluate(() => (window as any).cadrelScope.save('market', 'x').then(() => 'saved', (e: Error) => e.message))).toMatch(/not allowed/);
       expect(await seen[id]!.evaluate(async () => (await (window as any).cadrelScope.get()).projectName)).toBe('Dragon Rider');
       await seen[id]!.evaluate(() => {
         (window as any).heard = [];
@@ -515,6 +517,66 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await shell.locator('.tl-bar').count()).toBe(28);
     await app.close();
   }, 150_000);
+
+  it('Step 5 exit: each phase is finished in its own tool (outline, sign-off asked, blurb and keywords, a beta round) and the plan sees it', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'tools-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'tools-data-'));
+    const { app, shell } = await launch({ home: h, userData: ud });
+    const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
+    const series = await call<{ id: string }>('manage.create', { template: null, name: 'Ashfall', kind: 'Series' });
+    await call('scope.set', { project: series.id });
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
+    await shell.getByRole('button', { name: 'Add book' }).click();
+    const dialog = shell.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('Embers');
+    await dialog.getByLabel('Target release date').fill('2027-09-01');
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await shell.locator('section.production .next-action').waitFor({ timeout: 20_000 });
+    const book = (await call<{ tasks: { projectId: string; templateKey: string | null }[] }>('work.plan')).tasks.find((t) => t.templateKey === 'b.outline')!.projectId;
+    await call('scope.set', { project: series.id, book });
+    const row = (title: string) => shell.locator('.phase-checklist .checklist-rows li', { hasText: title });
+    const words = (n: number, w: string) => Array.from({ length: n }, (_, i) => `${w}${i}`).join(' ');
+
+    // Outline: start one from the skeleton, write it, save; the task closes itself. Ask for the sign-off from the same page.
+    await shell.evaluate(() => (window as any).cadrel.navigate('outline'));
+    await shell.getByRole('button', { name: 'New outline' }).click();
+    const outline = shell.locator('.doc-editor textarea');
+    await outline.waitFor();
+    expect(await outline.inputValue()).toContain('## Act one');
+    await outline.fill(`# Embers\n\n${words(80, 'beat')}`);
+    await shell.locator('.doc-editor').getByRole('button', { name: 'Save' }).click();
+    await waitFor(async () => (await row('Chapter outline').locator('input').isChecked()), 'the outline task to close');
+    await shell.getByLabel('Who approves').selectOption({ index: 1 });
+    await shell.getByRole('button', { name: 'Ask for sign-off' }).click();
+    await shell.getByText('Waiting on an answer').waitFor();
+
+    // Publish: the blurb and keywords are written here, and close their tasks.
+    await shell.evaluate(() => (window as any).cadrel.navigate('preflight'));
+    await shell.getByRole('textbox', { name: 'Blurb', exact: true }).fill(words(40, 'hook'));
+    await shell.locator('.doc-editor', { hasText: 'Blurb' }).getByRole('button', { name: 'Save' }).click();
+    await shell.getByRole('textbox', { name: 'Keywords', exact: true }).fill(['ember magic', 'dragon riders', 'epic fantasy', 'found family', 'slow burn', 'war mages', 'lost heir'].join('\n'));
+    await shell.locator('.doc-editor', { hasText: 'Keywords' }).getByRole('button', { name: 'Save' }).click();
+    await waitFor(async () => (await row('Blurb').locator('input').isChecked()) && (await row('Keywords').locator('input').isChecked()), 'the blurb and keyword tasks to close');
+    await shell.getByText('7 of 7 boxes · each within 50 characters').waitFor();
+
+    // Beta: a round, any time after the draft has started, tracked on the Book's beta track.
+    await shell.evaluate(() => (window as any).cadrel.navigate('beta'));
+    await shell.getByRole('button', { name: 'Start the round' }).click();
+    await shell.getByRole('heading', { name: 'Beta round 1' }).waitFor();
+
+    // What the tools did is in the plan: the reasons are the work's own.
+    const plan = await call<{ tasks: { templateKey: string | null; track: string | null; title: string; state: string; doneReason: string | null }[] }>('work.plan');
+    const by = (k: string) => plan.tasks.find((t) => t.templateKey === k)!;
+    expect([by('b.outline').doneReason, by('b.blurb').doneReason, by('b.keywords').doneReason]).toEqual(['The chapter outline is saved.', 'The blurb is written.', 'The keyword set is written.']);
+    expect(plan.tasks.filter((t) => t.track === 'beta').map((t) => t.title)).toEqual(['Beta round 1']);
+
+    // Develop, Edit, Cover & Art and Launch each show their own part of the plan.
+    for (const [page, heading] of [['canon', 'Book details checklist'], ['art', 'Cover checklist'], ['launch', 'Launch checklist']] as const) {
+      await shell.evaluate((p) => (window as any).cadrel.navigate(p), page);
+      await shell.getByRole('heading', { name: heading }).waitFor();
+    }
+    await app.close();
+  }, 180_000);
 
   it('the Dashboard shows a project made in Write', async () => {
     const { app, shell } = await launch();

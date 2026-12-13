@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
+import { ToolChecklist } from './PhaseTools';
 import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
 import { clearDraft, draftsOf } from './cover/draft';
@@ -97,6 +98,7 @@ export function ArtPage({ studio }: Props) {
       </div>
       <p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
+      {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
         <div key={key} className="banner info" role="status">
           Unsaved cover work from {new Date(draft.at).toLocaleString()}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}

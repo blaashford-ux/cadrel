@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
+import { PROJECT_DOCS } from '@cadrel/kernel';
+import { ProjectDoc, ToolChecklist, toolTarget, useDocs } from './PhaseTools';
+import { PRODUCTION_CHANGED } from './plannerModel';
 import type { PackInfo, PreflightRunView, PreflightState, StudioState } from '../shared/api';
 
 const api = window.cadrel.preflight;
@@ -21,6 +24,72 @@ interface Props {
 
 /** An EPUB checked before it is uploaded: the book's records and approved cover against its file, with each result graded and what was measured. */
 export function PreflightPage({ studio }: Props) {
+  return (
+    <>
+      <PublishPanel />
+      <PreflightSection studio={studio} />
+    </>
+  );
+}
+
+/**
+ * Publish's own part (docs/OVERHAUL-PLAN.md step 5): the Book's publishing checklist, its blurb and keyword set edited in place (both close
+ * their tasks once written), and the exports in its Write folder. Preflight follows, for the EPUB.
+ */
+function PublishPanel() {
+  const scope = useScope();
+  const t = toolTarget(scope);
+  const { list } = useDocs(t?.level === 'book' ? t.id : null);
+  if (!scope || !t) return null;
+  return (
+    <div className="publish-panel">
+      <ToolChecklist scope={scope} heading="Publish checklist" book={{ phases: ['publish'] }} intro="Blurb and keywords close when they are written below; the EPUB when Preflight is clear; the print PDF when it is exported." />
+      {t.level === 'book' && (
+        <>
+          <section className="card" aria-label="Sales copy">
+            <h3>Sales copy</h3>
+            <ProjectDoc projectId={t.id} level="book" file={PROJECT_DOCS.blurb!.file} label="Blurb" minWords={PROJECT_DOCS.blurb!.minWords} rows={10} hint="The retailer description: a hook, the setup, what is at stake. No spoilers past the first act." />
+            <ProjectDoc projectId={t.id} level="book" file={PROJECT_DOCS.keywords!.file} label="Keywords" minWords={PROJECT_DOCS.keywords!.minWords} rows={7} hint="Seven lines, one per keyword box, each up to 50 characters." placeholder={'one\ntwo\nthree\nfour\nfive\nsix\nseven'} />
+            <KeywordLengths projectId={t.id} />
+          </section>
+          {list?.folder && (
+            <section className="card" aria-label="Exports">
+              <div className="row">
+                <h3 style={{ margin: 0 }}>Exports</h3>
+                <span className="grow" />
+                <button type="button" onClick={() => void window.cadrel.navigate('write')}>Export from Write</button>
+              </div>
+              <p className="muted small">Front and back matter, and the EPUB, print PDF and DOCX, are made in Write's Export. What is in {list.folder}'s Exports folder:</p>
+              {list.exports.length ? (
+                <ul className="plain">{list.exports.map((e) => <li key={e.name}><span className="chip">{e.format.toUpperCase()}</span> {e.name} <span className="muted small">{e.modified ? day(e.modified) : ''}</span></li>)}</ul>
+              ) : <p className="muted small">Nothing exported yet.</p>}
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Each keyword line against the 50-character box it goes in. */
+function KeywordLengths({ projectId }: { projectId: string }) {
+  const [lines, setLines] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    const load = () => window.cadrel.docs?.read?.(projectId, PROJECT_DOCS.keywords!.file).then((r) => live && setLines((r?.text ?? '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))), () => undefined);
+    void load();
+    window.addEventListener(PRODUCTION_CHANGED, load);
+    return () => {
+      live = false;
+      window.removeEventListener(PRODUCTION_CHANGED, load);
+    };
+  }, [projectId]);
+  const long = lines.filter((l) => l.length > 50);
+  if (!lines.length) return null;
+  return <p className={`small${long.length || lines.length > 7 ? '' : ' muted'}`} role="status">{lines.length} of 7 boxes{lines.length > 7 ? ` (${lines.length - 7} too many)` : ''}{long.length ? ` · over 50 characters: ${long.map((l) => `“${l.slice(0, 30)}…” (${l.length})`).join(', ')}` : ' · each within 50 characters'}</p>;
+}
+
+function PreflightSection({ studio }: Props) {
   // follows the project in view, like the other pages; its own EPUBs and editions are all it offers
   const scope = useScope();
   const project = scope?.book ?? scope?.project ?? undefined;
@@ -78,7 +147,7 @@ export function PreflightPage({ studio }: Props) {
   };
   return (
     <div className="preflight">
-      <div className="row"><h2 style={{ margin: 0 }}>Preflight</h2><span className="chip" title="The project in view">{s.project.name}</span></div>
+      <div className="row"><h3 style={{ margin: 0 }}>Preflight</h3><span className="chip" title="The project in view">{s.project.name}</span></div>
       <p className="muted small">Checks an EPUB before it is uploaded: its structure, its navigation, its names against the catalogue, its cover against the approved cover and the retailer's limits. Each result says what was measured and what was expected.</p>
       <PackNotice pack={s.pack} />
       {error && <div className="banner error" role="alert">{error}</div>}
