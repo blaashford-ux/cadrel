@@ -41,7 +41,7 @@ describe('planning a profile', () => {
     expect(plan.replacedFields).toEqual(['export.sceneBreak']);
   });
   it('skips a set that no longer exists and says so', () => {
-    const plan = planProfile({ ...litrpg, design: 'gone', front: 'f1' }, book(), sets);
+    const plan = planProfile({ ...litrpg, design: 'gone', front: 'f1', back: null }, book(), sets);
     expect(plan.links).toEqual([]);
     expect(plan.missing).toEqual(['design set gone', 'front matter set f1']);
   });

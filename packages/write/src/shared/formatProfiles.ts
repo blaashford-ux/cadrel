@@ -7,7 +7,7 @@
 import { DESIGN_PATHS, designFrom, type DesignLink, type DesignSet } from './designSets';
 import { EDITION_TEMPLATES, editionFromTemplate, type Edition, type EditionTemplate } from './export/editions';
 import { defaultBookDetails } from './export/model';
-import { MATTER_PATHS, type MatterLink, type MatterSet } from './matterSets';
+import { MATTER_PATHS, matterFrom, type MatterLink, type MatterSet } from './matterSets';
 
 export interface FormatProfile {
   id: string;
@@ -84,9 +84,32 @@ export const STARTER_DESIGNS: readonly DesignSet[] = [
   }
 ];
 
-const profile = (id: string, name: string, design: string, editions: string[]): FormatProfile => ({ id, name, design, front: null, back: null, editions, updated: '', builtin: true });
+const profile = (id: string, name: string, design: string, editions: string[]): FormatProfile => ({ id, name, design, front: STARTER_FRONT, back: STARTER_BACK, editions, updated: '', builtin: true });
 
-/** Starter profiles: a starter design set and the usual editions. (Front and back matter sets are the author's own; a profile can name them once saved.) */
+export const STARTER_FRONT = 'starter-front-standard';
+export const STARTER_BACK = 'starter-back-readers';
+
+/**
+ * The starter matter sets: a standard front (the usual copyright page, no dedication) and a back made from the author's profile: the
+ * community page, the Patreon page when the profile has a Patreon link, and About the Author from the profile's bio. They are put in a
+ * Studio's matter sets like the starter design sets, and are ordinary sets after that.
+ */
+export function starterMatter(profile: { bio?: string; patreonUrl?: string } | null | undefined): MatterSet[] {
+  const front = defaultBookDetails();
+  const back = defaultBookDetails();
+  back.back.community.enabled = true;
+  if (profile?.patreonUrl?.trim()) back.back.patreon.enabled = true;
+  if (profile?.bio?.trim()) {
+    back.back.about.enabled = true;
+    back.back.about.text = profile.bio.trim();
+  }
+  return [
+    { id: STARTER_FRONT, kind: 'front', name: 'Standard front matter', overrides: matterFrom('front', front), updated: '' },
+    { id: STARTER_BACK, kind: 'back', name: 'Reader pages', overrides: matterFrom('back', back), updated: '' }
+  ];
+}
+
+/** Starter profiles: a starter design set, the starter matter sets and the usual editions. */
 export const STARTER_PROFILES: readonly FormatProfile[] = [
   profile('starter-litrpg', 'LitRPG', 'starter-litrpg', ['kindle', 'wide', 'pb-6x9']),
   profile('starter-romance', 'Romance', 'starter-romance', ['kindle', 'wide', 'pb-5-5x8-5']),
@@ -210,7 +233,10 @@ export function planProfile(
     if (!id) continue;
     const set = sets.matter.find((s) => s.id === id && s.kind === kind);
     if (!set) missing.push(`${kind} matter set ${id}`);
-    else if (state.matter[kind] !== set.id) links.push({ kind, from: nameOf(sets.matter, state.matter[kind]), to: set.name });
+    else if (state.matter[kind] !== set.id) {
+      links.push({ kind, from: nameOf(sets.matter, state.matter[kind]), to: set.name });
+      replacedFields = [...replacedFields, ...MATTER_PATHS[kind].filter((f) => state.own.includes(f))];
+    }
   }
   const have = [...state.editions];
   const addedEditions: Edition[] = [];

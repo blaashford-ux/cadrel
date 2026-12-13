@@ -16,7 +16,7 @@ import { makeNodeExportDeps } from './export/nodeDeps';
 import { runExport, type ExportDeps } from './export/run';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
-import { STARTER_DESIGNS, findByName, type FormatProfile } from '../src/shared/formatProfiles';
+import { STARTER_DESIGNS, findByName, starterMatter, type FormatProfile } from '../src/shared/formatProfiles';
 import { makeProjects } from '../src/shared/backend/projects';
 import { sanitizeSettings } from '../src/shared/backend/settings';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
@@ -79,7 +79,7 @@ export class FormatTools {
 
   constructor(private readonly o: FormatToolsOptions) {
     this.designs = new DesignStore(path.join(o.dataDir, 'design-sets.json'), undefined, STARTER_DESIGNS);
-    this.matter = new MatterStore(path.join(o.dataDir, 'matter-sets.json'));
+    this.matter = new MatterStore(path.join(o.dataDir, 'matter-sets.json'), undefined, () => starterMatter(null));
     this.profiles = new ProfileStore(path.join(o.dataDir, 'format-profiles.json'));
     const layers = createBookLayers({ appDefaults: () => this.appDefaults(), matterSets: () => this.matter.list(), designSets: () => this.designs.list() });
     this.sources = { designSets: () => this.designs.list(), matterSets: () => this.matter.list(), profiles: () => this.profiles.list(), defaultProfileFor: (p) => this.profiles.defaultFor(p), defaultsFor: layers.defaultsFor };

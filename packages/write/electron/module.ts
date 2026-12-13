@@ -14,7 +14,7 @@ import { DesignStore } from './designSets';
 import { createBookLayers, projectDirOf } from './bookLayers';
 import { ProfileStore } from './formatProfiles';
 import { applyProfile, defaultProfileFor, firstVisit, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
-import { STARTER_DESIGNS } from '../src/shared/formatProfiles';
+import { STARTER_DESIGNS, starterMatter } from '../src/shared/formatProfiles';
 import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
 import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
@@ -569,7 +569,7 @@ function registerIpc(): void {
   handle('blocks:save', (_e, input: { kind?: unknown; name?: unknown; text?: unknown }) => blocks.save({ kind: input?.kind, name: input?.name, text: input?.text }));
   handle('blocks:delete', (_e, id: string) => blocks.remove(String(id)));
   // --- saved front and back matter sets, and which ones each book uses ---
-  const matter = (matterStore = new MatterStore(path.join(dataDir, 'matter-sets.json')));
+  const matter = (matterStore = new MatterStore(path.join(dataDir, 'matter-sets.json'), undefined, async () => starterMatter((await host.author?.().catch(() => null))?.profile)));
   handle('matter:list', () => matter.list());
   handle('matter:save', (_e, input: { id?: unknown; kind?: unknown; name?: unknown; overrides?: unknown }) =>
     matter.save({ id: input?.id, kind: input?.kind, name: input?.name, overrides: input?.overrides })
