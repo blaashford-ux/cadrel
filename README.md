@@ -1,6 +1,7 @@
 # cadrel
 
 - Plan and milestones: [docs/PLAN.md](docs/PLAN.md)
+- Format, from export tool to full formatting tool: [docs/FORMAT-PLAN.md](docs/FORMAT-PLAN.md)
 - Roles and permissions: [docs/PERMISSIONS.md](docs/PERMISSIONS.md)
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Versions: [docs/VERSIONING.md](docs/VERSIONING.md) (current: see [`VERSION`](VERSION))
