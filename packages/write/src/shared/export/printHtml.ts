@@ -186,19 +186,35 @@ h1.toc-title { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; }
 `;
 }
 
-export function printBody(book: BookBuild): string {
+/** One part of the printed book that starts on a new page: the unit the chunked layout works on. */
+export interface PrintSection {
+  /** The section's id in the HTML (front-title, contents, a chapter id, back-…). */
+  id: string;
+  kind: 'front' | 'toc' | 'body' | 'part' | 'back';
+  html: string;
+  /** Opens on a right-hand page (a left-hand start is padded with a blank page). */
+  recto: boolean;
+  /** Counts as the page where a chapter opens (no running head there). */
+  opener: boolean;
+  /** The chapter or back page it came from. */
+  chapterId?: string;
+}
+
+/** The book as sections, each its own chunk. `printBody` is these joined, so the one-document and chunked layouts hold the same HTML. */
+export function printSections(book: BookBuild): PrintSection[] {
   const sceneBreak = book.settings.sceneBreak;
-  const sections: string[] = [];
+  const rectoAll = book.settings.pdf.rectoStarts;
+  const out: PrintSection[] = [];
   for (const p of book.front) {
     const cls = p.id === 'title' ? 'titlepage' : p.id === 'copyright' ? 'copyright' : 'centered-page';
-    sections.push(`<section class="front ${cls}" id="front-${p.id}">\n${matterPageHtml(p, 'print')}\n</section>`);
+    out.push({ id: `front-${p.id}`, kind: 'front', recto: cls === 'centered-page' ? rectoAll : false, opener: false, html: `<section class="front ${cls}" id="front-${p.id}">\n${matterPageHtml(p, 'print')}\n</section>` });
   }
   // The printed Contents lists the story only: back matter is left out, whether it is a generated page or a Heading 1 in the manuscript.
   const toc = book.toc
     .filter((t) => !t.id.startsWith('back-') && !isBackMatterTitle(t.label))
     .map((t) => `<li><a href="#${esc(t.id)}" data-toc-target="${esc(t.id)}"><span class="toc-title">${esc(t.label)}</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>`)
     .join('\n');
-  sections.push(`<section class="front toc" id="contents">\n<h1 class="toc-title">CONTENTS</h1>\n<ol>\n${toc}\n</ol>\n</section>`);
+  out.push({ id: 'contents', kind: 'toc', recto: rectoAll, opener: false, html: `<section class="front toc" id="contents">\n<h1 class="toc-title">CONTENTS</h1>\n<ol>\n${toc}\n</ol>\n</section>` });
 
   const urls = new Map<string, string>();
   const imageSrc = (src: string): string | null => {
@@ -218,14 +234,23 @@ export function printBody(book: BookBuild): string {
       ...(part ? {} : { opener: true, leadInWords: dz.firstParagraph.leadIn === 'words' ? dz.firstParagraph.leadInWords : 0, ...(dz.sceneOrnament ? { sceneOrnament: `ornament:${dz.sceneOrnament}` } : {}) })
     };
     const lead = chapterLeadHtml(c, 'print', sceneBreak, env);
-    sections.push(
-      `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n${headingElementHtml(c, dz, env, false)}\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
-    );
+    out.push({
+      id: c.id,
+      kind: part ? 'part' : 'body',
+      recto: part || rectoAll,
+      opener: true,
+      chapterId: c.id,
+      html: `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n${headingElementHtml(c, dz, env, false)}\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
+    });
   }
   for (const p of book.back) {
-    sections.push(`<section class="backpage" id="back-${p.id}">\n${matterPageHtml(p, 'print')}\n</section>`);
+    out.push({ id: `back-${p.id}`, kind: 'back', recto: rectoAll, opener: true, html: `<section class="backpage" id="back-${p.id}">\n${matterPageHtml(p, 'print')}\n</section>` });
   }
-  return sections.join('\n');
+  return out;
+}
+
+export function printBody(book: BookBuild): string {
+  return printSections(book).map((s) => s.html).join('\n');
 }
 
 /** Arguments for window.__cadrelWritePostLayout: running-head text per side, and the sections that open a page group. */
@@ -284,6 +309,51 @@ window.__cadrelWritePostLayout = function (firstBodyId, config) {
   return pages.length;
 };
 `;
+
+/**
+ * Chunked layout: runs after a chunk has paginated on its own, with the folios, running heads and Contents numbers worked out from every
+ * chunk's page count (see printPlan.ts). `lead` is the number of padding pages at the start of a chunk that opens on a left-hand page.
+ */
+export const CHUNK_SCRIPT = `
+window.__cadrelWriteCount = function () { return document.querySelectorAll('.pagedjs_pages .pagedjs_page').length; };
+window.__cadrelWriteApplyChunk = function (cfg) {
+  var area = document.querySelector('.pagedjs_pages');
+  var pages = Array.prototype.slice.call(area.querySelectorAll('.pagedjs_page')).slice(cfg.lead || 0);
+  pages.forEach(function (pg, i) {
+    pg.querySelectorAll('.pagedjs_margin-bottom-left .pagedjs_margin-content, .pagedjs_margin-bottom-right .pagedjs_margin-content')
+      .forEach(function (el) { el.setAttribute('data-pn', cfg.labels[i] || ''); });
+    pg.querySelectorAll('.pagedjs_margin-top-center .pagedjs_margin-content').forEach(function (el) { el.setAttribute('data-rh', cfg.heads[i] || ''); });
+  });
+  area.querySelectorAll('a[data-toc-target]').forEach(function (a) {
+    var num = a.querySelector('.toc-num');
+    if (num) num.textContent = (cfg.toc && cfg.toc[a.getAttribute('data-toc-target')]) || '';
+  });
+  return pages.length;
+};
+`;
+
+/** One chunk of the book as a complete document: the same styles as the whole book, just this section. `verso` pads the start so it opens on a left-hand page. */
+export function buildChunkHtml(book: BookBuild, layout: PrintLayout, assets: { fontCss: string; scripts?: string }, section: PrintSection, verso: boolean): string {
+  return `<!DOCTYPE html>
+<html lang="${esc(book.meta.language)}">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(book.meta.title)}</title>
+<style>
+${assets.fontCss}
+${printCss(book, layout)}
+body > .pad-page { break-after: page; height: 1px; }
+body > .pad-page + section { break-before: page !important; }
+</style>
+${assets.scripts ?? ''}
+<script>${CHUNK_SCRIPT}</script>
+</head>
+<body>
+${verso ? '<div class="pad-page"></div>\n' : ''}${section.html}
+</body>
+</html>
+`;
+}
 
 /** A complete, self-contained HTML document for Paged.js to paginate. */
 export function buildPrintHtml(book: BookBuild, layout: PrintLayout, assets: { fontCss: string; scripts?: string }): string {

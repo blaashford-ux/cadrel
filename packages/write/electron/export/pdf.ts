@@ -1,4 +1,5 @@
 import { BrowserWindow } from 'electron';
+import { buildChunkedPdf } from './printChunks';
 import { designFontFamilies } from '../../src/shared/export/design';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -158,7 +159,8 @@ export async function buildPrintPdf(
     render: async (gutter) => {
       pass++;
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
-      const r = await renderHtml(buildPrintHtml(book, layout, { fontCss, scripts }), { firstBodyId: book.chapters[0].id, config: postLayoutConfig(book) }, onProgress, pass, signal);
+      const r = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), onProgress: (p) => onProgress({ stage: 'laying-out', page: p.pages, pass }) });
+      onProgress({ stage: 'printing', pass });
       return { output: r.pdf, pages: r.pages };
     }
   });

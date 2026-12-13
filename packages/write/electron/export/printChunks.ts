@@ -1,0 +1,252 @@
+import { BrowserWindow } from 'electron';
+import { promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { PDFDocument } from 'pdf-lib';
+import type { BookBuild } from '../../src/shared/export/assemble';
+import { buildChunkHtml, postLayoutConfig, printSections, type PrintLayout, type PrintSection } from '../../src/shared/export/printHtml';
+import { labelsFor, placeChunks, placeNext, type ChunkCount, type PlacedChunk, type Placement } from '../../src/shared/export/printPlan';
+import { trimByKey } from '../../src/shared/export/trim';
+
+/**
+ * The chunked print layout (FORMAT-PLAN.md, F4). Every section that opens a page (a chapter, the Contents, a title page…) is laid out by
+ * Paged.js in its own hidden window, several at once; folios, running heads and Contents numbers are then written from every chunk's page
+ * count, and the chunks are printed in order and joined into one PDF. The preview reads the same layout, so it matches the PDF page for page.
+ */
+
+export interface ChunkProgress {
+  /** Chunks whose layout is finished, and the chunks there are. */
+  done: number;
+  of: number;
+  /** Pages laid out so far. */
+  pages: number;
+}
+
+export interface ChunkEnv {
+  fontCss: string;
+  scripts: string;
+  signal?: AbortSignal;
+  onProgress?: (p: ChunkProgress) => void;
+  /** Windows laid out at once (default: by the number of processors, 2 to 4). */
+  concurrency?: number;
+}
+
+const concurrencyDefault = () => Math.min(4, Math.max(2, os.cpus().length - 1));
+
+/** An open, laid-out chunk. */
+interface Laid {
+  win: BrowserWindow;
+  dir: string;
+  pages: number;
+}
+
+async function layoutChunk(book: BookBuild, layout: PrintLayout, env: ChunkEnv, section: PrintSection, verso: boolean): Promise<Laid> {
+  if (env.signal?.aborted) throw new Error('cancelled');
+  const win = new BrowserWindow({ show: false, width: 1000, height: 1400, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, offscreen: true } });
+  win.webContents.setFrameRate(60);
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cadrel-chunk-'));
+  try {
+    const file = path.join(dir, 'chunk.html');
+    await fs.writeFile(file, buildChunkHtml(book, layout, env, section, verso));
+    await win.loadFile(file);
+    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
+    const total: number = await win.webContents.executeJavaScript('window.PagedPolyfill.preview().then(() => window.__cadrelWriteCount())');
+    return { win, dir, pages: total - (verso ? 1 : 0) };
+  } catch (e) {
+    await dispose({ win, dir, pages: 0 });
+    throw e;
+  }
+}
+
+async function dispose(l: Laid): Promise<void> {
+  if (!l.win.isDestroyed()) l.win.destroy();
+  await fs.rm(l.dir, { recursive: true, force: true }).catch(() => undefined);
+}
+
+const counts = (sections: PrintSection[], pages: number[]): ChunkCount[] => sections.map((s, i) => ({ id: s.id, kind: s.kind, recto: s.recto, opener: s.opener, pages: pages[i] }));
+
+export interface ChunkedResult {
+  pdf: Uint8Array;
+  pages: number;
+  placement: Placement;
+}
+
+/** Runs `n` jobs `limit` at a time, in index order, calling `settle(i, result)` for each as it finishes. */
+async function pool<T>(n: number, limit: number, job: (i: number) => Promise<T>, settle: (i: number, r: T) => void): Promise<void> {
+  let next = 0;
+  let failed: unknown = null;
+  const worker = async () => {
+    while (!failed) {
+      const i = next++;
+      if (i >= n) return;
+      try {
+        settle(i, await job(i));
+      } catch (e) {
+        failed = failed ?? e;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, n) }, worker));
+  if (failed) throw failed;
+}
+
+/**
+ * Lays the book out chunk by chunk and returns the placement (page counts and positions) only: what the preview and the page estimate use.
+ * Every window is closed again; nothing is printed.
+ */
+export async function layoutPlacement(book: BookBuild, layout: PrintLayout, env: ChunkEnv): Promise<Placement> {
+  const sections = printSections(book);
+  const pages: number[] = new Array(sections.length).fill(0);
+  let done = 0;
+  await pool(
+    sections.length,
+    env.concurrency ?? concurrencyDefault(),
+    async (i) => {
+      const l = await layoutChunk(book, layout, env, sections[i], false);
+      const n = l.pages;
+      await dispose(l);
+      return n;
+    },
+    (i, n) => {
+      pages[i] = n;
+      done++;
+      env.onProgress?.({ done, of: sections.length, pages: pages.reduce((a, b) => a + b, 0) });
+    }
+  );
+  return placeChunks(counts(sections, pages), book.chapters[0]?.id ?? '');
+}
+
+/**
+ * The whole book as one PDF. Chunks are laid out up to `concurrency` at a time and printed in order as soon as every chunk before them
+ * is known (so their folios are known); a chunk that must open on a left-hand page is laid out again with its padding page.
+ */
+export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env: ChunkEnv): Promise<ChunkedResult> {
+  const sections = printSections(book);
+  const n = sections.length;
+  const limit = env.concurrency ?? concurrencyDefault();
+  const firstBody = book.chapters[0]?.id ?? '';
+  const heads = postLayoutConfig(book).heads;
+  const trim = trimByKey(layout.trimKey);
+  const laid: (Laid | null)[] = new Array(n).fill(null);
+  const pageCount: number[] = new Array(n).fill(0);
+  const known: boolean[] = new Array(n).fill(false);
+  const pdfs: (Uint8Array | null)[] = new Array(n).fill(null);
+  const placed: (PlacedChunk | null)[] = new Array(n).fill(null);
+  const tocIdx = sections.findIndex((s) => s.kind === 'toc');
+  let doneCount = 0;
+  const pagesSoFar = () => pageCount.reduce((a, b) => a + b, 0);
+  const closeAll = async () => {
+    await Promise.all(laid.map((l, i) => (l ? ((laid[i] = null), dispose(l)) : undefined)));
+  };
+
+  try {
+    // phase 1: lay every chunk out; the Contents page is laid out again at the end, once its numbers are known
+    let failure: unknown = null;
+    const inFlightCap = limit + 4; // laid-out windows kept open waiting for their turn to print
+    let waiters: (() => void)[] = [];
+    let printedUpTo = 0; // chunks [0, printedUpTo) are printed
+    const wake = () => {
+      const w = waiters;
+      waiters = [];
+      w.forEach((f) => f());
+    };
+    const layoutWorker = async (i: number) => {
+      while (i > printedUpTo + inFlightCap && !failure) await new Promise<void>((r) => waiters.push(r));
+      if (failure) return;
+      const l = await layoutChunk(book, layout, env, sections[i], false);
+      pageCount[i] = l.pages;
+      known[i] = true;
+      doneCount++;
+      env.onProgress?.({ done: doneCount, of: n, pages: pagesSoFar() });
+      if (i === tocIdx) await dispose(l);
+      else laid[i] = l;
+      wake();
+    };
+    let nextLayout = 0;
+    const workers = Array.from({ length: Math.min(limit, n) }, async () => {
+      try {
+        while (!failure) {
+          const i = nextLayout++;
+          if (i >= n) return;
+          await layoutWorker(i);
+        }
+      } catch (e) {
+        failure = failure ?? e;
+        wake();
+      }
+    });
+    // phase 2 (concurrent): print in order as soon as a chunk and everything before it is known
+    let pos = 0;
+    const printer = (async () => {
+      for (let i = 0; i < n; i++) {
+        while (!known[i] && !failure) await new Promise<void>((r) => waiters.push(r));
+        if (failure) throw failure;
+        if (env.signal?.aborted) throw new Error('cancelled');
+        const p = placeNext({ id: sections[i].id, kind: sections[i].kind, recto: sections[i].recto, opener: sections[i].opener, pages: pageCount[i] }, pos);
+        placed[i] = p;
+        pos = p.start + p.pages;
+        if (i === tocIdx) {
+          printedUpTo = i + 1; // printed at the end
+          wake();
+          continue;
+        }
+        let l = laid[i]!;
+        if (p.verso) {
+          // opens on a left-hand page: laid out again with a padding page so its margins mirror
+          await dispose(l);
+          laid[i] = null;
+          l = await layoutChunk(book, layout, env, sections[i], true);
+          laid[i] = l;
+          pageCount[i] = l.pages;
+        }
+        pdfs[i] = await printChunk(l, p, p.verso ? 1 : 0, null);
+        await dispose(l);
+        laid[i] = null;
+        printedUpTo = i + 1;
+        wake();
+      }
+    })();
+    await Promise.all([printer.catch((e) => { failure = failure ?? e; wake(); throw e; }), ...workers]);
+    if (failure) throw failure;
+    // the Contents page, with every number known
+    const all = placeChunks(counts(sections, pageCount), firstBody);
+    if (tocIdx >= 0) {
+      const p = all.chunks[tocIdx];
+      const l = await layoutChunk(book, layout, env, sections[tocIdx], p.verso);
+      try {
+        pdfs[tocIdx] = await printChunk(l, p, p.verso ? 1 : 0, all);
+      } finally {
+        await dispose(l);
+      }
+    }
+    // every chunk's labels were worked out as it was printed, from the pages before it, which is what `all` holds too
+    const merged = await PDFDocument.create();
+    const blankSize: [number, number] = [trim.width * 72, trim.height * 72];
+    for (let i = 0; i < n; i++) {
+      const p = all.chunks[i];
+      if (p.blankBefore) merged.addPage(blankSize);
+      const doc = await PDFDocument.load(pdfs[i]!);
+      const take = doc.getPageIndices().slice(p.verso ? 1 : 0, (p.verso ? 1 : 0) + p.pages);
+      for (const page of await merged.copyPages(doc, take)) merged.addPage(page);
+    }
+    return { pdf: await merged.save({ useObjectStreams: true }), pages: all.total, placement: all };
+
+    /** Writes the chunk's folios, heads and Contents numbers, and prints it. `all` is the whole placement (Contents only); otherwise the prefix is enough. */
+    async function printChunk(l: Laid, p: PlacedChunk, lead: number, whole: Placement | null): Promise<Uint8Array> {
+      // folios need only the pages before the chunk and where the first chapter falls
+      const prefix: Placement = whole ?? prefixPlacement(p);
+      const lab = labelsFor(p, prefix, heads);
+      await l.win.webContents.executeJavaScript(`window.__cadrelWriteApplyChunk(${JSON.stringify({ lead, labels: lab.labels, heads: lab.heads, toc: lab.toc })})`);
+      const buf = await l.win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
+      return new Uint8Array(buf);
+    }
+    /** What is known when chunk `p` is printed: the chunks up to it, and the first chapter if it is at or before it. */
+    function prefixPlacement(p: PlacedChunk): Placement {
+      const chunks = placed.filter((x): x is PlacedChunk => !!x);
+      const first = chunks.find((c) => c.id === firstBody);
+      return { chunks, total: p.start + p.pages, firstBody: first ? first.start : -1 };
+    }
+  } finally {
+    await closeAll();
+  }
+}

@@ -443,3 +443,11 @@ describe.skipIf(!haveEnv)('an uploaded font in the real print layout', () => {
     }
   }, 300_000);
 });
+
+describe.skipIf(!haveEnv || !process.env.PERF_400K)('baseline: a 400k-word book', () => {
+  it('lays out and prints', async () => {
+    const t0 = Date.now();
+    const m = await render(() => undefined, manuscript(70, 90));
+    console.log(`[perf400k] ${m.meta.pages} pages, ${m.meta.passes} pass(es), harness ${m.meta.ms} ms, wall ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  }, 1_800_000);
+});

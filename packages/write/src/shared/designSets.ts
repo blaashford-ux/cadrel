@@ -8,7 +8,7 @@ import type { BookDetails } from './export/model';
 
 /** Fields that are each edition's or book's own, not part of a look. */
 const NOT_LOOK = new Set([
-  'export.outputDir', 'export.outputs.epub', 'export.outputs.pdf', 'export.outputs.docx', 'export.excludedChapters', 'export.smartQuotes',
+  'export.outputDir', 'export.outputs.epub', 'export.outputs.pdf', 'export.outputs.docx', 'export.excludedChapters', 'export.chapterOverrides', 'export.printTweaks', 'export.pdf.bleed', 'export.smartQuotes',
   'export.epub.language', 'export.epub.description', 'export.epub.coverImage',
   'export.pdf.trim', 'export.pdf.gutter', 'export.pdf.outerMargin', 'export.pdf.topMargin', 'export.pdf.bottomMargin', 'export.pdf.rectoStarts',
   'export.pdf.pageNumbers', 'export.pdf.runningHead', 'export.docx.trim'

@@ -52,12 +52,44 @@ export interface CopyrightDetails {
   extraLines: string[];
 }
 
+export interface ChapterOverride {
+  /** The chapter's title exactly as written. */
+  title: string;
+  /** A picture from Art (`art:<id>`) above this chapter's heading, instead of the book's. */
+  image?: string;
+  noDropCap?: boolean;
+  /** `recto`: open on a right-hand page; `next`: open on the next page, either side. Empty follows the book. */
+  start?: '' | 'recto' | 'next';
+  hideFromContents?: boolean;
+  noRunningHead?: boolean;
+}
+
+export const TWEAK_KINDS = ['tighten', 'loosen', 'keepNext', 'breakBefore', 'extraLine'] as const;
+export type TweakKind = (typeof TWEAK_KINDS)[number];
+
+export interface PrintTweak {
+  id: string;
+  kind: TweakKind;
+  /** Which print edition (an edition id), or empty for every print edition. */
+  edition: string;
+  /** The chapter's title when the tweak was made. */
+  chapter: string;
+  /** The paragraph: how it began, the end of the one before it, and a hash of its whole text. A paragraph that no longer hashes the same is stale. */
+  quote: string;
+  before: string;
+  hash: string;
+}
+
 export interface ExportSettings {
   /** Relative to the manuscript's folder, or absolute. */
   outputDir: string;
   outputs: { epub: boolean; pdf: boolean; docx: boolean };
   /** Chapter titles (exactly as written) left out of the export. */
   excludedChapters: string[];
+  /** Print-only exceptions for single chapters, by chapter title (as `excludedChapters`). */
+  chapterOverrides: ChapterOverride[];
+  /** Fixes applied to single paragraphs in the print layout, anchored to the text so the Markdown stays clean. */
+  printTweaks: PrintTweak[];
   chapterHeading: ChapterHeadingStyle;
   smartQuotes: SmartQuotes;
   sceneBreak: string;
@@ -99,6 +131,17 @@ export interface ExportSettings {
     headingFont: string;
     /** A drop cap on the first paragraph of each chapter. */
     dropCaps: boolean;
+    /** Break long words with hyphens (Liang patterns for the book's language), never more than two lines in a row. */
+    hyphenate: boolean;
+    /** The fewest lines of a paragraph left alone at the top (widows) or foot (orphans) of a page. */
+    widows: number;
+    orphans: number;
+    /** Footnotes at the foot of the page, or gathered at the end of each chapter (the safe choice for footnote-heavy books). */
+    footnotes: 'page' | 'endnotes';
+    /** An interior printed in black and white: pictures are converted to greyscale. */
+    colour: 'bw' | 'colour';
+    /** Full-bleed pictures run 0.125 in past the trim. Only for an edition printed with bleed. */
+    bleed: boolean;
   };
   docx: {
     trim: string;
@@ -137,6 +180,8 @@ export function defaultExportSettings(): ExportSettings {
     outputDir: 'Exports',
     outputs: { epub: true, pdf: true, docx: false },
     excludedChapters: [],
+    chapterOverrides: [],
+    printTweaks: [],
     chapterHeading: 'verbatim',
     smartQuotes: 'auto',
     sceneBreak: '•  •  •',
@@ -157,7 +202,13 @@ export function defaultExportSettings(): ExportSettings {
       bodyAlign: 'justify',
       font: DEFAULT_FONT,
       headingFont: '',
-      dropCaps: false
+      dropCaps: false,
+      hyphenate: false,
+      widows: 2,
+      orphans: 2,
+      footnotes: 'page',
+      colour: 'bw',
+      bleed: false
     },
     docx: { trim: DEFAULT_TRIM, paragraphStyle: 'blockGap', bodyAlign: 'justify', fontSize: 11 }
   };
@@ -295,6 +346,8 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
       excludedChapters: Array.isArray(ex.excludedChapters)
         ? ex.excludedChapters.filter((x): x is string => typeof x === 'string').slice(0, 1000)
         : [],
+      chapterOverrides: sanitizeOverrides(ex.chapterOverrides),
+      printTweaks: sanitizeTweaks(ex.printTweaks),
       chapterHeading: oneOf(ex.chapterHeading, HEADING_STYLES, e.chapterHeading),
       design: sanitizeDesign(ex.design),
       smartQuotes: oneOf(ex.smartQuotes, ['auto', 'always', 'never'] as const, e.smartQuotes),
@@ -325,7 +378,13 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         bodyAlign: oneOf(pd.bodyAlign, BODY_ALIGNS, e.pdf.bodyAlign),
         font: cleanFamily(pd.font, e.pdf.font),
         headingFont: cleanFamily(pd.headingFont, ''),
-        dropCaps: bool(pd.dropCaps, e.pdf.dropCaps)
+        dropCaps: bool(pd.dropCaps, e.pdf.dropCaps),
+        hyphenate: bool(pd.hyphenate, e.pdf.hyphenate),
+        widows: Math.round(num(pd.widows, e.pdf.widows, 1, 4)),
+        orphans: Math.round(num(pd.orphans, e.pdf.orphans, 1, 4)),
+        footnotes: oneOf(pd.footnotes, ['page', 'endnotes'] as const, e.pdf.footnotes),
+        colour: oneOf(pd.colour, ['bw', 'colour'] as const, e.pdf.colour),
+        bleed: bool(pd.bleed, e.pdf.bleed)
       },
       docx: {
         trim: str(dx.trim, e.docx.trim, 20) || e.docx.trim,
@@ -335,4 +394,42 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
       }
     }
   };
+}
+
+const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.slice(0, max) : '');
+
+function sanitizeOverrides(raw: unknown): ChapterOverride[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ChapterOverride[] = [];
+  const seen = new Set<string>();
+  for (const r of raw.slice(0, 1000)) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    const title = text(o.title, 300);
+    if (!title || seen.has(title)) continue;
+    seen.add(title);
+    const c: ChapterOverride = { title };
+    if (text(o.image, 200).startsWith('art:')) c.image = text(o.image, 200);
+    if (o.noDropCap === true) c.noDropCap = true;
+    if (o.start === 'recto' || o.start === 'next') c.start = o.start;
+    if (o.hideFromContents === true) c.hideFromContents = true;
+    if (o.noRunningHead === true) c.noRunningHead = true;
+    out.push(c);
+  }
+  return out;
+}
+
+function sanitizeTweaks(raw: unknown): PrintTweak[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PrintTweak[] = [];
+  for (const r of raw.slice(0, 2000)) {
+    if (!r || typeof r !== 'object') continue;
+    const o = r as Record<string, unknown>;
+    const kind = (TWEAK_KINDS as readonly unknown[]).includes(o.kind) ? (o.kind as TweakKind) : null;
+    const id = text(o.id, 80);
+    const hash = text(o.hash, 64);
+    if (!kind || !id || !hash) continue;
+    out.push({ id, kind, edition: text(o.edition, 80), chapter: text(o.chapter, 300), quote: text(o.quote, 200), before: text(o.before, 100), hash });
+  }
+  return out;
 }
