@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { designFrom, type DesignSet } from '../shared/designSets';
 import { EDITION_KINDS, EDITION_TEMPLATES, EDITION_TEMPLATES as TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../shared/export/editions';
 import type { BookDetails } from '../shared/export/model';
-import type { FormatProfile, ProfilePlan } from '../shared/formatProfiles';
+import { profileInputFromBook, type FormatProfile, type ProfilePlan } from '../shared/formatProfiles';
+import { ProfileThumb } from './ProfileThumb';
 import { Field, Select, Toggle } from './formParts';
 import { TRIM_OPTIONS } from './exportForms';
 
@@ -276,6 +277,8 @@ export const NO_SESSION: FormatAsSession = { open: false, done: null };
 
 export function FormatAs({
   file,
+  current,
+  bookSetup,
   designs,
   saveFirst,
   locked,
@@ -287,6 +290,10 @@ export function FormatAs({
   session: FormatAsSession;
   setSession(s: FormatAsSession): void;
   file: string;
+  /** The Book's details as they look now, for the pictures. */
+  current: BookDetails;
+  /** The Book's design, matter links and editions, for saving them as a profile. */
+  bookSetup: { design: string | null; front: string | null; back: string | null; editions: Edition[] };
   designs: DesignSet[];
   saveFirst(): Promise<void>;
   locked: boolean;
@@ -303,6 +310,12 @@ export function FormatAs({
   const [replace, setReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const reload = async (pick?: string) => {
+    const list = await api.listFormatProfiles!();
+    setProfiles(list);
+    setChosen((c) => pick ?? (list.some((p) => p.id === c) ? c : list[0]?.id ?? ''));
+  };
   useEffect(() => {
     if (!open || !api.listFormatProfiles) return;
     let live = true;
@@ -364,6 +377,56 @@ export function FormatAs({
               Close
             </button>
           </div>
+          <div className="profile-strip" role="group" aria-label="Profiles">
+            {profiles.map((p) => (
+              <button key={p.id} type="button" className="profile-card" aria-pressed={p.id === chosen} aria-label={`Use ${p.name}`} onClick={() => (setChosen(p.id), setDone(null))}>
+                <ProfileThumb file={file} details={current} profile={p} designs={designs} />
+                {p.name}
+              </button>
+            ))}
+          </div>
+          {canManage && profile && (
+            <div className="profile-manage">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(async () => reload((await api.saveFormatProfile!({ name: `${profile.name} copy`, design: profile.design, front: profile.front, back: profile.back, editions: profile.editions })).id))}
+              >
+                Duplicate
+              </button>
+              {!profile.builtin && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const name = window.prompt('Rename the profile', profile.name)?.trim();
+                      if (name && name !== profile.name) void run(async () => reload((await api.saveFormatProfile!({ id: profile.id, name })).id));
+                    }}
+                  >
+                    Rename
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    title="Books that used it keep the sets it linked"
+                    onClick={() => window.confirm(`Delete the profile “${profile.name}”? Books already formatted with it keep their settings.`) && void run(async () => (await api.deleteFormatProfile!(profile.id), await reload()))}
+                  >
+                    Delete
+                  </button>
+                </>
+              )}
+              <input aria-label="New profile name" placeholder="Name for a new profile" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              <button
+                type="button"
+                disabled={busy || !newName.trim()}
+                title="Saves this Book’s look, matter and editions as a profile other Books can use"
+                onClick={() => void run(async () => (await reload((await api.saveFormatProfile!(profileInputFromBook(newName.trim(), bookSetup))).id), setNewName('')))}
+              >
+                Save this Book’s setup as a profile
+              </button>
+            </div>
+          )}
           {plan && !done && (
             <div aria-live="polite">
               {nothing ? (

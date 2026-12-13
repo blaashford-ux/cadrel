@@ -32,6 +32,8 @@ const resolved = (file: string): BookDetails => {
   const inherited = applyMatter(applyOverrides(base(), linkedDesign(designs[file] ?? { design: null }, designSets)), b.matter, sets);
   return { ...applyOverrides(inherited, b.own), title: b.title };
 };
+let fresh = false;
+const savedProfiles: import('../shared/formatProfiles').FormatProfile[] = [];
 const bridge = {
   getProjectsConfig: vi.fn(async () => ({ root: '/root' })),
   matterBooks: vi.fn(async (dir: string) => Object.entries(books).filter(([f]) => f.startsWith(dir + '/')).map(([file, b]) => ({ file, rel: file.slice(dir.length + 1), title: b.title, matter: b.matter, design: designs[file] }))),
@@ -52,7 +54,7 @@ const bridge = {
   }),
   saveEditions: vi.fn(async (file: string, e: Edition[]) => void (savedEditions[file] = e)),
   formatCaps: vi.fn(async () => caps),
-  listFormatProfiles: vi.fn(async () => [...STARTER_PROFILES]),
+  listFormatProfiles: vi.fn(async () => [...STARTER_PROFILES, ...savedProfiles]),
   defaultFormatProfile: vi.fn(async () => STARTER_PROFILES[3]),
   setDefaultFormatProfile: vi.fn(async () => undefined),
   planFormatProfile: vi.fn(async (file: string, id: string) => {
@@ -68,6 +70,16 @@ const bridge = {
     return { plan, undo: 'u1' };
   }),
   undoFormat: vi.fn(async () => true),
+  saveFormatProfile: vi.fn(async (input: { name?: string }) => {
+    const p = { id: `mine${savedProfiles.length + 1}`, name: input.name ?? 'x', design: null, front: null, back: null, editions: [] as string[], updated: '' };
+    savedProfiles.push(p);
+    return p;
+  }),
+  deleteFormatProfile: vi.fn(async () => undefined),
+  firstFormatVisit: vi.fn(async () => {
+    fresh = false;
+    return { profile: 'Classic', undo: 'first1' };
+  }),
   listMatterSets: vi.fn(async () => sets),
   saveMatterSet: vi.fn(async (input: { id?: string; kind?: MatterKind; name?: string; overrides?: Overrides }) => {
     const cur = sets.find((s) => s.id === input.id);
@@ -95,7 +107,7 @@ const bridge = {
       editions: savedEditions[file] ?? editionsFromOutputs(resolved(file).export, ''),
       editionsSaved: !!savedEditions[file],
       overrides: Object.keys(b.own),
-      exists: true,
+      exists: !fresh,
       damaged: false,
       matter: b.matter
     };
@@ -144,6 +156,8 @@ beforeEach(() => {
   };
   designSets = [{ id: 'pulp', name: 'Pulp', overrides: { ...designFrom(base()), 'export.sceneBreak': '* * *' }, updated: '' }];
   designs = {};
+  fresh = false;
+  savedProfiles.length = 0;
   savedEditions = {};
   caps = { edit: true, export: true, design: true };
   (window as unknown as { cadrelWrite: unknown }).cadrelWrite = bridge;
@@ -373,6 +387,36 @@ describe('Format page', () => {
     await waitFor(() => !!button('Make it this Series’ default'), 'the button');
     await click(button('Make it this Series’ default'));
     expect(bridge.setDefaultFormatProfile).toHaveBeenCalledWith(ONE, 'starter-classic');
+  });
+
+  it('sets a Book with no settings up with its default profile on the first visit, and offers to undo it', async () => {
+    fresh = true;
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await waitFor(() => host.textContent!.includes('Set up with the Classic profile'), 'the first-visit notice');
+    expect(bridge.firstFormatVisit).toHaveBeenCalledWith(ONE);
+    await click(button('Undo'));
+    expect(bridge.undoFormat).toHaveBeenCalledWith(ONE, 'first1');
+  });
+
+  it('saves the Book’s setup as a profile, duplicates one, and lets the owner of a profile delete it', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(button('Format as…'));
+    await waitFor(() => !!host.querySelector('.profile-card'), 'the profile cards');
+    expect(host.querySelectorAll('.profile-card').length).toBe(STARTER_PROFILES.length);
+    const name = host.querySelector<HTMLInputElement>('input[aria-label="New profile name"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(name, 'My setup');
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click(button('Save this Book’s setup as a profile'));
+    expect(bridge.saveFormatProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'My setup', editions: expect.any(Array) }));
+    await waitFor(() => !!button('Delete'), 'Delete, now that your own profile is chosen');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await click(button('Delete'));
+    expect(bridge.deleteFormatProfile).toHaveBeenCalledWith('mine1');
+    await waitFor(() => !!button('Duplicate'), 'a shipped profile is chosen again');
+    await click(button('Duplicate'));
+    expect(bridge.saveFormatProfile).toHaveBeenCalledWith(expect.objectContaining({ name: expect.stringContaining('copy') }));
   });
 
   it('says what each kind of matter adds', () => {

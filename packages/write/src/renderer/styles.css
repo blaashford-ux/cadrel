@@ -924,3 +924,10 @@ details.more > summary { cursor: pointer; font-size: 12px; font-weight: 600; opa
 details.more[open] > summary { margin-bottom: 8px; }
 /* a button that reads as a link: the fix beside a problem */
 button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent, #3b6fd4); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; }
+
+/* Format as…: a profile's picture and the strip that holds them */
+.profile-strip { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+.profile-card { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 1px solid var(--border, #bbb4); border-radius: 6px; background: none; cursor: pointer; font: inherit; font-size: 12px; }
+.profile-card[aria-pressed="true"] { border-color: var(--accent, #6b5bd6); box-shadow: 0 0 0 1px var(--accent, #6b5bd6); }
+.profile-thumb { width: 90px; height: 120px; overflow: hidden; background: #fffdf8; border-radius: 3px; display: block; }
+.profile-manage { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }

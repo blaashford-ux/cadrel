@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DESIGN_PATHS, sanitizeDesignSets } from './designSets';
-import { EDITION_TEMPLATES, editionsFromOutputs } from './export/editions';
+import { editionFromTemplate, EDITION_TEMPLATES, editionsFromOutputs } from './export/editions';
 import { defaultExportSettings } from './export/model';
-import { allProfiles, FALLBACK_PROFILE, findByName, planChangesAnything, planProfile, sanitizeProfiles, STARTER_DESIGNS, STARTER_PROFILES, upsertProfile, type FormatProfile } from './formatProfiles';
+import { allProfiles, FALLBACK_PROFILE, findByName, planChangesAnything, planProfile, profileInputFromBook, sanitizeProfiles, STARTER_DESIGNS, STARTER_PROFILES, upsertProfile, type FormatProfile } from './formatProfiles';
 
 const book = (over: Partial<Parameters<typeof planProfile>[1]> = {}) => ({ design: { design: null }, matter: { front: null, back: null }, editions: editionsFromOutputs({ ...defaultExportSettings(), outputs: { epub: true, pdf: true, docx: false } }), own: [] as string[], ...over });
 const sets = { design: STARTER_DESIGNS, matter: [] };
@@ -73,5 +73,13 @@ describe('matching names', () => {
     expect(findByName(items, 'pu', 'profile').id).toBe('c');
     expect(() => findByName(items, 'lit', 'profile')).toThrow(/More than one profile.*LitRPG.*Literary/);
     expect(() => findByName(items, 'zzz', 'profile')).toThrow(/no profile “zzz”.*Pulp/);
+  });
+});
+
+describe('a profile from a Book', () => {
+  it('takes its design, matter and one template per kind of edition', () => {
+    const ed = (id: string) => editionFromTemplate(EDITION_TEMPLATES.find((t) => t.id === id)!, []);
+    const input = profileInputFromBook('Mine', { design: 'starter-pulp', front: null, back: 'b1', editions: [ed('kindle'), ed('pb-6x9'), { ...ed('pb-6x9'), id: 'x', name: 'Again' }] });
+    expect(input).toEqual({ name: 'Mine', design: 'starter-pulp', front: null, back: 'b1', editions: ['kindle', 'pb-6x9'] });
   });
 });

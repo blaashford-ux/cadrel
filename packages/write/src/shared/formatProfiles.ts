@@ -208,7 +208,7 @@ export interface ProfilePlan {
   missing: string[];
 }
 
-const sameEdition = (e: Edition, t: EditionTemplate) => e.kind === t.kind && e.channel === t.channel && (e.trim || '') === (t.trim || '');
+export const sameEdition = (e: Edition, t: EditionTemplate) => e.kind === t.kind && e.channel === t.channel && (e.trim || '') === (t.trim || '');
 
 export function planProfile(
   p: FormatProfile,
@@ -256,3 +256,13 @@ export const planChangesAnything = (plan: ProfilePlan): boolean => plan.links.le
 
 /** Matter fields a link change drops from the Book (so the set shows through): the same list `matter:link` uses. */
 export const matterFieldsFor = (kind: 'front' | 'back'): readonly string[] => MATTER_PATHS[kind];
+
+/** The profile a Book's own setup makes: its design, matter links, and the template each edition was made from (one per template). */
+export function profileInputFromBook(name: string, book: { design: string | null; front: string | null; back: string | null; editions: readonly Edition[] }, templates: readonly EditionTemplate[] = EDITION_TEMPLATES) {
+  const ids: string[] = [];
+  for (const e of book.editions) {
+    const t = templates.find((x) => sameEdition(e, x));
+    if (t && !ids.includes(t.id)) ids.push(t.id);
+  }
+  return { name, design: book.design, front: book.front, back: book.back, editions: ids };
+}
