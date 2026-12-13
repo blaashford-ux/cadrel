@@ -36,6 +36,11 @@ export interface Project {
   workflowId: string | null;
   /** The key of the stage it is in, in `workflowId`'s workflow. Changed only by `setProjectStage`, which the app gates. */
   stage: string | null;
+  /**
+   * Confidential (docs/PERMISSIONS.md §2): the assistant is off on it and everything under it, so none of its tasks is ever queued for the assistant.
+   * Absent means not confidential.
+   */
+  confidential?: true;
   createdAt: string;
   updatedAt: string;
 }
@@ -197,6 +202,18 @@ export function updateProject(t: ProjectTree, id: string, change: { name?: strin
  * Puts a project in another stage of its own workflow. The tree does not know the workflow, so the caller has already checked that the
  * stage exists and that the move is allowed (the gates); this only refuses a project that has no workflow.
  */
+/** Marks a project confidential or not. The assistant is off on a confidential project and everything under it. */
+export function setProjectConfidential(t: ProjectTree, id: string, on: boolean, now = new Date().toISOString()): ProjectTree {
+  if (!t.projects.some((p) => p.id === id)) throw new ProjectError('There is no such project.');
+  return { ...t, projects: t.projects.map((p) => (p.id !== id ? p : (({ confidential: _c, ...rest }) => ({ ...rest, ...(on ? { confidential: true as const } : {}), updatedAt: now }))(p))) };
+}
+/** Whether the project or anything above it is confidential. */
+export function isConfidential(t: ProjectTree, id: string): boolean {
+  const byId = new Map(t.projects.map((p) => [p.id, p]));
+  for (let p = byId.get(id), n = 0; p && n < 100; p = p.parentId ? byId.get(p.parentId) : undefined, n++) if (p.confidential) return true;
+  return false;
+}
+
 export function setProjectStage(t: ProjectTree, id: string, stage: string, now?: string): ProjectTree {
   const p = need(t, id);
   if (!p.workflowId) fail(`"${p.name}" has no workflow yet.`);
@@ -349,6 +366,7 @@ export function sanitizeTree(raw: unknown): ProjectTree {
       order: Number.isFinite(p.order) ? (p.order as number) : 0,
       workflowId: isStr(p.workflowId) ? p.workflowId : null,
       stage: isStr(p.workflowId) && cleanStageKey(p.stage) ? (p.stage as string) : null,
+      ...(p.confidential === true ? { confidential: true as const } : {}),
       createdAt: isStr(p.createdAt) ? p.createdAt : now,
       updatedAt: isStr(p.updatedAt) ? p.updatedAt : isStr(p.createdAt) ? p.createdAt : now
     });

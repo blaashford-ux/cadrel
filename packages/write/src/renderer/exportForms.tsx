@@ -23,14 +23,23 @@ export interface ExportFormProps {
   template?: boolean;
 }
 
+export interface OutputsFormProps extends ExportFormProps {
+  /** Only these outputs (Format splits the ebook from print and Word). */
+  only?: OutputKind[];
+  /** The section's heading (default "Outputs"). */
+  heading?: string;
+  /** The cover is chosen elsewhere on the page. */
+  noCover?: boolean;
+}
+
 /** The output checkboxes, each with its own variables. */
-export function OutputsForm({ details, edit, template }: ExportFormProps) {
+export function OutputsForm({ details, edit, template, only, heading, noCover }: OutputsFormProps) {
   const e = details.export;
   const toggleOutput = (k: OutputKind, on: boolean) => edit((d) => void (d.export.outputs[k] = on));
   return (
             <section>
-              <h4>Outputs</h4>
-              {KINDS.map((k) => (
+              <h4>{heading ?? 'Outputs'}</h4>
+              {KINDS.filter((k) => !only || only.includes(k)).map((k) => (
                 <div key={k} className="output-block">
                   <Toggle label={OUTPUT_LABELS[k]} path={`export.outputs.${k}`} checked={e.outputs[k]} onChange={(v) => toggleOutput(k, v)} />
                   {e.outputs[k] && k === 'epub' && (
@@ -64,7 +73,7 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                         <NumberField label="Font size" unit="pt" min={8} max={20} step={0.5} value={e.epub.fontSize} path="export.epub.fontSize" onChange={(v) => edit((d) => void (d.export.epub.fontSize = v))} />
                         <Toggle label="Drop cap on the first paragraph of each chapter" checked={e.epub.dropCaps} path="export.epub.dropCaps" onChange={(v) => edit((d) => void (d.export.epub.dropCaps = v))} />
                       </div>
-                      {!template && (
+                      {!template && !noCover && (
                       <div className="field">
                         <span className="field-label">Cover image (optional, JPEG or PNG)</span>
                         <div className="inline">

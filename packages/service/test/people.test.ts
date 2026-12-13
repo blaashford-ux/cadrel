@@ -44,6 +44,7 @@ describe('who may use the people and roles operations', () => {
     expect(await denied(me.grant({ subject: { kind: 'person', id: target.id }, roleId: 'role_guest', scope: STUDIO })), 'grant').toBe(!has('roles.manage'));
     expect(await denied(me.explainAccess(target.id, 'catalogue.read')), 'explain').toBe(!has('roles.manage'));
     expect(await denied(me.capabilityReview()), 'review').toBe(!has('roles.manage'));
+    expect(await denied(me.audit()), 'audit').toBe(!has('audit.read'));
   });
 
   it('a person with no assignment, or a deactivated one, can do nothing', async () => {
@@ -222,5 +223,28 @@ describe('the Studio’s security policy', () => {
     expect(await refused(ana.assistant.check())).toBe('denied'); // the Owner too: it is the Studio's rule, not a role's
     await ana.policy.set({ assistantEnabled: true });
     expect(await refused(editor.assistant.note('edit_raise', 'claude-ai', 'pass1'))).toBe('ok');
+  });
+});
+
+describe('the audit log (People & access → Audit)', () => {
+  it('lists what was done, newest first, narrowed by who, what and the record, a page at a time', async () => {
+    const { ana } = await studio();
+    const bo = await ana.people.create({ name: 'Bo' });
+    await ana.people.update(bo.id, { name: 'Bo Lind' });
+    await ana.people.createTeam('Editors');
+    const all = await ana.people.audit();
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    expect(all.map((r) => r.id)).toEqual([...all.map((r) => r.id)].sort((a, b) => b - a));
+    expect(all[0]!.action).toMatch(/team/);
+    const aboutBo = await ana.people.audit({ target: bo.id });
+    expect(aboutBo.map((r) => r.action)).toEqual(['people.person.update', 'people.person.create']);
+    expect(aboutBo[0]!.detail).toMatchObject({ to: { name: 'Bo Lind' } });
+    expect((await ana.people.audit({ action: 'people.person.' })).every((r) => r.action.startsWith('people.person.'))).toBe(true);
+    expect((await ana.people.audit({ actor: 'nobody' }))).toEqual([]);
+    const first = await ana.people.audit({ limit: 1 });
+    const next = await ana.people.audit({ limit: 1, before: first[0]!.id });
+    expect(next[0]!.id).toBeLessThan(first[0]!.id);
+    // A wildcard in the action filter is only a character, not a pattern.
+    expect(await ana.people.audit({ action: '%' })).toEqual([]);
   });
 });

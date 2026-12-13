@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultRole, STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudioPeople } from '../shared/api';
 import { PeopleRoles } from './PeopleRoles';
+import { SecurityPolicy } from './SecurityPolicy';
+import { AuditLog } from './AuditLog';
 import { useStudios } from './useStudios';
 
 const api = window.cadrel.studios;
@@ -19,12 +21,30 @@ const heldRole = (role: string) => {
   }
 };
 
+export const PEOPLE_TABS = ['members', 'invitations', 'access', 'roles', 'teams', 'security', 'audit'] as const;
+export type PeopleTab = (typeof PEOPLE_TABS)[number];
+const TAB_NAMES: Record<PeopleTab, string> = { members: 'Members', invitations: 'Invitations', access: 'Access by series', roles: 'Roles', teams: 'Teams', security: 'Security', audit: 'Audit log' };
+
+/** Another page asks for a tab before it opens this one (the Series overview's "Manage access" opens Access by series). */
+let wanted: PeopleTab | null = null;
+export function openPeople(tab: PeopleTab) {
+  wanted = tab;
+  void window.cadrel.navigate('people');
+}
+
 /**
- * The Studio's people in one place: invite someone (a name and an email, no role), see who has joined, and give each person a role on each
- * project below. An invitation only brings a person in; what they can see is decided here, per project, by the same check the server runs
- * on every request, so a person sees nothing until they have been given something.
+ * People & access (docs/OVERHAUL-PLAN.md section 8): everything about who is in the Studio and what they may do, in one place. Members and their
+ * Studio role; invitations, which can bring someone from outside straight onto a series with an end date; who holds what on each series; the roles
+ * and teams themselves; the security policy; and the audit log of every change. The server checks the same rules on every request.
  */
 export function People() {
+  const [tab, setTab] = useState<PeopleTab>(() => {
+    const t = wanted ?? 'members';
+    wanted = null;
+    return t;
+  });
+  const [mayAudit, setMayAudit] = useState(false);
+  useEffect(() => void window.cadrel.people.state().then((s) => setMayAudit(s.available && s.may.audit), () => undefined), []);
   const studios = useStudios();
   const studio = studios?.studios.find((s) => s.id === studios.activeId) ?? null;
   const [people, setPeople] = useState<StudioPeople | null>(null);
@@ -49,10 +69,19 @@ export function People() {
   }, [people]);
 
   if (!studios || !studio) return <section className="card"><p className="muted">Loading…</p></section>;
+  const tabs = PEOPLE_TABS.filter((t) => t !== 'audit' || mayAudit);
   return (
     <div className="settings people-page">
-      {owns && behind ? <NeedsUpgrade /> : owns ? <Invite studio={studio} people={people} emails={emails} reload={reload} /> : <NoInvites studio={studio} />}
-      <PeopleRoles statuses={statuses} />
+      <div className="subtabs people-tabs" role="tablist" aria-label="People and access">
+        {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>)}
+      </div>
+      {tab === 'members' && <PeopleRoles statuses={statuses} tab="people" />}
+      {tab === 'invitations' && (owns && behind ? <NeedsUpgrade /> : owns ? <Invite studio={studio} people={people} emails={emails} reload={reload} /> : <NoInvites studio={studio} />)}
+      {tab === 'access' && <PeopleRoles tab="access" />}
+      {tab === 'roles' && <PeopleRoles tab="roles" />}
+      {tab === 'teams' && <PeopleRoles tab="teams" />}
+      {tab === 'security' && <SecurityPolicy />}
+      {tab === 'audit' && mayAudit && <AuditLog />}
     </div>
   );
 }
@@ -61,7 +90,7 @@ function NeedsUpgrade() {
   return (
     <section className="card" aria-labelledby="pp-invite">
       <h3 id="pp-invite">Invite people</h3>
-      <p className="muted small">This Studio’s server is older than this version of Cadrel, so it cannot make invitations this way yet. Upgrade it first: <strong>Admin → Studio Manager → Upgrade</strong>. Roles for the people already here can be given below as usual.</p>
+      <p className="muted small">This Studio’s server is older than this version of Cadrel, so it cannot make invitations this way yet. Upgrade it first: <strong>Settings → Server → Upgrade</strong>. Roles for the people already here can be given on the other tabs as usual.</p>
     </section>
   );
 }
@@ -73,7 +102,7 @@ function NoInvites({ studio }: { studio: StudioEntry }) {
       <p className="muted small">
         {studio.role !== 'owner'
           ? 'Only the Studio’s owner can invite people to it.'
-          : 'Invitations need a Studio built in Cloudflare whose records are kept on its server. Build it, and move its records there, in Admin → Studio Manager.'}
+          : 'Invitations need a Studio built in Cloudflare whose records are kept on its server. Build it, and move its records there, in Settings → Server.'}
       </p>
     </section>
   );
@@ -88,6 +117,16 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
   const [note, setNote] = useState<string | null>(null);
   const [made, setMade] = useState<{ link: string; to: string; who: string } | null>(null);
   const [sendNow, setSendNow] = useState(true);
+  const [tier, setTier] = useState<'member' | 'guest'>('member');
+  const [seriesId, setSeriesId] = useState('');
+  const [roleId, setRoleId] = useState('');
+  const [until, setUntil] = useState('');
+  const [series, setSeries] = useState<{ id: string; name: string }[]>([]);
+  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    void window.cadrel.studio.state().then((st) => setSeries(st.tree.projects.filter((p) => !p.parentId && p.status !== 'archived').map((p) => ({ id: p.id, name: p.name }))), () => undefined);
+    void window.cadrel.people.state().then((s) => s.available && setRoles(s.roles.filter((r) => !r.all).map((r) => ({ id: r.id, name: r.name }))), () => undefined);
+  }, [studio.id]);
   const serverMail = !!studio.mailFrom; // the Studio's own server sends the email (turned on in Studio Manager)
 
   const run = async (job: () => Promise<void>) => {
@@ -118,6 +157,13 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
     run(async () => {
       const r = await api.invitePerson(studio.id, { name: name.trim(), email: email.trim(), opens });
       setMade({ link: r.link, to: email.trim(), who: name.trim() });
+      // What they get on the way in: a guest is marked as one, and the role on the series is given now, so it is waiting when they join.
+      const people = window.cadrel.people;
+      if (r.personId && tier === 'guest') await people.updatePerson(r.personId, { kind: 'guest' });
+      if (r.personId && seriesId && roleId) await people.grant({ subject: { kind: 'person', id: r.personId }, roleId, scope: { kind: 'project', id: seriesId }, expiresAt: until ? `${until}T23:59:59.000Z` : null });
+      setSeriesId('');
+      setRoleId('');
+      setUntil('');
       const to = email.trim();
       setName('');
       setEmail('');
@@ -142,7 +188,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
     <section className="card" aria-labelledby="pp-invite">
       <h3 id="pp-invite">Invite people</h3>
       <p className="muted small">
-        An invitation only brings a person in: they see nothing until you give them a role on a project, below. Send the link yourself, or have it written into an email in your own mail app.
+        Anyone can be invited, from inside the organisation or outside it. Say what they get on the way in: a Guest from outside, say, with Editor on one series until a date. They see nothing else. Send the link yourself, or have it written into an email in your own mail app.
       </p>
       <form className="row" onSubmit={(e) => (e.preventDefault(), name.trim() && void create())}>
         <input aria-label="Name" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -151,7 +197,26 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
           <option value="studio">Opens in Cadrel (authors, co-authors)</option>
           <option value="reader">Opens in Cadrel Reader (readers)</option>
         </select>
-        <button type="submit" disabled={busy || !name.trim()}>{serverMail && sendNow && looksLikeEmail(email) ? 'Create and email invitation' : 'Create invitation'}</button>
+        <select aria-label="Studio role" value={tier} onChange={(e) => setTier(e.target.value as 'member' | 'guest')}>
+          <option value="member">Member (part of the Studio)</option>
+          <option value="guest">Guest (from outside, sees only what they are given)</option>
+        </select>
+        {series.length > 0 && roles.length > 0 && (
+          <>
+            <select aria-label="On the series" value={seriesId} onChange={(e) => setSeriesId(e.target.value)}>
+              <option value="">No series yet</option>
+              {series.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {seriesId && (
+              <select aria-label="With the role" value={roleId} onChange={(e) => setRoleId(e.target.value)}>
+                <option value="">with the role…</option>
+                {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            )}
+            {seriesId && <label className="inline small muted">until <input type="date" aria-label="Access ends on" value={until} onChange={(e) => setUntil(e.target.value)} /></label>}
+          </>
+        )}
+        <button type="submit" disabled={busy || !name.trim() || (!!seriesId && !roleId)}>{serverMail && sendNow && looksLikeEmail(email) ? 'Create and email invitation' : 'Create invitation'}</button>
       </form>
       {serverMail && <label className="check small"><input type="checkbox" checked={sendNow} onChange={(e) => setSendNow(e.target.checked)} /> Email it as soon as it is made (from {studio.mailFrom}), to the address above</label>}
       {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}

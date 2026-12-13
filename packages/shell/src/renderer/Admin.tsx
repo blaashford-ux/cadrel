@@ -4,9 +4,7 @@ import { fontService } from '@cadrel/write/src/renderer/fontService';
 import { defaultAppDefaults } from '@cadrel/write/src/shared/appDefaults';
 import { defaultProjectsSettings, templateErrors, type ProjectsConfig } from '@cadrel/write/src/shared/projects';
 import type { AdminView } from '../shared/api';
-import { StudioManager } from './StudioManager';
-import { SecurityPolicy } from './SecurityPolicy';
-import { WorkflowBuilder } from './WorkflowBuilder';
+import { ProductionTemplateEditor } from './Production';
 
 const api = window.cadrel;
 // The template editor is Write's own form; here it gets its fonts from the shell.
@@ -51,9 +49,7 @@ export function Admin() {
 
   return (
     <div className="settings admin">
-      <StudioManager />
-      <SecurityPolicy />
-      <WorkflowBuilder />
+      <ProductionTemplateEditor />
       <section className="card" aria-labelledby="a-templates">
         <h3 id="a-templates">Governed by administrators</h3>
         <p className="muted small">

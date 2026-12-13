@@ -8,7 +8,8 @@ import { promises as fsp } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  NOTES_VERSION, PROJECT_TREE_VERSION, ProjectError, adoptWorkflow, clearWorkflow, setProjectStage, createNote, createProject, deleteNote, deleteProject, editNote, renameTopic, emptyTree, linkRecord, moveProject, projectsFor, relinkRecord,
+  NOTES_VERSION, PROJECT_TREE_VERSION, ProjectError, adoptWorkflow, clearWorkflow, setProjectStage,
+  setProjectConfidential, createNote, createProject, deleteNote, deleteProject, editNote, renameTopic, emptyTree, linkRecord, moveProject, projectsFor, relinkRecord,
   replyToNote, sanitizeNotes, sanitizeTree, setArchived, setNoteStatus, unlinkRecord, updateProject,
   type NewNote, type Note, type NoteStatus, type Project, type ProjectTree
 } from '@cadrel/kernel';
@@ -110,6 +111,11 @@ export class Studio {
   /** Puts a project in another stage of its own workflow. The caller has already checked the move against the workflow's gates. */
   setStage(id: string, stage: string): Promise<void> {
     return this.change((d) => ({ data: { ...d, tree: setProjectStage(d.tree, id, stage) }, result: undefined }));
+  }
+
+  /** Marks a Series (and so its Books) confidential, or not: the assistant never works on what is confidential. The caller checks who may. */
+  setConfidential(id: string, on: boolean): Promise<void> {
+    return this.change((d) => ({ data: { ...d, tree: setProjectConfidential(d.tree, id, on) }, result: undefined }));
   }
 
   /** Gives a project made before workflows existed its workflow, once. A project that has one cannot be given another. */

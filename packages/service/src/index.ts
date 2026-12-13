@@ -8,8 +8,8 @@
  */
 import {
   addContribution, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
-  acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
-  deleteRole, deleteTeam, effectiveCapabilities, explain, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
+  acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, setTaskStatus, addComment, editComment, deleteComment, commentAuthor, listComments, listChecklist, checklistCounts, addCheckItem, setCheckItem, removeCheckItem, checkItemTask, listWatchers, setWatching, listNotifications, unreadCount, markNotificationsRead, taskActivity, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
+  deleteRole, deleteTeam, effectiveCapabilities, explain, listAudit, type AuditFilter, type AuditRow, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
@@ -36,11 +36,32 @@ import {
   answerQuery, getQuery, listQueries, queriesFromNotes, queryCounts, raiseQueries, resolveQuery, withdrawQuery, type NewQuery, type QueryCounts, type QueryFilter, type QueryRecord,
   assignEditor, createPass, getPass, listPasses, movePass, type NewPass, type PassFilter, type PassRecord, type PassState,
   getPolicy, setPolicy, type PolicyChange, type StudioPolicy,
+  ASSISTANT_SKILLS, ASSISTANT_ACTOR, acceptJob, attachInputs, cancelJob, claimJob, digestFor, failJob, getJob, isConfidential, listJobs, listTokens, liveJobOf, logJob, makeToken, queueJob, requeueJob, revokeToken, submitJob, newRecordId,
+  type AssistantJob, type AssistantSkill, type AssistantToken, type Digest, type JobFilter, type NewJob, type Runner,
   bookFinanceMonths, listBookFinance, ownedAsins, publishBookFinance, type BookFinanceSummary, type PublishedMonth,
   briefVersions, createBrief, getBrief, listBriefs, reviseBrief, type BriefFilter, type BriefKind, type BriefRecord, type BriefVersion, type NewBrief,
-  type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type ApprovalState,
-  type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility
+  type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type TaskStatus, type TaskComment, type CheckItem, type NotificationRecord, type TaskActivity, type ApprovalState,
+  type RoleRecord, type Series, type Team, type ScopeKind, type ScopeRef, type WorkflowDraft, type WorkflowRecord, type StageOption, type Stage, type ProjectFacts, type ProjectLevel, type WorkflowUsage, type ProjectTree, type ProjectVisibility,
+  getProductionTemplate, listProductionVersions, saveProductionTemplate, listProjectPlans, getProjectPlan, layoutPlan, phasesWithTasks, planProject, closeMetTasks, derivePhase, stageForPhase, slipDays,
+  proposeReplan, applyReplan, NO_PRODUCTION_FACTS, WorkError, cleanDate, addDays,
+  type ProductionTemplate, type ProjectPlan, type PlanLevel, type PlannedTask, type ProductionFacts, type ReplanProposal, type TaskTrack, type PhaseView, type ProductionPhase
 } from '@cadrel/kernel';
+
+/** Where a Series or Book stands in production (docs/OVERHAUL-PLAN.md section 5). */
+export interface ProductionView {
+  plan: ProjectPlan | null;
+  level: PlanLevel;
+  phases: ProductionPhase[];
+  view: PhaseView;
+  /** Days the open work has slipped past its dates, from a forward pass from today. */
+  slipDays: number;
+  today: string;
+  templateVersion: number;
+  /** The project's own top-level tasks, cancelled ones left out: what each tool's phase checklist lists. */
+  tasks: TaskRecord[];
+  /** For a planned Book: the workflow stage its phase puts it in (docs/OVERHAUL-PLAN.md 5.4). Null for a Series, an unplanned Book, or a phase with no stage. */
+  stage: string | null;
+}
 
 import { PermissionDenied } from './errors';
 export { PermissionDenied };
@@ -300,6 +321,8 @@ export class StudioAs {
       const ctx: PermissionContext = { actor: { personId, teamIds: teamsOf(personId) }, assignments, roles: new Map(roles.map((r) => [r.id, r])), now: this.stamp() };
       return explain(ctx, capability, { path: path?.length ? path : this.studioPath() });
     },
+    /** The audit log, newest first (People & access → Audit). Needs audit.read at the studio; the log itself is never changed here. */
+    audit: async (f?: AuditFilter): Promise<AuditRow[]> => (await this.need('audit.read'), listAudit(this.o.db, f ?? {})),
     /** Every capability the person holds at the studio (or `*`), for the "who can do what" view. */
     effectiveCapabilities: async (personId: string, path?: ScopeRef[]): Promise<string[]> => {
       await this.need('roles.manage');
@@ -370,8 +393,128 @@ export class StudioAs {
     note: async (tool: string, agent: string, target: string): Promise<void> => {
       await this.assistant.check();
       await this.o.db.run('INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', [this.stamp(), this.personId, 'assistant', String(target).slice(0, 200), JSON.stringify({ tool: String(tool).slice(0, 80), agent: String(agent).slice(0, 80) })]);
+    },
+
+    // ---- the assistant as a team member (docs/OVERHAUL-PLAN.md section 6, step 6) ---------------------------------------------------
+    /** The skills a task can be given to the assistant with. */
+    skills: async (): Promise<AssistantSkill[]> => Object.values(ASSISTANT_SKILLS),
+    /** Whether the assistant may work on this project for this person, and if not why: the policy, their role, or a confidential Series. */
+    mayWorkOn: async (projectId: string): Promise<{ ok: true } | { ok: false; reason: string }> => {
+      try {
+        await this.assistantOn(projectId);
+        return { ok: true };
+      } catch (e) {
+        if (e instanceof PermissionDenied || e instanceof Error) return { ok: false, reason: e instanceof PermissionDenied ? e.reason || e.message : e.message };
+        throw e;
+      }
+    },
+    /** The assistant's jobs on the projects this person sees. `ready` lists only what may be claimed now, oldest first. */
+    jobs: async (f?: JobFilter): Promise<AssistantJob[]> => {
+      await this.assistant.check();
+      const reach = await this.reach();
+      const tree = await this.o.projects?.();
+      return (await listJobs(this.o.db, this.ctx(), f ?? {})).filter((j) => (!reach || reach(j.projectId)) && !(f?.ready && tree && isConfidential(tree, j.projectId)));
+    },
+    /** One job; with `inputs` true, the text of the files it reads, when a computer has added them. */
+    job: async (id: string, inputs = false): Promise<AssistantJob | null> => {
+      await this.assistant.check();
+      const j = await getJob(this.o.db, this.ctx(), String(id), !!inputs);
+      const reach = await this.reach();
+      return j && (!reach || reach(j.projectId)) ? j : null;
+    },
+    /**
+     * Gives a task to the assistant: it starts as soon as the task waits on nothing. Whoever may change the task may; the task stays with (or comes to)
+     * them to review what comes back. Refused where the assistant may not work (turned off, their role, a confidential Series).
+     */
+    queue: async (i: NewJob): Promise<AssistantJob> => {
+      const t = await this.mineToChange(String(i?.taskId ?? ''));
+      await this.assistantOn(t.projectId);
+      return queueJob(this.o.db, this.ctx(), i);
+    },
+    /** The files' text, from the computer of the person who gave it the task. */
+    attachInputs: async (id: string, inputs: unknown): Promise<AssistantJob> => {
+      const j = await this.jobToRun(id);
+      if (j.requestedBy !== this.personId) throw new PermissionDenied('assistant.use', 'only the person who gave the assistant the task adds its files');
+      return attachInputs(this.o.db, this.ctx(), j.id, inputs);
+    },
+    /** A runner (Cowork, Duet, Cadrel itself, another AI app) takes a ready job, acting as this person. */
+    claim: async (id: string, runner: Runner): Promise<AssistantJob> => {
+      const j = await this.jobToRun(id);
+      await this.needWork('task.edit', j.projectId);
+      return claimJob(this.o.db, this.ctx(), j.id, runner);
+    },
+    log: async (id: string, text: string): Promise<AssistantJob> => (await this.jobToRun(id), logJob(this.o.db, this.ctx(), String(id), text)),
+    submit: async (id: string, result: unknown): Promise<AssistantJob> => (await this.jobToRun(id), submitJob(this.o.db, this.ctx(), String(id), result)),
+    fail: async (id: string, reason: string): Promise<AssistantJob> => (await this.jobToRun(id), failJob(this.o.db, this.ctx(), String(id), reason)),
+    /** Sends a proposal back with a note, tries a failed job again, or takes back one that stalled: the person who gave it the task, or task.manage. */
+    requeue: async (id: string, note?: string): Promise<AssistantJob> => {
+      const j = await this.jobToRun(id);
+      if (j.requestedBy !== this.personId) await this.needWork('task.manage', j.projectId);
+      return requeueJob(this.o.db, this.ctx(), j.id, note);
+    },
+    /** Takes the proposal: the task is done. The person who reviews it (who gave it the task), or task.manage. The caller writes its files first. */
+    accept: async (id: string): Promise<{ job: AssistantJob; task: TaskRecord }> => {
+      const j = await this.jobToRead(id);
+      if (j.requestedBy !== this.personId) await this.needWork('task.manage', j.projectId);
+      return acceptJob(this.o.db, this.ctx(), j.id);
+    },
+    /** Takes the task back from the assistant. */
+    cancel: async (id: string): Promise<AssistantJob> => {
+      const j = await this.jobToRead(id);
+      if (j.requestedBy !== this.personId) await this.needWork('task.manage', j.projectId);
+      return cancelJob(this.o.db, this.ctx(), j.id);
+    },
+    /** One's own tokens for the remote assistant connector (Claude Duet). The token is shown once. */
+    tokens: async (): Promise<AssistantToken[]> => (await this.assistant.check(), listTokens(this.o.db, this.ctx(), this.personId)),
+    makeToken: async (label: string): Promise<{ token: string; record: AssistantToken }> => (await this.assistant.check(), makeToken(this.o.db, this.ctx(), label)),
+    revokeToken: async (id: string): Promise<void> => revokeToken(this.o.db, this.ctx(), String(id)),
+    /**
+     * The weekly digest, for this person: what was done on the projects they see, what the assistant proposes, what of theirs is late or due. With
+     * `send` it is also put in their Inbox.
+     */
+    digest: async (send = false): Promise<Digest> => {
+      const reach = await this.reach();
+      const tree = await this.o.projects?.();
+      const ids = reach && tree ? tree.projects.map((p) => p.id).filter((p) => reach(p)) : null;
+      const d = await digestFor(this.o.db, this.ctx(), this.personId, ids);
+      if (send) await this.o.db.run('INSERT INTO notification (id, studio_id, person_id, kind, task_id, actor, text, created_at) VALUES (?,?,?,?,?,?,?,?)', [newRecordId(), this.o.studioId, this.personId, 'digest', null, ASSISTANT_ACTOR, d.text, this.stamp()]);
+      return d;
     }
   };
+
+  private async giveAssistant(projectId: string, keys: string[]): Promise<{ queued: number; reason: string | null }> {
+    if (!keys.length) return { queued: 0, reason: null };
+    const may = await this.assistant.mayWorkOn(projectId);
+    if (!may.ok) return { queued: 0, reason: may.reason };
+    const tasks = await listTasks(this.o.db, this.ctx(), { projectId });
+    let queued = 0;
+    for (const t of tasks) {
+      if (!t.templateKey || !keys.includes(t.templateKey) || t.assistant || t.kind !== 'task') continue;
+      await queueJob(this.o.db, this.ctx(), { taskId: t.id });
+      queued++;
+    }
+    return { queued, reason: null };
+  }
+  /** The assistant may work on this project for this person: the policy is on, their role holds assistant.use there, and it is not confidential. */
+  private async assistantOn(projectId: string): Promise<void> {
+    await this.assistant.check();
+    await this.needWork('assistant.use', projectId);
+    const tree = await this.o.projects?.();
+    if (tree && isConfidential(tree, projectId)) throw new PermissionDenied('assistant.use', 'this Series is confidential, so the assistant is off on it');
+  }
+  private async jobToRead(id: string): Promise<AssistantJob> {
+    const j = await getJob(this.o.db, this.ctx(), String(id));
+    const reach = await this.reach();
+    if (!j || (reach && !reach(j.projectId))) throw new Error('That assistant job is not there.');
+    await this.needWork('task.read', j.projectId);
+    return j;
+  }
+  /** A job the assistant may work on for this person now (checked on every step, so turning it off or marking a Series confidential stops it). */
+  private async jobToRun(id: string): Promise<AssistantJob> {
+    const j = await this.jobToRead(id);
+    await this.assistantOn(j.projectId);
+    return j;
+  }
 
   /**
    * Canon, the series' agreed facts (docs/M4-PLAN.md). A series is the top project of a book's path (a book that has no parent is its own series), and
@@ -1224,8 +1367,9 @@ export class StudioAs {
     },
     createTask: async (i: NewTask): Promise<TaskRecord> => {
       await this.mustReach(i?.projectId, 'task.read');
-      await this.needWork(i?.assigneeId && i.assigneeId !== this.personId ? 'task.assign' : 'task.edit', i?.projectId);
-      await this.mustBeAssigned([i?.assigneeId], i.projectId, 'a task');
+      const others = [i?.assigneeId, i?.reviewerId].some((p) => p && p !== this.personId);
+      await this.needWork(others ? 'task.assign' : 'task.edit', i?.projectId);
+      await this.mustBeAssigned([i?.assigneeId, i?.reviewerId], i.projectId, 'a task');
       return createTask(this.o.db, this.ctx(), i);
     },
     updateTask: async (id: string, patch: TaskPatch): Promise<TaskRecord> => {
@@ -1234,8 +1378,166 @@ export class StudioAs {
         if (patch.assigneeId !== this.personId) await this.needWork('task.assign', t.projectId);
         await this.mustBeAssigned([patch.assigneeId], t.projectId, 'a task');
       }
+      if (patch?.reviewerId !== undefined && (patch.reviewerId || null) !== t.reviewerId && patch.reviewerId) {
+        if (patch.reviewerId !== this.personId) await this.needWork('task.assign', t.projectId);
+        await this.mustBeAssigned([patch.reviewerId], t.projectId, 'a task');
+      }
+      // Giving the task to someone while the assistant has it takes it back from the assistant.
+      if (patch?.assigneeId !== undefined && t.assistant && t.assistant.status !== 'submitted') await cancelJob(this.o.db, this.ctx(), t.assistant.jobId);
       return updateTask(this.o.db, this.ctx(), id, patch);
     },
+    /**
+     * Moves a task between the Board's columns. Whoever may change the task may; so may its reviewer while it is In review (to pass it to Done,
+     * or send it back), which is how a review is answered.
+     */
+    setStatus: async (id: string, status: TaskStatus): Promise<TaskRecord> => {
+      const t = await this.taskToRead(id);
+      const reviewing = t.status === 'in_review' && t.reviewerId === this.personId && ['done', 'in_progress', 'todo'].includes(status);
+      if (!reviewing) await this.mineToChange(id);
+      const r = await setTaskStatus(this.o.db, this.ctx(), id, status);
+      // A task closed by hand is no longer the assistant's business.
+      if (r.state !== 'open' && t.assistant) await cancelJob(this.o.db, this.ctx(), t.assistant.jobId);
+      return r.state !== 'open' && t.assistant ? (await getTask(this.o.db, this.ctx(), id))! : r;
+    },
+    /** What the task panel shows beside the task: comments, checklist, watchers and what has happened to it. Anyone who sees the task. */
+    detail: async (id: string): Promise<{ comments: TaskComment[]; checklist: CheckItem[]; watchers: string[]; activity: TaskActivity[] }> => {
+      await this.taskToRead(id);
+      const [comments, checklist, watchers, activity] = await Promise.all([listComments(this.o.db, this.ctx(), id), listChecklist(this.o.db, id), listWatchers(this.o.db, id), taskActivity(this.o.db, id)]);
+      return { comments, checklist, watchers, activity };
+    },
+    /** Checklist progress for many tasks, for the Board's cards. Tasks this person cannot see are left out. */
+    checklists: async (ids: string[]): Promise<Record<string, { done: number; total: number }>> => {
+      await this.needWork('task.read');
+      const reach = await this.reach();
+      const tasks = await Promise.all((Array.isArray(ids) ? ids : []).slice(0, 2000).map((x) => getTask(this.o.db, this.ctx(), x)));
+      return checklistCounts(this.o.db, tasks.filter((t): t is TaskRecord => !!t && (!reach || reach(t.projectId))).map((t) => t.id));
+    },
+    /** Anyone who sees a task can comment on it, and mention people in it. */
+    comment: async (i: { taskId: string; body: string; parentId?: string | null }): Promise<TaskComment> => (await this.taskToRead(i?.taskId), addComment(this.o.db, this.ctx(), i)),
+    /** Only the comment's author may change it; its author or task.manage may remove it. */
+    editComment: async (id: string, body: string): Promise<TaskComment> => {
+      const a = await commentAuthor(this.o.db, this.ctx(), id);
+      if (!a) throw new Error('That comment is not there.');
+      await this.taskToRead(a.taskId);
+      if (a.authorId !== this.personId) throw new PermissionDenied('task.comment', 'only its author can change a comment');
+      return editComment(this.o.db, this.ctx(), id, body);
+    },
+    deleteComment: async (id: string): Promise<void> => {
+      const a = await commentAuthor(this.o.db, this.ctx(), id);
+      if (!a) return;
+      const t = await this.taskToRead(a.taskId);
+      if (a.authorId !== this.personId) await this.needWork('task.manage', t.projectId);
+      return deleteComment(this.o.db, this.ctx(), id);
+    },
+    addCheck: async (taskId: string, text: string): Promise<CheckItem> => (await this.mineToChange(taskId), addCheckItem(this.o.db, this.ctx(), taskId, text)),
+    setCheck: async (id: string, patch: { text?: string; done?: boolean }): Promise<CheckItem> => {
+      const taskId = await checkItemTask(this.o.db, id);
+      if (!taskId) throw new Error('That checklist item is not there.');
+      await this.mineToChange(taskId);
+      return setCheckItem(this.o.db, this.ctx(), id, patch);
+    },
+    removeCheck: async (id: string): Promise<void> => {
+      const taskId = await checkItemTask(this.o.db, id);
+      if (!taskId) return;
+      await this.mineToChange(taskId);
+      return removeCheckItem(this.o.db, this.ctx(), id);
+    },
+    /** Watching is for oneself, on any task one can see. */
+    watch: async (taskId: string, on: boolean): Promise<string[]> => (await this.taskToRead(taskId), setWatching(this.o.db, this.ctx(), taskId, this.personId, !!on)),
+    /** One's own notifications. Nobody reads anyone else's. */
+    notifications: async (f?: { unread?: boolean; limit?: number }): Promise<NotificationRecord[]> => listNotifications(this.o.db, this.ctx(), this.personId, f ?? {}),
+    unreadCount: async (): Promise<number> => unreadCount(this.o.db, this.ctx(), this.personId),
+    // ---- the production template (docs/OVERHAUL-PLAN.md section 5) -------------------------------------------------------------
+    /** The Studio's production template: its newest version, or `version` (a plan's), or the shipped default. Anyone who sees tasks reads it. */
+    productionTemplate: async (version?: number | null): Promise<ProductionTemplate> => {
+      await this.needWork('task.read');
+      return getProductionTemplate(this.o.db, this.ctx(), typeof version === 'number' ? version : undefined);
+    },
+    productionVersions: async (): Promise<{ version: number; name: string; createdAt: string; createdBy: string }[]> => {
+      await this.needWork('task.read');
+      return listProductionVersions(this.o.db, this.ctx());
+    },
+    /** Saves an edited template as a new version. Needs workflow.design, as the workflows it replaces did. */
+    saveProductionTemplate: async (i: { name?: string; body: unknown; basedOn: number }): Promise<ProductionTemplate> => {
+      await this.need('workflow.design');
+      return saveProductionTemplate(this.o.db, this.ctx(), i);
+    },
+    /** Which template version each project was planned from and its target date: for the projects given, those this person can see. */
+    plans: async (projectIds: string[]): Promise<ProjectPlan[]> => {
+      await this.needWork('task.read');
+      const reach = await this.reach();
+      return listProjectPlans(this.o.db, this.ctx(), (Array.isArray(projectIds) ? projectIds : []).filter((p) => typeof p === 'string' && (!reach || reach(p))));
+    },
+    /** The tasks planning would make, without making them: the phases that already have tasks are left out. */
+    previewPlan: async (i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
+      await this.mustReach(i?.projectId);
+      await this.needWork('task.read', i.projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), i.projectId);
+      const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId: i.projectId, state: 'any' });
+      const level = i.level === 'series' ? 'series' : 'book';
+      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks) });
+    },
+    /**
+     * Plans a Series or Book from the template. Needs task.manage there (a Series Lead or above), and task.assign is part of that; everyone it
+     * names must be assigned to the project.
+     */
+    planProject: async (i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant: { queued: number; reason: string | null } }> => {
+      await this.mustReach(i?.projectId);
+      await this.needWork('task.manage', i.projectId);
+      await this.mustBeAssigned([i.assignee, ...Object.values(i.assignees ?? {})], i.projectId, 'a task');
+      const r = await planProject(this.o.db, this.ctx(), i);
+      return { ...r, assistant: await this.giveAssistant(i.projectId, Array.isArray(i.assistantKeys) ? i.assistantKeys.map(String) : []) };
+    },
+    /**
+     * Gives the assistant the planned tasks it can do, by template key ("Assistant can do it"): each starts as soon as it waits on nothing, and comes
+     * back In review to the person who planned it. What the assistant may not do here is left as planned, and the reason is returned.
+     */
+    giveAssistant: async (projectId: string, keys: string[]): Promise<{ queued: number; reason: string | null }> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.manage', projectId);
+      return this.giveAssistant(projectId, Array.isArray(keys) ? keys.map(String) : []);
+    },
+    /**
+     * Closes the project's planned tasks whose rule the records now meet. The Studio's own records (briefs, the series bible, editorial passes,
+     * continuity, covers, Preflight, sign-offs, release plans) are read here; what lives on the computer (the manuscript, its outline and words, the
+     * Market links in the project tree) comes with the call. Anyone who works on the project (task.edit there) may ask.
+     */
+    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.edit', projectId);
+      return closeMetTasks(this.o.db, this.ctx(), projectId, await this.productionFacts(projectId, local ?? {}));
+    },
+    /** Where a Series or Book stands: its plan, phases, the phase it is in, its next action, and how many days it has slipped. */
+    production: async (projectId: string, level: PlanLevel): Promise<ProductionView> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.read', projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), projectId);
+      const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
+      const lv = plan?.level ?? (level === 'series' ? 'series' : 'book');
+      const phases = lv === 'series' ? template.seriesPhases : template.bookPhases;
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
+      const required = new Set(template.tasks.filter((t) => t.required).map((t) => t.key));
+      const today = this.stamp().slice(0, 10);
+      const view = derivePhase(phases, tasks, required);
+      const stage = plan && lv === 'book' ? stageForPhase(template, view) : null;
+      return { plan, level: lv, phases, view, slipDays: slipDays(tasks, today), today, templateVersion: template.version, tasks: tasks.filter((t) => t.state !== 'cancelled' && !t.parentId), stage };
+    },
+    /** The re-plan a new release date would make (or, with no date, the date the slip makes necessary). Nothing changes until it is applied. */
+    proposeReplan: async (projectId: string, to?: string | null): Promise<ReplanProposal> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.read', projectId);
+      const plan = await getProjectPlan(this.o.db, this.ctx(), projectId);
+      if (!plan?.targetDate) throw new WorkError('invalid', 'This Book has no release date to move yet.');
+      const tasks = await listTasks(this.o.db, this.ctx(), { projectId, state: 'any' });
+      return proposeReplan(tasks, plan.targetDate, to || addDays(plan.targetDate, slipDays(tasks, this.stamp().slice(0, 10))));
+    },
+    applyReplan: async (projectId: string, proposal: ReplanProposal): Promise<ProjectPlan> => {
+      await this.mustReach(projectId);
+      await this.needWork('task.manage', projectId);
+      return applyReplan(this.o.db, this.ctx(), projectId, proposal);
+    },
+    markRead: async (ids?: string[] | null): Promise<void> => markNotificationsRead(this.o.db, this.ctx(), this.personId, Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null),
     setState: async (id: string, state: TaskState): Promise<TaskRecord> => (await this.mineToChange(id), setTaskState(this.o.db, this.ctx(), id, state)),
     addDependency: async (id: string, dependsOnId: string): Promise<TaskRecord> => (await this.mineToChange(id), addDependency(this.o.db, this.ctx(), id, dependsOnId)),
     removeDependency: async (id: string, dependsOnId: string): Promise<TaskRecord> => (await this.mineToChange(id), removeDependency(this.o.db, this.ctx(), id, dependsOnId)),
@@ -1600,6 +1902,52 @@ export class StudioAs {
     const b = await getBrief(this.o.db, this.ctx(), id);
     if (!b || !(await this.mayReadBrief(b))) throw new Error('That brief is not there.');
     return b;
+  }
+
+  /** A task this person may see (task.read where it is), or "not there". */
+  /** What the production rules read about a project: the Studio's records here, and what the computer sent. */
+  private async productionFacts(projectId: string, local: Partial<ProductionFacts>): Promise<ProductionFacts> {
+    const db = this.o.db;
+    const c = this.ctx();
+    const tree = await this.o.projects?.();
+    const ids = tree && getProject(tree, projectId) ? subtreeIds(tree, projectId) : [projectId];
+    const series = tree && getProject(tree, projectId) ? (await this.seriesFor(projectId)).id : projectId;
+    const [briefs, entries, edit, cont, art, approvals, plans] = await Promise.all([
+      listBriefs(db, c, { projectId }), listEntries(db, c, { projectId: series }), editorialFacts(db, c, ids), continuityFacts(db, c, ids), artFacts(db, c, ids),
+      approvedLabels(db, c, projectId), listPlans(db, c, { projectIds: ids, state: 'any' })
+    ]);
+    const canon: Record<string, number> = {};
+    for (const e of entries) canon[e.kind] = (canon[e.kind] ?? 0) + 1;
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+    const strings = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x.length <= 40))].slice(0, 40) : []);
+    return {
+      ...NO_PRODUCTION_FACTS,
+      briefs: [...new Set(briefs.map((b) => b.kind))],
+      canon,
+      hasManuscript: local.hasManuscript === true,
+      hasOutline: local.hasOutline === true,
+      words: num(local.words),
+      goalWords: num(local.goalWords) || null,
+      marketLinks: num(local.marketLinks),
+      comps: num(local.comps),
+      docs: strings(local.docs),
+      exports: strings(local.exports),
+      passesClosed: edit.closed,
+      continuity: { checked: cont.checked, openHigh: cont.openHigh },
+      approvedCovers: art.approvedCovers,
+      preflight: { checked: art.checked, openErrors: art.openErrors },
+      approvals,
+      releasePlans: { live: plans.filter((p) => p.state === 'draft' || p.state === 'approved' || p.state === 'live').length, reviewed: plans.filter((p) => p.state === 'reviewed').length }
+    };
+  }
+
+  private async taskToRead(id: string): Promise<TaskRecord> {
+    await this.needWork('task.read');
+    const t = await getTask(this.o.db, this.ctx(), id);
+    const reach = await this.reach();
+    if (!t || (reach && !reach(t.projectId))) throw new Error('That task is not there.');
+    await this.needWork('task.read', t.projectId);
+    return t;
   }
 
   /** A task this person may change: any task for task.manage, else one assigned to them with task.edit. */

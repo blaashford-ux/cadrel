@@ -2,6 +2,55 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased (the overhaul, steps 1 to 7: work inside a Series; People & access; the Planner; the production template; tools shaped to the process; Matter and Format; the assistant as a team member; the clean-up)
+
+See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
+
+- **Open a Series and work inside it.** The Studio home is now the **Series** list. Opening a Series shows a header across the top with **◀ Studio**, the Series' name, a **Series** tab and one tab per Book, and **+ Book**. A tab changes which Book every tool shows and leaves you in the tool you were in. Published Books are behind **Show published**.
+- **The rail follows what you're doing.** Inside a Series it lists the Series' tools in the order a book is made: Overview, Planner, Develop (was Canon), Write, Edit (was Editing), Cover & Art (was Art), Publish (was Preflight), Launch, then Files and Notes, and Market. Outside a Series it lists the Studio's pages: Series, My Books, Market, Finance, Extensions, People and Admin.
+- **No way to another Series from inside one.** The scope button and its menu are gone; you go back to the Series list to open another.
+- **Overview** shows the open Series or Book (its Books, stage, tasks, briefs, manuscript, notes and people) without the project tree. Creating, moving, archiving and deleting series is under **Manage series** on the Series list.
+- **No more *Project / Everything* switches.** Notes, the Planner and the Editing desk always show the open Series and Book; My Books always shows the whole Studio.
+- **Market is global.** It shows every category whatever Series is open, with no project switch. Finance is the Studio's, as before.
+- Write sits below the Series header.
+- **People & access, in one place.** The People page is now **People & access**, with tabs for Members, Invitations, Access by series, Roles, Teams, Security (moved from Admin) and the Audit log.
+- **A Studio role for everyone.** Each person shows Owner, Admin, Finance, Member or Guest, and it can be changed in their details in one step. Roles on a Series are left alone.
+- **Invite someone straight onto a series.** An invitation can make the person a Guest and give them a role on one series until a date, so an outside editor or beta reader gets exactly that, from one screen.
+- **Access by series** shows who holds what on each series and its books, with roles given and removed from the grid. The Overview's people card now only shows who is on the series, with a link here.
+- **Audit log.** Owners and Admins can read every change the Studio's server recorded, by person and area. The Studio's server needs an upgrade for this (Settings → Server → Upgrade).
+- **The Planner is a real tracker.** Tasks have a status (To do, In progress, In review, Blocked, Done, Cancelled), a priority, start and due dates, an estimate, a track, labels, a reviewer and one level of subtasks.
+- **Board and List.** Drag cards between status columns, with swimlanes by Book, person, phase or track. The List sorts by any column and changes several tasks at once. Filters can be saved as views. Calendar and Stages are still there.
+- **Everything about a task in one panel:** fields, description, subtasks, a checklist, what it waits on, watching, comments with @mentions and replies, and what has happened to it.
+- **Inbox.** You are told when you are given a task, mentioned, asked to review, or when something you watch or wait on is finished. What is late or due is at the top. The rail shows how many are unread. Reviews asked of you are also under *Waiting on you*.
+- A reviewer can pass a task in review to Done, or send it back, without owning it.
+- **Add a book with a release date and its tasks are planned for you.** Every task from premise to post-launch review, in phases (Book details, Outline, Write, Edit, Publish, Launch) and tracks (manuscript, cover, marketing), with dates that work back from the release. The cover starts from the outline. A Series can be planned the same way (Concept, Market, Characters & world, Series arc, Series look).
+- **Tasks tick themselves when the work is there:** the premise brief is written, the outline is saved, the draft reaches its word goal, an editorial pass closes, the cover is approved, Preflight is clear, and so on. The task says why. Reopen one and it stays open.
+- **Overview shows where a Book is**: its phase, the next thing to do, and how many days it is behind. **Re-plan** shows every task's old and new date before anything moves. *Plan this book…* plans a Book or Series made before, adding only the phases that have no tasks.
+- **Timeline** in the Planner: every dated task as a bar, by Book and track, with the release date, today and what waits on what.
+- **Admin → Production template**: change the tasks, their phases, dates and durations. Each save is a new version; Books already planned keep theirs.
+- **Each tool has its own checklist.** Develop, Outline, Edit, Cover & Art, Publish and Launch each list the planned tasks for their part of the book, with what will tick each one. A manual step is ticked right there.
+- **Outline** is a new tool between Develop and Write. Start an outline from a three-act skeleton, write it in place, and ask for the *Outline approved* sign-off from the same page. For the Series it holds the series arc.
+- **Beta** is a new tool after Edit. A beta round can start any time after the draft: pick readers and a due date, and tick each reader off as their notes come in. Readers read and leave notes in Write, as before.
+- **Develop** opens on the premise, the briefs and the Series' Market research. The canon is now its *Series bible* tab.
+- **Publish** puts the blurb and keywords (with a 50-character check per keyword box) and the Book's exports above Preflight. Writing the blurb or keywords ticks their tasks.
+- **Launch** starts a release plan from the Book's planned release date.
+- **Market: Save to series.** A category or a book in Market can be saved to the open Series. It shows in Develop and counts for the categories and comps tasks.
+- **Front and back matter are saved sets.** A new **Matter** tool, after Cover & Art, lists every Book in the Series with the front and back matter it uses. Save a Book's pages as a set (*Save as a set…*) and choose it for any other Book, in this Series or another. Changing a set changes every Book that uses it. *Make a copy for this book only* lets one Book go its own way. The title, author, year, edition and ISBN stay with each Book.
+- **Format** (after Matter) takes a Book from manuscript to finished files, with a **live preview of the EPUB** beside the settings: the cover, the title and copyright pages, the Contents (its links work), every chapter and the back pages, as the ebook will show them, at phone, e-reader or tablet width. It follows each change before you save. Six steps on the left: *Manuscript & cover*, *Front matter*, *Back matter*, *Ebook style*, *Print & Word* and *Export*. They hold every setting the export had, and the front and back steps use and edit the saved sets. Publish links to Matter and Format.
+- **The assistant is on the team.** Give it a task and it starts straight away; nobody has to ask in chat. A new Book gives it the blurb, the keywords and the first (developmental) edit pass, each starting when what it waits on is done. Its work comes back as a proposal **In review**: read each file, then *Accept and save the file* or *Send back…* with a note. Nothing is written to your folders until you accept.
+- **The assistant's edits are notes in Write.** A developmental, line or copy edit, or a continuity or formatting check, arrives as notes on the manuscript in Write's notes panel, signed *Assistant · Developmental edit* and so on, beside everyone else's notes, each on the words it is about. The task says how many and where, lists any it could not place, and opens Write. Sending the edit back takes its notes out again.
+- **It runs in Cowork, in Claude Duet, or on this computer.** Cowork uses Cadrel's MCP server; Duet connects to the Studio's server with a token you make on the Assistant page (revoke it there any time). If neither picks a task up, Cadrel can run it here with your own API key. *Run here* on a task does it at once.
+- **Confidential Series**: the assistant is off for a Series marked confidential and everything in it.
+- **Your week** arrives in the Inbox every week: what got done, what the assistant has for you to review, and what is late or due.
+- The Studio's server needs an upgrade for this (Settings → Server → Upgrade).
+- **The Dashboard is gone; nothing on it is.** Its studio cards (*The studio at a glance*) are on the Series list, under your own work; its project table is **Manage series**; its writing table is Write's own; and Market's capture controls (reconnect, free the port, force disconnect) are on the Series list's Market card.
+- **The Studio Manager is in Settings → Server**, for the Studio's owner and Admins. Admin keeps the production template and workflows.
+- **Write's Export… and Book Details… open Format.** Inside Cadrel, Write's right-click *Export…*, *Book Details…* and Ctrl+E go to the Format page, which is where the title page, the front and back matter and the export are set. Write on its own keeps its dialogs.
+- **Market no longer carries the old project switch's code.** Its category lists always offer *All categories* (and, in the Library and Queue, *Uncategorised*).
+- Every page is reached from the rail, the Series list or the profile; the tests check this.
+- **A planned Book's stage follows its phase.** Once a Book has a production plan, its stage moves on by itself as each phase's required tasks are done: Planning through Book details and Outline, Drafting while writing, Revising while editing, Editing through Publish and Launch, and Published (closed) when everything is done. No gate holds it back: the required tasks are the gate now. By hand it can only be put on hold, closed, or taken out of either. Books without a plan work as before.
+- **Admin → Production template** sets which stage goes with each Book phase, and the **Workflow Builder** has moved under it, as *Advanced: stages and workflows*.
+
 ## 0.23.5 (Art: export an asset to a file)
 
 - **Export an asset.** Each asset in the Art list has an **Export…** button (latest version), and its details page has **Export version N…** for the version shown. A save dialog lets you choose where; the file is saved exactly as stored. Anyone who can read the asset can export it.

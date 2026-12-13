@@ -10,6 +10,29 @@ const studioCall = async (channel: string, ...args: unknown[]) => {
 
 // Sandboxed preload (CommonJS). Everything the shell's page may do is listed here; nothing generic is exposed.
 const api: CadrelApi = {
+  assistant: {
+    state: () => studioCall('shell:assistant:state'),
+    jobs: (f) => studioCall('shell:assistant:call', 'jobs', f),
+    job: (id) => studioCall('shell:assistant:call', 'job', id),
+    mayWorkOn: (projectId) => studioCall('shell:assistant:call', 'mayWorkOn', projectId),
+    queue: (i) => studioCall('shell:assistant:call', 'queue', i),
+    runHere: (id) => studioCall('shell:assistant:call', 'runHere', id),
+    stop: (id) => studioCall('shell:assistant:call', 'stop', id),
+    accept: (id) => studioCall('shell:assistant:call', 'accept', id),
+    sendBack: (id, note) => studioCall('shell:assistant:call', 'sendBack', id, note),
+    cancel: (id) => studioCall('shell:assistant:call', 'cancel', id),
+    setSettings: (patch) => studioCall('shell:assistant:call', 'setSettings', patch),
+    setApiKey: (key) => studioCall('shell:assistant:call', 'setApiKey', key),
+    makeToken: (label) => studioCall('shell:assistant:call', 'makeToken', label),
+    revokeToken: (id) => studioCall('shell:assistant:call', 'revokeToken', id),
+    setConfidential: (projectId, on) => studioCall('shell:assistant:call', 'setConfidential', projectId, on),
+    digest: () => studioCall('shell:assistant:call', 'digest'),
+    onChanged: (cb) => {
+      const h = () => cb();
+      ipcRenderer.on('shell:assistant:changed', h);
+      return () => ipcRenderer.removeListener('shell:assistant:changed', h);
+    }
+  },
   scope: {
     get: () => ipcRenderer.invoke('shell:scope:get'),
     set: (change) => ipcRenderer.invoke('shell:scope:set', change),
@@ -79,6 +102,12 @@ const api: CadrelApi = {
     saveVersionAs: (path, version, as) => studioCall('shell:vault:call', 'saveVersionAs', path, version, as),
     openFolder: () => studioCall('shell:vault:open')
   },
+  docs: {
+    list: (projectId) => studioCall('shell:docs:list', projectId),
+    read: (projectId, file) => studioCall('shell:docs:read', projectId, file),
+    save: (projectId, file, text, create) => studioCall('shell:docs:save', projectId, file, text, create),
+    newOutline: (projectId, title) => studioCall('shell:docs:newOutline', projectId, title)
+  },
   work: {
     state: (projectId) => studioCall('shell:work:state', projectId),
     mine: () => studioCall('shell:work:mine'),
@@ -92,7 +121,30 @@ const api: CadrelApi = {
     requestApproval: (i) => studioCall('shell:work:call', 'requestApproval', i),
     respond: (id, response, reason) => studioCall('shell:work:call', 'respond', id, response, reason),
     withdraw: (id) => studioCall('shell:work:call', 'withdraw', id),
-    recordDecision: (i) => studioCall('shell:work:call', 'record', i)
+    recordDecision: (i) => studioCall('shell:work:call', 'record', i),
+    setStatus: (id, status) => studioCall('shell:work:call', 'setStatus', id, status),
+    detail: (id) => studioCall('shell:work:call', 'detail', id),
+    checklists: (ids) => studioCall('shell:work:call', 'checklists', ids),
+    comment: (i) => studioCall('shell:work:call', 'comment', i),
+    editComment: (id, body) => studioCall('shell:work:call', 'editComment', id, body),
+    deleteComment: (id) => studioCall('shell:work:call', 'deleteComment', id),
+    addCheck: (taskId, text) => studioCall('shell:work:call', 'addCheck', taskId, text),
+    setCheck: (id, patch) => studioCall('shell:work:call', 'setCheck', id, patch),
+    removeCheck: (id) => studioCall('shell:work:call', 'removeCheck', id),
+    watch: (taskId, on) => studioCall('shell:work:call', 'watch', taskId, on),
+    notifications: (f) => studioCall('shell:work:call', 'notifications', f),
+    unreadCount: () => studioCall('shell:work:call', 'unreadCount'),
+    markRead: (ids) => studioCall('shell:work:call', 'markRead', ids),
+    productionTemplate: (version) => studioCall('shell:work:call', 'productionTemplate', version),
+    productionVersions: () => studioCall('shell:work:call', 'productionVersions'),
+    saveProductionTemplate: (i) => studioCall('shell:work:call', 'saveProductionTemplate', i),
+    plans: (ids) => studioCall('shell:work:call', 'plans', ids),
+    previewPlan: (i) => studioCall('shell:work:call', 'previewPlan', i),
+    planProject: (i) => studioCall('shell:work:call', 'planProject', i),
+    productionState: (id, force) => studioCall('shell:work:call', 'productionState', id, force),
+    syncProduction: (id) => studioCall('shell:work:call', 'syncProduction', id),
+    proposeReplan: (id, to) => studioCall('shell:work:call', 'proposeReplan', id, to),
+    applyReplan: (id, p) => studioCall('shell:work:call', 'applyReplan', id, p)
   },
   editing: {
     state: () => studioCall('shell:editing:state'),
@@ -176,6 +228,7 @@ const api: CadrelApi = {
     grant: (i) => studioCall('shell:people:call', 'grant', i),
     revoke: (id) => studioCall('shell:people:call', 'revoke', id),
     setExpiry: (id, expiresAt) => studioCall('shell:people:call', 'setExpiry', id, expiresAt),
+    audit: (f) => studioCall('shell:people:call', 'audit', f),
     explainAccess: (personId, capability, projectId) => studioCall('shell:people:explain', personId, capability, projectId),
     effectiveCapabilities: (personId, projectId) => studioCall('shell:people:effective', personId, projectId),
     visibleProjects: (personId) => studioCall('shell:people:visible', personId)

@@ -345,3 +345,83 @@ describe('what a gate sees of editorial passes, behind the permission check', ()
     if (has('task.read')) expect(await me.editorialFacts(['p1'])).toEqual({ closed: [], live: ['line'], unansweredQueries: 0 });
   });
 });
+
+describe('the Planner behind the permission check', () => {
+  it('a reviewer can answer a review without owning the task; others cannot move it', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    const editor = await person('Eve', 'editor');
+    const t = await ana.work.createTask({ projectId: 'p1', title: 'Draft', assigneeId: author, reviewerId: editor });
+    expect(await denied(svc.as(editor).work.setStatus(t.id, 'done')), 'not in review yet').toBe(true);
+    await svc.as(author).work.setStatus(t.id, 'in_review');
+    expect((await svc.as(editor).work.notifications()).map((n) => n.kind)).toEqual(['review']);
+    expect((await svc.as(editor).work.setStatus(t.id, 'done')).status).toBe('done');
+  });
+
+  it('anyone who sees a task comments on it; only the author edits a comment; notifications are one’s own', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    const reader = (await ana.people.create({ name: 'Rae' })).id; // in the Studio, with no role
+    const t = await ana.work.createTask({ projectId: 'p1', title: 'Blurb', assigneeId: author });
+    const c = await svc.as(author).work.comment({ taskId: t.id, body: 'First go. @Ana?' });
+    expect((await ana.work.notifications()).map((n) => n.kind)).toEqual(['mentioned']);
+    expect(await denied(ana.work.editComment(c.id, 'changed'))).toBe(true);
+    expect((await svc.as(author).work.editComment(c.id, 'Second go')).body).toBe('Second go');
+    expect(await denied(svc.as(reader).work.comment({ taskId: t.id, body: 'hi' })), 'no task.read').toBe(true);
+    expect(await svc.as(author).work.unreadCount()).toBe(1); // assigned
+    await svc.as(author).work.markRead();
+    expect(await svc.as(author).work.unreadCount()).toBe(0);
+    expect(await ana.work.unreadCount()).toBe(1);
+    const d = await ana.work.detail(t.id);
+    expect([d.comments.length, d.watchers.sort()]).toEqual([1, ['ana', author].sort()]);
+  });
+
+  it('a checklist is changed by whoever may change the task', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    const other = await person('Ola', 'author');
+    const t = await ana.work.createTask({ projectId: 'p1', title: 'Launch', assigneeId: author });
+    const item = await svc.as(author).work.addCheck(t.id, 'Ads ready');
+    expect(await denied(svc.as(other).work.setCheck(item.id, { done: true }))).toBe(true);
+    expect((await svc.as(author).work.setCheck(item.id, { done: true })).done).toBe(true);
+    expect(await ana.work.checklists([t.id])).toEqual({ [t.id]: { done: 1, total: 1 } });
+  });
+});
+
+describe('the production template behind the permission check', () => {
+  it('anyone with task.read reads the template and where a project stands; planning needs task.manage; the template is changed with workflow.design', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    const al = svc.as(author).work;
+    expect((await al.productionTemplate()).version).toBe(0);
+    expect(await denied(al.planProject({ projectId: 'b1', level: 'book', target: '2027-06-01' }))).toBe(true);
+    expect(await denied(al.saveProductionTemplate({ body: await ana.work.productionTemplate(), basedOn: 0 }))).toBe(true);
+    const { created } = await ana.work.planProject({ projectId: 'b1', level: 'book', target: '2027-06-01', assignee: author });
+    expect(created).toBeGreaterThan(20);
+    const v = await al.production('b1', 'book');
+    expect([v.plan?.targetDate, v.view.current?.key, v.view.next?.templateKey, v.slipDays]).toEqual(['2027-06-01', 'details', 'b.premise', 0]);
+    expect((await al.previewPlan({ projectId: 'b1', level: 'book' })).length).toBe(0); // every phase has its tasks now
+    expect((await ana.work.saveProductionTemplate({ body: await ana.work.productionTemplate(), basedOn: 0 })).version).toBe(1);
+  });
+
+  it('a sync closes what the Studio’s records and the computer’s facts show is done', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    await ana.work.planProject({ projectId: 'b1', level: 'book', target: '2027-06-01', assignee: author });
+    await ana.work.requestApproval({ projectId: 'b1', label: 'Outline approved', approverIds: [author] }).then((a) => svc.as(author).work.respond(a.id, 'approved'));
+    const closed = await svc.as(author).work.syncProduction('b1', { hasOutline: true, words: 1000, goalWords: 90000 });
+    expect(closed.map((x) => x.title).sort()).toEqual(['Chapter outline', 'Outline review sign-off']);
+    expect(await svc.as(author).work.syncProduction('b1', { hasOutline: true })).toEqual([]);
+  });
+
+  it('a re-plan moves the date by the slip unless a date is given, and applying it needs task.manage', async () => {
+    const { svc, ana, person } = await studio();
+    const author = await person('Al', 'author');
+    await ana.work.planProject({ projectId: 'b1', level: 'book', target: '2027-06-01' });
+    const p = await svc.as(author).work.proposeReplan('b1', '2027-07-01');
+    expect([p.from, p.to, p.shiftDays]).toEqual(['2027-06-01', '2027-07-01', 30]);
+    expect(await denied(svc.as(author).work.applyReplan('b1', p))).toBe(true);
+    expect((await ana.work.applyReplan('b1', p)).targetDate).toBe('2027-07-01');
+    expect((await ana.work.proposeReplan('b1')).shiftDays).toBe(0);
+  });
+});

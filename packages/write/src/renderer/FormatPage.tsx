@@ -1,0 +1,639 @@
+/**
+ * Cadrel's Format page: one Book made into its final form. The manuscript, its front and back matter, its cover and every export
+ * setting are edited on the left, in the order a book is put together; the right shows the EPUB as it will be, page by page, with its
+ * Contents, and follows each change. The EPUB, print PDF and DOCX are made from the last step.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import { splitChapters } from '../shared/chapters';
+import type { BookDetails } from '../shared/export/model';
+import type { EpubPreview, PreviewKind } from '../shared/export/preview';
+import { MATTER_LABEL, type MatterKind } from '../shared/matterSets';
+import { basename } from '../shared/paths';
+import type { WriteScope } from '../shared/scope';
+import { countWords } from '../shared/words';
+import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
+import { BookPicker, MatterSetBar, NoBooks, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
+import { BookToolsProvider } from './bookTools';
+import { ExportOutcome } from './ExportDialog';
+import { KINDS, OutputsForm, TextForm } from './exportForms';
+import { fontService } from './fontService';
+import { Toggle } from './formParts';
+import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
+import { useBookLayers } from './useBookLayers';
+
+const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
+type Step = 'book' | 'front' | 'back' | 'style' | 'print' | 'export';
+const STEPS: { id: Step; label: string; hint: string }[] = [
+  { id: 'book', label: 'Manuscript & cover', hint: 'What the book is made from' },
+  { id: 'front', label: 'Front matter', hint: 'Title page, copyright, dedication' },
+  { id: 'back', label: 'Back matter', hint: 'The pages after the story' },
+  { id: 'style', label: 'Ebook style', hint: 'Headings, fonts, paragraphs' },
+  { id: 'print', label: 'Print & Word', hint: 'Paperback PDF and DOCX' },
+  { id: 'export', label: 'Export', hint: 'Check and make the files' }
+];
+
+/** The pages a kind of matter adds, in a few words. */
+export function matterSummary(kind: MatterKind, d: BookDetails): string {
+  const pages =
+    kind === 'front'
+      ? ['Title page', 'Copyright page', d.dedication.enabled && 'Dedication', d.epigraph.enabled && 'Epigraph']
+      : [
+          d.back.links.enabled && 'Continue the story',
+          d.back.alsoBy.enabled && 'Also by',
+          d.back.community.enabled && 'Community',
+          d.back.patreon.enabled && 'Patreon',
+          d.back.about.enabled && 'About the author',
+          d.back.custom.enabled && (d.back.custom.heading || 'Custom page')
+        ];
+  const on = pages.filter(Boolean) as string[];
+  return on.length ? on.join(' · ') : 'No pages';
+}
+
+/** Where each step looks in the preview. */
+function focusFor(step: Step, p: EpubPreview | null): string | null {
+  const first = (k: PreviewKind) => p?.pages.find((x) => x.kind === k)?.id ?? null;
+  if (step === 'book') return first('cover') ?? 'title';
+  if (step === 'front') return 'title';
+  if (step === 'back') return first('back');
+  if (step === 'style') return first('chapter');
+  if (step === 'export') return 'nav';
+  return null;
+}
+
+export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scope: WriteScope | null; chapterLevel: number; dirtyFiles: Set<string>; saveFile(file: string): Promise<boolean> }) {
+  const [version, setVersion] = useState(0);
+  const bump = useCallback(() => setVersion((v) => v + 1), []);
+  const { books, error } = useScopeBooks(scope, version);
+  // after a save only the sets are read again: the Book's own settings are already as saved, and reading them again would redraw the page
+  const [setsVersion, setSetsVersion] = useState(0);
+  const sets = useMatterSets(`${version}:${setsVersion}`);
+  const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
+  const [file, setFile] = useState<string | null>(null);
+  useEffect(() => {
+    if (books && (!file || !books.some((b) => b.file === file))) setFile(books[0]?.file ?? null);
+  }, [books, file]);
+
+  if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
+  if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
+  if (books.length === 0 || !file) return <NoBooks what="Format" />;
+  const book = books.find((b) => b.file === file)!;
+  return (
+    <BookFormat
+      key={file}
+      book={book}
+      books={books}
+      sets={sets}
+      version={version}
+      onChanged={bump}
+      onSaved={refreshSets}
+      picker={<BookPicker books={books} file={file} onPick={setFile} />}
+      chapterLevel={chapterLevel}
+      manuscriptDirty={dirtyFiles.has(file)}
+      saveManuscript={() => saveFile(file)}
+    />
+  );
+}
+
+function BookFormat({
+  book,
+  books,
+  sets,
+  version,
+  onChanged,
+  onSaved,
+  picker,
+  chapterLevel,
+  manuscriptDirty,
+  saveManuscript
+}: {
+  book: ScopeBook;
+  books: ScopeBook[];
+  sets: ReturnType<typeof useMatterSets>;
+  version: number;
+  /** Matter links changed: read everything again. */
+  onChanged(): void;
+  /** Settings were saved: read the sets again. */
+  onSaved(): void;
+  picker: React.ReactNode;
+  chapterLevel: number;
+  manuscriptDirty: boolean;
+  saveManuscript(): Promise<boolean>;
+}) {
+  const file = book.file;
+  const { loaded, layer, dirty, error: loadError, save: saveLayer } = useBookLayers(file, version);
+  const ed = useMatterEditor(layer, loaded?.matter ?? book.matter, sets);
+  const view = ed.view;
+  const [step, setStep] = useState<Step>('book');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const anyDirty = dirty || ed.setsDirty;
+  const locked = book.closed;
+
+  // ---- the live preview ---------------------------------------------------------------------
+  const [preview, setPreview] = useState<{ preview: EpubPreview | null; errors: string[]; warnings: string[] } | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const seq = useRef(0);
+  const viewKey = view ? JSON.stringify(view) : '';
+  useEffect(() => {
+    if (!view || !window.cadrelWrite.previewExport) return;
+    const n = ++seq.current;
+    setPreviewBusy(true);
+    const t = setTimeout(() => {
+      window.cadrelWrite.previewExport!(file, view).then(
+        (r) => n === seq.current && (setPreview(r), setPreviewBusy(false)),
+        (e) => n === seq.current && (setPreview({ preview: null, errors: [clean(e)], warnings: [] }), setPreviewBusy(false))
+      );
+    }, 300);
+    return () => clearTimeout(t);
+  }, [file, viewKey, manuscriptDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
+  const goTo = (id: string | null) => setFocus((f) => ({ id, n: f.n + 1 }));
+  const pick = (s: Step) => {
+    setStep(s);
+    goTo(focusFor(s, preview?.preview ?? null));
+  };
+  // the first time there is something to show, show where the step is
+  const shownOnce = useRef(false);
+  useEffect(() => {
+    if (preview?.preview && !shownOnce.current) {
+      shownOnce.current = true;
+      goTo(focusFor(step, preview.preview));
+    }
+  }, [preview]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const saveAll = useCallback(async () => {
+    if (dirty) await saveLayer();
+    await ed.saveSets();
+  }, [dirty, saveLayer, ed]);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveAll();
+      onSaved();
+    } catch (e) {
+      setError(clean(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loadError) return <div className="book-page"><div className="banner error">{loadError}</div></div>;
+  if (!layer || !view) return <div className="book-page"><p className="muted">Loading…</p></div>;
+  const link = loaded?.matter ?? book.matter;
+
+  return (
+    <div className="format-page" aria-label="Format">
+      <header className="format-head">
+        <div className="format-title">
+          <h2>Format</h2>
+          <span className="muted small">
+            {view.title || 'Untitled'} · {basename(file)}
+          </span>
+        </div>
+        {picker}
+        <span className="spacer" />
+        {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
+        <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), onChanged())}>
+          Discard
+        </button>
+        <button type="button" className="primary" disabled={!anyDirty || saving || locked} onClick={() => void save()}>
+          Save
+        </button>
+      </header>
+      {error && <div className="banner error">{error}</div>}
+      {locked && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
+      <div className="format-body">
+        <aside className="format-panel">
+          <nav className="format-steps" role="tablist" aria-label="Format steps">
+            {STEPS.map((s, i) => (
+              <button key={s.id} type="button" role="tab" aria-selected={step === s.id} className={step === s.id ? 'active' : ''} onClick={() => pick(s.id)}>
+                <span className="step-n">{i + 1}</span>
+                <span className="step-text">
+                  <span className="step-label">{s.label}</span>
+                  <span className="step-hint">{s.id === 'front' || s.id === 'back' ? matterSummary(s.id, view) : s.hint}</span>
+                </span>
+              </button>
+            ))}
+          </nav>
+          <fieldset className="format-step" disabled={locked}>
+            <BookToolsProvider>
+              <LayerProvider value={layer}>
+                {step === 'book' && <BookStep file={file} rel={book.rel} details={view} edit={layer.edit} chapterLevel={chapterLevel} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} coverSrc={preview?.preview?.pages.find((p) => p.kind === 'cover')?.html ?? null} />}
+                {(step === 'front' || step === 'back') && (
+                  <>
+                    <h3>{MATTER_LABEL[step]}</h3>
+                    <MatterSetBar book={{ file, matter: link }} books={books} kind={step} sets={sets} linked={ed.linked[step]} current={view} saveFirst={saveAll} locked={locked} onChanged={onChanged} />
+                    {step === 'front' ? (
+                      <>
+                        <TitleCopyrightForm details={view} set={ed.set} />
+                        <FrontMatterForm details={view} set={ed.set} />
+                      </>
+                    ) : (
+                      <BackMatterForm details={view} set={ed.set} />
+                    )}
+                  </>
+                )}
+                {step === 'style' && (
+                  <>
+                    <TextForm details={view} edit={layer.edit} />
+                    <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook" noCover />
+                  </>
+                )}
+                {step === 'print' && (
+                  <>
+                    <p className="muted small">The paperback PDF and the Word file use the same text, front and back matter; these are their own page settings. The preview shows the ebook.</p>
+                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word" />
+                  </>
+                )}
+                {step === 'export' && (
+                  <ExportStep file={file} details={view} layer={layer} saveAll={saveAll} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} previewErrors={preview?.errors ?? []} onDone={onSaved} />
+                )}
+              </LayerProvider>
+            </BookToolsProvider>
+          </fieldset>
+          <div className="format-nav">
+            {STEPS.findIndex((s) => s.id === step) > 0 && (
+              <button type="button" onClick={() => pick(STEPS[STEPS.findIndex((s) => s.id === step) - 1].id)}>
+                ← Back
+              </button>
+            )}
+            <span className="spacer" />
+            {step !== 'export' && (
+              <button type="button" onClick={() => pick(STEPS[STEPS.findIndex((s) => s.id === step) + 1].id)}>
+                Next: {STEPS[STEPS.findIndex((s) => s.id === step) + 1].label} →
+              </button>
+            )}
+          </div>
+        </aside>
+        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} />
+      </div>
+    </div>
+  );
+}
+
+// ---- step 1: what the book is made from -----------------------------------------------------------
+
+function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, saveManuscript, coverSrc }: { file: string; rel: string; details: BookDetails; edit(fn: (d: BookDetails) => void): void; chapterLevel: number; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; coverSrc: string | null }) {
+  const [chapters, setChapters] = useState<{ title: string; words: number }[] | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const api = window.cadrelWrite;
+    (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
+      .then((text) => live && setChapters(splitChapters(text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) }))))
+      .catch((e) => live && setReadError(clean(e)));
+    return () => {
+      live = false;
+    };
+  }, [file, chapterLevel, manuscriptDirty]);
+  const e = details.export;
+  const excluded = new Set(e.excludedChapters);
+  const setIncluded = (title: string, on: boolean) =>
+    edit((d) => void (d.export.excludedChapters = on ? d.export.excludedChapters.filter((t) => t !== title) : [...new Set([...d.export.excludedChapters, title])]));
+  const cover = coverSrc?.match(/src="([^"]+)"/)?.[1];
+  return (
+    <>
+      <section>
+        <h4>Manuscript</h4>
+        <p>
+          <code className="path">{rel}</code>
+        </p>
+        {manuscriptDirty && (
+          <div className="banner warn">
+            The manuscript has unsaved edits; the book is made from the saved file.{' '}
+            <button type="button" onClick={() => void saveManuscript()}>
+              Save it now
+            </button>
+          </div>
+        )}
+      </section>
+      <section className="format-cover">
+        <h4>Cover</h4>
+        <div className="inline">
+          {cover ? <img className="cover-thumb" src={cover} alt="The cover" /> : <div className="cover-thumb empty">No cover</div>}
+          <div>
+            <div className="inline">
+              <button
+                type="button"
+                onClick={async () => {
+                  const p = await window.cadrelWrite.pickCoverImage();
+                  if (p) edit((d) => void (d.export.epub.coverImage = p));
+                }}
+              >
+                {e.epub.coverImage ? 'Change…' : 'Choose…'}
+              </button>
+              {e.epub.coverImage && (
+                <button type="button" onClick={() => edit((d) => void (d.export.epub.coverImage = ''))}>
+                  Remove
+                </button>
+              )}
+            </div>
+            {e.epub.coverImage && <div className="muted small path">{basename(e.epub.coverImage)}</div>}
+            <p className="muted small">The ebook cover, a JPG or PNG; it opens the EPUB. The paperback cover is uploaded to KDP on its own.</p>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h4>Chapters</h4>
+        {readError && <div className="banner error">{readError}</div>}
+        {chapters && (
+          <>
+            <div className="inline">
+              <button type="button" onClick={() => edit((d) => void (d.export.excludedChapters = []))}>
+                Include all
+              </button>
+              <span className="muted small">
+                {chapters.filter((c) => !excluded.has(c.title)).length} of {chapters.length} in the book
+              </span>
+            </div>
+            <div className="chapter-list" role="group" aria-label="Chapters to include">
+              {chapters.map((c, i) => (
+                <label className="toggle" key={`${i}-${c.title}`}>
+                  <input type="checkbox" checked={!excluded.has(c.title)} onChange={(ev) => setIncluded(c.title, ev.target.checked)} />
+                  <span>
+                    {c.title || '(untitled)'} <span className="muted small">· {c.words.toLocaleString()} words</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+// ---- last step: check, then make the files ---------------------------------------------------------
+
+function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManuscript, previewErrors, onDone }: { file: string; details: BookDetails; layer: Parameters<typeof SettingsReview>[0]['layer']; saveAll(): Promise<void>; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; previewErrors: string[]; onDone(): void }) {
+  const [confirmed, setConfirmed] = useState(false);
+  const [plan, setPlan] = useState<ExportPlan | null>(null);
+  const [phase, setPhase] = useState<'form' | 'running' | 'done'>('form');
+  const [progress, setProgress] = useState<ExportProgress[]>([]);
+  const [result, setResult] = useState<ExportResult | null>(null);
+  const [askDirty, setAskDirty] = useState(false);
+  const edit = layer.edit;
+  useEffect(() => {
+    const t = setTimeout(() => void window.cadrelWrite.planExport(file, details).then(setPlan, () => setPlan(null)), 250);
+    return () => clearTimeout(t);
+  }, [file, details.title, details.export.outputDir, details.export.outputs.epub, details.export.outputs.pdf, details.export.outputs.docx]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => window.cadrelWrite.onExportProgress?.((p) => setProgress((prev) => [...prev, p])), []);
+  useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
+
+  const problems = [...previewErrors];
+  if (!KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Ebook style, or Print & Word).');
+
+  const start = async (saveFirst: boolean) => {
+    setAskDirty(false);
+    if (saveFirst && !(await saveManuscript())) return;
+    setProgress([]);
+    setResult(null);
+    setPhase('running');
+    try {
+      await saveAll();
+      setResult(await window.cadrelWrite.runExport(file));
+    } catch (e) {
+      setResult({ ok: false, errors: [clean(e)], warnings: [], outputs: [] });
+    }
+    setPhase('done');
+    onDone();
+  };
+
+  if (phase === 'running')
+    return (
+      <section aria-live="polite">
+        <h4>Making the files…</h4>
+        <ul className="progress-list">
+          {progress.slice(-8).map((p, i, arr) => (
+            <li key={i} className={i === arr.length - 1 ? 'now' : 'done'}>
+              {p.message}
+            </li>
+          ))}
+          {progress.length === 0 && <li className="now">Starting…</li>}
+        </ul>
+        <button type="button" onClick={() => window.cadrelWrite.cancelExport()}>
+          Cancel
+        </button>
+      </section>
+    );
+  if (phase === 'done' && result)
+    return (
+      <section aria-live="polite">
+        <ExportOutcome result={result} />
+        <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
+        <button type="button" onClick={() => setPhase('form')}>
+          Back to the checks
+        </button>
+      </section>
+    );
+  return (
+    <>
+      <section className="readback" aria-label="Confirm title and author">
+        <h4>Check these are exactly right</h4>
+        <dl>
+          <dt>Title</dt>
+          <dd>{details.title || <span className="bad">(missing)</span>}</dd>
+          <dt>Subtitle</dt>
+          <dd>{details.subtitle || <span className="muted">(none)</span>}</dd>
+          <dt>Author</dt>
+          <dd>{details.author || <span className="bad">(missing)</span>}</dd>
+        </dl>
+        <Toggle label="Title, subtitle and author are exactly as they should appear" checked={confirmed} onChange={setConfirmed} />
+      </section>
+      <section>
+        <h4>
+          Save to <LayerTag path="export.outputDir" />
+        </h4>
+        <div className="inline">
+          <input className="grow" aria-label="Output folder" value={details.export.outputDir} onChange={(ev) => edit((d) => void (d.export.outputDir = ev.target.value))} />
+          <button
+            type="button"
+            onClick={async () => {
+              const p = await window.cadrelWrite.pickFolder();
+              if (p) edit((d) => void (d.export.outputDir = p));
+            }}
+          >
+            Browse…
+          </button>
+        </div>
+        <p className="muted small">A relative name is made beside the manuscript.</p>
+        {plan && plan.outputs.length > 0 && (
+          <ul className="plan" aria-label="Files that will be written">
+            {plan.outputs.map((o) => (
+              <li key={o.kind}>
+                <code className="path">{o.path}</code> {o.exists && <span className="warn-text">(replaces the existing file)</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <SettingsReview layer={layer} />
+      {problems.length > 0 && (
+        <div className="banner error" role="alert">
+          {problems.map((p) => (
+            <div key={p}>{p}</div>
+          ))}
+        </div>
+      )}
+      {askDirty ? (
+        <div className="confirm-row">
+          <span className="muted">The manuscript has unsaved changes.</span>
+          <button type="button" onClick={() => setAskDirty(false)}>
+            Cancel
+          </button>
+          <button type="button" onClick={() => void start(false)}>
+            Export saved version
+          </button>
+          <button type="button" className="primary" onClick={() => void start(true)}>
+            Save and export
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined} onClick={() => (manuscriptDirty ? setAskDirty(true) : void start(false))}>
+          Export {KINDS.filter((k) => details.export.outputs[k]).map((k) => k.toUpperCase()).join(', ')}
+        </button>
+      )}
+    </>
+  );
+}
+
+// ---- the preview ------------------------------------------------------------------------------
+
+const DEVICES = [
+  { id: 'phone', label: 'Phone', width: 340 },
+  { id: 'ereader', label: 'E-reader', width: 460 },
+  { id: 'tablet', label: 'Tablet', width: 620 }
+] as const;
+
+const loadedFonts = new Set<string>();
+/** The bundled fonts the EPUB embeds, loaded into this window so the preview shows them (installed fonts need nothing). */
+function useEpubFonts(families: string[]) {
+  const key = families.join('|');
+  useEffect(() => {
+    if (typeof FontFace === 'undefined') return;
+    for (const fam of families) {
+      if (loadedFonts.has(fam)) continue;
+      loadedFonts.add(fam);
+      void fontService
+        .preview(fam)
+        .then((url) => {
+          if (!url) return;
+          const face = new FontFace(fam, `url(${url})`);
+          return face.load().then((f) => void document.fonts.add(f));
+        })
+        .catch(() => loadedFonts.delete(fam));
+    }
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+const FRAME_CSS = `
+:host { display: block; }
+.epub-page { box-sizing: border-box; width: var(--page-w); margin: 0 auto 6px; padding: 30px 26px 34px; background: #fffdf8; color: #1d1b16; border-radius: 6px; box-shadow: 0 2px 12px rgba(0, 0, 0, 0.18); line-height: 1.45; }
+.epub-page.short { min-height: calc(var(--page-w) * 1.4); }
+.epub-page[data-kind="cover"] { padding: 0; overflow: hidden; }
+.epub-page[data-kind="cover"] p.cover { margin: 0; }
+.epub-page[data-kind="cover"] img.cover { display: block; width: 100%; }
+.page-tag { width: var(--page-w); margin: 18px auto 6px; font: 600 10.5px/1.2 system-ui, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tag, #8a857a); }
+.page-tag:first-child { margin-top: 0; }
+.epub-page.focus { box-shadow: 0 0 0 2px var(--accent, #6b5bd6), 0 2px 12px rgba(0, 0, 0, 0.18); }
+a { color: inherit; }
+#toc a { cursor: pointer; text-decoration: underline dotted; }
+img { max-width: 100%; }
+`;
+
+/** The book's pages drawn with the EPUB's stylesheet, inside a shadow root so neither the app's styles nor the book's leak across. */
+function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview; width: number; focus: { id: string | null; n: number }; onFocus(id: string): void }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEpubFonts(preview.fonts);
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
+    root.innerHTML =
+      `<style>${FRAME_CSS}\n${preview.css}</style>` +
+      preview.pages
+        .map((p) => `<div class="page-tag">${p.label.replace(/[<>&]/g, '')}</div><section class="epub-page${p.kind === 'chapter' || p.kind === 'cover' ? '' : ' short'}" data-kind="${p.kind}" id="page-${p.id}" aria-label="${p.label.replace(/[<>&"]/g, '')}"><div class="epub-body">${p.html}</div></section>`)
+        .join('');
+  }, [preview]);
+  // links in the Contents page move the preview, not the window
+  useEffect(() => {
+    const root = host.current?.shadowRoot;
+    if (!root) return;
+    const onClick = (ev: Event) => {
+      const a = (ev.target as Element | null)?.closest?.('a');
+      const href = a?.getAttribute('href') ?? '';
+      if (!a) return;
+      ev.preventDefault();
+      if (href.startsWith('#page-')) onFocus(href.slice('#page-'.length));
+    };
+    root.addEventListener('click', onClick);
+    return () => root.removeEventListener('click', onClick);
+  }, [preview, onFocus]);
+  useEffect(() => {
+    const root = host.current?.shadowRoot;
+    if (!root || !focus.id) return;
+    root.querySelectorAll('.epub-page.focus').forEach((x) => x.classList.remove('focus'));
+    const target = root.getElementById(`page-${focus.id}`);
+    if (!target) return;
+    target.classList.add('focus');
+    (target.previousElementSibling ?? target).scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [focus, preview]);
+  return <div ref={host} className="preview-pages" style={{ ['--page-w' as string]: `${width}px` }} />;
+}
+
+function PreviewPane({ result, busy, focus, onJump }: { result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
+  const [device, setDevice] = useState<(typeof DEVICES)[number]['id']>('ereader');
+  const width = DEVICES.find((d) => d.id === device)!.width;
+  const p = result?.preview ?? null;
+  const onFocus = useCallback((id: string) => onJump(id), [onJump]);
+  const contents = useMemo(() => p?.pages ?? [], [p]);
+  return (
+    <section className="format-preview" aria-label="EPUB preview">
+      <div className="preview-bar">
+        <strong>EPUB preview</strong>
+        {p && (
+          <span className="muted small">
+            {p.chapters} chapter{p.chapters === 1 ? '' : 's'} · {p.words.toLocaleString()} words
+          </span>
+        )}
+        {busy && <span className="muted small">Updating…</span>}
+        <span className="spacer" />
+        <select aria-label="Go to page" value="" onChange={(e) => e.target.value && onJump(e.target.value)}>
+          <option value="">Go to…</option>
+          {contents.map((x) => (
+            <option key={x.id} value={x.id}>
+              {x.label}
+            </option>
+          ))}
+        </select>
+        <div className="subtabs device-tabs" role="tablist" aria-label="Screen">
+          {DEVICES.map((d) => (
+            <button key={d.id} type="button" role="tab" aria-selected={device === d.id} className={device === d.id ? 'active' : ''} onClick={() => setDevice(d.id)}>
+              {d.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {result && (result.errors.length > 0 || result.warnings.length > 0) && (
+        <div className="preview-notes">
+          {result.errors.map((e) => (
+            <div key={e} className="bad small">
+              {e}
+            </div>
+          ))}
+          {result.warnings.map((w) => (
+            <div key={w} className="muted small">
+              {w}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="preview-scroll">
+        {p ? <PreviewFrame preview={p} width={width} focus={focus} onFocus={onFocus} /> : <p className="muted preview-empty">{result ? 'Nothing to show yet.' : 'Putting the book together…'}</p>}
+      </div>
+    </section>
+  );
+}

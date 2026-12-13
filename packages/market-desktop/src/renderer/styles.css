@@ -73,3 +73,6 @@ button.sortbtn:hover { color: var(--accent); }
 tr.filters th { padding: 2px 6px 6px; border-bottom: 1px solid var(--line); }
 tr.filters input, tr.filters select { width: 100%; min-width: 60px; font-size: 12px; padding: 2px 4px; box-sizing: border-box; }
 tr.filters input[aria-invalid="true"] { border-color: var(--bad); outline-color: var(--bad); }
+
+/* Save to series (inside Cadrel): research kept with the Series Cadrel is showing. */
+.saved-series { color: var(--good); font-size: 0.9em; align-self: center; }

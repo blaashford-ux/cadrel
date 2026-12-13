@@ -61,7 +61,7 @@ it.skipIf(!have)('briefs on a book, planning a pass, raising an item from select
     await shell.waitForSelector('nav.rail', { timeout: 90_000 });
 
     // ---- the book's briefs: write an edit brief, then revise it (the first version stays)
-    await shell.getByRole('button', { name: 'Projects', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.locator('.tree-row', { hasText: 'Lead Me' }).first().click();
     await shell.getByRole('heading', { name: 'Briefs' }).waitFor();
     await shell.getByRole('button', { name: 'New brief' }).click();
@@ -83,7 +83,7 @@ it.skipIf(!have)('briefs on a book, planning a pass, raising an item from select
     await shot(shell, 'b2-brief-history.png');
 
     // ---- plan a pass over the manuscript, under that brief
-    await shell.getByRole('button', { name: 'Editing', exact: true }).click();
+    await shell.evaluate(() => (window as any).cadrel.navigate('editing'));
     await shell.getByRole('tab', { name: 'Earlier passes' }).click(); // the new Editing desk opens first; the editorial passes are on their own tab
     await shell.getByRole('button', { name: 'Plan a pass…' }).click();
     const form = shell.getByRole('region', { name: 'Plan a pass' });

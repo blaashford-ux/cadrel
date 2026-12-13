@@ -3,7 +3,7 @@ import { outline, subtreeIds, getProject, inViewScope } from '@cadrel/kernel';
 import type { ModuleId, StudioState } from '../shared/api';
 import { NotesPanel } from '@cadrel/ui';
 import { projectNotes } from './Projects';
-import { ScopeToggle, usePageScope } from './PageScope';
+import { usePageScope } from './PageScope';
 
 interface Props {
   studio: StudioState | null;
@@ -32,7 +32,6 @@ export function Notes({ studio, error, act, onGo }: Props) {
       <p className="muted">Comments and suggestions from every part of Cadrel: left by you, by reviewers, and by AI. Notes in a manuscript are changed in Write; the rest are changed here.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
       <div className="row">
-        <ScopeToggle s={ps} />
         {!ps.on && <label className="inline">
           <span className="muted small">Project</span>
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
@@ -41,7 +40,7 @@ export function Notes({ studio, error, act, onGo }: Props) {
           </select>
         </label>}
         {ps.on && studio.notes.length > shown.length && (
-          <span className="muted small">{studio.notes.length - shown.length} more belong to other projects or to none. <button type="button" className="link" onClick={() => ps.setMode('all')}>Show everything</button></span>
+          <span className="muted small">{studio.notes.length - shown.length} more belong to other series, or to research in Market that is not saved to a series.</span>
         )}
       </div>
       <section className="card">

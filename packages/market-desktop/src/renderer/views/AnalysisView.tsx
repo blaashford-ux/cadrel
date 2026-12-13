@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import type { CategoryReport, CategorySummary, Weights } from '../../shared/api.js';
 import { CommunitySources } from './CommunitySources.js';
 import { NotesButton } from '../NotesButton.js';
+import { SaveToSeries } from '../SaveToSeries.js';
 import { CommunityInsightsPanel } from './CommunityInsights.js';
 import { CharactersPanel, ClustersPanel, CompareCategories, OpportunityPanel, ShelvesPanel } from './OpportunityPanels.js';
 import { ChartCard, GroupedBars, HBars, LineChart, Legend, S1, S2, Scatter } from '../charts.js';
-import { scopedCategories, useMarketScope } from '../scope.js';
 
 const api = window.cadrelMarket;
 const num = (v: number | null | undefined, d = 1) => (v == null ? '–' : Number(v.toFixed(d)).toLocaleString('en-US'));
@@ -56,8 +56,6 @@ function Weighting({ onSaved }: { onSaved: () => void }) {
 }
 
 export function AnalysisView({ version }: { version: number }) {
-  const scope = useMarketScope();
-  const keys = scope.keys;
   const [cats, setCats] = useState<CategorySummary[]>([]);
   const [cat, setCat] = useState('');
   const [topN, setTopN] = useState(10);
@@ -68,8 +66,8 @@ export function AnalysisView({ version }: { version: number }) {
   const [sub, setSub] = useState<'category' | 'text' | 'community'>('category');
 
   useEffect(() => {
-    void api.categories().then((all) => { const c = scopedCategories(all, keys); setCats(c); setCat((cur) => (cur && c.some((x) => x.key === cur) ? cur : c[0]?.key ?? '')); });
-  }, [version, scope.token]);
+    void api.categories().then((c) => { setCats(c); setCat((cur) => (cur && c.some((x) => x.key === cur) ? cur : c[0]?.key ?? '')); });
+  }, [version]);
   useEffect(() => {
     if (!cat) return;
     setErr('');
@@ -90,6 +88,7 @@ export function AnalysisView({ version }: { version: number }) {
         <button onClick={async () => { const p = await api.exportCategory(cat, 'csv', topN); setMsg(p ? `Saved ${p}` : ''); }}>Export CSV</button>
         <button onClick={async () => { const p = await api.exportCategory(cat, 'md', topN); setMsg(p ? `Saved ${p}` : ''); }}>Export report</button>
         <NotesButton kind="category" id={cat} label={cats.find((c) => c.key === cat)?.name ?? cat} />
+        <SaveToSeries module="market" id={cat} />
         <span role="status" className="muted">{msg}</span>
       </div>
       <CommunitySources categoryKey={cat} />

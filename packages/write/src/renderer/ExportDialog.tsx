@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { splitChapters } from '../shared/chapters';
 import { formatBytes } from '../shared/export/outputs';
@@ -47,11 +47,11 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   useEffect(() => {
     let live = true;
     setConfirmed(false);
-    window.cadrelWrite
-      .readFile(file)
-      .then((f) => {
+    const api = window.cadrelWrite;
+    (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
+      .then((text) => {
         if (!live) return;
-        setChapters(splitChapters(f.text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
+        setChapters(splitChapters(text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
       })
       .catch((e) => live && setError(String(e)));
     return () => {
@@ -265,6 +265,61 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
 
         {phase === 'done' && result && (
           <div className="dialog-body" aria-live="polite">
+            <ExportOutcome result={result} />
+            <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer / KDP’s uploader to confirm KDP is happy.</p>
+          </div>
+        )}
+
+        <div className="modal-actions">
+          {phase === 'form' && !askDirty && (
+            <>
+              <button type="button" onClick={() => void closeAndSave()}>
+                Close
+              </button>
+              <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} onClick={onExportClick} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined}>
+                Export
+              </button>
+            </>
+          )}
+          {phase === 'form' && askDirty && (
+            <div className="confirm-row" key="dirty">
+              <span className="muted">{basename(file)} has unsaved changes.</span>
+              <button type="button" onClick={() => setAskDirty(false)}>
+                Cancel
+              </button>
+              <button type="button" onClick={() => void startExport(false)}>
+                Export saved version
+              </button>
+              <button type="button" className="primary" onClick={() => void startExport(true)}>
+                Save and export
+              </button>
+            </div>
+          )}
+          {phase === 'running' && (
+            <button type="button" onClick={() => window.cadrelWrite.cancelExport()}>
+              Cancel export
+            </button>
+          )}
+          {phase === 'done' && (
+            <>
+              <button type="button" onClick={() => setPhase('form')}>
+                Back to settings
+              </button>
+              <button type="button" className="primary" onClick={onClose}>
+                Close
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** What an export made: each file with Open and Show in folder, then its problems and notes. */
+export function ExportOutcome({ result }: { result: ExportResult }) {
+  return (
+    <>
             <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
               {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
             </div>
@@ -315,52 +370,6 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
                 </ul>
               </>
             )}
-            <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer / KDP’s uploader to confirm KDP is happy.</p>
-          </div>
-        )}
-
-        <div className="modal-actions">
-          {phase === 'form' && !askDirty && (
-            <>
-              <button type="button" onClick={() => void closeAndSave()}>
-                Close
-              </button>
-              <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} onClick={onExportClick} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined}>
-                Export
-              </button>
-            </>
-          )}
-          {phase === 'form' && askDirty && (
-            <div className="confirm-row" key="dirty">
-              <span className="muted">{basename(file)} has unsaved changes.</span>
-              <button type="button" onClick={() => setAskDirty(false)}>
-                Cancel
-              </button>
-              <button type="button" onClick={() => void startExport(false)}>
-                Export saved version
-              </button>
-              <button type="button" className="primary" onClick={() => void startExport(true)}>
-                Save and export
-              </button>
-            </div>
-          )}
-          {phase === 'running' && (
-            <button type="button" onClick={() => window.cadrelWrite.cancelExport()}>
-              Cancel export
-            </button>
-          )}
-          {phase === 'done' && (
-            <>
-              <button type="button" onClick={() => setPhase('form')}>
-                Back to settings
-              </button>
-              <button type="button" className="primary" onClick={onClose}>
-                Close
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+    </>
   );
 }

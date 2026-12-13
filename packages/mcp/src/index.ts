@@ -8,3 +8,4 @@ export { projectsModule, registerProjectsTools, PROJECTS_INSTRUCTIONS } from './
 export { launchModule, registerLaunchTools, LAUNCH_INSTRUCTIONS } from './modules/launch.js';
 export { artModule, registerArtTools, ART_INSTRUCTIONS } from './modules/art.js';
 export { canonModule, registerCanonTools, CANON_INSTRUCTIONS } from './modules/canon.js';
+export { assistantModule, registerAssistantTools, runnerOf, toolApi, QUEUE_URI, ASSISTANT_INSTRUCTIONS } from './modules/assistant.js';

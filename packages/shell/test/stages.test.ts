@@ -355,3 +355,62 @@ describe('when the workflows cannot be fetched', () => {
     expect(await failing(new PermissionDenied('task.read', 'no role')).views()).toEqual({});
   });
 });
+
+// docs/OVERHAUL-PLAN.md 5.4: a planned Book's stage follows its phases; its gates are the required tasks of each phase.
+describe('a planned Book follows its phases', () => {
+  /** The shipped stage keys, with a gate on every move out of Planning that this Book could never pass (it has no manuscript). */
+  async function strict() {
+    const w = (await callWorkflow('create', [{ name: 'Strict' }], host, stages)) as { id: string };
+    const keys = [['planning', 'start'], ['drafting', 'active'], ['revising', 'active'], ['editing', 'review'], ['published', 'done'], ['paused', 'hold']] as const;
+    await callWorkflow('save', [w.id, {
+      name: 'Strict', description: '',
+      stages: keys.map(([key, category]) => ({ key, name: key, category, color: '#333333' })),
+      transitions: keys.flatMap(([from]) => keys.filter(([to]) => to !== from).map(([to]) => ({ from, to, roleIds: [], conditions: from === 'planning' && to !== 'paused' ? [{ kind: 'has_manuscript' }] : [] })))
+    }], host, stages);
+    return w.id;
+  }
+  const finish = async (pw: ProjectWork, book: string, phases: string[]) => {
+    const tasks = (await pw.production(book)).tasks.filter((t) => phases.includes(t.phase ?? '') && t.state === 'open');
+    for (const t of tasks) await pw.call('setState', [t.id, 'done']);
+  };
+
+  it('moves on as each phase’s required tasks are done, past gates it could not pass by hand; by hand it only goes on hold, closes, or comes back', async () => {
+    const { book } = await bookIn('Ember', { workflowId: await strict() });
+    const pw = new ProjectWork(studio, host, stages);
+    expect((await stages.options(book))!.followsPhases).toBe(false);
+    await pw.call('planProject', [{ projectId: book, level: 'book', target: '2027-06-01' }]);
+    expect((await pw.production(book)).stage).toBe('planning');
+    expect((await proj(book)).stage).toBe('planning');
+
+    // Book details and Outline done: the Write phase puts it in Drafting, though the gate wants a manuscript.
+    await finish(pw, book, ['details', 'outline']);
+    expect((await proj(book)).stage).toBe('drafting');
+    const o = (await stages.options(book))!;
+    expect(o.followsPhases).toBe(true);
+    expect(o.options.map((x) => x.key).sort()).toEqual(['paused', 'published']); // only the moves made by hand
+    await expect(stages.move(book, 'editing')).rejects.toThrow(/follows its phases/);
+
+    // On hold it stays on hold, whatever is done meanwhile; taken off hold it can go anywhere, and the next look puts it where its phase is.
+    await stages.move(book, 'paused');
+    await finish(pw, book, ['write']);
+    expect((await pw.production(book)).stage).toBe('revising');
+    expect((await proj(book)).stage).toBe('paused');
+    await stages.move(book, 'planning');
+    expect((await pw.production(book)).stageMoved).toBe(true);
+    expect((await proj(book)).stage).toBe('revising');
+
+    // Every phase done: it closes in the done stage.
+    await finish(pw, book, ['edit', 'publish', 'launch']);
+    expect((await proj(book)).stage).toBe('published');
+    expect((await stages.closedBooks()).has(book)).toBe(true);
+  });
+
+  it('a Book with no plan keeps its gates and moves by hand as before', async () => {
+    const { book } = await bookIn('Ash', { workflowId: await strict() });
+    const pw = new ProjectWork(studio, host, stages);
+    expect((await pw.production(book)).stage).toBeNull();
+    await expect(stages.move(book, 'drafting')).rejects.toThrow(/manuscript/i);
+    await stages.move(book, 'paused');
+    expect((await proj(book)).stage).toBe('paused');
+  });
+});

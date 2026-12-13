@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Cadrel: scope mock</title>
+<title>Cadrel: the frame (mock)</title>
 <style>
   :root { --bg:#e8e3d8; --panel:#f1efe8; --card:#faf8f3; --ink:#1d2a33; --muted:#6a6f72; --line:#d6d0c2; --accent:#33495c; --warm:#9a6b32; --ok:#2f7d5b; --warn:#b4691f; --chip:#e4dfd2; }
   @media (prefers-color-scheme: dark) { :root { --bg:#14171a; --panel:#1b1f23; --card:#22272c; --ink:#e7e4dc; --muted:#98a0a5; --line:#31383e; --accent:#7fa3c0; --warm:#d1a367; --ok:#6bc39a; --warn:#e0a060; --chip:#2c3238; } }
@@ -27,7 +27,15 @@
   .nav[aria-current=page] .tag { background:rgba(255,255,255,.2); color:#fff; }
   .tag.scoped { background:color-mix(in srgb, var(--warm) 25%, transparent); color:var(--warm); }
   .nav[aria-current=page] .tag.scoped { color:#fff; }
-  main { overflow:auto; padding:22px 28px 60px; }
+  .right { display:flex; flex-direction:column; min-width:0; height:100%; }
+  .seriesbar { display:flex; align-items:center; gap:12px; padding:8px 18px; background:var(--card); border-bottom:1px solid var(--line); }
+  .seriesbar .name { font-weight:700; }
+  .tabs { display:flex; gap:4px; flex-wrap:wrap; }
+  .tabs button { font:inherit; border:1px solid var(--line); border-radius:8px; padding:4px 10px; background:var(--bg); color:var(--ink); cursor:pointer; }
+  .tabs button[aria-selected=true] { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .tabs button.closed { opacity:.7; }
+  main { overflow:auto; padding:22px 28px 60px; flex:1; }
+  a.link { color:var(--accent); cursor:pointer; text-decoration:underline; }
   h1 { font-size:22px; margin:0 0 2px; }
   h2 { font-size:15px; margin:0 0 8px; }
   .sub { color:var(--muted); margin:0 0 16px; }
@@ -60,158 +68,134 @@
 </style>
 </head>
 <body>
+<!-- The frame after the overhaul (docs/OVERHAUL-PLAN.md, steps 1 to 7; docs/UI-MODEL.md "The frame today"). Pretend data; nothing is saved. -->
 <div class="shell">
   <nav class="rail" aria-label="Cadrel">
     <div class="mark">Cadr<span>el</span> <span style="color:var(--muted);font-weight:400">· My Studio</span></div>
-    <div class="scope" aria-label="Scope">
-      <label for="proj">Project</label>
-      <select id="proj"></select>
-      <label for="book">Book</label>
-      <select id="book"></select>
-      <div class="hint" id="scopehint"></div>
-    </div>
-    <ul id="nav1"></ul><hr /><ul id="nav2"></ul><hr /><ul id="nav3"></ul>
+    <div id="rail"></div>
   </nav>
-  <main id="main"></main>
+  <div class="right">
+    <header class="seriesbar" id="seriesbar" hidden></header>
+    <main id="main"></main>
+  </div>
 </div>
 
 <script>
 // ---- the pretend Studio -------------------------------------------------------------------------------
-var STAGES = ['Planning', 'Drafting', 'Revising', 'Editing', 'Published'];
 var CATEGORIES = ['Dragon Fantasy', 'Epic Fantasy', 'Cozy Mystery', 'Paranormal Romance', 'Sci-Fi Adventure', 'LitRPG'];
 var data = {
-  projects: [
-    { id: 'dr', name: 'Dragon Rider', kind: 'Series', categories: ['Dragon Fantasy', 'Epic Fantasy'],
-      series: ['Series Bible.md', 'Characters/Mira.md', 'Characters/Tor.md', 'Worldbuilding/Dragons.md'],
+  series: [
+    { id: 'dr', name: 'Dragon Rider', saved: ['Dragon Fantasy'],
       books: [
-        { id: 'b1', name: 'Book 1: Ember', stage: 'Published', closed: true },
-        { id: 'b2', name: 'Book 2: Ash', stage: 'Drafting', closed: false },
-        { id: 'b3', name: 'Book 3: Cinder', stage: 'Planning', closed: false } ] },
-    { id: 'lk', name: 'The Lost King', kind: 'Standalone', categories: ['Cozy Mystery'],
-      series: ['Characters/Mara.md'],
-      books: [ { id: 'b4', name: 'The Lost King', stage: 'Revising', closed: false } ] }
-  ],
-  notes: [ { p: 'dr', b: 'b2', t: 'Chapter 4 drags; cut the market scene?' }, { p: 'dr', b: 'b3', t: 'Outline: who betrays Mira?' }, { p: 'dr', b: null, t: 'Dragons never speak: keep consistent.' }, { p: 'lk', b: 'b4', t: 'Check the crown timeline.' } ]
+        { id: 'b1', name: 'Book 1: Ember', phase: 'Published', closed: true, next: 'Post-launch review' },
+        { id: 'b2', name: 'Book 2: Ash', phase: 'Write', closed: false, next: 'Draft reaches 80,000 words (61,200 now)' },
+        { id: 'b3', name: 'Book 3: Cinder', phase: 'Outline', closed: false, next: 'Outline approved (sign-off asked of Sam)' } ] },
+    { id: 'lk', name: 'The Lost King', saved: [],
+      books: [ { id: 'b4', name: 'The Lost King', phase: 'Edit', closed: false, next: 'Line edit: 14 notes to answer' } ] }
+  ]
 };
-var S = { page: 'home', proj: 'dr', book: 'b2', showClosed: false, toggle: { market: 'Project', planner: 'Project', dashboard: 'Project', mybooks: 'Project', finance: 'Project', notes: 'Project', files: 'Project' } };
+var S = { page: 'home', series: null, book: null, showPublished: false };
 
-// Pages: [id, label, behaviour]  follows | toggle | none
-var NAV1 = [['home','Home','none'],['mybooks','My Books','toggle'],['dashboard','Dashboard','toggle'],['planner','Planner','toggle'],['projects','Projects','none'],['files','Files','follows'],['notes','Notes','follows']];
-var NAV2 = [['write','Write','follows'],['market','Market','toggle'],['finance','Finance','toggle']];
-var NAV3 = [['ext','Extensions','none'],['settings','Settings','none']];
+// The two rails ([page, label]). Inside a Series: its tools in the order a book is made.
+var SERIES_TOOLS = [['overview','Overview'],['planner','Planner'],['canon','Develop'],['outline','Outline'],['write','Write'],['editing','Edit'],['beta','Beta'],['art','Cover & Art'],['matter','Matter'],['format','Format'],['preflight','Publish'],['launch','Launch']];
+var SERIES_AFTER = [['files','Files'],['notes','Notes']];
+var STUDIO = [['home','Series'],['mybooks','My Books']];
+var STUDIO_MID = [['market','Market'],['finance','Finance']];
+var FOOT_ADMIN = [['people','People & access'],['admin','Admin']];
+var FOOT = [['inbox','Inbox'],['profile','Profile'],['settings','Settings']];
+var IN_SERIES = SERIES_TOOLS.concat(SERIES_AFTER).map(function (x) { return x[0]; });
 
 var $ = function (id) { return document.getElementById(id); };
-var proj = function () { return data.projects.filter(function (p) { return p.id === S.proj; })[0]; };
-var openBooks = function (p) { return p.books.filter(function (b) { return S.showClosed || !b.closed; }); };
-var chip = function (s) { return '<span class="chip st-' + (s === 'On hold' ? 'Hold' : s) + '">' + s + '</span>'; };
+var ser = function () { return data.series.filter(function (x) { return x.id === S.series; })[0]; };
+var open = function (x) { return x.books.filter(function (b) { return S.showPublished || !b.closed; }); };
+var chip = function (s) { return '<span class="chip">' + s + '</span>'; };
+
+function go(page) {
+  if (IN_SERIES.indexOf(page) >= 0 && !S.series) page = 'home'; // a Series' tool needs a Series
+  if (IN_SERIES.indexOf(page) < 0 && page !== 'market') S.series = null, S.book = null; // a Studio page leaves the Series
+  S.page = page; render();
+}
+function openSeries(id) {
+  S.series = id; var bs = ser().books.filter(function (b) { return !b.closed; });
+  S.book = bs.length === 1 ? bs[0].id : null; // one open Book is chosen for you
+  S.page = 'overview'; render();
+}
 
 function renderRail() {
-  function item(x) {
-    var tag = x[2] === 'follows' ? '<span class="tag scoped">project</span>' : x[2] === 'toggle' ? '<span class="tag scoped">' + (S.toggle[x[0]] ? S.toggle[x[0]].toLowerCase() : 'project') + '</span>' : '';
-    if (x[0] === 'write') tag = '<span class="tag scoped">project</span>';
-    return '<li><button class="nav" data-go="' + x[0] + '"' + (S.page === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + tag + '</button></li>';
-  }
-  $('nav1').innerHTML = NAV1.map(item).join(''); $('nav2').innerHTML = NAV2.map(item).join(''); $('nav3').innerHTML = NAV3.map(item).join('');
-  $('proj').innerHTML = data.projects.map(function (p) { return '<option value="' + p.id + '"' + (p.id === S.proj ? ' selected' : '') + '>' + p.name + '</option>'; }).join('');
-  var p = proj(), bs = openBooks(p);
-  if (S.book && !bs.some(function (b) { return b.id === S.book; })) S.book = null;
-  $('book').innerHTML = '<option value="">All books</option>' + bs.map(function (b) { return '<option value="' + b.id + '"' + (b.id === S.book ? ' selected' : '') + '>' + b.name + '</option>'; }).join('');
-  // A project with one open book (a standalone novel) has nothing to choose: the book is implied and its switcher is hidden.
-  if (bs.length === 1) S.book = bs[0].id;
-  $('book').style.display = $('book').previousElementSibling.style.display = bs.length === 1 ? 'none' : '';
-  $('scopehint').textContent = bs.length === 1 ? p.name + (p.books.length > 1 ? ' has one open book.' : ' is a single book.') : S.book ? 'Showing ' + bookName(S.book) + ' in ' + p.name + '.' : 'Showing every open book in ' + p.name + '.';
+  var item = function (x) { return '<li><button class="nav" data-go="' + x[0] + '"' + (S.page === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</button></li>'; };
+  var ul = function (xs) { return '<ul>' + xs.map(item).join('') + '</ul>'; };
+  $('rail').innerHTML = S.series
+    ? ul(SERIES_TOOLS) + '<hr />' + ul(SERIES_AFTER) + '<hr />' + ul([['market','Market']]) + '<hr />' + ul(FOOT)
+    : ul(STUDIO) + '<hr />' + ul(STUDIO_MID) + '<hr />' + ul([['assistants','Extensions']]) + '<hr />' + ul(FOOT_ADMIN.concat(FOOT));
 }
-function bookName(id) { var r = ''; data.projects.forEach(function (p) { p.books.forEach(function (b) { if (b.id === id) r = b.name; }); }); return r; }
-
-function seg(key) {
-  return '<div class="seg" role="group" aria-label="Scope">' + ['Project', 'All'].map(function (v) { return '<button data-tog="' + key + '" data-v="' + v + '" aria-pressed="' + (S.toggle[key] === v) + '">' + (v === 'Project' ? proj().name : 'All (whole Studio)') + '</button>'; }).join('') + '</div>';
+function renderBar() {
+  var bar = $('seriesbar');
+  bar.hidden = !S.series;
+  if (!S.series) return;
+  var x = ser();
+  bar.innerHTML = '<button class="b" data-go="home">◀ Studio</button><span class="name">' + x.name + '</span>' +
+    '<div class="tabs" role="tablist"><button role="tab" data-book=""' + (S.book ? '' : ' aria-selected="true"') + '>Series</button>' +
+    open(x).map(function (b) { return '<button role="tab" data-book="' + b.id + '"' + (S.book === b.id ? ' aria-selected="true"' : '') + (b.closed ? ' class="closed"' : '') + '>' + b.name + (b.closed ? ' ✓' : '') + '</button>'; }).join('') + '</div>' +
+    '<button class="b">+ Book</button><label class="muted" style="margin-left:auto"><input type="checkbox" id="pub"' + (S.showPublished ? ' checked' : '') + '> Show published</label>';
 }
 
-// ---- pages ----------------------------------------------------------------------------------------------
+var what = function () { var x = ser(); var b = x.books.filter(function (q) { return q.id === S.book; })[0]; return b ? b.name : x.name + ' (the whole series)'; };
+var TOOL = {
+  planner: 'Board, List, Timeline and Calendar of this Series\u2019 tasks; a task opens in a panel.',
+  canon: 'The premise, the briefs, the Series bible and the research saved from Market.',
+  outline: 'The outline, from a three-act skeleton, and its sign-off.',
+  write: 'Write\u2019s view: only this Series\u2019 manuscripts. Its Export and Book Details lead to Format.',
+  editing: 'The editing passes, the assistant\u2019s included, as notes in Write.',
+  beta: 'Beta rounds: readers, a due date, whose notes are in.',
+  art: 'Briefs, covers and the Cover Designer.',
+  matter: 'Front and back matter, as sets any Book can use.',
+  format: 'Manuscript to finished files, with the EPUB previewed live.',
+  preflight: 'Blurb, keywords, exports and Preflight.',
+  launch: 'The release plan, from the planned release date.',
+  files: 'This Series\u2019 files.',
+  notes: 'This Series\u2019 notes (and its Books\u2019).'
+};
 var PAGES = {
   home: function () {
-    return '<h1>Home</h1><p class="sub">Outside any project: your work across the Studio. The current project comes first.</p>' +
-      data.projects.slice().sort(function (a) { return a.id === S.proj ? -1 : 1; }).map(function (p) {
-        return '<div class="card"><h2>' + p.name + ' <span class="muted">· ' + p.kind + (p.id === S.proj ? ' · current' : '') + '</span></h2>' +
-          p.books.filter(function (b) { return !b.closed; }).map(function (b) { return '<div class="row"><span class="grow">' + b.name + '</span>' + chip(b.stage) + '</div>'; }).join('') + '</div>';
-      }).join('');
+    return '<h1>Series</h1><p class="sub">Your work first; open a Series to work inside it. <a class="link" data-go="projects">Manage series</a></p>' +
+      '<div class="card"><h2>Waiting on you</h2><div class="row"><span class="grow">Answer the line edit on The Lost King</span>' + chip('Edit') + '</div></div>' +
+      data.series.map(function (x) { return '<div class="card"><div class="row"><b class="grow">' + x.name + '</b><button class="b p" data-open="' + x.id + '">Open</button></div>' +
+        x.books.filter(function (b) { return !b.closed; }).map(function (b) { return '<div class="row"><span class="grow">' + b.name + ' <span class="muted">· next: ' + b.next + '</span></span>' + chip(b.phase) + '</div>'; }).join('') + '</div>'; }).join('') +
+      '<div class="card"><h2>Market research</h2><p class="muted">Capture server listening. <button class="b">Reconnect</button></p></div>' +
+      '<details class="card"><summary><b>The studio at a glance</b></summary><p class="muted">Work, books by phase, money and Market, as cards (what the Dashboard was).</p></details>';
   },
-  projects: function () {
-    var p = proj();
-    var books = p.books.filter(function (b) { return S.showClosed || !b.closed; });
-    return '<h1>Projects</h1><p class="sub">The Project page stays as it is. It gains Associations, and is where Books are added and closed.</p><div class="split"><div class="card"><h2>Studio</h2><ul class="tree">' +
-      data.projects.map(function (q) { return '<li><b>' + (q.id === S.proj ? '▸ ' : '') + q.name + '</b> <span class="muted">' + q.kind + '</span><ul>' + q.books.filter(function (b) { return !b.closed; }).map(function (b) { return '<li>' + b.name + '</li>'; }).join('') + '</ul></li>'; }).join('') +
-      '</ul></div><div><div class="card"><h2>' + p.name + '</h2><div class="muted">' + p.kind + ' · no stage: a project is only active or archived. Stages belong to its Books.</div></div>' +
-      '<div class="card"><div class="bar"><h2 class="grow" style="margin:0">Books</h2><label class="muted"><input type="checkbox" data-closed ' + (S.showClosed ? 'checked' : '') + '> Show closed</label><button class="b p" data-addbook>Add book</button></div>' +
-      books.map(function (b) {
-        var i = STAGES.indexOf(b.stage);
-        return '<div class="row' + (b.closed ? ' ro' : '') + '"><span class="grow">' + b.name + (b.closed ? ' <span class="muted">(closed, read-only)</span>' : '') + '</span>' + chip(b.stage) +
-          (b.closed ? '<button class="b" data-reopen="' + b.id + '">Reopen</button>' : (i < STAGES.length - 1 ? '<button class="b" data-adv="' + b.id + '">Move to ' + STAGES[i + 1] + '</button>' : '') + '<button class="b" data-close="' + b.id + '">Close book</button>') + '</div>';
-      }).join('') + (books.length ? '' : '<div class="empty">No open books. Add one: it starts in Planning.</div>') + '</div>' +
-      '<div class="card"><h2>Associations</h2><div class="muted" style="margin-bottom:8px">What is assigned here is what appears in this project everywhere else.</div><b>Market categories</b><div style="margin:6px 0">' +
-      (p.categories.map(function (c) { return '<span class="chip" style="margin-right:6px">' + c + ' <a href="#" data-unassign="' + c + '" style="color:inherit;text-decoration:none">×</a></span>'; }).join('') || '<span class="muted">none yet</span>') + '</div>' +
-      '<select id="assign"><option value="">Assign a category…</option>' + CATEGORIES.filter(function (c) { return p.categories.indexOf(c) < 0; }).map(function (c) { return '<option>' + c + '</option>'; }).join('') + '</select></div></div></div>';
-  },
-  write: function () {
-    var p = proj(), bs = S.book ? p.books.filter(function (b) { return b.id === S.book; }) : openBooks(p);
-    var lock = function (b) { return b.closed ? ' <span class="muted">(read-only)</span>' : ''; };
-    return '<h1>Write</h1><p class="sub">Series material on top, then the current book. Other books are folded away.</p><div class="split"><div class="card"><h2>' + p.name + '</h2>' +
-      '<div class="muted">Series</div><ul class="tree">' + p.series.map(function (f) { return '<li>' + f + '</li>'; }).join('') + '</ul>' +
-      bs.map(function (b) { return '<div class="muted" style="margin-top:8px">' + b.name + ' ' + chip(b.stage) + lock(b) + '</div><ul class="tree"><li>Manuscript/Draft 1.md</li><li>Outline.md</li><li>Premise.md</li></ul>'; }).join('') +
-      (S.book ? '<div class="fold" style="margin-top:8px">▸ ' + (p.books.length - 1) + ' other book(s) folded</div>' : '') + '</div>' +
-      '<div class="editor"><h3>' + (S.book ? bookName(S.book) : p.name) + '</h3><div class="muted">' + (S.book ? 'Chapter 1 · stage-driven tools (editing pass, gates) apply to this book only.' : 'Choose a book in the rail to open its manuscript.') + '</div><p>The editor goes here.</p></div></div>';
+  projects: function () { return '<h1>Manage series</h1><p class="sub">Create, rename, move, archive or delete series and books.</p><div class="card"><ul class="tree">' + data.series.map(function (x) { return '<li><b>' + x.name + '</b><ul>' + x.books.map(function (b) { return '<li>' + b.name + '</li>'; }).join('') + '</ul></li>'; }).join('') + '</ul></div>'; },
+  overview: function () {
+    var x = ser(), b = x.books.filter(function (q) { return q.id === S.book; })[0];
+    return '<h1>' + what() + '</h1>' + (b ? '<p class="sub">Phase: ' + b.phase + '</p><div class="card"><h2>Next</h2>' + b.next + '</div>'
+      : '<p class="sub">Its Books, each at its own phase.</p><div class="card">' + open(x).map(function (q) { return '<div class="row"><span class="grow">' + q.name + '</span>' + chip(q.phase) + '</div>'; }).join('') + '</div>');
   },
   market: function () {
-    var p = proj(), all = S.toggle.market === 'All';
-    var cats = all ? CATEGORIES : p.categories;
-    return '<h1>Market</h1><p class="sub">Research. Scoped to the project’s assigned categories, or all of them for exploring.</p><div class="bar">' + seg('market') + '</div>' +
-      (cats.length ? '<div class="card"><table><tr><th>Category</th><th>Assigned to</th></tr>' + cats.map(function (c) {
-        var who = data.projects.filter(function (q) { return q.categories.indexOf(c) >= 0; }).map(function (q) { return q.name; });
-        return '<tr><td>' + c + '</td><td class="muted">' + (who.join(', ') || 'not assigned') + '</td></tr>'; }).join('') + '</table></div>'
-        : '<div class="empty">No categories are assigned to ' + p.name + '.<br /><button class="b" data-tog="market" data-v="All">Show all categories</button> <button class="b" data-go="projects">Assign on the Project page</button></div>');
+    return '<h1>Market</h1><p class="sub">Global: every category, whatever Series is open.' + (S.series ? ' <b>Save to series</b> keeps one with ' + ser().name + '.' : '') + '</p><div class="card">' +
+      CATEGORIES.map(function (c) { return '<div class="row"><span class="grow">' + c + '</span>' + (S.series ? '<button class="b">Save to series</button>' : '') + '</div>'; }).join('') + '</div>';
   },
-  notes: function () { return generic('Notes', 'notes', function (all) {
-    var rows = data.notes.filter(function (n) { return all || (n.p === S.proj && (!S.book || n.b === S.book || n.b === null)); });
-    return rows.map(function (n) { return '<div class="row"><span class="grow">' + n.t + '</span><span class="muted">' + data.projects.filter(function (q) { return q.id === n.p; })[0].name + (n.b ? ' · ' + bookName(n.b) : ' · series') + '</span></div>'; }).join(''); }); },
-  planner: function () { return generic('Planner', 'planner', function (all) {
-    var ps = all ? data.projects : [proj()];
-    return ps.map(function (p) { return p.books.filter(function (b) { return !b.closed && (all || !S.book || b.id === S.book); }).map(function (b) { return '<div class="row"><span class="grow">' + b.name + '</span>' + chip(b.stage) + '<span class="muted">next: ' + (b.stage === 'Planning' ? 'outline sign-off' : 'chapter 12 draft') + '</span></div>'; }).join(''); }).join(''); }); },
-  dashboard: function () { return generic('Dashboard', 'dashboard', function (all) {
-    var ps = all ? data.projects : [proj()];
-    return '<table><tr><th>Book</th><th>Stage</th><th>Words</th></tr>' + ps.map(function (p) { return p.books.filter(function (b) { return !b.closed; }).map(function (b) { return '<tr><td>' + b.name + '</td><td>' + chip(b.stage) + '</td><td>' + (b.stage === 'Planning' ? '0' : '41,200') + '</td></tr>'; }).join(''); }).join('') + '</table>'; }); },
-  mybooks: function () { return generic('My Books', 'mybooks', function (all) {
-    var ps = all ? data.projects : [proj()];
-    return ps.map(function (p) { return p.books.filter(function (b) { return b.stage === 'Published'; }).map(function (b) { return '<div class="row"><span class="grow">' + b.name + '</span><span class="muted">rank 18,402 · 31 units / 30 days</span></div>'; }).join(''); }).join('') || '<div class="empty">No published books in this project yet.</div>'; }); },
-  finance: function () { return generic('Finance', 'finance', function (all) { return '<div class="row"><span class="grow">' + (all ? 'Studio royalties, last month' : proj().name + ' royalties, last month') + '</span><b>' + (all ? '$1,284' : proj().id === 'dr' ? '$1,020' : '$264') + '</b></div>'; }); },
-  files: function () { return generic('Files', 'files', function (all) { return (all ? data.projects : [proj()]).map(function (p) { return p.series.map(function (f) { return '<div class="row"><span class="grow">' + f + '</span><span class="muted">' + p.name + '</span></div>'; }).join(''); }).join(''); }); },
-  ext: function () { return '<h1>Extensions</h1><p class="sub">Not scoped: applies to the whole Studio.</p>'; },
-  settings: function () { return '<h1>Settings</h1><p class="sub">Not scoped.</p>'; }
+  mybooks: function () { return '<h1>My Books</h1><p class="sub">Every published Book in the Studio.</p>'; },
+  finance: function () { return '<h1>Finance</h1><p class="sub">The Studio\u2019s money.</p>'; },
+  assistants: function () { return '<h1>Extensions</h1><p class="sub">The AI Kit, the Claude extension and the assistant\u2019s runners.</p>'; },
+  people: function () { return '<h1>People &amp; access</h1><p class="sub">Members, Invitations, Access by series, Roles, Teams, Security, Audit log.</p>'; },
+  admin: function () { return '<h1>Admin</h1><p class="sub">The production template and workflows.</p>'; },
+  inbox: function () { return '<h1>Inbox</h1><p class="sub">Tasks given to you, mentions, reviews asked, and your week.</p>'; },
+  profile: function () { return '<h1>Profile</h1><p class="sub">Your name, pen names and files.</p>'; },
+  settings: function () { return '<h1>Settings</h1><p class="sub">Appearance, folders, updates, and <b>Server</b> (the Studio Manager) for owners and Admins.</p>'; }
 };
-function generic(title, key, body) {
-  var all = S.toggle[key] === 'All';
-  return '<h1>' + title + '</h1><p class="sub">' + (all ? 'Whole Studio.' : 'Just ' + proj().name + (S.book ? ', ' + bookName(S.book) : '') + '.') + '</p><div class="bar">' + seg(key) + '</div><div class="card">' + (body(all) || '<div class="empty">Nothing here for this scope.</div>') + '</div>';
-}
 
-function render() { renderRail(); $('main').innerHTML = PAGES[S.page](); }
+function render() {
+  renderRail(); renderBar();
+  $('main').innerHTML = PAGES[S.page] ? PAGES[S.page]() : '<h1>' + SERIES_TOOLS.concat(SERIES_AFTER).filter(function (x) { return x[0] === S.page; })[0][1] + '</h1><p class="sub">' + what() + '</p><div class="card">' + (TOOL[S.page] || '') + '</div>';
+}
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-go],[data-tog],[data-adv],[data-close],[data-reopen],[data-addbook],[data-unassign],[data-closed]'); if (!t) return;
-  var p = proj(), b;
-  if (t.dataset.go) S.page = t.dataset.go;
-  if (t.dataset.tog) S.toggle[t.dataset.tog] = t.dataset.v;
-  if (t.dataset.adv) { b = p.books.filter(function (x) { return x.id === t.dataset.adv; })[0]; b.stage = STAGES[STAGES.indexOf(b.stage) + 1]; }
-  if (t.dataset.close) { b = p.books.filter(function (x) { return x.id === t.dataset.close; })[0]; b.closed = true; b.stage = 'Published'; }
-  if (t.dataset.reopen) { p.books.filter(function (x) { return x.id === t.dataset.reopen; })[0].closed = false; }
-  if (t.hasAttribute('data-addbook')) { var n = p.books.length + 1; p.books.push({ id: 'n' + n + p.id, name: 'Book ' + n + ': Untitled', stage: 'Planning', closed: false }); }
-  if (t.dataset.unassign) { e.preventDefault(); p.categories = p.categories.filter(function (c) { return c !== t.dataset.unassign; }); }
-  if (t.hasAttribute('data-closed')) S.showClosed = t.checked;
-  render();
+  var t = e.target.closest('[data-go],[data-open],[data-book]');
+  if (!t) return;
+  if (t.dataset.go) go(t.dataset.go);
+  else if (t.dataset.open) openSeries(t.dataset.open);
+  else { S.book = t.dataset.book || null; render(); }
 });
-document.addEventListener('change', function (e) {
-  if (e.target.id === 'proj') { S.proj = e.target.value; var bs = openBooks(proj()); S.book = bs.length ? bs[0].id : null; }
-  if (e.target.id === 'book') S.book = e.target.value || null;
-  if (e.target.id === 'assign' && e.target.value) proj().categories.push(e.target.value);
-  render();
-});
+document.addEventListener('change', function (e) { if (e.target.id === 'pub') { S.showPublished = e.target.checked; render(); } });
 render();
 </script>
 </body>

@@ -5,7 +5,7 @@ import { captureState } from './capture';
 import { ago, formatWords, greeting, percent, wordsLabel } from './format';
 import { factsFor } from './projectFacts';
 import { LensPanel } from './LensPanel';
-import { GlanceLine, StageTag, usePulse, useStages } from './Glance';
+import { Glance, GlanceLine, StageTag, usePulse, useStages } from './Glance';
 import { NotConnected } from './NotConnected';
 import { StudioSwitcher } from './StudioSwitcher';
 import { useScope } from './useScope';
@@ -16,6 +16,33 @@ interface Props {
   onGo: (p: Page) => void;
   onProject: (id: string) => void;
   studios: StudiosView | null;
+  /** Reads the modules' facts again (after Market's capture is reconnected or freed). */
+  onRefresh?: () => void;
+}
+
+/**
+ * Market's capture connection, put right from here: reconnect it, quit the app holding its port, or force a stuck connection off. (These were on the
+ * Dashboard, which the Series list and Overview replaced.)
+ */
+function MarketConnection({ m, onRefresh }: { m: NonNullable<Overview['market']>; onRefresh?: () => void }) {
+  const [busy, setBusy] = useState<'reconnect' | 'disconnect' | 'free' | null>(null);
+  const run = (b: NonNullable<typeof busy>, f: () => Promise<unknown>) => {
+    setBusy(b);
+    void f().finally(() => (setBusy(null), onRefresh?.()));
+  };
+  const tone = captureState(m).tone;
+  const h = m.portHolder;
+  return (
+    <>
+      {tone === 'off' && m.libraryRoot && <button type="button" className="link" disabled={busy !== null} onClick={() => run('reconnect', () => window.cadrel.market.reconnect())}>{busy === 'reconnect' ? 'Reconnecting…' : 'Reconnect'}</button>}
+      {tone === 'off' && h && (
+        <button type="button" className="link" disabled={busy !== null} onClick={() => window.confirm(`Quit ${h.name} (process ${h.pid})? It is holding the port Cadrel Market needs. Anything unsaved in it will be lost.`) && run('free', () => window.cadrel.market.freePort())}>
+          {busy === 'free' ? 'Quitting…' : `Quit ${h.name} and reconnect`}
+        </button>
+      )}
+      {tone === 'on' && <button type="button" className="link" disabled={busy !== null} onClick={() => run('disconnect', () => window.cadrel.market.forceDisconnect())}>{busy === 'disconnect' ? 'Disconnecting…' : 'Force disconnect'}</button>}
+    </>
+  );
 }
 
 /** Work that waits on the person using the app: sign-offs they are asked for, then their open tasks, late ones first. */
@@ -24,7 +51,7 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
   useEffect(() => {
     void window.cadrel.work.mine().then(setM, () => setM(null));
   }, [studio]);
-  if (!m || !m.available || (m.tasks.length === 0 && m.approvals.length === 0)) return null;
+  if (!m || !m.available || (m.tasks.length === 0 && m.approvals.length === 0 && (m.reviews ?? []).length === 0)) return null;
   const today = new Date().toISOString().slice(0, 10);
   return (
     <section className="card" aria-labelledby="h-mine">
@@ -32,6 +59,9 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
       <ul className="plain work-list">
         {m.approvals.map((a) => (
           <li key={a.id}><span className="chip">sign-off</span> <button type="button" className="link" onClick={() => onProject(a.projectId)}>{a.label}</button> <span className="muted small">on {a.projectName}</span></li>
+        ))}
+        {(m.reviews ?? []).map((t) => (
+          <li key={`r-${t.id}`}><span className="chip">review</span> <button type="button" className="link" onClick={() => onProject(t.projectId)}>{t.title}</button> <span className="muted small">on {t.projectName}</span></li>
         ))}
         {m.tasks.map((t) => (
           <li key={t.id}>
@@ -44,7 +74,7 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
   );
 }
 
-export function Home({ overview, studio, onGo, onProject, studios }: Props) {
+export function Home({ overview, studio, onGo, onProject, studios, onRefresh }: Props) {
   const now = Date.now();
   const current = useScope();
   const pulse = usePulse(studio);
@@ -73,14 +103,14 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
 
       <section className="card" aria-labelledby="h-projects">
         <div className="card-head">
-          <h3 id="h-projects">Your projects</h3>
-          <button type="button" className="link" onClick={() => onGo('projects')}>All projects</button>
+          <h3 id="h-projects">Your series</h3>
+          <button type="button" className="link" onClick={() => onGo('projects')} title="Create, rename, move, archive or delete series and books">Manage series</button>
         </div>
         {!studio && <p className="muted">Loading…</p>}
         {studio && top.length === 0 && (
           <>
-            <p className="muted">Projects are how Cadrel is organised: usually a series, with each book a subproject. Manuscripts, market research and notes hang from them.</p>
-            <button type="button" className="primary" onClick={() => onGo('projects')}>Create your first project</button>
+            <p className="muted">A series is where the work happens: its premise, characters and market research, and each of its books from outline to launch. A standalone novel is a series of one.</p>
+            <button type="button" className="primary" onClick={() => onGo('projects')}>Start your first series</button>
           </>
         )}
         {studio && top.length > 0 && (
@@ -92,9 +122,9 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
               return (
                 <li key={p.id}>
                   <button type="button" className="link" onClick={() => onProject(p.id)}>{p.name}</button>
-                  <span className="chip">{kindLabel(studio.tree, p)}</span>{p.id === current?.project && <span className="chip" title="The project Cadrel is showing">current</span>} <StageTag view={stageOf[p.id]} />
+                  <span className="chip">{kindLabel(studio.tree, p)}</span>{p.id === current?.project && <span className="chip" title="The series you were last in">last open</span>} <StageTag view={stageOf[p.id]} />
                   <span className="muted small">
-                    {subs.length ? `${subs.length} subproject${subs.length === 1 ? '' : 's'} · ` : ''}
+                    {subs.length ? `${subs.length} book${subs.length === 1 ? '' : 's'} · ` : ''}
                     {formatWords(f.words)} words{open ? ` · ${open} open note${open === 1 ? '' : 's'}` : ''}
                   </span>
                 </li>
@@ -106,34 +136,23 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
 
       <Mine studio={studio} onProject={onProject} />
 
-      <section className="card" aria-labelledby="h-write">
-        <h3 id="h-write">Continue writing</h3>
-        {!overview && <p className="muted">Loading…</p>}
-        {overview && !overview.write.ok && <p className="warn">Write could not be read: {overview.write.error}</p>}
-        {overview?.write.ok && !recent && (
-          <>
-            <p className="muted">No projects yet. A project is a folder for one book, with room for the manuscript, characters, and research.</p>
-            <button type="button" className="primary" onClick={() => onGo('write')}>Open Write to start one</button>
-          </>
-        )}
-        {recent && (
-          <>
-            <div className="row">
-              <strong className="project-name">{recent.name}</strong>
-              {recent.stage && <span className="chip">{recent.stage}</span>}
+      <details className="studio-glance">
+        <summary><h3>The studio at a glance</h3></summary>
+        <Glance pulse={pulse} onGo={onGo} onProject={onProject} />
+      </details>
+
+      {current?.project && current.projectName && (
+        <section className="card" aria-labelledby="h-continue">
+          <h3 id="h-continue">Pick up where you left off</h3>
+          <p className="muted">{current.bookName ? `${current.projectName}: ${current.bookName}` : current.projectName}{recent ? ` · last writing ${ago(recent.lastEdited, now)}` : ''}</p>
+          {pct !== null && recent && (
+            <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${recent.name} progress toward its word goal`}>
+              <span style={{ width: `${pct}%` }} />
             </div>
-            <p className="muted">
-              {wordsLabel(recent.words)} · edited {ago(recent.lastEdited, now)}
-            </p>
-            {pct !== null && (
-              <div className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label={`${recent.name} progress toward its word goal`}>
-                <span style={{ width: `${pct}%` }} />
-              </div>
-            )}
-            <button type="button" className="primary" onClick={() => onGo('write')}>Open Write</button>
-          </>
-        )}
-      </section>
+          )}
+          <button type="button" className="primary" onClick={() => onProject(current.book ?? current.project!)}>Open {current.projectName}</button>
+        </section>
+      )}
 
       <section className="card" aria-labelledby="h-market">
         <h3 id="h-market">Market research</h3>
@@ -142,7 +161,7 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
         {m?.ok && (
           <>
             <p>
-              <span className={`dot ${captureState(m).tone}`} aria-hidden /> {captureState(m).text}
+              <span className={`dot ${captureState(m).tone}`} aria-hidden /> {captureState(m).text} <MarketConnection m={m} onRefresh={onRefresh} />
             </p>
             {m.libraryRoot ? (
               <p className="muted">
@@ -156,9 +175,6 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
         )}
       </section>
 
-      <p className="muted small">
-        <button type="button" className="link" onClick={() => onGo('dashboard')}>See the whole studio on the Dashboard</button>
-      </p>
     </>
     );
   }

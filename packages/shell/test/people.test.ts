@@ -29,7 +29,7 @@ describe('the people and roles of this computer’s Studio', () => {
     expect(s.me).toBe(s.people[0]!.id);
     expect(s.roles).toHaveLength(13);
     expect(s.roles.find((r) => r.id === 'role_owner')).toMatchObject({ all: true, holders: 1 });
-    expect(s.may).toEqual({ people: true, teams: true, roles: true });
+    expect(s.may).toEqual({ people: true, teams: true, roles: true, audit: true });
     expect(s.assignments).toHaveLength(1);
     expect(s.review).toEqual([]);
   });

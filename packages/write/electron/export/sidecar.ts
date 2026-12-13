@@ -4,6 +4,7 @@ import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaul
 import { applyOverrides, BOOK_ONLY, diffOverrides, LEAF_PATHS, pickOverrides, sanitizeOverrides, type Origin } from '../../src/shared/export/layers';
 import { sanitizeBookDetails, type BookDetails } from '../../src/shared/export/model';
 import { sidecarPathFor, stemOf } from '../../src/shared/export/sidecar';
+import { sanitizeLink, type MatterLink } from '../../src/shared/matterSets';
 import { writeFileAtomic } from '../files';
 
 export interface LoadedDetails {
@@ -19,7 +20,12 @@ export interface LoadedDetails {
   exists: boolean;
   /** True when the file was unreadable/corrupt; it is backed up before the next save. */
   damaged: boolean;
+  /** The saved front and back matter sets this book uses (null = its own). */
+  matter: MatterLink;
 }
+
+/** Which inherited fields the project sets, and which a linked matter set supplies (a set's win over the project's). */
+export type FieldSources = readonly string[] | { project: readonly string[]; set: readonly string[] };
 
 /**
  * What is on disk: the book's identity, and only the fields it sets itself. Everything else is read from
@@ -32,6 +38,8 @@ interface SidecarFile {
   title: string;
   subtitle: string;
   overrides: Record<string, unknown>;
+  /** Only present when the book uses a saved set. */
+  matter?: MatterLink;
 }
 
 const seedFor = (mdPath: string) => ({ title: stemOf(basename(mdPath)) });
@@ -47,20 +55,24 @@ function inheritedFor(defaults: AppDefaults, now: Date): BookDetails {
   return d;
 }
 
-function originsFor(projectFields: readonly string[]): Record<string, Origin> {
-  const fromProject = new Set(projectFields);
-  return Object.fromEntries(LEAF_PATHS.map((p) => [p, fromProject.has(p) ? 'project' : 'app'] as const));
+function originsFor(sources: FieldSources): Record<string, Origin> {
+  const { project, set } = Array.isArray(sources) ? { project: sources as readonly string[], set: [] as readonly string[] } : (sources as { project: readonly string[]; set: readonly string[] });
+  const fromProject = new Set(project);
+  const fromSet = new Set(set);
+  return Object.fromEntries(LEAF_PATHS.map((p) => [p, fromSet.has(p) ? 'set' : fromProject.has(p) ? 'project' : 'app'] as const));
 }
+
+const linkOrNothing = (m: MatterLink | undefined): { matter?: MatterLink } => (m && (m.front || m.back) ? { matter: { front: m.front, back: m.back } } : {});
 
 function resolve(inherited: BookDetails, file: SidecarFile): BookDetails {
   return { ...applyOverrides(inherited, file.overrides), marked: file.marked, title: file.title, subtitle: file.subtitle };
 }
 
 /** The fields to store for `details`: the listed ones, plus anything book-only that differs from the blank starting point. */
-function toSidecar(details: BookDetails, paths: readonly string[], inherited: BookDetails): SidecarFile {
+function toSidecar(details: BookDetails, paths: readonly string[], inherited: BookDetails, matter?: MatterLink): SidecarFile {
   const all = new Set(paths);
   for (const p of Object.keys(diffOverrides(inherited, details))) if (BOOK_ONLY.has(p)) all.add(p);
-  return { version: 1, marked: details.marked, title: details.title, subtitle: details.subtitle, overrides: pickOverrides(details, [...all]) };
+  return { version: 1, marked: details.marked, title: details.title, subtitle: details.subtitle, overrides: pickOverrides(details, [...all]), ...linkOrNothing(matter) };
 }
 
 const stringify = (f: SidecarFile) => JSON.stringify(f, null, 2) + '\n';
@@ -72,7 +84,7 @@ const stringify = (f: SidecarFile) => JSON.stringify(f, null, 2) + '\n';
 export async function loadDetails(
   mdPath: string,
   defaults: AppDefaults = defaultAppDefaults(),
-  projectFields: readonly string[] = [],
+  projectFields: FieldSources = [],
   now: Date = new Date()
 ): Promise<LoadedDetails> {
   const file = sidecarPathFor(mdPath);
@@ -92,7 +104,8 @@ export async function loadDetails(
     origins,
     overrides: Object.keys(f.overrides),
     exists,
-    damaged
+    damaged,
+    matter: { front: f.matter?.front ?? null, back: f.matter?.back ?? null }
   });
 
   let text: string;
@@ -111,7 +124,8 @@ export async function loadDetails(
         marked: typeof parsed.marked === 'boolean' ? parsed.marked : true,
         title: typeof parsed.title === 'string' ? parsed.title.slice(0, 500) : seedFor(mdPath).title,
         subtitle: typeof parsed.subtitle === 'string' ? parsed.subtitle.slice(0, 500) : '',
-        overrides: sanitizeOverrides(parsed.overrides)
+        overrides: sanitizeOverrides(parsed.overrides),
+        ...linkOrNothing(sanitizeLink(parsed.matter))
       };
     } else {
       // A file from before layering: keep what differs from what the book would inherit, and pin the year.
@@ -133,8 +147,10 @@ export async function loadDetails(
  */
 export async function saveDetails(mdPath: string, details: BookDetails, overrides?: readonly string[], defaults: AppDefaults = defaultAppDefaults()): Promise<void> {
   const file = sidecarPathFor(mdPath);
+  let matter: MatterLink | undefined;
   try {
-    JSON.parse(await fs.readFile(file, 'utf8'));
+    const parsed = JSON.parse(await fs.readFile(file, 'utf8'));
+    matter = isObj(parsed) ? sanitizeLink(parsed.matter) : undefined;
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') await fs.copyFile(file, file + '.bak').catch(() => undefined);
   }
@@ -145,11 +161,49 @@ export async function saveDetails(mdPath: string, details: BookDetails, override
     : [...new Set([...(await loadDetails(mdPath, defaults)).overrides, ...Object.keys(diffOverrides(inherited, clean))])];
   // A vault older than this one made the settings file read-only while checked in, and Windows refuses to rename over such a file.
   await fs.chmod(file, 0o666).catch(() => undefined);
-  await writeFileAtomic(file, stringify(toSidecar(clean, paths, inherited)));
+  await writeFileAtomic(file, stringify(toSidecar(clean, paths, inherited, matter)));
+}
+
+/** The saved sets a book uses, read straight from its settings file (no settings file, or none linked: both null). */
+export async function readMatterLink(mdPath: string): Promise<MatterLink> {
+  try {
+    const parsed = JSON.parse(await fs.readFile(sidecarPathFor(mdPath), 'utf8'));
+    return sanitizeLink(isObj(parsed) ? parsed.matter : null);
+  } catch {
+    return { front: null, back: null };
+  }
+}
+
+/**
+ * Points a book at saved sets. `clear` names the book's own fields to drop (so a newly linked set shows through); `keep` gives values to
+ * make the book's own (a set's contents, when the book is detached from it). `defaults` must be what the book inherits under the NEW link.
+ */
+export async function writeMatterLink(
+  mdPath: string,
+  link: MatterLink,
+  defaults: AppDefaults,
+  opts: { clear?: readonly string[]; keep?: Record<string, unknown> } = {}
+): Promise<void> {
+  const loaded = await loadDetails(mdPath, defaults);
+  const file = sidecarPathFor(mdPath);
+  if (loaded.damaged) await fs.copyFile(file, file + '.bak').catch(() => undefined);
+  const drop = new Set(opts.clear ?? []);
+  const own = Object.fromEntries(Object.entries(pickOverrides(loaded.details, loaded.overrides)).filter(([p]) => !drop.has(p)));
+  Object.assign(own, sanitizeOverrides(opts.keep ?? {}));
+  const stored: SidecarFile = {
+    version: 1,
+    marked: loaded.details.marked,
+    title: loaded.details.title,
+    subtitle: loaded.details.subtitle,
+    overrides: own,
+    ...linkOrNothing(link)
+  };
+  await fs.chmod(file, 0o666).catch(() => undefined);
+  await writeFileAtomic(file, stringify(stored));
 }
 
 /** Returns whether unreadable existing settings were replaced (their content is kept as `.bak`). */
-export async function setMarked(mdPath: string, marked: boolean, defaults?: AppDefaults, projectFields?: readonly string[]): Promise<{ backedUp: boolean }> {
+export async function setMarked(mdPath: string, marked: boolean, defaults?: AppDefaults, projectFields?: FieldSources): Promise<{ backedUp: boolean }> {
   const loaded = await loadDetails(mdPath, defaults, projectFields);
   if (!marked && !loaded.exists) return { backedUp: false }; // nothing to unmark
   await saveDetails(mdPath, { ...loaded.details, marked }, loaded.overrides, defaults);

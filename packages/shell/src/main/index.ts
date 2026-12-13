@@ -1,5 +1,5 @@
 /**
- * The Cadrel shell: one window that hosts the modules. The shell draws the rail, Home and Dashboard itself; Write and
+ * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
  * Market each live in their own view with their own preload, styles and bridge, so neither knows the other exists.
  * Both modules' main-process halves run in this process from startup (the capture server must keep listening
  * whichever page is showing).
@@ -17,13 +17,13 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
+import { isModule, isPage, isSeriesPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
-import { moduleBounds } from './layout';
+import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
 import { marketUnavailable, summariseMarket, summariseWrite, writeUnavailable } from './overview';
 import { runShellSmoke } from './smoke';
-import { SettingsStore } from './settings';
+import { SettingsStore, sanitizeAssistant } from './settings';
 import { ScopeHost, scopeMenu } from './scope';
 import { StudioService } from './studio';
 import { ProjectManager, type WriteFolders } from './manage';
@@ -31,10 +31,15 @@ import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import { AI_ACCESS_FILE, accessReader, sanitizeAccess, type AiAccess } from '@cadrel/write/src/shared/agent/access';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
-import { NOTES_VERSION, linksOf, NoteError, viewScopeOf, type ViewScope, PROJECT_TREE_VERSION, ProjectError, STUDIO_SCHEMA_VERSION, UserError, type UserProfile } from '@cadrel/kernel';
+import { NOTES_VERSION, linksOf, getProject, NoteError, viewScopeOf, type ViewScope, PROJECT_TREE_VERSION, ProjectError, STUDIO_SCHEMA_VERSION, UserError, type UserProfile } from '@cadrel/kernel';
 import { PeopleHost } from './people';
 import { ProjectStages } from './stages';
-import { projectOutlines } from './outlines';
+import { folderHasOutline, projectOutlines } from './outlines';
+import { ProjectDocs } from './projectDocs';
+import { AssistantHost } from './assistantHost';
+import { jsonPlacedStore } from './assistantRunner';
+import { agentRunner, fakeRunner } from './agentRunner';
+import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
 import { EditingDesk } from './editingDesk';
@@ -669,7 +674,7 @@ function layout(): void {
   // A module's view is square; its outer corners are rounded off to match the window's (not when maximised, where the window has none).
   const radius = windowIsRounded() ? WINDOW_RADIUS : 0;
   for (const v of Object.values(views)) {
-    v?.setBounds(moduleBounds({ width, height }));
+    v?.setBounds(moduleBounds({ width, height }, moduleTop()));
     v?.setBorderRadius(radius);
   }
   controls?.setBounds(controlsBounds({ width }));
@@ -740,17 +745,22 @@ function ensureView(id: ModuleId): WebContentsView {
   if (id === 'write') write.attach(view.webContents, win!);
   views[id] = view;
   win!.contentView.addChildView(view);
-  view.setBounds(moduleBounds(win!.getContentBounds()));
+  view.setBounds(moduleBounds(win!.getContentBounds(), moduleTop()));
   view.setBorderRadius(windowIsRounded() ? WINDOW_RADIUS : 0);
   raiseControls();
   return view;
 }
 
 /** Pages that show a Studio's own data. A Studio that is not connected here has none, so they say so instead of showing another Studio's. */
-const STUDIO_PAGES = new Set<Page>(['home', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 
-/** Write's window shows the author's side (Write) or a Beta Reader's (Read): the same window, told which. */
-let writeMode: 'write' | 'read' = 'write';
+/**
+ * Write's window shows the author's side (Write), a Beta Reader's (Read), the Series' front and back matter (Matter) or a Book made into
+ * its final form, with the EPUB previewed and exported (Format): the same window, told which.
+ */
+type WriteMode = 'write' | 'read' | 'matter' | 'format';
+let writeMode: WriteMode = 'write';
+const WRITE_MODES = new Set<Page>(['write', 'read', 'matter', 'format']);
 /** The Read tab is for a Studio the person was invited to: what its owner shares with them is read there. An owner has no one to read. */
 const canRead = (): boolean => {
   const v = studios.view();
@@ -789,16 +799,21 @@ function publishFiguresSoon(): void {
   figuresTimer.unref();
 }
 
+/** Inside a Series the shell's header sits across the top, and a module's view (Write) sits below it. */
+const moduleTop = (): number => (isSeriesPage(page) ? SERIES_BAR_HEIGHT : 0);
+
 function showPage(next: Page): void {
   if ((next === 'admin' || next === 'people') && !admin.isAdmin()) next = 'home'; // only administrators have the Admin and People pages
   if (next === 'read' && !canRead()) next = 'write';
   if (!win || win.isDestroyed()) return;
   page = next;
+  layout();
   for (const id of ['write', 'market', 'finance'] as const) views[id]?.setVisible(false);
   if (next === 'finance') authorFigures()?.invalidate(); // an Author looking at Finance sees what has been published since they last looked
-  const shown: ModuleId | null = next === 'read' ? 'write' : isModule(next) ? next : null; // Read is Write's window, in its reading mode
-  if (next === 'write' || next === 'read') {
-    writeMode = next;
+  // Read, Matter and Export are Write's window, in another mode
+  const shown: ModuleId | null = WRITE_MODES.has(next) ? 'write' : isModule(next) ? next : null;
+  if (WRITE_MODES.has(next)) {
+    writeMode = next as WriteMode;
     const wc = views.write?.webContents;
     if (wc && !wc.isDestroyed()) wc.send('shell:writeMode', writeMode);
   }
@@ -1096,6 +1111,11 @@ function registerShellIpc(): void {
   });
   // Write's window asks which side it shows (the Read tab or Write) when it starts; only that window may ask.
   ipcMain.handle('shell:writeMode', (e) => (views.write && e.sender === views.write.webContents ? writeMode : 'write'));
+  // Write's "Export…" and "Book Details…" lead to the Format page, where a Book is made into its final form. Only that window, and only that page.
+  ipcMain.handle('shell:writeGoToFormat', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('format');
+  });
   manageLike('studios:invitePerson', async (id: string, who: { personId?: unknown; name?: unknown; email?: unknown; opens?: unknown }) => {
     adminOnly();
     const { e, client } = await clientFor(String(id));
@@ -1223,7 +1243,7 @@ function registerShellIpc(): void {
   manageLike('stages:views', async () => stages.views());
   manageLike('stages:options', async (projectId: string) => {
     const r = await stages.options(String(projectId));
-    return r && { workflowName: r.workflow.name, current: r.current, options: r.options };
+    return r && { workflowName: r.workflow.name, current: r.current, options: r.options, followsPhases: r.followsPhases };
   });
   manageLike('stages:move', async (projectId: string, to: string) => stages.move(String(projectId), String(to)));
   manageLike('stages:close', async (bookId: string) => stages.closeBook(String(bookId)));
@@ -1392,7 +1412,69 @@ function registerShellIpc(): void {
   manageLike('editing:reviseBrief', async (id: string, input: never) => editorial().reviseBrief(String(id), input));
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
-  manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages).call(String(name), args));
+  /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
+  const projectDocs = new ProjectDocs(projectsFolder);
+  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder) };
+  /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5): the tools read and save the ones their phase needs. */
+  const docsFolder = async (projectId: string) => {
+    const tree = await studio.tree();
+    if (!getProject(tree, String(projectId))) throw new Error('There is no such project.');
+    return linksOf(tree, String(projectId), 'write')[0]?.ref ?? null;
+  };
+  const needFolder = async (projectId: string) => (await docsFolder(projectId)) ?? (() => { throw new Error('This has no Write folder yet. Give it a manuscript folder first.'); })();
+  manageLike('docs:list', async (projectId: string) => projectDocs.list(await docsFolder(projectId)));
+  manageLike('docs:read', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
+  manageLike('docs:save', async (projectId: string, file: string, text: string, create?: boolean) => projectDocs.save(await needFolder(projectId), String(file), String(text), create === true));
+  manageLike('docs:newOutline', async (projectId: string, title: string) => projectDocs.newOutline(await needFolder(projectId), String(title || 'Untitled')));
+  manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages, localSources).call(String(name), args));
+  /**
+   * The assistant as a team member (docs/OVERHAUL-PLAN.md step 6): adds the files to the jobs this person gave, offers and runs the built-in runner,
+   * writes an accepted proposal into the Write folder, and puts the weekly digest in the Inbox. The API key is kept in the operating system's store.
+   */
+  const assistantKey = new Secrets(path.join(userData, 'assistant'), cipher, TEST);
+  const writeLinkOf = (tree: Awaited<ReturnType<typeof studio.tree>>, id: string | null | undefined) => (id ? linksOf(tree, id, 'write')[0]?.ref ?? null : null);
+  const assistantHost = new AssistantHost({
+    service: () => peopleHost.assistant,
+    me: () => peopleHost.me,
+    tree: () => studio.tree(),
+    task: async (id) => (await peopleHost.work?.task(id).catch(() => null)) ?? null,
+    files: {
+      folders: async (projectId) => {
+        const tree = await studio.tree();
+        const p = getProject(tree, projectId);
+        return [writeLinkOf(tree, p?.id), writeLinkOf(tree, p?.parentId)].filter((x): x is string => !!x);
+      },
+      read: async (folder, file) => (await projectDocs.read(folder, file))?.text ?? null,
+      manuscript: async (folder) => projectDocs.manuscript(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []),
+      save: async (folder, file, text) => void (await projectDocs.save(folder, file, text, false)),
+      placeNotes: (folder, skill, notes) => projectDocs.placeNotes(folder, skill, notes),
+      withdrawNotes: (folder, ids) => projectDocs.withdrawNotes(folder, ids)
+    },
+    placed: jsonPlacedStore(path.join(userData, 'assistant', 'placed-notes.json')),
+    settings: () => settings.get().assistant ?? {},
+    saveSettings: (change) => settings.update((s) => {
+      const a = { ...(s.assistant ?? {}) };
+      change(a);
+      s.assistant = sanitizeAssistant(a);
+    }),
+    apiKey: { get: () => assistantKey.get('anthropic-api-key'), put: (k) => assistantKey.put('anthropic-api-key', k), delete: () => assistantKey.delete('anthropic-api-key') },
+    makeRunner: (apiKey, model) => agentRunner({ apiKey, ...(model ? { model } : {}), clientApp: `cadrel/${app.getVersion()}` }),
+    fakeRunner: TEST && process.env.CADREL_FAKE_ASSISTANT === '1' ? fakeRunner : null,
+    server: () => {
+      const a = studios.active();
+      return a.recordsOnServer && a.url ? a.url : null;
+    },
+    mayMarkConfidential: async (projectId) => (await peopleHost.mayOn('catalogue.edit', projectId)) || (await peopleHost.may('security.policy')),
+    setConfidential: (projectId, on) => studio.studio.setConfidential(projectId, on),
+    changed: () => {
+      if (win && !win.isDestroyed()) win.webContents.send('shell:assistant:changed');
+    }
+  });
+  manageLike('assistant:state', async () => assistantHost.state());
+  manageLike('assistant:call', async (name: string, ...args: unknown[]) => assistantHost.call(String(name), args));
+  const assistantTickMs = Number(process.env.CADREL_ASSISTANT_TICK_MS) > 0 ? Number(process.env.CADREL_ASSISTANT_TICK_MS) : 30_000;
+  setInterval(() => void assistantHost.tick(), assistantTickMs).unref();
+  setTimeout(() => void assistantHost.tick(), 5_000).unref();
   manageLike('people:state', async () => peopleHost.state());
   manageLike('people:call', async (name: string, ...args: unknown[]) => peopleHost.call(String(name), ...args));
   manageLike('people:effective', async (personId: string, projectId?: string | null) => peopleHost.effective(String(personId), projectId));
@@ -1592,6 +1674,21 @@ function registerShellIpc(): void {
   ipcMain.handle('scope:get', async (e) => {
     if (!(['write', 'market', 'finance'] as const).some((id) => views[id] && e.sender === views[id]!.webContents)) throw new Error('not allowed');
     return scope.get();
+  });
+  // Market keeps research for the Series Cadrel is showing (docs/OVERHAUL-PLAN.md step 5): a category, or a comparable title by its ASIN.
+  // Only Market's own page may ask, only for those two kinds of link, and only for the Series in scope; the shell picks the project.
+  ipcMain.handle('scope:save', async (e, module: unknown, ref: unknown) => {
+    if (!views.market || e.sender !== views.market.webContents) throw new Error('not allowed');
+    if ((module !== 'market' && module !== 'comp') || typeof ref !== 'string' || !ref.trim() || ref.length > 200) return { ok: false, error: 'That cannot be saved to a series.' };
+    const s = await scope.get();
+    if (!s.project) return { ok: false, error: 'Open a series in Cadrel first.' };
+    try {
+      await studio.link(s.project, module, ref);
+      rescope();
+      return { ok: true, project: s.projectName ?? null };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    }
   });
   studioOp('studio:state', () => studio.state());
   studioOp('studio:createProject', async (o: Parameters<StudioService['createProject']>[0]) => ({ id: (await studio.createProject(o)).id }));

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
 import { useScope } from './useScope';
+import { MarketResearch, ProjectDoc, ToolChecklist, toolTarget } from './PhaseTools';
+import { BriefCard } from './BriefCard';
 import type { CanonEntryRow, CanonFactRow, CanonProposalRow, CanonState, ContinuityCheckRow, ContinuityCheckView, ContinuityState, FindingView, StudioState } from '../shared/api';
 
 const canon = window.cadrel.canon;
@@ -30,7 +32,7 @@ export function CanonPage({ studio, onProject }: Props) {
   const project = scope?.project ?? undefined;
   const view = scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<CanonState | null>(null);
-  const [tab, setTab] = useState<'canon' | 'proposals' | 'continuity'>('canon');
+  const [tab, setTab] = useState<'develop' | 'canon' | 'proposals' | 'continuity'>('develop');
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(() => canon.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project]);
   useEffect(() => {
@@ -60,18 +62,19 @@ export function CanonPage({ studio, onProject }: Props) {
   return (
     <div className="canon">
       <div className="row">
-        <h2 style={{ margin: 0 }}>Canon</h2>
+        <h2 style={{ margin: 0 }}>Develop</h2>
         <span className="chip" title="The project in view">{state.current.name}</span>
         {scope.bookName && <span className="chip" title="The book in view">{scope.bookName}</span>}
         {state.waitingOnMe > 0 && <span className="chip warn" title="Proposals you may approve, in every series">{state.waitingOnMe} waiting on you</span>}
       </div>
-      <p className="muted small">What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
+      <p className="muted small">The series' premise, its market and its bible: what the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
       <div className="tabs" role="tablist" aria-label="Canon">
-        {([['canon', `Canon (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
+        {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
       {error && <div className="banner error" role="alert">{error}</div>}
+      {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
       {tab === 'canon' && <CanonTab s={state} act={act} book={scope.book} />}
       {tab === 'proposals' && <ProposalsTab s={state} act={act} />}
       {tab === 'continuity' && <ContinuityTab view={view} book={scope.book} onProject={onProject} onCanon={reload} studio={studio} />}
@@ -80,6 +83,28 @@ export function CanonPage({ studio, onProject }: Props) {
 }
 
 type Act = (job: () => Promise<unknown>) => Promise<boolean>;
+
+// ---- develop: premise, market, the plan's steps ---------------------------------------------------------------------------------
+
+/**
+ * The Develop phase in one place (docs/OVERHAUL-PLAN.md step 5): for the Series, its concept, market and characters steps, the premise and the
+ * Market research saved to it; for a Book, its details steps and premise. The bible's entries (cast, places, rules) are the next tab.
+ */
+function DevelopTab({ studio }: { studio: StudioState | null }) {
+  const scope = useScope();
+  const t = toolTarget(scope);
+  if (!scope || !t) return null;
+  return (
+    <>
+      <ToolChecklist scope={scope} heading={t.level === 'book' ? 'Book details checklist' : 'Series development checklist'} book={{ phases: ['details'] }} series={{ phases: ['concept', 'market', 'characters'] }} intro={t.level === 'series' ? 'Cast, places, rules and the style sheet close when the series bible has them; categories and comps when they are saved from Market.' : undefined} />
+      <BriefCard projectId={t.id} projectName={t.name} />
+      <section className="card">
+        <ProjectDoc projectId={t.id} level={t.level} file="Premise.md" label="Premise" rows={10} minWords={30} hint={t.level === 'series' ? 'The series in a page: the hook, the world, who it is for, and how long it runs. The premise step closes when the Manuscript brief above is written.' : 'This book in a page: what happens, to whom, and why it matters to the series.'} />
+      </section>
+      {t.level === 'series' && <MarketResearch scope={scope} studio={studio} />}
+    </>
+  );
+}
 
 // ---- canon --------------------------------------------------------------------------------------------------------------------
 

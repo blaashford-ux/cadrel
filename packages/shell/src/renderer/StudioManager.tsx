@@ -7,7 +7,7 @@ const api = window.cadrel.studios;
 const STATUS_LABEL: Record<StudioEntry['status'], string> = { local: 'On this computer', 'not-provisioned': 'Not built yet', provisioning: 'Building…', ready: 'Ready', error: 'Needs attention' };
 const mask = (id: string | null) => (id ? `${id.slice(0, 4)}…${id.slice(-4)}` : 'not set');
 
-/** Admin → Studio Manager: where an owner makes Studios, builds them in their own Cloudflare account, and looks after who is in them. */
+/** Settings → Server: where an owner makes Studios, builds them in their own Cloudflare account, and looks after who is in them. */
 export function StudioManager() {
   const studios = useStudios();
   const [picked, setPicked] = useState<string | null>(null);

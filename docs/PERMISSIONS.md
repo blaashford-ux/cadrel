@@ -31,7 +31,7 @@ Team ────┘                                              (set of names 
 
 ### Which projects a person can see
 
-A project is for the people assigned to it. Someone who is not assigned to a project does not see it: not in the Projects tree, Home, the Dashboard, Notes or the Planner, not its manuscripts in Write, and not to the assistant, which is told of no project its person cannot see and cannot be pointed at one by naming its folder.
+A project is for the people assigned to it. Someone who is not assigned to a project does not see it: not in the Projects tree (Manage series), the Series list, Notes or the Planner, not its manuscripts in Write, and not to the assistant, which is told of no project its person cannot see and cannot be pointed at one by naming its folder.
 
 - **Assigned** means holding any role on the Project, or on a Project above it. A role on a Project (a series) covers its Books; a role on one Book covers that Book only. A role at the whole studio does not assign anyone to a project, and neither does a role on a file.
 - **The Project above an assigned Book** is shown as a container so the Book has somewhere to sit; the series' other Books stay hidden.
@@ -57,7 +57,7 @@ A project is for the people assigned to it. Someone who is not assigned to a pro
 1. The Worker is deployed with a one-time **setup code** (a secret).
 2. On first launch, **Create studio** asks for the code, the studio name and your name. You become the **Owner**, the code is destroyed, and the default roles are created.
 3. You invite people (email invitation, or a link) and assign roles. Nothing else is needed to be productive: the defaults cover a working studio.
-4. Anything beyond the defaults is done in **Settings → People & Roles** (below).
+4. Anything beyond the defaults is done on **People & access** (below): Members, Invitations, Access by series, Roles, Teams, Security and the Audit log, on one page. Each person also shows a **Studio role** (Owner, Admin, Finance, Member or Guest): Owner, Admin and Finance are those roles held at the whole Studio; Member and Guest are the person's kind. It is a view of the records above, not another layer of rules ([OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) section 8).
 
 Before a server exists, the local vault runs the same model with you as the only Owner, so the role editor can be built and used from M1.
 
@@ -65,9 +65,9 @@ Before a server exists, the local vault runs the same model with you as the only
 
 Cadrel has no passwords, no emailed sign-in links and no sessions. **A device is a key.** Each computer or phone makes its own key pair when it joins a Studio; the Studio's server keeps only the public half and checks the signature on every request (a request is also refused if it is old or has been seen before). So "signing in" is *joining once*, and a person is whoever holds an accepted key.
 
-- **The owner's first key** is set when the Studio is built (the Studio Manager). A linked phone is a second owner device.
-- **An invitation is a single-use code**, made on the People page (or by an owner device), shown once, kept by the Studio only as a hash, and valid for a lifetime the Studio sets (7 days by default; see Security policy). It names a person and, optionally, a role, one project and an end date. Opening the link in Cadrel (or Cadrel Reader for a Beta Reader) makes a key on that device and joins it. An invitation that names no role gives no access until the owner gives a role per project.
-- **Another device for the same person** needs a new invitation (or, for the owner, *Link a phone*). A lost or stolen device is removed from People (or Studio Manager for an owner device); its key then stops working at once.
+- **The owner's first key** is set when the Studio is built (the Studio Manager, in Settings → Server). A linked phone is a second owner device.
+- **An invitation is a single-use code**, made on People & access → Invitations (or by an owner device), shown once, kept by the Studio only as a hash, and valid for a lifetime the Studio sets (7 days by default; see Security policy). It names a person and, optionally, a role, one project and an end date. People & access makes the person a Member or a Guest and gives the series role (with its end date) as the invitation is made, so it is waiting when they join. Opening the link in Cadrel (or Cadrel Reader for a Beta Reader) makes a key on that device and joins it. An invitation that names no role gives no access until the owner gives a role per project.
+- **Another device for the same person** needs a new invitation (or, for the owner, *Link a phone*). A lost or stolen device is removed from People (or Settings → Server, the Studio Manager, for an owner device); its key then stops working at once.
 - **Email is optional and only carries invitations.** The Studio can email an invitation itself through Cloudflare Email Service (a beta, Workers Paid, a domain onboarded there); otherwise the owner copies the link or opens their own mail app. Nothing is emailed for sign-in, because there is no sign-in to email.
 
 ## 4. Default roles
@@ -101,6 +101,7 @@ Defaults are created as ordinary roles marked "default". Each has **Reset to def
 
 Notes on the defaults:
 - **Tasks, sign-offs and decisions** use the Tasks and deadlines row: Read sees them; Write (`task.edit`) makes and changes tasks assigned to you, asks for sign-offs and records decisions; Manage-level roles can also hand work to others (`task.assign`), reach anyone's task and withdraw anyone's request (`task.manage`). Answering a sign-off is not a capability: only the people it names can, whatever they hold. Decisions can be added by anyone who may write them and never changed or removed by anyone.
+- **The production template** (docs/OVERHAUL-PLAN.md section 5): reading it, a project's plan and phase, and a re-plan proposal need `task.read` on the project; **planning** a Series or Book and **applying a re-plan** need `task.manage` there, and everyone the plan gives tasks to must be assigned to the project; asking for the rules to tick tasks needs `task.edit` there (any task the rules close is closed for the facts, not by the person). Saving the template needs `workflow.design`.
 - **Moving a project between stages** (`project.stage`) is part of the Tasks and deadlines row, and a move can also name roles in its gate; the workflow, not this table, says which.
 - **Owner** holds every capability, including ones modules add later, and cannot be restricted. There must always be at least one Owner.
 - **Admin** runs the studio's setup (people, roles, security, workflows, vault) and **can see everything**, including finance, contracts and confidential projects. It differs from Owner only in that it cannot create or change Owners and cannot be given more than the Owner holds. Because Admin reads all data, reads of finance and contract data are logged for admins too.
@@ -121,7 +122,7 @@ Notes on the defaults:
 - **View as**: preview the app as a role or person (read-only) before assigning.
 - **Capability review**: capabilities added by new modules or versions that no role yet contains.
 
-**Admin → Security policy** (owner, and anyone holding `studio.settings`). Only what the Studio can enforce is on the page; each row says where.
+**People & access → Security** (owner, and anyone holding `studio.settings`). Only what the Studio can enforce is on the page; each row says where.
 
 | Setting | Default | Enforced by |
 |---|---|---|
@@ -136,7 +137,7 @@ Settings that are already controlled elsewhere, listed here so they are not look
 |---|---|
 | Who may invite | the capability `people.invite` (Owner, Admin by default); change it in the role editor |
 | Who may force a release | the capability `vault.force`; a typed reason, the data-loss confirmation and an audit entry are always required, and the holder is told by the check-out bar |
-| Devices | People (members) and Studio Manager (owner devices): remove one and its key stops working |
+| Devices | People (members) and Settings → Server, the Studio Manager (owner devices): remove one and its key stops working |
 | Confidential projects | optional per project; the assistant is off on them |
 | Which AI tools may create or edit files | Settings → MCP, on each computer |
 | Audit retention | kept indefinitely |
@@ -162,3 +163,11 @@ Settings that are already controlled elsewhere, listed here so they are not look
 - Property tests: no sequence of admin actions lets a person gain a capability the granter lacked; the last Owner is protected; expired and removed assignments deny; adding a confidential flag never widens access.
 - `explain()` and `can()` must agree for every case.
 - Two-client scenarios against the Worker running locally (Miniflare): author vs editor, guest isolation, force release, revoked access.
+
+### The assistant's queue
+
+Giving a task to the assistant, running, reviewing and accepting its work all go through the Studio's service and are checked at each step: the person needs `assistant.use` on the task's project, the Studio's *assistant* policy must be on, and the project must not be in a **confidential** Series. A job runs with the permissions of the person who gave the task, whichever runner takes it. A proposal may only hold the files its skill writes (or files under `Assistant/`), and nothing is written until that person accepts. Marking a Series confidential needs `catalogue.edit` on it or `security.policy`, and cancels its waiting jobs. Claude Duet's connector on the Studio's server takes a per-person token (`Authorization: Bearer`): only its hash is stored, it acts as its person and no more, and the person can revoke it.
+
+### Audit log
+
+Every change the server makes writes a row to `audit` (when, who, what, to what, and a JSON detail). People & access → Audit log reads it through `people.audit`, which needs `audit.read` (Owner and Admin). Rows cannot be changed or removed from the app.

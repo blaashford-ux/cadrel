@@ -12,6 +12,8 @@ const scopeOf = (project: string | null, book: string | null = null) => ({ proje
 const bridge = {
   canon: { state: vi.fn(), call: vi.fn() },
   continuity: { state: vi.fn(), check: vi.fn(), call: vi.fn() },
+  // the Develop tab's briefs card, seen by a role that may not read briefs: no card
+  editing: { briefs: vi.fn(async () => ({ available: false, reason: 'no' })) },
   scope: { get: vi.fn(async () => scopeOf('s')), onChange: (f: (s: unknown) => void) => void scopeListeners.push(f), set: vi.fn(), openMenu: vi.fn() }
 };
 const changeScope = async (project: string | null, book: string | null = null) => act(async () => scopeListeners.forEach((f) => f(scopeOf(project, book))));
@@ -47,6 +49,9 @@ const draw = async (s: CanonState) => {
   bridge.canon.state.mockResolvedValue(s);
   await act(async () => root.render(<CanonPage studio={null} onProject={() => undefined} />));
   await act(async () => undefined);
+  // Develop opens on the premise and market; the bible is the next tab
+  const bible = [...host.querySelectorAll('button')].find((b) => /^Series bible/.test(b.textContent ?? ''));
+  if (bible) await act(async () => (bible as HTMLElement).click());
 };
 const click = async (el: Element | null | undefined) => {
   expect(el, 'the control is there').toBeTruthy();

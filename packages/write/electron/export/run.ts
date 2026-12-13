@@ -8,6 +8,7 @@ import type { BookDetails } from '../../src/shared/export/model';
 import { composeOmnibus, describeBook, type OmnibusBook, type OmnibusBookInfo, type OmnibusRecipe } from '../../src/shared/export/omnibus';
 import { outputFileName, resolveOutputDir } from '../../src/shared/export/outputs';
 import { joinParts, joinPath } from '../../src/shared/paths';
+import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
 
 /** Everything the orchestrator needs from the outside world, so it can be tested without Electron. */
 export interface ExportDeps {
@@ -54,6 +55,51 @@ function detectCover(bytes: Uint8Array): EpubCover['ext'] | null {
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
   if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
   return null;
+}
+
+export interface PreviewResult {
+  /** Null when there is nothing to show (no chapters). */
+  preview: EpubPreview | null;
+  /** What would stop the export (the preview still shows the book where it can). */
+  errors: string[];
+  warnings: string[];
+}
+
+const coverCache = new Map<string, { at: number; src: string | null; warning?: string }>();
+const COVER_CACHE_MS = 15_000;
+
+/** The cover as a data: URL for the preview (read again at most every few seconds, so typing in the form does not re-read it). */
+async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: number): Promise<{ src: string | null; warning?: string }> {
+  const hit = coverCache.get(path);
+  if (hit && now - hit.at < COVER_CACHE_MS) return hit;
+  let got: { src: string | null; warning?: string };
+  try {
+    const data = await deps.readBytes(path, MAX_COVER_BYTES);
+    const ext = detectCover(data);
+    got = ext ? { src: `data:image/${ext === 'png' ? 'png' : 'jpeg'};base64,${Buffer.from(data).toString('base64')}` } : { src: null, warning: 'The cover image isn’t a JPEG or PNG, so it would be left out.' };
+  } catch {
+    got = { src: null, warning: `The cover image couldn’t be read (${path}), so it would be left out.` };
+  }
+  coverCache.set(path, { at: now, ...got });
+  return got;
+}
+
+/**
+ * The EPUB as it would be made from the manuscript on disk and `details` (the form's unsaved settings), for the Format page's
+ * preview. Missing title or author are shown as such, and reported, rather than stopping the preview.
+ */
+export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now'>, details: BookDetails): Promise<PreviewResult> {
+  const errors: string[] = [];
+  if (!details.title.trim()) errors.push('The book needs a title.');
+  if (!details.author.trim()) errors.push('The book needs an author or pen name.');
+  const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  const assembled = assembleBook(await deps.readText(file), shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null) });
+  if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
+  const warnings = [...assembled.build.warnings];
+  const coverPath = details.export.epub.coverImage.trim();
+  const cover = coverPath ? await coverSrc(coverPath, deps, Date.now()) : { src: null };
+  if (cover.warning) warnings.push(cover.warning);
+  return { preview: buildEpubPreview(assembled.build, cover.src), errors, warnings };
 }
 
 /**

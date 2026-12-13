@@ -1,19 +1,25 @@
 import type { BriefKind, BriefRecord, BriefVersion, CompareRow, DataCard, FileRef, FileVersion, ApprovalRecord, DecisionRecord, EditDecisionRecord, PassRecord, QueryCounts, QueryRecord, VerificationRecord, NewApproval, NewTask, TaskPatch, TaskState, AssignmentRecord, PenName, Person, RoleRecord, Team, WorkflowDraft, WorkflowRecord, WorkflowUsage } from '@cadrel/kernel';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
 import type { ThemeSource } from './theme';
-import type { Attachment, ProfilePatch, UserProfile } from '@cadrel/kernel';
+import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile, AssistantJob, AssistantSkill, AssistantToken, Digest } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
-/** The places the rail can go. Home and Dashboard are drawn by the shell; the rest are modules in their own views. */
-export const PAGES = ['home', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'profile', 'settings'] as const;
+/** The places the rail can go. The shell draws its own pages; Write, Market and Finance are modules in their own views. */
+export const PAGES = ['home', 'overview', 'mybooks', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
 export type ModuleId = 'write' | 'market' | 'finance';
 export const isPage = (v: unknown): v is Page => typeof v === 'string' && (PAGES as readonly string[]).includes(v);
 export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'market' || p === 'finance';
+/**
+ * The pages inside an open Series (docs/OVERHAUL-PLAN.md): they show the Series' header with its Book tabs, follow the Series and Book in scope, and
+ * have no way to another Series. Everything else is the Studio's (or, for Market, global). In the order of making a book.
+ */
+export const SERIES_PAGES = ['overview', 'planner', 'canon', 'outline', 'write', 'editing', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
+export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
 
 export interface WindowInfo {
   platform: string;
@@ -350,7 +356,7 @@ export interface StudioPeople {
 }
 
 export interface StudiosView {
-  /** The Studio Manager (on the Admin page) is switched on. Off until an administrator turns it on. */
+  /** The Studio Manager (Settings → Server) is switched on. Off until an administrator turns it on. */
   managerEnabled: boolean;
   activeId: string;
   studios: StudioEntry[];
@@ -619,7 +625,7 @@ export type PeopleState =
       assignments: AssignmentRecord[];
       /** Capabilities a newer version added that no administrator has placed or acknowledged yet. */
       review: string[];
-      may: { people: boolean; teams: boolean; roles: boolean };
+      may: { people: boolean; teams: boolean; roles: boolean; audit: boolean };
     };
 
 /** Every change goes through the permission-checked service as the person using the app; a refusal comes back as its reason in words. */
@@ -643,6 +649,8 @@ export interface PeopleApi {
   grant(i: { subject: { kind: 'person' | 'team'; id: string }; roleId: string; scope: { kind: 'studio' | 'project' | 'file'; id: string }; expiresAt?: string | null }): Promise<AssignmentRecord>;
   revoke(id: string): Promise<void>;
   setExpiry(id: string, expiresAt: string | null): Promise<AssignmentRecord>;
+  /** The audit log, newest first (needs `audit.read`): People & access → Audit. */
+  audit(f?: AuditFilter): Promise<AuditRow[]>;
   /** Why this person can or cannot do something at the studio, or on one project. */
   explainAccess(personId: string, capability: string, projectId?: string | null): Promise<{ allowed: boolean; reason: string }>;
   /** Every capability the person holds at the studio, or on one project when `projectId` is given (`*` means all). */
@@ -803,6 +811,8 @@ export interface MineState {
   available: boolean;
   tasks: OnProject<TaskRecord>[];
   approvals: OnProject<ApprovalRecord>[];
+  /** Tasks In review that name this person as their reviewer. */
+  reviews: OnProject<TaskRecord>[];
 }
 /** The files of the Studio: the working folder, and every file's state for this person on this computer. */
 export type VaultState =
@@ -1174,6 +1184,75 @@ export interface WorkApi {
   withdraw(id: string): Promise<ApprovalRecord>;
   /** Adds to the ledger. Entries are never changed; `supersedes` replaces an earlier one. */
   recordDecision(i: { projectId?: string | null; title: string; context?: string; outcome: string; supersedes?: string | null }): Promise<DecisionRecord>;
+  // ---- the Planner (docs/OVERHAUL-PLAN.md section 7) ----
+  /** Moves a task to a status. Its reviewer may answer a review (Done, or back to In progress / To do) without owning it. */
+  setStatus(id: string, status: TaskStatus): Promise<TaskRecord>;
+  /** Comments, checklist, watchers and what has happened to it. */
+  detail(id: string): Promise<{ comments: TaskComment[]; checklist: CheckItem[]; watchers: string[]; activity: TaskActivity[] }>;
+  /** Checklist progress by task, for cards. */
+  checklists(ids: string[]): Promise<Record<string, { done: number; total: number }>>;
+  comment(i: { taskId: string; body: string; parentId?: string | null }): Promise<TaskComment>;
+  editComment(id: string, body: string): Promise<TaskComment>;
+  deleteComment(id: string): Promise<void>;
+  addCheck(taskId: string, text: string): Promise<CheckItem>;
+  setCheck(id: string, patch: { text?: string; done?: boolean }): Promise<CheckItem>;
+  removeCheck(id: string): Promise<void>;
+  /** Watch a task (or stop); returns who watches it. */
+  watch(taskId: string, on: boolean): Promise<string[]>;
+  /** One's own notifications, newest first. */
+  notifications(f?: { unread?: boolean; limit?: number }): Promise<NotificationRecord[]>;
+  unreadCount(): Promise<number>;
+  /** These, or all of them. */
+  markRead(ids?: string[] | null): Promise<void>;
+  // ---- the production template (docs/OVERHAUL-PLAN.md section 5) ----
+  /** The Studio's newest template, or a given version (0 is the shipped default). */
+  productionTemplate(version?: number | null): Promise<ProductionTemplate>;
+  productionVersions(): Promise<{ version: number; name: string; createdAt: string; createdBy: string }[]>;
+  /** Saves an edited template as a new version; refused if `basedOn` is no longer the newest. Needs workflow.design. */
+  saveProductionTemplate(i: { name?: string; body: ProductionBody; basedOn: number }): Promise<ProductionTemplate>;
+  plans(projectIds: string[]): Promise<ProjectPlan[]>;
+  /** The tasks planning would make; phases that already have tasks are left out. */
+  previewPlan(i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
+  /** Makes the template's tasks for a Series or Book. Needs task.manage there. */
+  /** With `assistantKeys`, the tasks of those template keys go to the assistant straight away (docs/OVERHAUL-PLAN.md step 6). */
+  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
+  /** Where a Series or Book stands, after closing what the work has finished (checked at most once a minute unless `force`). */
+  productionState(projectId: string, force?: boolean): Promise<ProductionState>;
+  /** Closes the planned tasks whose rule the records now meet. */
+  syncProduction(projectId: string): Promise<{ taskId: string; title: string; reason: string }[] | null>;
+  /** The re-plan a new release date makes; with no date, the date the slip makes necessary. */
+  proposeReplan(projectId: string, to?: string | null): Promise<ReplanProposal>;
+  applyReplan(projectId: string, proposal: ReplanProposal): Promise<ProjectPlan>;
+}
+
+/** Where a Series or Book stands in production (docs/OVERHAUL-PLAN.md section 5). */
+export interface ProductionState {
+  plan: ProjectPlan | null;
+  level: PlanLevel;
+  phases: ProductionPhase[];
+  view: PhaseView;
+  /** Days the open work has slipped past its dates. */
+  slipDays: number;
+  today: string;
+  templateVersion: number;
+  /** Tasks this look closed because the work is there. */
+  closed: { taskId: string; title: string; reason: string }[];
+  /** The project's own top-level tasks (cancelled ones left out): what each tool's phase checklist lists. */
+  tasks: TaskRecord[];
+  /** For a planned Book: the workflow stage its phase puts it in (it follows its phases; docs/OVERHAUL-PLAN.md 5.4). Null otherwise. */
+  stage: string | null;
+  /** Whether this look moved the Book to that stage. */
+  stageMoved?: boolean;
+}
+
+/** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
+export interface DocsApi {
+  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[] }>;
+  read(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
+  /** Saves a document, keeping the old copy; `create` refuses to overwrite one that is there. */
+  save(projectId: string, file: string, text: string, create?: boolean): Promise<{ file: string; created: boolean }>;
+  /** Starts a chapter outline from the three-act skeleton. */
+  newOutline(projectId: string, title: string): Promise<{ file: string }>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */
@@ -1189,7 +1268,8 @@ export interface StagesApi {
   /** Every project's stage (by project id), for the tree and the lists. */
   views(): Promise<Record<string, ProjectStageView>>;
   /** Where one project can go, and for each move whether it is open now and what is in the way. Null for a project with no workflow. */
-  options(projectId: string): Promise<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[] } | null>;
+  /** `followsPhases`: a planned Book, whose stage moves on by itself as its required tasks are done; only on hold, closing and back are moves by hand. */
+  options(projectId: string): Promise<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[]; followsPhases?: boolean } | null>;
   move(projectId: string, to: string): Promise<void>;
   /** Closes a Book: moves it to the first Done stage open to this person from where it is. */
   close(bookId: string): Promise<void>;
@@ -1204,6 +1284,8 @@ export interface ScopeView extends ResolvedViewScope {
   projectName: string | null;
   /** The chosen Book's name, or null for all books. */
   bookName: string | null;
+  /** The name of each of the Project's Books (open and closed), by id, for the Series header's tabs. */
+  bookNames: Record<string, string>;
   /** Every module's records that are inside the scope (the Write folders and Market categories of this Project and Book). */
   links: ScopeLink[];
   /** Records of projects the person cannot see: no view lists them, even when it shows everything. */
@@ -1709,7 +1791,69 @@ export interface DeskApi {
   exportReportPdf(project: string, file: string): Promise<string | null>;
 }
 
+/** The assistant as a team member (docs/OVERHAUL-PLAN.md section 6, step 6), as the pages see it. */
+/** An edit's notes as Cadrel put them in Write's notes panel: how many went in, on which files, and any whose quote was not found in the text. */
+export interface PlacedNotes {
+  at: string;
+  /** The Book's Write folder they went into. */
+  folder: string;
+  files: string[];
+  /** The ids of the notes placed (Write's), so sending the edit back can take them out. */
+  ids: string[];
+  failed: { file: string; quote: string; body?: string; replacement?: string; error: string }[];
+}
+/** A job as the pages see it: with its notes in Write, once placed. */
+export type AssistantJobView = AssistantJob & { placed?: PlacedNotes | null };
+
+export interface AssistantPageState {
+  available: boolean;
+  reason?: string;
+  me: string;
+  settings: { autoRun: boolean; unclaimedMinutes: number; model: string; digest: boolean };
+  /** Whether a key is kept for the built-in runner (never the key itself). */
+  hasKey: boolean;
+  /** The built-in runner can run here now. */
+  canRunHere: boolean;
+  /** The jobs running on this computer now. */
+  running: string[];
+  /** Claude Duet's connector address, where the Studio has a server; null otherwise. */
+  connector: string | null;
+  tokens: AssistantToken[];
+  skills: AssistantSkill[];
+  /** The jobs this person gave, still open, newest first. */
+  jobs: AssistantJobView[];
+  /** Each Series: whether it is confidential, and whether this person may change that. */
+  series: { id: string; name: string; confidential: boolean; may: boolean }[];
+}
+export interface AssistantApi {
+  state(): Promise<AssistantPageState>;
+  /** The jobs on a task, or on projects. */
+  jobs(f: { taskId?: string; projectIds?: string[] }): Promise<AssistantJobView[]>;
+  job(id: string): Promise<AssistantJobView | null>;
+  mayWorkOn(projectId: string): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** Gives a task to the assistant: it starts as soon as the task waits on nothing. */
+  queue(i: { taskId: string; skill?: string | null; brief?: string }): Promise<AssistantJob>;
+  /** Runs a job on this computer (the built-in runner). */
+  runHere(id: string): Promise<AssistantJob>;
+  stop(id: string): Promise<boolean>;
+  /** Writes the proposed files into the Write folder (an edit's notes are already in Write) and closes the task. */
+  accept(id: string): Promise<{ written: string[]; notes: number }>;
+  /** Sends a proposal (or a failed job) back to the queue with a note. */
+  sendBack(id: string, note?: string): Promise<AssistantJob>;
+  cancel(id: string): Promise<AssistantJob>;
+  setSettings(patch: Partial<AssistantPageState['settings']>): Promise<AssistantPageState>;
+  /** Keeps the key in the operating system's store; empty removes it. */
+  setApiKey(key: string): Promise<AssistantPageState>;
+  /** A token for Claude Duet's connector. It is shown once. */
+  makeToken(label: string): Promise<{ token: string; record: AssistantToken }>;
+  revokeToken(id: string): Promise<void>;
+  setConfidential(projectId: string, on: boolean): Promise<AssistantPageState>;
+  digest(): Promise<Digest>;
+  onChanged(cb: () => void): () => void;
+}
+
 export interface CadrelApi {
+  assistant: AssistantApi;
   scope: ScopeApi;
   studios: StudiosApi;
   stages: StagesApi;
@@ -1723,6 +1867,7 @@ export interface CadrelApi {
   preflight: PreflightApi;
   launch: LaunchApi;
   work: WorkApi;
+  docs: DocsApi;
   editing: EditingApi;
   desk: DeskApi;
   vault: VaultApi;
