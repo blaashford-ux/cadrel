@@ -1,8 +1,17 @@
 # How Cadrel presents work: scope
 
-**Superseded in part by [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) (step 1):** pages inside a Series no longer have a *Project / Everything* switch, the rail's scope button is replaced by the Series header's Book tabs, and Market is global. The scope engine, Books, stages and the assistant's rules below still hold.
+**Superseded in part by [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) (steps 1 to 7).** The scope engine, Books, stages and the assistant's rules below still hold. How they are shown changed; the frame as it is now is just below. Sections 4's table, 8 and 9 describe the app before the overhaul and are kept as the record of how it got here.
 
-**Status: design (Phase 0).** Nothing here is built. It changes how the UI thinks, not how data is stored. A clickable mock is in [mocks/ui-model.html](mocks/ui-model.html). Read with [ARCHITECTURE.md](ARCHITECTURE.md), [FILES.md](FILES.md) and [STUDIOS.md](STUDIOS.md).
+### The frame today (after the overhaul)
+
+- **Two rails.** Outside a Series the rail lists the Studio's pages: **Series** (the Studio's home), **My Books**, then **Market**, **Finance** and **Read** (only for a member of someone else's Studio), then **Extensions**, then at the foot **People & access** and **Admin** (administrators), **Inbox**, **Profile** and **Settings**. Inside a Series it lists that Series' tools in the order a book is made: **Overview, Planner, Develop, Outline, Write, Edit, Beta, Cover & Art, Matter, Format, Publish, Launch**, then **Files** and **Notes**, then **Market**, with Inbox, Profile and Settings at the foot.
+- **The Series header** sits across the top inside a Series: **◀ Studio** (the only way out, and so the only way to another Series), the Series' name, a **Series** tab and a tab per Book, and **+ Book**. A tab changes which Book every tool shows. A Series with one open Book has it chosen for it.
+- **No Project / Everything switches.** A page inside a Series shows that Series (and Book); a Studio page shows the Studio. **Market is global** (it saves research *to* the open Series, but never narrows to it); Finance is the Studio's.
+- **Reached by a link, not the rail:** **Manage series** (the projects tree: create, rename, move, archive, delete) from the Series list, and **Settings → Server** (the Studio Manager) for the owner and Admins.
+- **Gone:** the Dashboard (its cards are *The studio at a glance* on the Series list, its tables are Manage series and Write's own, Market's capture controls are on the Series list's Market card) and the rail's scope button. Inside Cadrel, Write's own Export and Book Details dialogs lead to **Format**; Write on its own keeps them.
+- The e2e test *Step 7 exit* walks both rails and the links and checks every page in `PAGES` is reached.
+
+**Status of the rest of this document: design (Phase 0), since built in phases (section 9).** A clickable mock of the frame is in [mocks/ui-model.html](mocks/ui-model.html). Read with [ARCHITECTURE.md](ARCHITECTURE.md), [FILES.md](FILES.md) and [STUDIOS.md](STUDIOS.md).
 
 ## 1. The idea
 

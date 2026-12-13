@@ -18,7 +18,7 @@ export interface Mailer {
 
 export interface StudioEnv {
   DB: D1Database;
-  /** Set only when the owner turned invitation email on (Admin → Studio Manager): the send binding and the address it sends from, on a domain they onboarded in Cloudflare Email Service. */
+  /** Set only when the owner turned invitation email on (Settings → Server): the send binding and the address it sends from, on a domain they onboarded in Cloudflare Email Service. */
   EMAIL?: Mailer;
   INVITE_FROM?: string;
   /** The Studio's file store, for the vault's contents. */
@@ -179,7 +179,7 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
   // Emails an invitation the owner has just made, to the address on that person's record and to no one else, so this cannot be used to send
   // anything else to anyone. The code is the proof there is such an invitation: only its hash is kept, so it has to come with the request.
   if (method === 'POST' && path === '/v1/invites/mail') {
-    if (!env.EMAIL || !env.INVITE_FROM) return fail(409, 'This Studio does not send email yet. Turn it on in Admin → Studio Manager.');
+    if (!env.EMAIL || !env.INVITE_FROM) return fail(409, 'This Studio does not send email yet. Turn it on in Settings → Server.');
     const code = typeof data.code === 'string' ? data.code : '';
     if (!code) return fail(400, 'An invitation code is needed.');
     const row = await env.DB.prepare('SELECT i.expires_at AS expiresAt, i.used_at AS usedAt, p.name AS name, p.email AS email FROM invite i LEFT JOIN person p ON p.id = i.person_id WHERE i.code_hash = ?').bind(hex(await sha256(code))).first<{ expiresAt: string; usedAt: string | null; name: string | null; email: string | null }>();

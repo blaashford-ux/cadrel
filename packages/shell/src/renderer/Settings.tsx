@@ -4,6 +4,7 @@ import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
 import type { AppFolders, FolderKey, McpAccess, ShellInfo, ThemeState, UpdateStatus } from '../shared/api';
 import type { ThemeSource } from '../shared/theme';
 import { BackupImport } from './BackupImport';
+import { StudioManager } from './StudioManager';
 
 const api = window.cadrel;
 
@@ -207,8 +208,9 @@ function McpCard() {
   );
 }
 
-/** What belongs to the whole app rather than to Write or Market: how it looks, who you are in notes, where things are kept. */
+/** What belongs to the whole app rather than to Write or Market: how it looks, where things are kept, and (for administrators) the Studio's server. */
 export function Settings() {
+  const [isAdmin, setIsAdmin] = useState(false);
   const [theme, setTheme] = useState<ThemeState | null>(null);
   const [folders, setFolders] = useState<AppFolders | null>(null);
   const [info, setInfo] = useState<ShellInfo | null>(null);
@@ -233,6 +235,7 @@ export function Settings() {
     void api.theme.get().then(setTheme);
     void api.prefs.folders().then(setFolders);
     void api.info().then(setInfo);
+    void api.admin.get().then((v) => setIsAdmin(v.isAdmin), () => setIsAdmin(false));
     return api.theme.onChange(setTheme);
   }, []);
 
@@ -299,6 +302,13 @@ export function Settings() {
       <UpdateCard info={info} />
 
       <BackupImport />
+
+      {isAdmin && (
+        <>
+          <h2 className="settings-group" id="s-server">Server</h2>
+          <StudioManager />
+        </>
+      )}
 
       <section className="card" aria-labelledby="s-about">
         <h3 id="s-about">About</h3>

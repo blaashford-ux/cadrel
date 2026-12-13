@@ -5,7 +5,7 @@ import { captureState } from './capture';
 import { ago, formatWords, greeting, percent, wordsLabel } from './format';
 import { factsFor } from './projectFacts';
 import { LensPanel } from './LensPanel';
-import { GlanceLine, StageTag, usePulse, useStages } from './Glance';
+import { Glance, GlanceLine, StageTag, usePulse, useStages } from './Glance';
 import { NotConnected } from './NotConnected';
 import { StudioSwitcher } from './StudioSwitcher';
 import { useScope } from './useScope';
@@ -16,6 +16,33 @@ interface Props {
   onGo: (p: Page) => void;
   onProject: (id: string) => void;
   studios: StudiosView | null;
+  /** Reads the modules' facts again (after Market's capture is reconnected or freed). */
+  onRefresh?: () => void;
+}
+
+/**
+ * Market's capture connection, put right from here: reconnect it, quit the app holding its port, or force a stuck connection off. (These were on the
+ * Dashboard, which the Series list and Overview replaced.)
+ */
+function MarketConnection({ m, onRefresh }: { m: NonNullable<Overview['market']>; onRefresh?: () => void }) {
+  const [busy, setBusy] = useState<'reconnect' | 'disconnect' | 'free' | null>(null);
+  const run = (b: NonNullable<typeof busy>, f: () => Promise<unknown>) => {
+    setBusy(b);
+    void f().finally(() => (setBusy(null), onRefresh?.()));
+  };
+  const tone = captureState(m).tone;
+  const h = m.portHolder;
+  return (
+    <>
+      {tone === 'off' && m.libraryRoot && <button type="button" className="link" disabled={busy !== null} onClick={() => run('reconnect', () => window.cadrel.market.reconnect())}>{busy === 'reconnect' ? 'Reconnecting…' : 'Reconnect'}</button>}
+      {tone === 'off' && h && (
+        <button type="button" className="link" disabled={busy !== null} onClick={() => window.confirm(`Quit ${h.name} (process ${h.pid})? It is holding the port Cadrel Market needs. Anything unsaved in it will be lost.`) && run('free', () => window.cadrel.market.freePort())}>
+          {busy === 'free' ? 'Quitting…' : `Quit ${h.name} and reconnect`}
+        </button>
+      )}
+      {tone === 'on' && <button type="button" className="link" disabled={busy !== null} onClick={() => run('disconnect', () => window.cadrel.market.forceDisconnect())}>{busy === 'disconnect' ? 'Disconnecting…' : 'Force disconnect'}</button>}
+    </>
+  );
 }
 
 /** Work that waits on the person using the app: sign-offs they are asked for, then their open tasks, late ones first. */
@@ -47,7 +74,7 @@ function Mine({ studio, onProject }: { studio: StudioState | null; onProject: (i
   );
 }
 
-export function Home({ overview, studio, onGo, onProject, studios }: Props) {
+export function Home({ overview, studio, onGo, onProject, studios, onRefresh }: Props) {
   const now = Date.now();
   const current = useScope();
   const pulse = usePulse(studio);
@@ -109,6 +136,11 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
 
       <Mine studio={studio} onProject={onProject} />
 
+      <details className="studio-glance">
+        <summary><h3>The studio at a glance</h3></summary>
+        <Glance pulse={pulse} onGo={onGo} onProject={onProject} />
+      </details>
+
       {current?.project && current.projectName && (
         <section className="card" aria-labelledby="h-continue">
           <h3 id="h-continue">Pick up where you left off</h3>
@@ -129,7 +161,7 @@ export function Home({ overview, studio, onGo, onProject, studios }: Props) {
         {m?.ok && (
           <>
             <p>
-              <span className={`dot ${captureState(m).tone}`} aria-hidden /> {captureState(m).text}
+              <span className={`dot ${captureState(m).tone}`} aria-hidden /> {captureState(m).text} <MarketConnection m={m} onRefresh={onRefresh} />
             </p>
             {m.libraryRoot ? (
               <p className="muted">

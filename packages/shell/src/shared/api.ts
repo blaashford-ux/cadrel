@@ -8,8 +8,8 @@ import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSe
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
-/** The places the rail can go. Home and Dashboard are drawn by the shell; the rest are modules in their own views. */
-export const PAGES = ['home', 'overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
+/** The places the rail can go. The shell draws its own pages; Write, Market and Finance are modules in their own views. */
+export const PAGES = ['home', 'overview', 'mybooks', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings'] as const;
 export type Page = (typeof PAGES)[number];
 export type ModuleId = 'write' | 'market' | 'finance';
 export const isPage = (v: unknown): v is Page => typeof v === 'string' && (PAGES as readonly string[]).includes(v);
@@ -356,7 +356,7 @@ export interface StudioPeople {
 }
 
 export interface StudiosView {
-  /** The Studio Manager (on the Admin page) is switched on. Off until an administrator turns it on. */
+  /** The Studio Manager (Settings → Server) is switched on. Off until an administrator turns it on. */
   managerEnabled: boolean;
   activeId: string;
   studios: StudioEntry[];

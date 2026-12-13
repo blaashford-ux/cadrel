@@ -90,7 +90,7 @@ function NeedsUpgrade() {
   return (
     <section className="card" aria-labelledby="pp-invite">
       <h3 id="pp-invite">Invite people</h3>
-      <p className="muted small">This Studio’s server is older than this version of Cadrel, so it cannot make invitations this way yet. Upgrade it first: <strong>Admin → Studio Manager → Upgrade</strong>. Roles for the people already here can be given on the other tabs as usual.</p>
+      <p className="muted small">This Studio’s server is older than this version of Cadrel, so it cannot make invitations this way yet. Upgrade it first: <strong>Settings → Server → Upgrade</strong>. Roles for the people already here can be given on the other tabs as usual.</p>
     </section>
   );
 }
@@ -102,7 +102,7 @@ function NoInvites({ studio }: { studio: StudioEntry }) {
       <p className="muted small">
         {studio.role !== 'owner'
           ? 'Only the Studio’s owner can invite people to it.'
-          : 'Invitations need a Studio built in Cloudflare whose records are kept on its server. Build it, and move its records there, in Admin → Studio Manager.'}
+          : 'Invitations need a Studio built in Cloudflare whose records are kept on its server. Build it, and move its records there, in Settings → Server.'}
       </p>
     </section>
   );

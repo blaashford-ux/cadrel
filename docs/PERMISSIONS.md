@@ -31,7 +31,7 @@ Team ────┘                                              (set of names 
 
 ### Which projects a person can see
 
-A project is for the people assigned to it. Someone who is not assigned to a project does not see it: not in the Projects tree, Home, the Dashboard, Notes or the Planner, not its manuscripts in Write, and not to the assistant, which is told of no project its person cannot see and cannot be pointed at one by naming its folder.
+A project is for the people assigned to it. Someone who is not assigned to a project does not see it: not in the Projects tree (Manage series), the Series list, Notes or the Planner, not its manuscripts in Write, and not to the assistant, which is told of no project its person cannot see and cannot be pointed at one by naming its folder.
 
 - **Assigned** means holding any role on the Project, or on a Project above it. A role on a Project (a series) covers its Books; a role on one Book covers that Book only. A role at the whole studio does not assign anyone to a project, and neither does a role on a file.
 - **The Project above an assigned Book** is shown as a container so the Book has somewhere to sit; the series' other Books stay hidden.
@@ -65,9 +65,9 @@ Before a server exists, the local vault runs the same model with you as the only
 
 Cadrel has no passwords, no emailed sign-in links and no sessions. **A device is a key.** Each computer or phone makes its own key pair when it joins a Studio; the Studio's server keeps only the public half and checks the signature on every request (a request is also refused if it is old or has been seen before). So "signing in" is *joining once*, and a person is whoever holds an accepted key.
 
-- **The owner's first key** is set when the Studio is built (the Studio Manager). A linked phone is a second owner device.
+- **The owner's first key** is set when the Studio is built (the Studio Manager, in Settings → Server). A linked phone is a second owner device.
 - **An invitation is a single-use code**, made on People & access → Invitations (or by an owner device), shown once, kept by the Studio only as a hash, and valid for a lifetime the Studio sets (7 days by default; see Security policy). It names a person and, optionally, a role, one project and an end date. People & access makes the person a Member or a Guest and gives the series role (with its end date) as the invitation is made, so it is waiting when they join. Opening the link in Cadrel (or Cadrel Reader for a Beta Reader) makes a key on that device and joins it. An invitation that names no role gives no access until the owner gives a role per project.
-- **Another device for the same person** needs a new invitation (or, for the owner, *Link a phone*). A lost or stolen device is removed from People (or Studio Manager for an owner device); its key then stops working at once.
+- **Another device for the same person** needs a new invitation (or, for the owner, *Link a phone*). A lost or stolen device is removed from People (or Settings → Server, the Studio Manager, for an owner device); its key then stops working at once.
 - **Email is optional and only carries invitations.** The Studio can email an invitation itself through Cloudflare Email Service (a beta, Workers Paid, a domain onboarded there); otherwise the owner copies the link or opens their own mail app. Nothing is emailed for sign-in, because there is no sign-in to email.
 
 ## 4. Default roles
@@ -122,7 +122,7 @@ Notes on the defaults:
 - **View as**: preview the app as a role or person (read-only) before assigning.
 - **Capability review**: capabilities added by new modules or versions that no role yet contains.
 
-**Admin → Security policy** (owner, and anyone holding `studio.settings`). Only what the Studio can enforce is on the page; each row says where.
+**People & access → Security** (owner, and anyone holding `studio.settings`). Only what the Studio can enforce is on the page; each row says where.
 
 | Setting | Default | Enforced by |
 |---|---|---|
@@ -137,7 +137,7 @@ Settings that are already controlled elsewhere, listed here so they are not look
 |---|---|
 | Who may invite | the capability `people.invite` (Owner, Admin by default); change it in the role editor |
 | Who may force a release | the capability `vault.force`; a typed reason, the data-loss confirmation and an audit entry are always required, and the holder is told by the check-out bar |
-| Devices | People (members) and Studio Manager (owner devices): remove one and its key stops working |
+| Devices | People (members) and Settings → Server, the Studio Manager (owner devices): remove one and its key stops working |
 | Confidential projects | optional per project; the assistant is off on them |
 | Which AI tools may create or edit files | Settings → MCP, on each computer |
 | Audit retention | kept indefinitely |

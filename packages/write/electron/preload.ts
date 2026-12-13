@@ -14,7 +14,8 @@ const api: WriteApi = {
           const listener = (_e: unknown, mode: WriteMode) => cb(mode);
           ipcRenderer.on('shell:writeMode', listener);
           return () => ipcRenderer.removeListener('shell:writeMode', listener);
-        }
+        },
+        goToFormat: () => ipcRenderer.invoke('shell:writeGoToFormat')
       }
     : {}),
   takeInviteLink: () => ipcRenderer.invoke('review:takeInviteLink'),

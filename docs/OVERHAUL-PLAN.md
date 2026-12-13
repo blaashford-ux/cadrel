@@ -1,6 +1,6 @@
 # Cadrel overhaul: one Series, one pipeline, less to manage
 
-**Status: agreed (12 Dec 2026), with the decisions in section 12. Steps 1 (the new frame), 2 (People & access) and 3 (Planner core) are built; see the "as built" notes under section 10.** Read with [UI-MODEL.md](UI-MODEL.md) (scope as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
+**Status: agreed (12 Dec 2026), with the decisions in section 12. Steps 1 to 7 are built; see the "as built" notes under section 10, and *Still to come* at the end of it for what was left on purpose.** Read with [UI-MODEL.md](UI-MODEL.md) (scope, and the frame as it is today), [PERMISSIONS.md](PERMISSIONS.md), [STUDIOS.md](STUDIOS.md) and [PLAN.md](PLAN.md).
 
 ## 1. What is wrong today
 
@@ -265,7 +265,7 @@ Each step ships as a release and leaves the app usable. **Step 1 is the biggest 
 - **No Project / Everything switches.** A page inside a Series always shows that Series and Book; a Studio page (My Books, the Dashboard) always shows the Studio. **Market is global**: it no longer narrows to the open Series and has no switch. Finance was never narrowed.
 - **Tests.** `seriesFrame.test.tsx` (the rails, the header, what a page shows) and `layout.test.ts`. The Electron end-to-end tests were updated: the scope test now opens a Series from the list, checks the tabs, the rail, Write's position below the header, and that there is no way to another Series from inside; the Market test now checks Market is global; the pages test checks there is no switch.
 
-Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded into the Series list and Overview (step 7; it is still reachable by `navigate('dashboard')` but has no rail entry), *Save to series* from Market (step 5), and Market's now-unused scope code (step 7).
+Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded into the Series list and Overview (done in step 7), *Save to series* from Market (step 5), and Market's now-unused scope code (removed in step 7).
 
 ### Step 2 as built
 
@@ -277,7 +277,7 @@ Left for later steps: Outline and Beta as tools (step 5), the Dashboard folded i
 - **Audit log.** The server's audit table is now readable: `people.audit` in the service (needs `audit.read`, which Owners and Admins hold), newest first, a page of 50 at a time, filtered by person, by area (the start of the action name) or by date. The Worker revision is 14. The tab shows readable rows, names in place of ids, and *Load older entries*.
 - **Tests.** `studioRoles.test.ts` (reading and changing a Studio role), `peopleAccess.test.tsx` (the tabs, the grid, an invitation with access and an end date, the Studio role chips, the audit log), `service/test/people.test.ts` (who may read the audit log, its order, filters and paging). The Electron tests pass unchanged apart from the rail's label.
 
-Not done in this step, and why: **Studio Manager** stays in Admin for now; moving it to Settings → Server belongs with step 7's clean-up. **Bulk invite** and **resend** wait for the Planner's notifications (step 3), which bring email to more than invitations. **View as** is still the *Explain* and *Sees* panels in a person's details.
+Not done in this step, and why: **Studio Manager** stayed in Admin; step 7 moved it to Settings → Server. **Bulk invite** and **resend** wait for the Planner's notifications (step 3), which bring email to more than invitations. **View as** is still the *Explain* and *Sees* panels in a person's details.
 
 ### Step 3 as built
 
@@ -322,7 +322,7 @@ Not in this step: **stages are not yet derived from phases.** The workflow, gate
 - **Market: Save to series.** A category's page (Analysis) and a book's page each have **Save to *Series*** when Market runs inside Cadrel with a Series open. The scope bridge gains `save(module, ref)`. The shell takes it only from Market's own view, only for a category or an ASIN, and only for the Series in scope; any other view is refused. What is saved counts for the Series' *Pick 3–5 categories* and *Choose 5–10 comps* tasks and for every Book's *Categories*, and is listed in Develop.
 - **Tests**: the new rules in `kernel/test/production.test.ts`; `shell/test/projectDocs.test.ts` (listing, the safety of saves, the outline skeleton, what the rules read, through the Book's link); `shell/test/phaseTools.test.tsx` (the checklist, a document edited in place, a folder made, the Outline tool with its sign-off, a beta round, the Market research); the Develop tab in `canonPage.test.tsx`; and the end-to-end test that is this step's exit test. In it, a Book added with a date has its outline started and written in Outline, its sign-off asked for there, and its blurb and keywords written in Publish. Each of those tasks closes by itself, with the work's own reason. A beta round starts in Beta, and Develop, Cover & Art and Launch each show their own checklist. The scope test also checks that only Market may save to a Series.
 
-Not in this step: **the sign-off is answered from the Inbox** (whoever is asked answers it; if that is you, it is one click there). **The final cover** is still made in the Cover Designer, which Cover & Art opens (front and back matter and Export have since become their own tools; see below). Section 5.2's `notes_resolved` and `beta_round_closed` rules are not added, because beta rounds are not template tasks and editorial notes already close their pass. **Write's own Book Details** still edits the title page, dedication and back matter; moving those into Publish, and removing Write's copy, belongs with step 7's clean-up, along with Market's unused scope code.
+Not in this step: **the sign-off is answered from the Inbox** (whoever is asked answers it; if that is you, it is one click there). **The final cover** is still made in the Cover Designer, which Cover & Art opens (front and back matter and Export have since become their own tools; see below). Section 5.2's `notes_resolved` and `beta_round_closed` rules are not added, because beta rounds are not template tasks and editorial notes already close their pass. **Write's own Book Details** still edits the title page, dedication and back matter; inside Cadrel, step 7 sends those to Format instead (see below).
 
 ### Step 6 as built
 
@@ -357,6 +357,20 @@ Asked for after step 5: front and back matter split off as things that are saved
   - The Export dialog is Write's own again (no inline mode); its results list is shared as `ExportOutcome`. `OutputsForm` takes `only`, `heading` and `noCover`, so Format can split the ebook from print and Word.
 - Export and the matter channels reach any manuscript in the Root Folder, not only the open project, because the pages work across a Series' Books. The editor's own file channels are unchanged. Reader blocks the new channels.
 - **Tests**: `write/electron/matterSets.test.ts` (the fields of each kind, the store, a Book linked, saved, detached with a copy); `write/electron/export/preview.test.ts` (the preview's pages in order, its chapter bodies identical to the EPUB's, unsaved settings, the cover); `write/src/renderer/BookPages.test.tsx` (Matter and Format over a stand-in bridge with the real preview: asking before a set replaces a Book's pages, a set edited for every Book, *Save as a set*, *Make a copy*, the preview's pages and Contents links, an unsaved change reaching the preview, the export from the last step); and an end-to-end test in `shell.e2e.test.ts`. In it, one Book's back matter becomes a set, the other Book takes it, the set is edited once and both Books read it. Then Format previews the Book's pages, follows an author typed on the Front matter step, and makes the EPUB.
+
+### Step 7 as built
+
+- **The Dashboard is gone** (`Dashboard.tsx`, its page id and its route). Nothing on it was lost: the studio cards are *The studio at a glance*, folded under your own work on the Series list (`Home.tsx`, using `Glance`); the projects table is **Manage series**; the writing table is Write's own Projects screen; Market's capture controls (*Reconnect*, *Quit … and reconnect*, *Force disconnect*) are on the Series list's Market card. A remembered `dashboard` page falls back to the Series list (`settings.ts`'s `isPage`).
+- **The Studio Manager is in Settings → Server**, shown to the owner and Admins (`Settings.tsx`); Admin keeps the production template, workflows and templates. Every "Admin → Studio Manager" in the app's own words (People, *not connected*, the Worker's upgrade message) now says Settings → Server.
+- **Market's scope code is removed.** `ScopeProvider`, `useMarketScope`, the *No categories are assigned* banner and the per-view filtering are gone; `market-desktop/src/renderer/scope.ts` keeps only the bridge's type for *Save to series*. The views read the library directly, so every category list offers *All categories* (and *Uncategorised* in the Library and Queue).
+- **Write's duplicates inside Cadrel.** Write's own *Export…*, *Book Details…* (the title page, dedication and back matter) and Ctrl+E open the **Format** page through a new, narrow bridge call (`goToFormat`, IPC `shell:writeGoToFormat`, answered only for Write's view). Write on its own keeps its dialogs; Write's home and project switcher were already hidden inside Cadrel by step 1.
+- **Docs**: UI-MODEL.md opens with *The frame today*; PLAN.md and PERMISSIONS.md say where the Dashboard's parts and the Studio Manager went; the clickable mock (`docs/mocks/ui-model.html`) is the new frame, with the two rails, the Series header and its Book tabs, Manage series, and Market global.
+- **Exit test** (`shell/test/shell.e2e.test.ts`, *Step 7 exit*): clicks every rail button outside a Series and inside one (with its Book), follows *Manage series* and the header's *Studio* button, and checks that every page in `PAGES` was reached. *Read* is the one page not reached, on purpose: it is on the rail only for a member of someone else's Studio, and an owner asking for it is shown Write.
+
+### Still to come
+
+- **Stages derived from phases, and the Workflow Builder moved under the template** (section 5.4). Left as it is: the plan was to do this once phases had been used on real Books, and they have not been yet. Stages, gates and stage moves still work as before beside the phases, and the Workflow Builder is still in Admin. Doing it now would change what every existing Book's gates mean before anyone has seen phases on a real Book.
+- The Series' release cadence proposing the next Book's date, and per-Studio statuses (see step 4).
 
 ## 11. Constraints and risks I've checked
 

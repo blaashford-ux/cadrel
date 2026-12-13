@@ -105,7 +105,7 @@ describe('rules', () => {
     expect(cleanRule({ kind: 'doc', doc: 'blurb' })).toEqual({ kind: 'doc', doc: 'blurb' });
     const t = (k: string) => DEFAULT_PRODUCTION.tasks.find((x) => x.key === k)!.rule;
     expect([t('b.blurb'), t('b.keywords'), t('b.print')]).toEqual([{ kind: 'doc', doc: 'blurb' }, { kind: 'doc', doc: 'keywords' }, { kind: 'export', format: 'pdf' }]);
-    expect(PROJECT_DOCS.blurb.file).toBe('Marketing/Blurb.md');
+    expect(PROJECT_DOCS.blurb!.file).toBe('Marketing/Blurb.md');
   });
   it('a met rule closes its task with the reason, tells the watchers, and leaves a task reopened by hand alone', async () => {
     await planProject(db, at(ana), { projectId: 'b', level: 'book', target: '2026-09-01', assignee: bo });

@@ -706,10 +706,14 @@ export function App() {
     }
     return ws.setMarked(file, true);
   };
+  // Inside Cadrel the Format page is where a Book is exported and its title page and matter are set, so these lead there instead of
+  // opening Write's own dialogs (which a standalone Write keeps).
   const exportFileNow = async (file: string) => {
+    if (window.cadrelWrite.goToFormat) return window.cadrelWrite.goToFormat();
     if (await withExportSettings(file)) setExportFile(file);
   };
   const editBookDetails = async (file: string) => {
+    if (window.cadrelWrite.goToFormat) return window.cadrelWrite.goToFormat();
     if (await withExportSettings(file)) setBookFile(file);
   };
 

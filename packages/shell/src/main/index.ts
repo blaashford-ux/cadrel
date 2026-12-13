@@ -1,5 +1,5 @@
 /**
- * The Cadrel shell: one window that hosts the modules. The shell draws the rail, Home and Dashboard itself; Write and
+ * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
  * Market each live in their own view with their own preload, styles and bridge, so neither knows the other exists.
  * Both modules' main-process halves run in this process from startup (the capture server must keep listening
  * whichever page is showing).
@@ -752,7 +752,7 @@ function ensureView(id: ModuleId): WebContentsView {
 }
 
 /** Pages that show a Studio's own data. A Studio that is not connected here has none, so they say so instead of showing another Studio's. */
-const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 
 /**
  * Write's window shows the author's side (Write), a Beta Reader's (Read), the Series' front and back matter (Matter) or a Book made into
@@ -1111,6 +1111,11 @@ function registerShellIpc(): void {
   });
   // Write's window asks which side it shows (the Read tab or Write) when it starts; only that window may ask.
   ipcMain.handle('shell:writeMode', (e) => (views.write && e.sender === views.write.webContents ? writeMode : 'write'));
+  // Write's "Export…" and "Book Details…" lead to the Format page, where a Book is made into its final form. Only that window, and only that page.
+  ipcMain.handle('shell:writeGoToFormat', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('format');
+  });
   manageLike('studios:invitePerson', async (id: string, who: { personId?: unknown; name?: unknown; email?: unknown; opens?: unknown }) => {
     adminOnly();
     const { e, client } = await clientFor(String(id));

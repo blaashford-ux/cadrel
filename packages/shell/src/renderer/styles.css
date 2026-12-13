@@ -113,7 +113,7 @@ input[type='checkbox'] { padding: 0; }
 .strip-title { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
 .page { flex: 1; min-height: 0; overflow: auto; padding: 8px 32px 40px; }
 .page-projects { padding: 0; overflow: hidden; }
-.home, .dashboard, .settings, .notes-page { max-width: 980px; margin: 0 auto; }
+.home, .settings, .notes-page { max-width: 980px; margin: 0 auto; }
 .hello { margin: 4px 0 0; font-size: 26px; font-weight: 600; }
 
 .card { background: var(--panel); border-radius: var(--radius-lg); padding: 18px 20px; margin: 16px 0; }
@@ -608,3 +608,7 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .assistant-chip { font-size: 0.8em; }
 .inbox-list .digest { text-align: left; }
 .inbox-list .digest-text { display: block; white-space: pre-wrap; font-weight: normal; }
+.studio-glance { margin: 12px 0; }
+.studio-glance > summary { cursor: pointer; list-style: revert; }
+.studio-glance > summary h3 { display: inline; }
+.settings-group { font-size: 1.05rem; margin: 22px 0 6px; color: var(--muted, inherit); text-transform: uppercase; letter-spacing: 0.04em; }

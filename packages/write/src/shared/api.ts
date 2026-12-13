@@ -492,6 +492,8 @@ export interface ReviewSharingApi {
   /** Cadrel's Read tab shows Write's window as a Beta Reader's: which one it is showing now, and when it changes. Only the Cadrel app has them. */
   getMode?(): Promise<WriteMode>;
   onMode?(cb: (mode: WriteMode) => void): () => void;
+  /** Inside Cadrel a Book's front and back matter, title page and export are set on the Format page: Write asks the shell to go there. */
+  goToFormat?(): Promise<void>;
   takeInviteLink?(): Promise<string | null>;
   /** Cadrel Reader: called when an invitation link arrives while the app is already open. */
   onInviteLink?(cb: () => void): () => void;
