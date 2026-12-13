@@ -9,6 +9,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { assembleBook } from '../../src/shared/export/assemble';
 import { sanitizeBookDetails } from '../../src/shared/export/model';
+import { resolveImages } from '../../src/shared/export/images';
+import { parseManuscript } from '../../src/shared/export/manuscript';
+import { fileImagePort } from './imagePort';
 import { buildPrintPdf } from './pdf';
 
 app.disableHardwareAcceleration();
@@ -18,7 +21,9 @@ app.whenReady().then(async () => {
   const [md, detailsFile, out, root] = process.argv.slice(-4);
   try {
     const details = sanitizeBookDetails(JSON.parse(await fs.readFile(detailsFile, 'utf8')));
-    const assembled = assembleBook(await fs.readFile(md, 'utf8'), details);
+    const text = await fs.readFile(md, 'utf8');
+    const images = await resolveImages(parseManuscript(text).chapters, fileImagePort(md, { readBytes: async (f) => new Uint8Array(await fs.readFile(f)), readText: (f) => fs.readFile(f, 'utf8') }));
+    const assembled = assembleBook(text, details, { images });
     if (!assembled.build) throw new Error(assembled.errors.join('; '));
     const started = Date.now();
     let maxPass = 0;

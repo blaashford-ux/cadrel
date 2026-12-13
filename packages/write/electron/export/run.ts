@@ -1,6 +1,8 @@
 import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult } from '../../src/shared/api';
 import { assembleBook, type BookBuild } from '../../src/shared/export/assemble';
-import type { ParseCache } from '../../src/shared/export/manuscript';
+import { resolveImages } from '../../src/shared/export/images';
+import { parseManuscript, type ParseCache } from '../../src/shared/export/manuscript';
+import { fileImagePort } from './imagePort';
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { buildDocx } from '../../src/shared/export/docx';
 import { buildEpub, verifyEpub, type EpubCover, type EpubFamilyFiles, type EpubFonts } from '../../src/shared/export/epub';
@@ -37,6 +39,12 @@ export interface ExportDeps {
 }
 
 const KINDS: ExportKind[] = ['epub', 'pdf', 'docx'];
+
+/** Looks up the pictures a manuscript uses (Art assets and files in the Write folder). */
+async function picturesFor(file: string, text: string, deps: Pick<ExportDeps, 'readBytes' | 'readText' | 'chapterLevel'>, cache?: ParseCache) {
+  const ms = parseManuscript(text, await deps.chapterLevel?.(file), cache);
+  return resolveImages(ms.chapters, fileImagePort(file, deps));
+}
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 
 /** Where an export would write. `unsaved` (the dialog's current edits) is used instead of the saved details if given. */
@@ -97,7 +105,10 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
   if (!details.title.trim()) errors.push('The book needs a title.');
   if (!details.author.trim()) errors.push('The book needs an author or pen name.');
   const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
-  const assembled = assembleBook(await deps.readText(file), shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache: previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!) });
+  const text = await deps.readText(file);
+  const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
+  const images = await picturesFor(file, text, deps, cache);
+  const assembled = assembleBook(text, shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
   const coverPath = details.export.epub.coverImage.trim();
@@ -127,7 +138,9 @@ export async function runExport(
     result.errors.push('Choose at least one output to build.');
     return result;
   }
-  const assembled = assembleBook(await deps.readText(file), details, { now: deps.now?.(), uuid: deps.uuid, chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null) });
+  const text = await deps.readText(file);
+  const images = await picturesFor(file, text, deps);
+  const assembled = assembleBook(text, details, { now: deps.now?.(), uuid: deps.uuid, chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), images });
   if (!assembled.build) {
     result.errors.push(...assembled.errors);
     return result;

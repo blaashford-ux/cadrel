@@ -147,6 +147,8 @@ div.verse { margin: 1.2em 1.5em; }
 div.verse div.stanza { margin: 0 0 1em; break-inside: avoid; }
 div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
 ${Array.from({ length: 6 }, (_, k) => `div.verse p.vl.i${k + 1} { padding-left: ${2 + (k + 1) * 1.5}em; }`).join('\n')}
+div.verse.al-center p.vl, div.letter.al-center p { text-align: center; text-indent: 0; padding-left: 0; }
+div.verse.al-right p.vl, div.letter.al-right p { text-align: right; text-indent: 0; padding-left: 0; }
 figure.img { margin: 1.2em 0; text-align: center; break-inside: avoid; }
 figure.img img { max-width: 100%; max-height: ${contentH}in; height: auto; }
 figure.img-small img { max-width: 40%; }
@@ -242,9 +244,12 @@ window.__cadrelWritePostLayout = function (firstBodyId, config) {
   var first = area.querySelector('#' + firstBodyId);
   var startIdx = first ? pages.indexOf(first.closest('.pagedjs_page')) : -1;
   var labels = pages.map(function (pg, i) { return startIdx >= 0 && i >= startIdx ? String(i - startIdx + 1) : ''; });
+  var shown = labels.slice();
+  // a part page is counted but carries no number
+  pages.forEach(function (pg, i) { if (pg.querySelector('.part-page')) shown[i] = ''; });
   pages.forEach(function (pg, i) {
     pg.querySelectorAll('.pagedjs_margin-bottom-left .pagedjs_margin-content, .pagedjs_margin-bottom-right .pagedjs_margin-content')
-      .forEach(function (el) { el.setAttribute('data-pn', labels[i]); });
+      .forEach(function (el) { el.setAttribute('data-pn', shown[i]); });
   });
   area.querySelectorAll('a[data-toc-target]').forEach(function (a) {
     var target = area.querySelector('#' + a.getAttribute('data-toc-target'));

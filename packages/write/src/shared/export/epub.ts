@@ -146,6 +146,8 @@ div.verse div.stanza { margin: 0 0 1em 0; }
 div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
 div.verse p.vl.i1 { padding-left: 3.5em; } div.verse p.vl.i2 { padding-left: 5em; } div.verse p.vl.i3 { padding-left: 6.5em; }
 div.verse p.vl.i4 { padding-left: 8em; } div.verse p.vl.i5 { padding-left: 9.5em; } div.verse p.vl.i6 { padding-left: 11em; }
+div.verse.al-center p.vl, div.letter.al-center p { text-align: center; text-indent: 0; padding-left: 0; }
+div.verse.al-right p.vl, div.letter.al-right p { text-align: right; text-indent: 0; padding-left: 0; }
 figure.img { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
 figure.img img { max-width: 100%; height: auto; }
 figure.img-small img { max-width: 40%; }

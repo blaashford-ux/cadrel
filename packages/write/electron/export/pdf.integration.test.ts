@@ -1,11 +1,12 @@
 import { build } from 'esbuild';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
+import { ELEMENTS_MD, PNG_BASE64 } from '../../src/shared/export/testing/elementsFixture';
 import { analyzePdf, pdfFonts, type PdfPage } from './pdfAnalyze';
 
 const root = path.resolve(__dirname, '../..');
@@ -68,8 +69,12 @@ interface Run {
   details: BookDetails;
 }
 
-async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12)): Promise<Run> {
+async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), files: Record<string, Buffer | string> = {}): Promise<Run> {
   const dir = mkdtempSync(path.join(work, 'run-'));
+  for (const [name, data] of Object.entries(files)) {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), data);
+  }
   const details = defaultBookDetails({ title: 'The Lost King', author: 'A. Writer', year: 2031 });
   details.subtitle = 'A Tale';
   details.dedication = { enabled: true, text: 'For everyone.' };
@@ -359,4 +364,23 @@ describe.skipIf(!haveEnv)('print PDF (real Electron + Paged.js)', () => {
       expect(Math.max(...ind.xs) - Math.min(...ind.xs)).toBeGreaterThan(10); // first lines indented ~18 pt
     }, 240_000);
   });
+});
+
+describe.skipIf(!haveEnv)('book elements in the real print layout', () => {
+  it('lays out stat sheets, footnotes at the page foot, pictures and a part page with no folio', async () => {
+    const png = Buffer.from(PNG_BASE64, 'base64');
+    const index = { assets: { 'map-1': { versions: [{ n: 1, file: 'a.png' }, { n: 2, file: 'a.png', approved: true }] }, 'portrait-1': { versions: [{ n: 1, file: 'a.png', approved: true }] } } };
+    const md = ELEMENTS_MD + '\n# Chapter 3: More\n\n' + Array.from({ length: 30 }, (_, i) => `Filler paragraph ${i} with words to run on and fill the page properly.`).join('\n\n') + '\n';
+    const r = await render(() => undefined, md, { 'a.png': png, '.cadrel/art.json': JSON.stringify(index) });
+    const text = (p: PdfPage) => p.lines.map((l) => l.text).join('\n');
+    const all = r.pages.map(text);
+    expect(all.some((t) => /HERO SHEET/i.test(t))).toBe(true);
+    const fn = r.pages.findIndex((t) => /The first footnote/.test(text(t)));
+    expect(fn).toBeGreaterThan(-1);
+    const partPage = r.pages.findIndex((t) => /Part Two/.test(text(t)) && !/CONTENTS/.test(text(t)) && !/Chapter 2/.test(text(t)));
+    expect(partPage).toBeGreaterThan(-1);
+    expect(footerOf(r.pages[partPage]!)).toEqual([]);
+    expect((partPage + 1) % 2).toBe(1);
+    if (process.env.ELEMENTS_PDF) writeFileSync(process.env.ELEMENTS_PDF, r.pdf);
+  }, 240_000);
 });
