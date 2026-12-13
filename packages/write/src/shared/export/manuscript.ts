@@ -1,7 +1,8 @@
 import type { Content, PhrasingContent, Root } from 'mdast';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
-import { splitAligned, stripFences, type Align } from '../align';
+import { stripFences, type Align } from '../align';
+import { segmentFences, type FenceSegment } from '../fences';
 import { splitChapters } from '../chapters';
 import { countWords } from '../words';
 import { hasTypographicQuotes, smartenString } from './quotes';
@@ -13,21 +14,66 @@ export type Inline =
   | { t: 'strong'; children: Inline[] }
   | { t: 'link'; url: string; children: Inline[] }
   | { t: 'code'; text: string }
-  | { t: 'br' };
+  | { t: 'br' }
+  /** A footnote reference; `n` is its number in the chapter (by first mention). */
+  | { t: 'fnref'; id: string; n: number };
+
+/** How an image sits on the page. */
+export type ImageMode = 'inline' | 'full-page' | 'full-bleed' | 'chapter-head' | 'small';
+export const IMAGE_MODES: readonly ImageMode[] = ['full-page', 'full-bleed', 'chapter-head', 'small'];
+
+export interface StatRow {
+  /** Empty for a plain line in the sheet. */
+  key: string;
+  value: Inline[];
+}
+export interface TextMessage {
+  name: string;
+  /** Which side the bubble sits on. The first speaker is on the left unless a design says otherwise. */
+  side: 'left' | 'right';
+  inlines: Inline[];
+}
+export interface VerseLine {
+  /** Indent steps (two leading spaces each). */
+  indent: number;
+  inlines: Inline[];
+}
+export interface Footnote {
+  id: string;
+  n: number;
+  blocks: Block[];
+}
 
 export type Block =
-  | { t: 'para'; inlines: Inline[]; align?: Align }
+  | { t: 'para'; inlines: Inline[]; align?: Align; noIndent?: boolean }
   | { t: 'sub'; level: 2 | 3 | 4 | 5 | 6; inlines: Inline[]; align?: Align }
   | { t: 'scene' }
   | { t: 'quote'; blocks: Block[]; align?: Align }
   | { t: 'list'; ordered: boolean; items: Block[][]; align?: Align }
-  | { t: 'code'; text: string };
+  | { t: 'code'; text: string }
+  | { t: 'stats'; title: string; sections: StatRow[][] }
+  | { t: 'box'; kind: 'system' | 'notice'; blocks: Block[] }
+  | { t: 'texts'; messages: TextMessage[] }
+  | { t: 'letter'; hand: boolean; blocks: Block[]; align?: Align }
+  | { t: 'verse'; stanzas: VerseLine[][]; align?: Align }
+  /** `src` is `art:<assetId>` or a path in the Write folder; `alt` is empty when the author left it out. */
+  | { t: 'image'; src: string; alt: string; mode: ImageMode; caption?: Inline[] }
+  | { t: 'pagebreak' }
+  | { t: 'space'; lines: number };
 
 export interface ManuscriptChapter {
   /** Heading text exactly as written (inline markup removed). */
   title: string;
+  /** `part` for a part page (a `::: part` fence): its own page, not a chapter. */
+  kind?: 'part';
   blocks: Block[];
   words: number;
+  /** A line under the chapter heading (`::: subtitle`). */
+  subtitle?: Inline[];
+  /** A quotation under the heading (`::: epigraph`); a last line beginning with a dash is its attribution. */
+  epigraph?: { blocks: Block[]; by?: Inline[] };
+  /** The footnotes the chapter refers to, in the order they are first mentioned. */
+  footnotes?: Footnote[];
 }
 
 export interface Manuscript {
@@ -36,6 +82,7 @@ export interface Manuscript {
 }
 
 const parser = unified().use(remarkParse);
+const parseMd = (text: string): Content[] => (parser.parse(text) as Root).children;
 
 export function inlinesToPlain(inlines: Inline[]): string {
   return inlines
@@ -46,6 +93,8 @@ export function inlinesToPlain(inlines: Inline[]): string {
           return i.text;
         case 'br':
           return ' ';
+        case 'fnref':
+          return '';
         default:
           return inlinesToPlain(i.children);
       }
@@ -55,6 +104,9 @@ export function inlinesToPlain(inlines: Inline[]): string {
 
 class Ctx {
   warnings: string[] = [];
+  /** Footnote texts by id (taken out of the chapter before parsing) and the ids in the order they are first mentioned. */
+  defs = new Map<string, string>();
+  order: string[] = [];
   constructor(
     public chapter: string,
     /** The heading level that starts a chapter; deeper headings become sub-headings relative to it. */
@@ -65,12 +117,168 @@ class Ctx {
   }
 }
 
+
+const FN_REF = /\[\^([^\]\s]+)\]/g;
+
+/** Text with `[^id]` footnote references turned into references (one with no footnote text stays as written, with a warning). */
+function textInlines(text: string, ctx: Ctx, out: Inline[]): void {
+  let last = 0;
+  for (const m of text.matchAll(FN_REF)) {
+    const id = m[1]!;
+    if (!ctx.defs.has(id)) {
+      ctx.warn(`the footnote [^${id}] has no text (write “[^${id}]: …” on its own line)`);
+      continue;
+    }
+    if (m.index! > last) out.push({ t: 'text', text: text.slice(last, m.index) });
+    let at = ctx.order.indexOf(id);
+    if (at < 0) at = ctx.order.push(id) - 1;
+    out.push({ t: 'fnref', id, n: at + 1 });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ t: 'text', text: text.slice(last) });
+}
+
+/** Takes the footnote definitions (`[^id]: text`, continued by indented lines) out of a chapter's text. */
+function pullFootnotes(raw: string, defs: Map<string, string>): string {
+  if (!raw.includes('[^')) return raw;
+  const lines = raw.split(/(?<=\n)/);
+  const out: string[] = [];
+  let code: string | null = null;
+  for (let i = 0; i < lines.length; i++) {
+    const text = lines[i]!.replace(/\r?\n$/, '');
+    const f = /^ {0,3}(`{3,}|~{3,})/.exec(text);
+    if (code) {
+      if (f && f[1]![0] === code[0] && f[1]!.length >= code.length && text.trim() === f[1]) code = null;
+      out.push(lines[i]!);
+      continue;
+    }
+    if (f && !(f[1]![0] === '`' && text.slice(f[0].length).includes('`'))) {
+      code = f[1]!;
+      out.push(lines[i]!);
+      continue;
+    }
+    const m = /^\[\^([^\]\s]+)\]:[ \t]*(.*)$/.exec(text);
+    if (!m) {
+      out.push(lines[i]!);
+      continue;
+    }
+    const body = [m[2]!];
+    for (;;) {
+      let j = i + 1;
+      while (j < lines.length && lines[j]!.trim() === '') j++;
+      const next = lines[j]?.replace(/\r?\n$/, '');
+      if (next !== undefined && /^(?: {2,}|\t)\S/.test(next)) {
+        for (let k = i + 1; k < j; k++) body.push('');
+        body.push(next.replace(/^(?: {2,4}|\t)/, ''));
+        i = j;
+      } else break;
+    }
+    if (!defs.has(m[1]!)) defs.set(m[1]!, body.join('\n').trim());
+  }
+  return out.join('');
+}
+
+const blocksOf = (text: string, ctx: Ctx): Block[] => toBlocks(parseMd(text), ctx);
+
+/** The inline content of a short piece of text (one paragraph). */
+function inlinesOf(text: string, ctx: Ctx): Inline[] {
+  const p = parseMd(text).find((n) => n.type === 'paragraph');
+  return p && p.type === 'paragraph' ? toInlines(p.children, ctx) : text.trim() ? [{ t: 'text', text: text.trim() }] : [];
+}
+
+/** The first line of a stat sheet or text-message line is `Key: value`; a name is short and has no slash (so a web address is not one). */
+const KEYED = /^([^:/\n]{1,60}?):[ \t]+(.*)$/;
+
+function imageBlock(n: Extract<Content, { type: 'image' }>, mode: ImageMode, ctx: Ctx, caption?: Inline[]): Block {
+  if (!n.alt?.trim()) ctx.warn(`the image “${n.url}” has no alt text`);
+  return { t: 'image', src: n.url, alt: (n.alt ?? '').trim(), mode, ...(caption && caption.length ? { caption } : {}) };
+}
+
+/** A paragraph that is one image and nothing else. */
+function loneImage(n: Content): Extract<Content, { type: 'image' }> | null {
+  if (n.type !== 'paragraph') return null;
+  const kids = n.children.filter((c) => !(c.type === 'text' && c.value.trim() === ''));
+  return kids.length === 1 && kids[0]!.type === 'image' ? (kids[0] as Extract<Content, { type: 'image' }>) : null;
+}
+
+/** One element fence as blocks. The chapter-level elements (part, subtitle, epigraph) are handled by the chapter. */
+function elementBlocks(seg: Extract<FenceSegment, { kind: 'element' }>, ctx: Ctx): Block[] {
+  const lines = seg.body.split(/\r?\n/);
+  switch (seg.name) {
+    case 'page-break':
+      return [{ t: 'pagebreak' }];
+    case 'space': {
+      const n = Number.parseInt(seg.arg, 10);
+      return [{ t: 'space', lines: Number.isFinite(n) ? Math.min(12, Math.max(1, n)) : 1 }];
+    }
+    case 'stats': {
+      const sections: StatRow[][] = [[]];
+      for (const l of lines) {
+        if (/^[ \t]*-{3,}[ \t]*$/.test(l)) {
+          if (sections[sections.length - 1]!.length) sections.push([]);
+          continue;
+        }
+        if (l.trim() === '') continue;
+        const m = KEYED.exec(l.trim());
+        sections[sections.length - 1]!.push(m ? { key: m[1]!.trim(), value: inlinesOf(m[2]!, ctx) } : { key: '', value: inlinesOf(l.trim(), ctx) });
+      }
+      return [{ t: 'stats', title: seg.arg, sections: sections.filter((x) => x.length) }];
+    }
+    case 'system':
+    case 'notice':
+      return [{ t: 'box', kind: seg.name, blocks: blocksOf(seg.body, ctx) }];
+    case 'texts': {
+      const msgs: { name: string; text: string }[] = [];
+      for (const l of lines) {
+        if (l.trim() === '') continue;
+        const m = KEYED.exec(l.trim());
+        if (m) msgs.push({ name: m[1]!.trim(), text: m[2]! });
+        else if (msgs.length) msgs[msgs.length - 1]!.text += ` ${l.trim()}`;
+        else msgs.push({ name: '', text: l.trim() });
+      }
+      const first = msgs[0]?.name;
+      return [{ t: 'texts', messages: msgs.map((m) => ({ name: m.name, side: m.name === first ? 'left' : 'right', inlines: inlinesOf(m.text, ctx) })) }];
+    }
+    case 'letter':
+    case 'handwritten':
+      return [{ t: 'letter', hand: seg.name === 'handwritten', blocks: blocksOf(seg.body, ctx) }];
+    case 'verse': {
+      const stanzas: VerseLine[][] = [[]];
+      for (const l of lines) {
+        if (l.trim() === '') {
+          if (stanzas[stanzas.length - 1]!.length) stanzas.push([]);
+          continue;
+        }
+        const lead = /^[ \t]*/.exec(l)![0].replace(/\t/g, '    ').length;
+        stanzas[stanzas.length - 1]!.push({ indent: Math.floor(lead / 2), inlines: inlinesOf(l.trim(), ctx) });
+      }
+      return [{ t: 'verse', stanzas: stanzas.filter((x) => x.length) }];
+    }
+    case 'image': {
+      const nodes = parseMd(seg.body);
+      const img = nodes.map(loneImage).find((x) => x);
+      if (!img) {
+        ctx.warn('an image block holds no image (write ![alt text](art:…) inside it)');
+        return [];
+      }
+      const words = seg.arg.split(/\s+/);
+      const mode = (IMAGE_MODES.find((m) => words.includes(m)) ?? 'inline') as ImageMode;
+      const cap = nodes.find((n) => n.type === 'paragraph' && !loneImage(n));
+      return [imageBlock(img, mode, ctx, cap && cap.type === 'paragraph' ? toInlines(cap.children, ctx) : undefined)];
+    }
+    case 'no-indent':
+      return blocksOf(seg.body, ctx).map((b): Block => (b.t === 'para' ? { ...b, noIndent: true } : b));
+    default:
+      return blocksOf(seg.body, ctx);
+  }
+}
+
 function toInlines(nodes: PhrasingContent[], ctx: Ctx): Inline[] {
   const out: Inline[] = [];
   for (const n of nodes) {
     switch (n.type) {
       case 'text':
-        out.push({ t: 'text', text: n.value.replace(/\s*\n\s*/g, ' ') });
+        textInlines(n.value.replace(/\s*\n\s*/g, ' '), ctx, out);
         break;
       case 'emphasis':
         out.push({ t: 'em', children: toInlines(n.children, ctx) });
@@ -88,7 +296,7 @@ function toInlines(nodes: PhrasingContent[], ctx: Ctx): Inline[] {
         out.push({ t: 'br' });
         break;
       case 'image':
-        ctx.warn('an image was left out (images are not supported yet)');
+        ctx.warn('an image in the middle of a line was left out (put an image on a line of its own)');
         if (n.alt) out.push({ t: 'text', text: n.alt });
         break;
       case 'html':
@@ -106,6 +314,11 @@ function toBlocks(nodes: Content[], ctx: Ctx): Block[] {
   for (const n of nodes) {
     switch (n.type) {
       case 'paragraph': {
+        const img = loneImage(n);
+        if (img) {
+          out.push(imageBlock(img, 'inline', ctx));
+          break;
+        }
         const inlines = toInlines(n.children, ctx);
         if (inlinesToPlain(inlines).trim() !== '' || inlines.length > 0) out.push({ t: 'para', inlines });
         break;
@@ -142,7 +355,7 @@ function toBlocks(nodes: Content[], ctx: Ctx): Block[] {
 /** Marks the top-level blocks of an alignment fence (scene breaks and code are always as they are). */
 function withAlign(blocks: Block[], align: Align | null): Block[] {
   if (!align) return blocks;
-  return blocks.map((b): Block => (b.t === 'para' || b.t === 'sub' || b.t === 'quote' || b.t === 'list' ? { ...b, align } : b));
+  return blocks.map((b): Block => (b.t === 'para' || b.t === 'sub' || b.t === 'quote' || b.t === 'list' || b.t === 'verse' || b.t === 'letter' ? { ...b, align } : b));
 }
 
 /** Drops leading/trailing scene breaks and collapses repeated ones. */
@@ -160,6 +373,65 @@ function tidyScenes(blocks: Block[], ctx: Ctx): Block[] {
 }
 
 const YAML_FRONT = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
+
+
+/** One chapter's text as blocks: the heading, then each plain run and element fence in order. */
+function parseChapterRaw(raw: string, fallbackTitle: string, level: number): { chapter: ManuscriptChapter; warnings: string[] } {
+  const defs = new Map<string, string>();
+  const text = pullFootnotes(raw, defs);
+  const segs = segmentFences(text);
+  const parsed = segs.map((seg) => ({ seg, nodes: seg.kind === 'text' ? parseMd(seg.text) : null }));
+  const head = parsed.flatMap((p) => p.nodes ?? []).find((n) => n.type === 'heading' && n.depth === level);
+  const partSeg = segs.find((s): s is Extract<FenceSegment, { kind: 'element' }> => s.kind === 'element' && s.name === 'part');
+  let title = head && head.type === 'heading' ? inlinesToPlain(toInlines(head.children, new Ctx(''))) : fallbackTitle;
+  let partNodes: Content[] | null = null;
+  let partHead: Content | undefined;
+  if (partSeg) {
+    partNodes = parseMd(partSeg.body);
+    partHead = partNodes.find((n) => n.type === 'heading');
+    title = partHead && partHead.type === 'heading' ? inlinesToPlain(toInlines(partHead.children, new Ctx(''))) : partSeg.arg || fallbackTitle;
+  }
+  const ctx = new Ctx(title || '(untitled)', level);
+  ctx.defs = defs;
+  const blocks: Block[] = [];
+  let subtitle: Inline[] | undefined;
+  let epigraph: ManuscriptChapter['epigraph'];
+  for (const { seg, nodes } of parsed) {
+    if (seg.kind === 'text') {
+      blocks.push(...withAlign(toBlocks(nodes!.filter((n) => n !== head), ctx), seg.align));
+      continue;
+    }
+    if (seg.name === 'part') {
+      blocks.push(...toBlocks(partNodes!.filter((n) => n !== partHead), ctx));
+    } else if (seg.name === 'subtitle' && blocks.length === 0 && !subtitle) {
+      subtitle = inlinesOf(seg.body.trim().replace(/\s*\\n\s*/g, ' '), ctx);
+    } else if (seg.name === 'epigraph' && blocks.length === 0 && !epigraph) {
+      const bs = blocksOf(seg.body, ctx);
+      const last = bs[bs.length - 1];
+      const lead = last?.t === 'para' ? /^\s*(?:—|–|--)\s*/.exec(inlinesToPlain(last.inlines)) : null;
+      if (last?.t === 'para' && lead) {
+        const by = last.inlines.slice();
+        const f = by[0];
+        if (f?.t === 'text') by[0] = { t: 'text', text: f.text.replace(/^\s*(?:—|–|--)\s*/, '') };
+        epigraph = { blocks: bs.slice(0, -1), by };
+      } else epigraph = { blocks: bs };
+    } else if (seg.name === 'subtitle' || seg.name === 'epigraph') {
+      ctx.warn(`a ${seg.name} belongs directly under the chapter heading; it was set as ${seg.name === 'subtitle' ? 'a paragraph' : 'a quotation'} here`);
+      const bs = blocksOf(seg.body, ctx);
+      blocks.push(...(seg.name === 'epigraph' ? [{ t: 'quote', blocks: bs } as Block] : bs));
+    } else blocks.push(...withAlign(elementBlocks(seg, ctx), seg.align));
+  }
+  const out = tidyScenes(blocks, ctx);
+  if (out.length === 0 && !partSeg && !subtitle && !epigraph) ctx.warn('this chapter is empty');
+  const footnotes = ctx.order.map((id, i): Footnote => ({ id, n: i + 1, blocks: blocksOf(defs.get(id) ?? '', ctx) }));
+  for (const id of defs.keys()) if (!ctx.order.includes(id)) ctx.warn(`the footnote [^${id}] is never mentioned in the text`);
+  const chapter: ManuscriptChapter = { title: title.trim(), blocks: out, words: countWords(stripFences(raw)) };
+  if (partSeg) chapter.kind = 'part';
+  if (subtitle?.length) chapter.subtitle = subtitle;
+  if (epigraph) chapter.epigraph = epigraph;
+  if (footnotes.length) chapter.footnotes = footnotes;
+  return { chapter, warnings: ctx.warnings };
+}
 
 /** Chapters already parsed, by their text, so a change to one chapter does not re-parse the rest. */
 export type ParseCache = Map<string, { chapter: ManuscriptChapter; warnings: string[] }>;
@@ -186,19 +458,7 @@ export function parseManuscript(source: string, chapterLevel = 1, cache?: ParseC
     seen.add(key);
     let hit = cache?.get(key);
     if (!hit) {
-      // each alignment fence is parsed on its own, so its blocks can carry the alignment
-      const parts = splitAligned(c.raw).map((seg) => ({ align: seg.align, nodes: (parser.parse(seg.text) as Root).children }));
-      const all = parts.flatMap((p) => p.nodes.map((node) => ({ node, align: p.align })));
-      const headIdx = all.findIndex((x) => x.node.type === 'heading' && x.node.depth === level);
-      const head = all[headIdx]?.node;
-      const title = head && head.type === 'heading' ? inlinesToPlain(toInlines(head.children, new Ctx(''))) : c.title;
-      const ctx = new Ctx(title || '(untitled)', level);
-      const blocks = tidyScenes(
-        parts.flatMap((p) => withAlign(toBlocks(p.nodes.filter((n) => n !== head), ctx), p.align)),
-        ctx
-      );
-      if (blocks.length === 0) ctx.warn('this chapter is empty');
-      hit = { chapter: { title: title.trim(), blocks, words: countWords(stripFences(c.raw)) }, warnings: ctx.warnings };
+      hit = parseChapterRaw(c.raw, c.title, level);
       cache?.set(key, hit);
     }
     warnings.push(...hit.warnings);
@@ -219,6 +479,7 @@ function smartenInlines(inlines: Inline[]): Inline[] {
       if (i.t === 'text') flat += i.text;
       else if (i.t === 'code') flat += 'x';
       else if (i.t === 'br') flat += '\n';
+      else if (i.t === 'fnref') flat += 'x';
       else walk(i.children);
     }
   };
@@ -239,6 +500,7 @@ function smartenInlines(inlines: Inline[]): Inline[] {
           pos += 1;
           return i;
         case 'br':
+        case 'fnref':
           pos += 1;
           return i;
         default:
@@ -259,10 +521,27 @@ function smartenBlocks(blocks: Block[]): Block[] {
         return { ...b, blocks: smartenBlocks(b.blocks) };
       case 'list':
         return { ...b, items: b.items.map(smartenBlocks) };
+      case 'stats':
+        return { ...b, title: smartenString(b.title), sections: b.sections.map((sec) => sec.map((r) => ({ ...r, value: smartenInlines(r.value) }))) };
+      case 'box':
+      case 'letter':
+        return { ...b, blocks: smartenBlocks(b.blocks) };
+      case 'texts':
+        return { ...b, messages: b.messages.map((m) => ({ ...m, inlines: smartenInlines(m.inlines) })) };
+      case 'verse':
+        return { ...b, stanzas: b.stanzas.map((st) => st.map((l) => ({ ...l, inlines: smartenInlines(l.inlines) }))) };
       default:
         return b;
     }
   });
+}
+
+function smartenChapter(c: ManuscriptChapter): ManuscriptChapter {
+  const out: ManuscriptChapter = { ...c, title: smartenString(c.title), blocks: smartenBlocks(c.blocks) };
+  if (c.subtitle) out.subtitle = smartenInlines(c.subtitle);
+  if (c.epigraph) out.epigraph = { blocks: smartenBlocks(c.epigraph.blocks), ...(c.epigraph.by ? { by: smartenInlines(c.epigraph.by) } : {}) };
+  if (c.footnotes) out.footnotes = c.footnotes.map((f) => ({ ...f, blocks: smartenBlocks(f.blocks) }));
+  return out;
 }
 
 // per parsed chapter (the cache returns the same object while its text is unchanged)
@@ -285,7 +564,7 @@ export function applySmartQuotes(m: Manuscript, mode: SmartQuotes): { manuscript
       ...m,
       chapters: m.chapters.map((c) => {
         let out = smartened.get(c);
-        if (!out) smartened.set(c, (out = { ...c, title: smartenString(c.title), blocks: smartenBlocks(c.blocks) }));
+        if (!out) smartened.set(c, (out = smartenChapter(c)));
         return out;
       })
     },

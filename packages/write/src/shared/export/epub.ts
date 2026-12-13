@@ -1,6 +1,7 @@
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
-import { blocksHtml, chapterHeadingHtml, esc, matterPageHtml } from './html';
+import { blocksHtml, chapterHeadingHtml, chapterLeadHtml, esc, footnotesHtml, matterPageHtml, type RenderEnv } from './html';
+import { imageDataUrl } from './images';
 import type { MatterPage } from './matter';
 import { bundledFont, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
 import type { BodyAlign, ParagraphStyle } from './model';
@@ -111,6 +112,50 @@ h1.chapter + p::first-letter {
 `
     : ''
 }
+
+/* Book elements (stat sheets, system messages, text messages, letters, verse, pictures, footnotes) */
+h1.part { font-size: 2em; margin-top: 30%; margin-bottom: 0.5em; letter-spacing: 0.05em; }
+p.chsub { text-align: center; font-style: italic; margin: -1.4em 0 2em 0; text-indent: 0; }
+blockquote.epigraph { margin: 0 2.5em 2em 2.5em; font-style: italic; text-align: center; }
+blockquote.epigraph p { text-indent: 0; }
+blockquote.epigraph p.by { font-style: normal; text-align: right; margin-top: 0.4em; }
+p.noindent { text-indent: 0; }
+div.pagebreak { page-break-after: always; break-after: page; height: 0; }
+div.space { height: 1.5em; }
+div.space.s2 { height: 3em; } div.space.s3 { height: 4.5em; } div.space.s4 { height: 6em; } div.space.s5 { height: 7.5em; } div.space.s6 { height: 9em; }
+div.space.s7 { height: 10.5em; } div.space.s8 { height: 12em; } div.space.s9 { height: 13.5em; } div.space.s10 { height: 15em; } div.space.s11 { height: 16.5em; } div.space.s12 { height: 18em; }
+table.stats { border: 2px solid #444; border-collapse: collapse; margin: 1.2em auto; min-width: 60%; page-break-inside: avoid; break-inside: avoid; }
+table.stats caption { font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 2px solid #444; border-bottom: 0; background: #e8e8e8; caption-side: top; }
+table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15em 0.6em; }
+table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
+table.stats td.plain { text-align: center; font-style: italic; }
+table.stats tbody + tbody { border-top: 1px solid #444; }
+aside.box { border: 1.5px solid #444; margin: 1.2em 1.5em; padding: 0.5em 0.9em; font-family: monospace; page-break-inside: avoid; break-inside: avoid; }
+aside.box.notice { border-style: double; border-width: 4px; }
+aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
+div.texts { margin: 1em 0.5em; }
+div.texts p.msg { text-indent: 0; text-align: left; margin: 0.25em 0; padding: 0.35em 0.7em; border-radius: 0.9em; max-width: 78%; font-family: sans-serif; font-size: 0.92em; }
+div.texts p.msg.left { background: #e6e6e6; margin-right: auto; }
+div.texts p.msg.right { background: #cfcfcf; margin-left: auto; text-align: left; }
+div.texts span.who { font-weight: bold; display: block; font-size: 0.8em; }
+div.letter { margin: 1.2em 1.5em; padding: 0.4em 1em; border-left: 3px solid #999; font-style: italic; }
+div.letter.hand { font-family: cursive, serif; border-left: 0; border: 1px dashed #999; }
+div.letter p { text-indent: 0; text-align: left; margin: 0 0 0.7em 0; }
+div.verse { margin: 1.2em 1.5em; }
+div.verse div.stanza { margin: 0 0 1em 0; }
+div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
+div.verse p.vl.i1 { padding-left: 3.5em; } div.verse p.vl.i2 { padding-left: 5em; } div.verse p.vl.i3 { padding-left: 6.5em; }
+div.verse p.vl.i4 { padding-left: 8em; } div.verse p.vl.i5 { padding-left: 9.5em; } div.verse p.vl.i6 { padding-left: 11em; }
+figure.img { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+figure.img img { max-width: 100%; height: auto; }
+figure.img-small img { max-width: 40%; }
+figure.img-full-page, figure.img-full-bleed { page-break-before: always; page-break-after: always; break-before: page; break-after: page; margin: 0; }
+figure.img-full-page img, figure.img-full-bleed img { max-height: 95vh; }
+figure.img figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
+a.noteref { font-size: 0.75em; vertical-align: super; line-height: 0; text-decoration: none; }
+div.footnotes { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.6em; font-size: 0.85em; }
+aside.footnote { text-indent: 0; margin: 0 0 0.4em 0; }
+aside.footnote p { display: inline; text-indent: 0; }
 #toc ol { list-style-type: none; padding-left: 0; }
 #toc li { margin-bottom: 0.75em; line-height: 1.4; }
 #toc a { text-decoration: none; }
@@ -142,8 +187,22 @@ export const coverBodyHtml = (src: string): string => `<p class="cover"><img cla
 export const frontPageTitle = (p: MatterPage): string =>
   p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
 /** A chapter's body: its heading, then its text. */
-export const chapterBodyHtml = (c: BuiltChapter, sceneBreak: string): string =>
-  `<h1 class="chapter" id="${c.id}">${chapterHeadingHtml(c)}</h1>\n${blocksHtml(c.blocks, 'ebook', sceneBreak)}`;
+export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc']): string {
+  const env: RenderEnv = { chapterId: c.id, footnotes: c.footnotes, ...(imageSrc ? { imageSrc } : {}) };
+  const lead = chapterLeadHtml(c, 'ebook', sceneBreak, env);
+  const notes = footnotesHtml(c, sceneBreak, env);
+  return [`<h1 class="${c.kind === 'part' ? 'part' : 'chapter'}" id="${c.id}">${chapterHeadingHtml(c)}</h1>`, lead, blocksHtml(c.blocks, 'ebook', sceneBreak, env), notes].filter(Boolean).join('\n');
+}
+/** Where a picture is, for a document in `text/`. */
+export const epubImageSrc = (book: BookBuild) => (src: string): string | null => {
+  const i = book.images.get(src);
+  return i ? `../${i.path}` : null;
+};
+/** Where a picture is for the live preview, which has no files: the picture itself. */
+export const previewImageSrc = (book: BookBuild) => (src: string): string | null => {
+  const i = book.images.get(src);
+  return i ? imageDataUrl(i) : null;
+};
 /** The Contents page's list (`href` makes each entry's link). */
 export const tocListHtml = (book: BookBuild, href: (id: string) => string): string =>
   book.toc.map((t) => `<li><a href="${esc(href(t.id))}">${esc(t.label)}</a></li>`).join('\n');
@@ -229,7 +288,7 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   // --- chapters ---
   const sceneBreak = s.sceneBreak;
   const chapterPage = (c: BuiltChapter) =>
-    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak));
+    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak, epubImageSrc(book)));
   for (const c of book.chapters) add(c.id, textHref(c.id), chapterPage(c));
 
   // --- back matter ---
@@ -278,6 +337,8 @@ ${ncxPoints}
   meta.push(`<meta property="dcterms:modified">${esc(m.modified)}</meta>`);
   if (cover) meta.push('<meta name="cover" content="cover-image"/>');
 
+  for (const img of book.images.values()) items.push({ id: `img-${img.path.replace(/\W+/g, '-')}`, href: img.path, type: img.mime });
+
   if (embed) {
     let n = 0;
     for (const b of embedded) {
@@ -313,6 +374,7 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
   const mtime = new Date('1980-01-01T00:00:00');
   const zip: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0, mtime }] };
   for (const [name, text] of Object.entries(files)) zip[name] = [strToU8(text), { level: 6, mtime }];
+  for (const img of book.images.values()) zip[`OEBPS/${img.path}`] = [img.bytes, { level: 0, mtime }];
   if (cover) zip[`OEBPS/images/cover.${cover.ext}`] = [cover.bytes, { level: 0, mtime }];
   if (embed && fonts) {
     for (const b of embedded) {

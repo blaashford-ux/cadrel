@@ -1,5 +1,5 @@
 import type { BuiltChapter } from './assemble';
-import type { Block, Inline } from './manuscript';
+import type { Block, Footnote, Inline } from './manuscript';
 import type { MatterPage, PageBlock } from './matter';
 import { safeUrl } from './matter';
 
@@ -18,22 +18,39 @@ export function esc(text: string): string {
 
 export type Medium = 'ebook' | 'print';
 
-export function inlinesHtml(inlines: Inline[], medium: Medium): string {
+/** What a block needs besides itself: where the chapter's footnotes are, and where a picture's file is for this output. */
+export interface RenderEnv {
+  chapterId?: string;
+  footnotes?: Footnote[];
+  /** The `src` to put on an `<img>` for a picture the manuscript names, or null when it could not be found (the picture is then left out). */
+  imageSrc?: (src: string) => string | null;
+}
+
+export function inlinesHtml(inlines: Inline[], medium: Medium, env: RenderEnv = {}): string {
   return inlines
     .map((i) => {
       switch (i.t) {
         case 'text':
           return esc(i.text);
         case 'em':
-          return `<em>${inlinesHtml(i.children, medium)}</em>`;
+          return `<em>${inlinesHtml(i.children, medium, env)}</em>`;
         case 'strong':
-          return `<strong>${inlinesHtml(i.children, medium)}</strong>`;
+          return `<strong>${inlinesHtml(i.children, medium, env)}</strong>`;
         case 'code':
           return `<code>${esc(i.text)}</code>`;
         case 'br':
           return '<br/>';
+        case 'fnref': {
+          if (medium === 'print') {
+            // the note stands at the foot of the page it is on: the layout lifts this span there
+            const f = env.footnotes?.find((x) => x.n === i.n);
+            return `<span class="fn">${f ? f.blocks.map((b) => (b.t === 'para' ? inlinesHtml(b.inlines, medium, env) : '')).filter(Boolean).join(' ') : ''}</span>`;
+          }
+          const id = `${env.chapterId ?? 'c'}-${i.n}`;
+          return `<a class="noteref" epub:type="noteref" role="doc-noteref" id="fnr-${id}" href="#fn-${id}">${i.n}</a>`;
+        }
         case 'link': {
-          const inner = inlinesHtml(i.children, medium);
+          const inner = inlinesHtml(i.children, medium, env);
           const url = safeUrl(i.url);
           // Print can't be clicked: show the words only. Ebooks get a real link (web/mail only).
           return medium === 'ebook' && url ? `<a href="${esc(url)}">${inner}</a>` : inner;
@@ -43,38 +60,109 @@ export function inlinesHtml(inlines: Inline[], medium: Medium): string {
     .join('');
 }
 
-export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string): string {
+export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, env: RenderEnv = {}): string {
   let prev: Block['t'] | null = null; // first paragraph after a heading / scene break has no indent
   const out: string[] = [];
   for (const b of blocks) {
-    const first = prev === null || prev === 'scene' || prev === 'sub';
+    const first = prev === null || prev === 'scene' || prev === 'sub' || (prev !== 'para' && prev !== 'quote' && prev !== 'list' && prev !== 'code');
     switch (b.t) {
       case 'para': {
-        const cls = [first ? 'first' : '', b.align ? `al-${b.align}` : ''].filter(Boolean).join(' ');
-        out.push(`<p${cls ? ` class="${cls}"` : ''}>${inlinesHtml(b.inlines, medium)}</p>`);
+        const cls = [first || b.noIndent ? 'first' : '', b.noIndent ? 'noindent' : '', b.align ? `al-${b.align}` : ''].filter(Boolean).join(' ');
+        out.push(`<p${cls ? ` class="${cls}"` : ''}>${inlinesHtml(b.inlines, medium, env)}</p>`);
         break;
       }
       case 'sub':
-        out.push(`<h${b.level} class="sub${b.align ? ` al-${b.align}` : ''}">${inlinesHtml(b.inlines, medium)}</h${b.level}>`);
+        out.push(`<h${b.level} class="sub${b.align ? ` al-${b.align}` : ''}">${inlinesHtml(b.inlines, medium, env)}</h${b.level}>`);
         break;
       case 'scene':
         out.push(`<p class="scenebreak">${esc(sceneBreak)}</p>`);
         break;
       case 'quote':
-        out.push(`<blockquote${b.align ? ` class="al-${b.align}"` : ''}>${blocksHtml(b.blocks.map((x) => (b.align && (x.t === 'para' || x.t === 'sub') && !x.align ? { ...x, align: b.align } : x)), medium, sceneBreak)}</blockquote>`);
+        out.push(`<blockquote${b.align ? ` class="al-${b.align}"` : ''}>${blocksHtml(b.blocks.map((x) => (b.align && (x.t === 'para' || x.t === 'sub') && !x.align ? { ...x, align: b.align } : x)), medium, sceneBreak, env)}</blockquote>`);
         break;
       case 'list': {
         const tag = b.ordered ? 'ol' : 'ul';
-        out.push(`<${tag}${b.align ? ` class="al-${b.align}"` : ''}>${b.items.map((it) => `<li>${blocksHtml(it, medium, sceneBreak).replace(/^<p( class="first")?>([\s\S]*?)<\/p>$/, '$2')}</li>`).join('')}</${tag}>`);
+        out.push(`<${tag}${b.align ? ` class="al-${b.align}"` : ''}>${b.items.map((it) => `<li>${blocksHtml(it, medium, sceneBreak, env).replace(/^<p( class="first")?>([\s\S]*?)<\/p>$/, '$2')}</li>`).join('')}</${tag}>`);
         break;
       }
       case 'code':
         out.push(`<pre>${esc(b.text)}</pre>`);
         break;
+      case 'stats':
+        out.push(
+          `<table class="stats">${b.title ? `<caption>${esc(b.title)}</caption>` : ''}${b.sections
+            .map(
+              (sec) =>
+                `<tbody>${sec
+                  .map((r) => (r.key ? `<tr><th scope="row">${esc(r.key)}</th><td>${inlinesHtml(r.value, medium, env)}</td></tr>` : `<tr><td class="plain" colspan="2">${inlinesHtml(r.value, medium, env)}</td></tr>`))
+                  .join('')}</tbody>`
+            )
+            .join('')}</table>`
+        );
+        break;
+      case 'box':
+        out.push(`<aside class="box ${b.kind}" role="note">${blocksHtml(b.blocks, medium, sceneBreak, env)}</aside>`);
+        break;
+      case 'texts':
+        out.push(
+          `<div class="texts">${b.messages
+            .map((m) => `<p class="msg ${m.side}">${m.name ? `<span class="who">${esc(m.name)}</span> ` : ''}<span class="said">${inlinesHtml(m.inlines, medium, env)}</span></p>`)
+            .join('')}</div>`
+        );
+        break;
+      case 'letter':
+        out.push(`<div class="letter${b.hand ? ' hand' : ''}${b.align ? ` al-${b.align}` : ''}">${blocksHtml(b.blocks, medium, sceneBreak, env)}</div>`);
+        break;
+      case 'verse':
+        out.push(
+          `<div class="verse${b.align ? ` al-${b.align}` : ''}">${b.stanzas
+            .map((st) => `<div class="stanza">${st.map((l) => `<p class="vl${l.indent ? ` i${Math.min(l.indent, 6)}` : ''}">${inlinesHtml(l.inlines, medium, env)}</p>`).join('')}</div>`)
+            .join('')}</div>`
+        );
+        break;
+      case 'image': {
+        const src = env.imageSrc?.(b.src);
+        if (!src) break; // not found: left out, and the export said so
+        out.push(`<figure class="img img-${b.mode}"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${b.caption?.length ? `<figcaption>${inlinesHtml(b.caption, medium, env)}</figcaption>` : ''}</figure>`);
+        break;
+      }
+      case 'pagebreak':
+        out.push('<div class="pagebreak"></div>');
+        break;
+      case 'space':
+        out.push(`<div class="space s${b.lines}"></div>`);
+        break;
     }
     prev = b.t;
   }
   return out.join('\n');
+}
+
+const bare = (h: string) => h.replace(/^<p( class="[^"]*")?>([\s\S]*?)<\/p>$/, '$2');
+
+/** What sits between a chapter's heading and its text: the subtitle and the epigraph. */
+export function chapterLeadHtml(c: BuiltChapter, medium: Medium, sceneBreak: string, env: RenderEnv): string {
+  const out: string[] = [];
+  if (c.subtitle?.length) out.push(`<p class="chsub">${inlinesHtml(c.subtitle, medium, env)}</p>`);
+  if (c.epigraph) {
+    out.push(
+      `<blockquote class="epigraph">${blocksHtml(c.epigraph.blocks, medium, sceneBreak, env)}${c.epigraph.by?.length ? `<p class="by">— ${inlinesHtml(c.epigraph.by, medium, env)}</p>` : ''}</blockquote>`
+    );
+  }
+  return out.join('\n');
+}
+
+/** An ebook's footnotes for a chapter: EPUB 3 notes a reader can show as a pop-up, and that read as end notes where it cannot. */
+export function footnotesHtml(c: BuiltChapter, sceneBreak: string, env: RenderEnv): string {
+  if (!c.footnotes?.length) return '';
+  const items = c.footnotes
+    .map((f) => {
+      const id = `${env.chapterId ?? c.id}-${f.n}`;
+      const body = blocksHtml(f.blocks, 'ebook', sceneBreak, env).replace(/<\/p>\s*$/, ` <a class="backref" role="doc-backlink" href="#fnr-${id}">↩</a></p>`);
+      return `<aside class="footnote" epub:type="footnote" role="doc-footnote" id="fn-${id}"><span class="fnn">${f.n}.</span> ${bare(body)}</aside>`;
+    })
+    .join('\n');
+  return `<div class="footnotes">\n${items}\n</div>`;
 }
 
 /** The chapter heading with its italic subtitle part, as inner HTML. */

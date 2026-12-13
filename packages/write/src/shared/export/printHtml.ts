@@ -1,6 +1,7 @@
 import { isBackMatterTitle, type BookBuild } from './assemble';
 import { fontStack, headingFamily } from './fonts';
-import { blocksHtml, chapterHeadingHtml, esc, matterPageHtml } from './html';
+import { blocksHtml, chapterHeadingHtml, chapterLeadHtml, esc, matterPageHtml, type RenderEnv } from './html';
+import { imageDataUrl } from './images';
 import type { ParagraphStyle } from './model';
 import { trimByKey } from './trim';
 
@@ -53,7 +54,10 @@ export function pageCss(book: BookBuild, layout: PrintLayout): string {
 @page :right { margin: ${fmt(t)}in ${fmt(o)}in ${fmt(b)}in ${fmt(g)}in; ${rightBoxes.join(' ')} }
 @page :left { margin: ${fmt(t)}in ${fmt(g)}in ${fmt(b)}in ${fmt(o)}in; ${leftBoxes.join(' ')} }
 @page front { ${off} }
-@page :blank { ${off} }`;
+@page part { ${off} }
+@page bleed { margin: 0; ${off} }
+@page :blank { ${off} }
+@page { @footnote { float: bottom; margin: 0.4em 0 0; padding-top: 0.3em; border-top: 0.5pt solid #000; font-size: 0.8em; } }`;
 }
 
 export function printCss(book: BookBuild, layout: PrintLayout): string {
@@ -61,6 +65,10 @@ export function printCss(book: BookBuild, layout: PrintLayout): string {
   const breakBefore = s.rectoStarts ? 'right' : 'page';
   const stack = fontStack(s.font);
   const headStack = fontStack(headingFamily(s));
+  const trimBox = trimByKey(layout.trimKey);
+  const trimW = fmt(trimBox.width);
+  const trimH = fmt(trimBox.height);
+  const contentH = fmt(Math.max(1, trimBox.height - layout.top - layout.bottom - 0.3));
   return `${pageCss(book, layout)}
 
 html { font-family: ${stack}; font-size: ${s.fontSize}pt; }
@@ -103,6 +111,56 @@ p.linkline { text-align: left; text-indent: 0; margin: 0 0 0.6em; overflow-wrap:
 .backpage p.weburl a { color: inherit; text-decoration: underline; }
 p.scenebreak { text-align: center; margin: 1.2em 0; text-indent: 0; }
 
+
+/* Book elements */
+section.body { counter-reset: footnote; }
+section.part-page { page: part; break-before: right; text-align: center; padding-top: 30%; }
+h1.part { font-size: 2em; letter-spacing: 0.05em; margin: 0 0 0.6em; }
+p.chsub { text-align: center; font-style: italic; margin: -1.4em 0 2em; text-indent: 0; }
+blockquote.epigraph { margin: 0 2em 2em; font-style: italic; text-align: center; }
+blockquote.epigraph p { text-indent: 0; text-align: center; }
+blockquote.epigraph p.by { font-style: normal; text-align: right; margin-top: 0.4em; }
+p.noindent { text-indent: 0; }
+div.pagebreak { break-after: page; height: 0; }
+div.space { height: 1.5em; }
+${Array.from({ length: 11 }, (_, k) => `div.space.s${k + 2} { height: ${(k + 2) * 1.5}em; }`).join('\n')}
+table.stats { border: 1.5pt solid #000; border-collapse: collapse; margin: 1.2em auto; min-width: 60%; break-inside: avoid; }
+table.stats caption { font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 1.5pt solid #000; border-bottom: 0; background: #e6e6e6; caption-side: top; }
+table.stats th { text-align: left; font-weight: 700; padding: 0.12em 0.8em 0.12em 0.6em; }
+table.stats td { text-align: right; padding: 0.12em 0.6em 0.12em 0.8em; }
+table.stats td.plain { text-align: center; font-style: italic; }
+table.stats tbody + tbody { border-top: 0.75pt solid #000; }
+/* a sheet too tall for the page splits; each piece after the first says so */
+table.stats[data-split-from] caption::after { content: " (continued)"; font-weight: 400; text-transform: none; letter-spacing: 0; }
+aside.box { border: 1pt solid #000; margin: 1.2em 1.2em; padding: 0.5em 0.9em; font-family: "Courier New", monospace; break-inside: avoid; }
+aside.box.notice { border: 3pt double #000; }
+aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: "Courier New", monospace; font-size: 0.92em; }
+div.texts { margin: 1em 0.3em; }
+div.texts p.msg { text-indent: 0; text-align: left; margin: 0.25em 0; padding: 0.35em 0.7em; border-radius: 0.9em; max-width: 78%; font-family: Helvetica, Arial, sans-serif; font-size: 0.9em; break-inside: avoid; }
+div.texts p.msg.left { background: #e6e6e6; margin-right: auto; }
+div.texts p.msg.right { background: #c4c4c4; margin-left: auto; }
+div.texts span.who { font-weight: 700; display: block; font-size: 0.8em; }
+div.letter { margin: 1.2em 1.5em; padding: 0.4em 1em; border-left: 2pt solid #777; font-style: italic; }
+div.letter.hand { font-family: "Segoe Script", "Brush Script MT", cursive; border: 0.75pt dashed #777; font-style: normal; }
+div.letter p { text-indent: 0; text-align: left; margin: 0 0 0.7em; }
+div.verse { margin: 1.2em 1.5em; }
+div.verse div.stanza { margin: 0 0 1em; break-inside: avoid; }
+div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
+${Array.from({ length: 6 }, (_, k) => `div.verse p.vl.i${k + 1} { padding-left: ${2 + (k + 1) * 1.5}em; }`).join('\n')}
+figure.img { margin: 1.2em 0; text-align: center; break-inside: avoid; }
+figure.img img { max-width: 100%; max-height: ${contentH}in; height: auto; }
+figure.img-small img { max-width: 40%; }
+figure.img-chapter-head { margin: 0 0 1em; }
+figure.img-chapter-head img { max-height: 2.2in; }
+figure.img-full-page { break-before: page; break-after: page; margin: 0; }
+figure.img-full-page img { height: ${contentH}in; width: 100%; object-fit: contain; }
+figure.img-full-bleed { page: bleed; break-before: page; break-after: page; margin: 0; }
+figure.img-full-bleed img { width: ${trimW}in; height: ${trimH}in; max-width: none; max-height: none; object-fit: cover; display: block; }
+figure.img figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
+span.fn { float: footnote; footnote-display: block; text-indent: 0; text-align: left; }
+::footnote-call { content: counter(footnote-call, decimal); font-size: 0.7em; vertical-align: super; line-height: 0; }
+::footnote-marker { content: counter(footnote-marker, decimal) ". "; font-size: 0.8em; }
+
 h1 { font-family: ${headStack}; text-align: center; font-weight: 700; }
 h1.chapter { font-size: 1.6em; margin: 0 0 2em; padding-top: ${fmt(s.chapterSink)}in; break-after: avoid; }
 h1.matter { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; break-after: avoid; }
@@ -137,11 +195,22 @@ export function printBody(book: BookBuild): string {
     .join('\n');
   sections.push(`<section class="front toc" id="contents">\n<h1 class="toc-title">CONTENTS</h1>\n<ol>\n${toc}\n</ol>\n</section>`);
 
-  book.chapters.forEach((c, i) => {
+  const urls = new Map<string, string>();
+  const imageSrc = (src: string): string | null => {
+    const i = book.images.get(src);
+    if (!i) return null;
+    let u = urls.get(src);
+    if (!u) urls.set(src, (u = imageDataUrl(i)));
+    return u;
+  };
+  for (const c of book.chapters) {
+    const env: RenderEnv = { chapterId: c.id, footnotes: c.footnotes, imageSrc };
+    const lead = chapterLeadHtml(c, 'print', sceneBreak, env);
+    const part = c.kind === 'part';
     sections.push(
-      `<section class="body" id="${c.id}">\n<h1 class="chapter">${chapterHeadingHtml(c)}</h1>\n${blocksHtml(c.blocks, 'print', sceneBreak)}\n</section>`
+      `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n<h1 class="${part ? 'part' : 'chapter'}">${chapterHeadingHtml(c)}</h1>\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
     );
-  });
+  }
   for (const p of book.back) {
     sections.push(`<section class="backpage" id="back-${p.id}">\n${matterPageHtml(p, 'print')}\n</section>`);
   }

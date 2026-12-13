@@ -4,7 +4,7 @@
  * so the preview cannot say something the file does not.
  */
 import type { BookBuild, TocEntry } from './assemble';
-import { chapterBodyHtml, coverBodyHtml, epubCss, epubFontFamilies, frontPageTitle, tocListHtml } from './epub';
+import { chapterBodyHtml, previewImageSrc, coverBodyHtml, epubCss, epubFontFamilies, frontPageTitle, tocListHtml } from './epub';
 import { matterPageHtml } from './html';
 
 export type PreviewKind = 'cover' | 'front' | 'contents' | 'chapter' | 'back';
@@ -45,7 +45,7 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
     label: 'Contents',
     html: `<nav id="toc"><h1>CONTENTS</h1>\n<ol>\n${tocListHtml(book, (id) => `#${previewPageId(id)}`)}\n</ol>\n</nav>`
   });
-  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak) });
+  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak, previewImageSrc(book)) });
   for (const p of book.back) pages.push({ id: `back-${p.id}`, kind: 'back', label: p.heading || 'Notes', html: matterPageHtml(p, 'ebook') });
 
   const css = epubCss({ fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: false })

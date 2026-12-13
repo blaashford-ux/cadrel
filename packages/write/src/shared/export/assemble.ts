@@ -1,5 +1,6 @@
 import { formatChapterHeading, type ChapterHeading } from './headings';
-import { applySmartQuotes, parseManuscript, type Block, type ParseCache } from './manuscript';
+import type { ImageProblem, ImageStore } from './images';
+import { applySmartQuotes, parseManuscript, type Block, type Footnote, type Inline, type ManuscriptChapter, type ParseCache } from './manuscript';
 import { buildBackMatter, buildFrontMatter, type AuthorLinks, type MatterPage } from './matter';
 import type { BookDetails, ExportSettings } from './model';
 import { countWords } from '../words';
@@ -11,6 +12,11 @@ export interface BuiltChapter {
   heading: ChapterHeading;
   blocks: Block[];
   words: number;
+  /** A part page: its own page, with no chapter number. */
+  kind?: 'part';
+  subtitle?: Inline[];
+  epigraph?: ManuscriptChapter['epigraph'];
+  footnotes?: Footnote[];
 }
 
 export interface TocEntry {
@@ -37,6 +43,9 @@ export interface BookBuild {
   back: MatterPage[];
   /** Real content only: chapters and back-matter pages. Never the title page, copyright page or Contents. */
   toc: TocEntry[];
+  /** The pictures the book uses, by the `src` the manuscript gave them. */
+  images: ImageStore;
+  imageProblems: ImageProblem[];
   settings: ExportSettings;
   totalWords: number;
   warnings: string[];
@@ -55,7 +64,7 @@ export interface AssembleResult {
 export function assembleBook(
   source: string,
   details: BookDetails,
-  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
+  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
 ): AssembleResult {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title (Book Details → Title page).');
@@ -80,10 +89,21 @@ export function assembleBook(
   const { manuscript, applied } = applySmartQuotes({ chapters: kept, warnings: [] }, s.smartQuotes);
   if (applied) warnings.push('Straight quotes were converted to typographic quotes.');
 
-  const chapters: BuiltChapter[] = manuscript.chapters.map((c, i) => {
-    const heading = formatChapterHeading(c.title, s.chapterHeading);
-    return { id: `chapter${i + 1}`, title: c.title, heading, blocks: c.blocks, words: c.words };
+  let nChapter = 0;
+  let nPart = 0;
+  const chapters: BuiltChapter[] = manuscript.chapters.map((c) => {
+    const part = c.kind === 'part';
+    const heading = part ? { prefix: c.title, rest: null, plain: c.title } : formatChapterHeading(c.title, s.chapterHeading);
+    const built: BuiltChapter = { id: part ? `part${++nPart}` : `chapter${++nChapter}`, title: c.title, heading, blocks: c.blocks, words: c.words };
+    if (part) built.kind = 'part';
+    if (c.subtitle) built.subtitle = c.subtitle;
+    if (c.epigraph) built.epigraph = c.epigraph;
+    if (c.footnotes) built.footnotes = c.footnotes;
+    return built;
   });
+  const imageProblems = env.images?.problems ?? [];
+  for (const p of imageProblems) if (p.kind !== 'noAlt') warnings.push(p.message);
+  if (nChapter === 0) return { errors: [`There are no chapters to export (only part pages). Every chapter needs a Heading ${env.chapterLevel ?? 1}.`] };
 
   const front = buildFrontMatter(details);
   const back = buildBackMatter(details, warnings, env.author);
@@ -115,6 +135,8 @@ export function assembleBook(
       chapters,
       back,
       toc,
+      images: env.images?.store ?? new Map(),
+      imageProblems,
       settings: s,
       totalWords: chapters.reduce((n, c) => n + c.words, 0) + countWords(front.map((p) => p.blocks.map((b) => ('text' in b ? b.text : '')).join(' ')).join(' ')),
       warnings
