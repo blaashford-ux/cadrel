@@ -190,6 +190,10 @@ export interface PreviewResult {
   images: Uint8Array[];
   /** Pages in the whole layout. */
   pages: number;
+  /** What the layout found wrong, with fixes on offer. */
+  problems: PrintProblem[];
+  /** Print tweaks whose paragraph has changed: listed, not applied. */
+  staleTweaks: PrintTweak[];
 }
 
 /**
@@ -229,5 +233,5 @@ export async function buildPrintPreview(
     const k = Math.min(Math.max(1, Math.floor(n)), Math.max(1, r.pages));
     return got.get(k) ?? got.get(Math.max(1, ...[...got.keys()])) ?? new Uint8Array(0);
   });
-  return { images, pages: r.pages };
+  return { images, pages: r.pages, problems: r.output.problems, staleTweaks: resolveTweaks(book.chapters, book.settings.printTweaks, book.edition ?? '').stale };
 }

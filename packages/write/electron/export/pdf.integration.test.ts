@@ -99,6 +99,20 @@ async function preview(md: string, pages: number[], edit: (d: BookDetails) => vo
   return { ...(r.meta as unknown as { pages: number; firstMs: number; ms: number }), dir: r.out + '.preview' };
 }
 
+/** How dark a page picture is (0 white … 1 black) at a fixed small size: pages laid out the same way have the same ink in the same places. */
+async function inkGrid(png: Buffer): Promise<number[]> {
+  const sharp = createRequire(path.join(root, 'package.json'))('sharp') as (b: Buffer) => { flatten(o: unknown): any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { data } = await sharp(png).flatten({ background: '#fff' }).resize(12, 18, { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true });
+  return Array.from(data, (v) => 1 - v / 255);
+}
+const gridDiff = (a: number[], b: number[]) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
+/** The PDF's page as a PNG (what the preview's picture is compared with). */
+const pdfPagePng = (pdfPath: string, page: number): Buffer => {
+  const out = pdfPath + `.p${page}`;
+  execFileSync('pdftoppm', ['-r', '96', '-f', String(page), '-l', String(page), '-png', '-singlefile', pdfPath, out]);
+  return readFileSync(out + '.png');
+};
+
 const labelOf = (line: { text: string }) => (/^\d{1,4}$/.test(line.text) ? line.text : null);
 const footerOf = (p: PdfPage) => p.lines.filter((l) => l.y > p.height - 50 && labelOf(l));
 const bodyLines = (p: PdfPage) => p.lines.filter((l) => l.y > 40 && l.y < p.height - 40 && l.text.length > 25);
@@ -468,20 +482,32 @@ describe.skipIf(!haveEnv)('print preview (the chunked layout, pictures of pages)
       const png = readFileSync(path.join(pv.dir, `${n}.png`));
       expect(png.subarray(1, 4).toString()).toBe('PNG');
       expect(png.length, `page ${n} has pixels`).toBeGreaterThan(1000);
+      // the preview's page is the PDF's page: the same ink in the same places
+      const diff = gridDiff(await inkGrid(png), await inkGrid(pdfPagePng(pdf.out, n)));
+      expect(diff, `preview page ${n} against the PDF's`).toBeLessThan(0.03);
     }
   }, 240_000);
 });
 
-describe.skipIf(!haveEnv || !process.env.PERF_400K)('the 400k-word book\'s print preview', () => {
-  it('shows the first spreads within 2 s and finishes the whole layout in the background; the PDF has the same page count', async () => {
+describe.skipIf(!haveEnv || !!process.env.SKIP_PERF)('F4 exit test: the 400k-word book', () => {
+  it('shows the first spreads within 2 s and finishes in the background; the PDF is done in under 60 s and matches the preview page for page', async () => {
     const md = manuscript(70, 90);
+    const words = md.split(/\s+/).length;
+    expect(words).toBeGreaterThan(380_000);
     const pv = await preview(md, [1, 2, 3, 4, 5, 6]);
-    console.log(`[perf400k] preview: first picture ${pv.firstMs} ms, whole layout ${(pv.ms / 1000).toFixed(1)} s, ${pv.pages} pages`);
+    const t0 = Date.now();
+    const pdf = await render(() => undefined, md);
+    const pdfSecs = (Date.now() - t0) / 1000;
+    console.log(`[perf400k] ${words} words, ${pv.pages} pages: preview first picture ${pv.firstMs} ms, whole layout ${(pv.ms / 1000).toFixed(1)} s; PDF ${pdfSecs.toFixed(1)} s wall (${(pdf.meta.ms / 1000).toFixed(1)} s in the harness), ${(pdf.pdf.length / 1e6).toFixed(1)} MB`);
     expect(pv.firstMs).toBeLessThan(2000);
     expect(pv.ms).toBeLessThan(60_000);
-    const pdf = await render(() => undefined, md);
+    expect(pdf.meta.ms).toBeLessThan(60_000);
     expect(pdf.meta.pages).toBe(pv.pages);
-  }, 600_000);
+    for (const n of [2, 3, 6]) {
+      const diff = gridDiff(await inkGrid(readFileSync(path.join(pv.dir, `${n}.png`))), await inkGrid(pdfPagePng(pdf.out, n)));
+      expect(diff, `preview page ${n} against the PDF's`).toBeLessThan(0.03);
+    }
+  }, 900_000);
 });
 
 interface Prob { page: number; kind: string; chapter: string; snippet: string; fixes: { label: string; tweak?: { kind: string; anchor: { chapter: string; quote: string; before: string; hash: string } }; set?: { path: string; value: unknown } }[] }

@@ -3,6 +3,8 @@
  * change named settings, make the files and undo. No Electron: the same layers, profiles and export code the Format page uses, so a Book
  * formatted by an assistant and by hand get the same files. The print PDF needs Chromium, so it is made only when a `buildPdf` is given.
  */
+import type { PrintTweak } from '../src/shared/export/model';
+import type { PrintProblem } from '../src/shared/export/printProblems';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { defaultAppDefaults, sanitizeAppDefaults } from '../src/shared/appDefaults';
@@ -38,7 +40,7 @@ export interface FormatToolsOptions {
   /** Makes the print PDF. Absent where Chromium is not available (the AI server on its own). */
   buildPdf?: ExportDeps['buildPdf'];
   /** Lays the book out and returns images of chosen pages (the app's layout). Absent where the app is not reachable. */
-  previewPages?: (book: BookBuild, pages: number[]) => Promise<{ images: Uint8Array[]; pages: number }>;
+  previewPages?: (book: BookBuild, pages: number[]) => Promise<{ images: Uint8Array[]; pages: number; problems?: PrintProblem[]; staleTweaks?: PrintTweak[] }>;
 }
 
 export interface BookRef {
@@ -62,6 +64,10 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   scene_break: { path: 'export.sceneBreak', kind: 'text', note: 'The scene-break symbol' },
   smart_quotes: { path: 'export.smartQuotes', kind: 'choice', choices: ['auto', 'always', 'never'], note: 'Typographic quotes' },
   drop_caps: { path: 'export.epub.dropCaps', kind: 'bool', note: 'A drop cap on each chapter’s first paragraph (ebook)' },
+  hyphenate: { path: 'export.pdf.hyphenate', kind: 'bool', note: 'Hyphenate long words in the print PDF (the book’s language needs hyphenation patterns)' },
+  widow_lines: { path: 'export.pdf.widows', kind: 'number', note: 'The fewest lines of a paragraph left at the top of a print page (1 to 4)' },
+  orphan_lines: { path: 'export.pdf.orphans', kind: 'number', note: 'The fewest lines of a paragraph left at the foot of a print page (1 to 4)' },
+  print_footnotes: { path: 'export.pdf.footnotes', kind: 'choice', choices: ['page', 'endnotes'], note: 'Print footnotes at the foot of the page, or as endnotes at the end of each chapter' },
   output_folder: { path: 'export.outputDir', kind: 'text', note: 'Where the files go, relative to the manuscript’s folder' }
 };
 const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed'] as const;
@@ -287,6 +293,9 @@ export class FormatTools {
         if (s.kind === 'bool') value = v === true;
         else if (s.kind === 'choice') {
           if (!s.choices!.includes(String(v))) fail(`${k} must be one of ${s.choices!.join(', ')}.`);
+        } else if (s.kind === 'number') {
+          value = Number(v);
+          if (!Number.isFinite(value as number)) fail(`${k} must be a number.`);
         } else value = String(v);
         const keys = s.path.split('.');
         let cur = details;
@@ -335,7 +344,7 @@ export class FormatTools {
     const r = await runExport(b.file, deps);
     if (!captured) fail(r.errors.join(' ') || 'The book could not be assembled.');
     const out = await this.o.previewPages!(captured!, req.pages?.length ? req.pages : [1]);
-    return { book: b.title, edition: chosen!.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images };
+    return { book: b.title, edition: chosen!.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images, problems: (out.problems ?? []).slice(0, 100), staleTweaks: out.staleTweaks ?? [] };
   }
 
   // ---- format_export ---------------------------------------------------------------------------

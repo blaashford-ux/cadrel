@@ -177,6 +177,24 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                           <Toggle label="Page numbers" checked={e.pdf.pageNumbers} path="export.pdf.pageNumbers" onChange={(v) => edit((d) => void (d.export.pdf.pageNumbers = v))} />
                         </div>
                       </div>
+                      <div className="row3">
+                        <div>
+                          <Toggle label="Hyphenate long words" checked={e.pdf.hyphenate} path="export.pdf.hyphenate" onChange={(v) => edit((d) => void (d.export.pdf.hyphenate = v))} hint="Breaks long words at the line end, by the patterns for the book’s language (English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish)." />
+                        </div>
+                        <NumberField label="Widow lines" min={1} max={4} step={1} value={e.pdf.widows} path="export.pdf.widows" onChange={(v) => edit((d) => void (d.export.pdf.widows = v))} hint="The fewest lines of a paragraph left at the top of a page." />
+                        <NumberField label="Orphan lines" min={1} max={4} step={1} value={e.pdf.orphans} path="export.pdf.orphans" onChange={(v) => edit((d) => void (d.export.pdf.orphans = v))} hint="The fewest lines of a paragraph left at the foot of a page." />
+                      </div>
+                      <Select
+                        label="Print footnotes as"
+                        value={e.pdf.footnotes}
+                        options={[
+                          { value: 'page', label: 'Notes at the foot of the page' },
+                          { value: 'endnotes', label: 'Endnotes at the end of each chapter' }
+                        ]}
+                        path="export.pdf.footnotes"
+                        onChange={(v) => edit((d) => void (d.export.pdf.footnotes = v))}
+                        hint="Use endnotes for a book with long or many footnotes: a note too long for its page would otherwise be cut off."
+                      />
                       </More>
                     </div>
                   )}

@@ -104,6 +104,14 @@ const api: WriteApi = {
   getBookDetails: (file) => ipcRenderer.invoke('export:getDetails', file),
   readBookText: (file) => ipcRenderer.invoke('export:readBook', file),
   previewExport: (file, details) => ipcRenderer.invoke('export:preview', file, details),
+  printPreview: (file, details, pages, edition, onImage) => {
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const handler = (_e: unknown, m: { requestId: string; page: number; png: string }) => {
+      if (m.requestId === requestId) onImage(m.page, `data:image/png;base64,${m.png}`);
+    };
+    ipcRenderer.on('export:printPreviewImage', handler);
+    return ipcRenderer.invoke('export:printPreview', file, details, pages, edition, requestId).finally(() => ipcRenderer.removeListener('export:printPreviewImage', handler));
+  },
   saveBookDetails: (file, details, overrides) => ipcRenderer.invoke('export:saveDetails', file, details, overrides),
   setMarked: (file, marked) => ipcRenderer.invoke('export:setMarked', file, marked),
   relinkSidecar: (sidecar, md) => ipcRenderer.invoke('export:relink', sidecar, md),

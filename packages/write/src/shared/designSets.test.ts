@@ -52,3 +52,28 @@ describe('saving design sets', () => {
     expect(sanitizeDesignSets({ sets: [{ id: 'a', name: 'A' }, { id: 'a', name: 'B' }, { id: 'c', name: '' }] })).toHaveLength(1);
   });
 });
+
+describe('the print layout settings and the design sets and layers', () => {
+  it('hyphenation, widow and orphan lines and the footnote mode are part of a look; tweaks, overrides, bleed and colour are not', () => {
+    for (const p of ['export.pdf.hyphenate', 'export.pdf.widows', 'export.pdf.orphans', 'export.pdf.footnotes']) expect(DESIGN_PATHS, p).toContain(p);
+    for (const p of ['export.printTweaks', 'export.chapterOverrides', 'export.pdf.bleed', 'export.pdf.colour']) expect(DESIGN_PATHS, p).not.toContain(p);
+  });
+  it('a design set carries them to another book, which keeps its own tweaks and overrides', () => {
+    const a = defaultBookDetails({ title: 'A', author: 'X' });
+    a.export.pdf.hyphenate = true;
+    a.export.pdf.widows = 3;
+    a.export.pdf.footnotes = 'endnotes';
+    a.export.printTweaks = [{ id: 't', kind: 'tighten', edition: '', chapter: 'One', quote: 'q', before: '', hash: 'abcd1234' }];
+    const set = { id: 's', name: 'S', overrides: designFrom(a), updated: '' };
+    expect(set.overrides['export.pdf.hyphenate']).toBe(true);
+    expect(Object.keys(set.overrides).some((k) => k.startsWith('export.printTweaks'))).toBe(false);
+    const b = defaultBookDetails({ title: 'B', author: 'Y' });
+    b.export.chapterOverrides = [{ title: 'Mine', noDropCap: true }];
+    const r = applyDesign(b, { design: 's' }, [set]);
+    expect(r.export.pdf.hyphenate).toBe(true);
+    expect(r.export.pdf.widows).toBe(3);
+    expect(r.export.pdf.footnotes).toBe('endnotes');
+    expect(r.export.chapterOverrides).toEqual([{ title: 'Mine', noDropCap: true }]);
+    expect(r.export.printTweaks).toEqual([]);
+  });
+});

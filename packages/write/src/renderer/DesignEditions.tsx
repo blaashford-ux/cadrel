@@ -252,7 +252,6 @@ export function EditionPicker({ editions, value, onChange }: { editions: Edition
           </option>
         ))}
       </select>
-      {chosen.kind !== 'ebook' && <span className="muted small">The page preview for {KIND_LABEL[chosen.kind].toLowerCase()} editions comes with print; this shows the ebook.</span>}
     </span>
   );
 }

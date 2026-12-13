@@ -279,6 +279,8 @@ export interface ExportApi {
   /** A manuscript's text for the export, from any project in the Root Folder (the editor's own reads are kept to the open project). */
   readBookText?(file: string): Promise<string>;
   /** The EPUB as `details` (unsaved) would make it, page by page, for Cadrel's Format page. */
+  /** The print layout (the PDF's own): pictures of the pages asked for arrive through `onImage` as each is ready; the result says how many pages there are and what is wrong on them. */
+  printPreview?(file: string, details: BookDetails, pages: number[], edition: string, onImage: (page: number, dataUrl: string) => void): Promise<{ pages: number; problems: import('./export/printProblems').PrintProblem[]; staleTweaks: import('./export/model').PrintTweak[]; errors: string[] }>;
   previewExport?(file: string, details: BookDetails): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;

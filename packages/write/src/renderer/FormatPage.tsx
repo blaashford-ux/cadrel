@@ -7,6 +7,7 @@ import { describeElements, summarizeElements, type ElementSummary } from '../sha
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
 import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
+import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { splitChapters } from '../shared/chapters';
@@ -24,7 +25,8 @@ import { KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
 import { applyEditions, DesignSetBar, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
-import { Toggle } from './formParts';
+import { Field, Select, Toggle } from './formParts';
+import { setChapterOverride } from '../shared/export/printFixes';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
 
@@ -148,6 +150,7 @@ function BookFormat({
   const editionsDirty = editionsDraft !== null && JSON.stringify(editionsDraft) !== JSON.stringify(loaded?.editions ?? []);
   const [formatAs, setFormatAs] = useState<FormatAsSession>(NO_SESSION);
   const [previewEdition, setPreviewEdition] = useState<string | null>(null);
+  const [previewMode, setPreviewMode] = useState<'ebook' | 'print'>('ebook');
   const anyDirty = dirty || ed.setsDirty || editionsDirty;
   const locked = book.closed || !caps.edit;
   // zero setup: a Book with no settings yet takes its Series' default profile (or Classic) on its first visit
@@ -316,7 +319,7 @@ function BookFormat({
                         layer.edit((d) => applyEditions(d, next));
                       }}
                     />
-                    <p className="muted small">Page settings for the print and Word editions. The preview shows the ebook.</p>
+                    <p className="muted small">Page settings for the print and Word editions. Choose Print above the preview to see the pages.</p>
                     <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle />
                   </>
                 )}
@@ -340,7 +343,21 @@ function BookFormat({
             )}
           </div>
         </aside>
-        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
+        <div className="format-preview-wrap">
+          <div className="subtabs preview-mode" role="tablist" aria-label="Preview">
+            <button type="button" role="tab" aria-selected={previewMode === 'ebook'} className={previewMode === 'ebook' ? 'active' : ''} onClick={() => setPreviewMode('ebook')}>
+              eBook
+            </button>
+            <button type="button" role="tab" aria-selected={previewMode === 'print'} className={previewMode === 'print' ? 'active' : ''} onClick={() => setPreviewMode('print')}>
+              Print
+            </button>
+          </div>
+          {previewMode === 'ebook' ? (
+            <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
+          ) : (
+            <PrintPreview file={file} details={view} editions={editions} edit={layer.edit} edition={previewEdition} onEdition={setPreviewEdition} />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -434,18 +451,49 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
             </div>
             <div className="chapter-list" role="group" aria-label="Chapters to include">
               {chapters.map((c, i) => (
-                <label className="toggle" key={`${i}-${c.title}`}>
-                  <input type="checkbox" checked={!excluded.has(c.title)} onChange={(ev) => setIncluded(c.title, ev.target.checked)} />
-                  <span>
-                    {c.title || '(untitled)'} <span className="muted small">· {c.words.toLocaleString()} words</span>
-                  </span>
-                </label>
+                <div className="chapter-row" key={`${i}-${c.title}`}>
+                  <label className="toggle">
+                    <input type="checkbox" checked={!excluded.has(c.title)} onChange={(ev) => setIncluded(c.title, ev.target.checked)} />
+                    <span>
+                      {c.title || '(untitled)'} <span className="muted small">· {c.words.toLocaleString()} words</span>
+                    </span>
+                  </label>
+                  {!excluded.has(c.title) && c.title && <ChapterOverrideEditor title={c.title} details={details} edit={edit} />}
+                </div>
               ))}
             </div>
           </>
         )}
       </section>
     </>
+  );
+}
+
+/** One chapter's print exceptions: a heading picture of its own, no drop cap, where it starts, left out of the Contents, no running head. */
+function ChapterOverrideEditor({ title, details, edit }: { title: string; details: BookDetails; edit(fn: (d: BookDetails) => void): void }) {
+  const o = details.export.chapterOverrides.find((x) => x.title === title);
+  const count = o ? Object.keys(o).length - 1 : 0;
+  const set = (patch: Parameters<typeof setChapterOverride>[2]) => edit((d) => setChapterOverride(d, title, patch));
+  return (
+    <details className="chapter-ov">
+      <summary>Print exceptions{count > 0 ? ` (${count})` : ''}</summary>
+      <div className="chapter-ov-body">
+        <Toggle label="No drop cap on this chapter" checked={!!o?.noDropCap} onChange={(v) => set({ noDropCap: v })} />
+        <Toggle label="No running head on this chapter" checked={!!o?.noRunningHead} onChange={(v) => set({ noRunningHead: v })} />
+        <Toggle label="Leave it out of the Contents" checked={!!o?.hideFromContents} onChange={(v) => set({ hideFromContents: v })} />
+        <Select
+          label="Starts"
+          value={o?.start ?? ''}
+          options={[
+            { value: '', label: 'As the book does' },
+            { value: 'recto', label: 'On a right-hand page' },
+            { value: 'next', label: 'On the next page' }
+          ]}
+          onChange={(v) => set({ start: v as '' | 'recto' | 'next' })}
+        />
+        <Field label="Heading picture" value={o?.image ?? ''} placeholder="art:dragon-1" onChange={(v) => set({ image: v.trim() })} hint="A picture from Art above this chapter’s heading, instead of the book’s." />
+      </div>
+    </details>
   );
 }
 

@@ -8,7 +8,8 @@ import { buildDocx } from '../../src/shared/export/docx';
 import { buildEpub, verifyEpub, type EpubCover, type EpubFamilyFiles, type EpubFonts } from '../../src/shared/export/epub';
 import { bundledFont, DEFAULT_FONT, embeddableInEbook, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
 import { designFontFamilies } from '../../src/shared/export/design';
-import type { BookDetails } from '../../src/shared/export/model';
+import type { BookDetails, PrintTweak } from '../../src/shared/export/model';
+import type { PrintProblem } from '../../src/shared/export/printProblems';
 import { composeOmnibus, describeBook, type OmnibusBook, type OmnibusBookInfo, type OmnibusRecipe } from '../../src/shared/export/omnibus';
 import { outputFileName, resolveOutputDir } from '../../src/shared/export/outputs';
 import { joinParts, joinPath } from '../../src/shared/paths';
@@ -27,6 +28,8 @@ export interface ExportDeps {
     onProgress: (message: string) => void,
     signal?: AbortSignal
   ): Promise<{ bytes: Uint8Array; pages: number; gutter: number; warnings: string[] }>;
+  /** Lays the book out and returns pictures of pages, calling `onImage` as each is ready (the Format page's print preview). */
+  buildPreview?(book: BookBuild, pages: number[], onImage: (page: number, png: Uint8Array) => void): Promise<{ images: Uint8Array[]; pages: number; problems: PrintProblem[]; staleTweaks: PrintTweak[] }>;
   /** The files of a bundled font family (keyed by FONT_FILES names), for embedding in the EPUB. */
   loadBundledFont?(family: string): Promise<EpubFamilyFiles | null>;
   /** The Studio font library's families on this computer, made known to the export before it looks fonts up. */
@@ -120,6 +123,37 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
   const cover = coverPath ? await coverSrc(coverPath, deps, Date.now()) : { src: null };
   if (cover.warning) warnings.push(cover.warning);
   return { preview: buildEpubPreview(assembled.build, cover.src), errors, warnings };
+}
+
+export interface PrintPreviewResult {
+  pages: number;
+  problems: PrintProblem[];
+  staleTweaks: PrintTweak[];
+  errors: string[];
+}
+
+/**
+ * The print layout of the manuscript on disk with `details` (the form's unsaved settings): pictures of the pages asked for, sent to `onImage`
+ * as they are ready, and what the layout found wrong. `edition` limits print tweaks to one edition.
+ */
+export async function printPreviewExport(
+  file: string,
+  deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview'>,
+  details: BookDetails,
+  pages: number[],
+  onImage: (page: number, png: Uint8Array) => void,
+  edition = ''
+): Promise<PrintPreviewResult> {
+  setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
+  if (!deps.buildPreview) return { pages: 0, problems: [], staleTweaks: [], errors: ['The print preview needs the Cadrel app.'] };
+  const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  const text = await deps.readText(file);
+  const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
+  const images = await picturesFor(file, text, deps, shown, cache);
+  const assembled = assembleBook(text, shown, { edition, now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
+  if (!assembled.build) return { pages: 0, problems: [], staleTweaks: [], errors: assembled.errors };
+  const r = await deps.buildPreview(assembled.build, pages, onImage);
+  return { pages: r.pages, problems: r.problems, staleTweaks: r.staleTweaks, errors: [] };
 }
 
 /**

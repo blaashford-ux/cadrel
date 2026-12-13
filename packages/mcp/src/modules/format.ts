@@ -53,7 +53,7 @@ export function formatModule(o: FormatToolsOptions): McpModule {
         async ({ book: b, edition, pages }) => {
           try {
             const r = await tools.preview(b, { ...(edition ? { edition } : {}), ...(pages ? { pages } : {}) });
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ book: r.book, edition: r.edition, pageCount: r.pageCount, pagesShown: r.shown }) }, ...r.images.map((i) => ({ type: 'image' as const, data: Buffer.from(i).toString('base64'), mimeType: 'image/png' }))] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ book: r.book, edition: r.edition, pageCount: r.pageCount, pagesShown: r.shown, problems: r.problems, staleTweaks: r.staleTweaks }) }, ...r.images.map((i) => ({ type: 'image' as const, data: Buffer.from(i).toString('base64'), mimeType: 'image/png' }))] };
           } catch (e) {
             return failure(e instanceof Error ? e.message : String(e));
           }

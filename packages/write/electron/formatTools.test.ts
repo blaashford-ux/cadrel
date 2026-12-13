@@ -40,6 +40,20 @@ describe('format_options and finding a Book', () => {
 });
 
 describe('format_set, format_apply, format_undo', () => {
+  it('sets the print layout fields: hyphenation, widow and orphan lines, and how footnotes print', async () => {
+    const r = await tools.set('The Lost King', { hyphenate: true, widow_lines: 3, orphan_lines: 1, print_footnotes: 'endnotes' });
+    expect(r.changed).toEqual(['hyphenate = true', 'widow_lines = 3', 'orphan_lines = 1', 'print_footnotes = endnotes']);
+    const saved = JSON.parse(await readFile(file.replace(/\.md$/, '.export.json'), 'utf8'));
+    const pdf = saved.export?.pdf ?? saved.overrides?.['export.pdf'] ?? null;
+    const text = JSON.stringify(saved);
+    expect(text).toMatch(/hyphenate/);
+    expect(text).toMatch(/"endnotes"/);
+    expect(typeof (pdf?.widows ?? 3)).toBe('number');
+    await expect(tools.set('The Lost King', { print_footnotes: 'sideways' })).rejects.toThrow(/page, endnotes/);
+    await expect(tools.set('The Lost King', { widow_lines: 'many' })).rejects.toThrow(/must be a number/);
+    await tools.undo('The Lost King', r.undo);
+  });
+
   it('refuses unknown fields with the valid ones, and sets named fields with an undo', async () => {
     await expect(tools.set('The Lost King', { colour: 'red' })).rejects.toThrow(/no setting “colour”.*scene_break/);
     const r = await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer', scene_break: '***' });

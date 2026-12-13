@@ -1,7 +1,7 @@
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { app } from 'electron';
 import path from 'node:path';
-import { buildPrintPdf, type PdfResources } from './pdf';
+import { buildPrintPdf, buildPrintPreview, type PdfResources } from './pdf';
 import type { ExportDeps } from './run';
 import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaults';
 import { makeNodeExportDeps } from './nodeDeps';
@@ -49,6 +49,7 @@ export function makeExportDeps(
 ): ExportDeps {
   return {
     ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
+    buildPreview: (book, pages, onImage) => buildPrintPreview(book, resources, pages, undefined, onImage),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(
         book,

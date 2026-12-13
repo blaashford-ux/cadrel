@@ -23,6 +23,7 @@ const RULES: { match: RegExp; fix: Fix | ((m: RegExpMatchArray) => Fix) }[] = [
   { match: /heading font “[^”]+” isn’t installed/i, fix: { label: 'Use the body font for headings', edit: (d) => void (d.export.pdf.headingFont = '') } },
   { match: /The font “[^”]+” isn’t installed/i, fix: { label: `Use ${DEFAULT_FONT}`, edit: (d) => void (d.export.pdf.font = DEFAULT_FONT) } },
   { match: /font files for “[^”]+” couldn’t be read/i, fix: { label: 'Choose a font', step: 'design' } },
+  { match: /print tweak on/i, fix: { label: 'Review the print tweaks', step: 'editions' } },
   { match: /output folder/i, fix: { label: 'Change the output folder', step: 'export' } }
 ];
 
