@@ -76,28 +76,29 @@ Defaults are created as ordinary roles marked "default". Each has **Reset to def
 
 **Legend:** `M` manage (create, edit, configure) · `A` approve / decide · `W` write · `C` comment and respond only · `R` read · `—` none. "Own" roles (Author, Editor, Artist, Guest) apply within the books or files they are assigned; the others apply across the scope they are given (usually the studio).
 
-| Area | Owner | Admin | Director | Series Lead | Author | Editor | Art Dir | Artist | Marketing | Analyst | Finance | Guest | Beta Reader |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| People, teams, roles | M | M | R | — | — | — | — | — | — | — | — | — | — |
-| Security policy, studio settings | M | M | — | — | — | — | — | — | — | — | — | — | — |
-| Audit log | R | R | R | — | — | — | — | — | — | — | — | — | — |
-| Force check-out (`vault.force`) | A | A | — | — | — | — | — | — | — | — | — | — | — |
-| Confidential projects (`confidential.access`) | A | A | — | — | — | — | — | — | — | — | — | — | — |
-| Catalogue: IP, series, books, editions | M | M | M | W | R | R | R | R | R | R | R | — | — |
-| Workflow design (states, transitions) | M | M | M | — | — | — | — | — | — | — | — | — | — |
-| Tasks and deadlines | M | M | M | M | W | W | M | W | M | W | W | W | — |
-| Manuscripts | M | R | R | A | W | W | R | — | R | — | — | C | — |
-| Beta reading (only the chapters switched on) | M | — | — | — | — | — | — | — | — | — | — | — | C |
-| Editorial passes and queries | M | R | A | A | C | M | — | — | — | — | — | C | — |
-| Canon / series bible | M | R | R | A | W | W | R | R | R | — | — | — | — |
-| Assets, art, covers | M | R | A | A | C | R | M | W | R | R | — | C | — |
-| Preflight | M | R | R | R | R | W | W | R | R | — | — | — | — |
-| Launch and marketing | M | R | A | C | R | — | C | C | M | R | — | — | — |
-| Market research | M | R | R | R | R | — | R | R | W | M | — | — | — |
-| Sales (aggregates) | M | R | R | R | R | — | — | — | R | R | R | — | — |
-| Royalties, payments, payouts | M | R | R | — | R | — | — | — | — | — | M | — | — |
-| Contracts, credits, rights, revenue shares, costs | M | R | M | — | R | — | — | — | — | — | M | — | — |
-| Assistant (MCP) | W | W | W | W | W | W | W | W | W | W | W | — | — |
+| Area | Owner | Admin | Director | Series Lead | Author | Editor | Art Dir | Artist | Marketing | Analyst | Finance | Formatter | Guest | Beta Reader |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| People, teams, roles | M | M | R | — | — | — | — | — | — | — | — | — | — | — |
+| Security policy, studio settings | M | M | — | — | — | — | — | — | — | — | — | — | — | — |
+| Audit log | R | R | R | — | — | — | — | — | — | — | — | — | — | — |
+| Force check-out (`vault.force`) | A | A | — | — | — | — | — | — | — | — | — | — | — | — |
+| Confidential projects (`confidential.access`) | A | A | — | — | — | — | — | — | — | — | — | — | — | — |
+| Catalogue: IP, series, books, editions | M | M | M | W | R | R | R | R | R | R | R | R | — | — |
+| Workflow design (states, transitions) | M | M | M | — | — | — | — | — | — | — | — | — | — | — |
+| Tasks and deadlines | M | M | M | M | W | W | M | W | M | W | W | — | W | — |
+| Manuscripts | M | R | R | A | W | W | R | — | R | — | — | R | C | — |
+| Beta reading (only the chapters switched on) | M | — | — | — | — | — | — | — | — | — | — | — | — | C |
+| Editorial passes and queries | M | R | A | A | C | M | — | — | — | — | — | — | C | — |
+| Canon / series bible | M | R | R | A | W | W | R | R | R | — | — | — | — | — |
+| Assets, art, covers | M | R | A | A | C | R | M | W | R | R | — | R | C | — |
+| Preflight | M | R | R | R | R | W | W | R | R | — | — | R | — | — |
+| Launch and marketing | M | R | A | C | R | — | C | C | M | R | — | — | — | — |
+| Market research | M | R | R | R | R | — | R | R | W | M | — | — | — | — |
+| Sales (aggregates) | M | R | R | R | R | — | — | — | R | R | R | — | — | — |
+| Royalties, payments, payouts | M | R | R | — | R | — | — | — | — | — | M | — | — | — |
+| Contracts, credits, rights, revenue shares, costs | M | R | M | — | R | — | — | — | — | — | M | — | — | — |
+| Format: design, editions, export | M | M | — | — | — | W | — | — | — | — | — | W | — | — |
+| Assistant (MCP) | W | W | W | W | W | W | W | W | W | W | W | — | — | — |
 
 Notes on the defaults:
 - **Tasks, sign-offs and decisions** use the Tasks and deadlines row: Read sees them; Write (`task.edit`) makes and changes tasks assigned to you, asks for sign-offs and records decisions; Manage-level roles can also hand work to others (`task.assign`), reach anyone's task and withdraw anyone's request (`task.manage`). Answering a sign-off is not a capability: only the people it names can, whatever they hold. Decisions can be added by anyone who may write them and never changed or removed by anyone.

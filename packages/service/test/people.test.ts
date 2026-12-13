@@ -185,7 +185,7 @@ describe('property: a role manager cannot escalate, whatever they do', () => {
         else if (attempt === 6) await me.resetRole(pick(roles.filter((r) => r.id !== manager.id)).id);
         performed++;
       } catch (e) {
-        if (!(e instanceof PermissionDenied) && !/already|still assigned|Choose a different|not there|cannot be|Only a default|Owner role|expiry|future/i.test((e as Error).message)) throw e;
+        if (!(e instanceof PermissionDenied) && !/already|still assigned|Choose a different|not there|cannot be|Only a default|Owner role|expiry|future|given projects/i.test((e as Error).message)) throw e;
       }
       // the invariant: look at every person other than the Owner
       for (const p of [...people]) {

@@ -56,7 +56,7 @@ async function addFile(s: Awaited<ReturnType<typeof server>>, key: KeyPair, path
 }
 
 describe('the Studio server: records', () => {
-  it('has the owner as a person with the Owner role, the thirteen default roles, and answers the service’s calls as whoever signed', async () => {
+  it('has the owner as a person with the Owner role, the fourteen default roles, and answers the service’s calls as whoever signed', async () => {
     const s = await server();
     const me = await s.send('GET', '/v1/me', s.owner);
     const who = (await me.json()) as { personId: string; kind: string };
@@ -64,7 +64,7 @@ describe('the Studio server: records', () => {
     const people = await s.call(s.owner, ['people', 'list']);
     expect(people.status).toBe(200);
     expect(people.body.result.map((p: { id: string }) => p.id)).toEqual([who.personId]);
-    expect((await s.call(s.owner, ['people', 'roles'])).body.result).toHaveLength(13);
+    expect((await s.call(s.owner, ['people', 'roles'])).body.result).toHaveLength(14);
   });
 
   it('makes a member a person with the invited role, and the service refuses them what their role does not allow', async () => {
