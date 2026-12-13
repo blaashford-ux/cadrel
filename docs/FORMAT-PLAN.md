@@ -1,6 +1,6 @@
 # Format, from export tool to full formatting tool: implementation plan
 
-Status: **planned, nothing built** (13 December 2026). Planned against the overhaul (`claude/keen-rubin-g61nq4`, steps 1–7), where Format, Matter and the Series frame live; work starts once that ships. Decisions marked *decided* were taken with the owner on 13 December 2026; the rest are recommendations to confirm at the start of each step.
+Status: **planned, nothing built** (13 December 2026; revised the same day to decide the open risks and drop IngramSpark print). Planned against the overhaul (`claude/keen-rubin-g61nq4`, steps 1–7), where Format, Matter and the Series frame live; work starts once that ships. Decisions marked *decided* were taken with the owner on 13 December 2026; the rest are recommendations to confirm at the start of each step.
 
 ## What it is
 
@@ -13,7 +13,7 @@ Format today takes one Book from its manuscript to an EPUB, a KDP paperback PDF 
 - **Not Vellum's or Atticus's workflow or UI** (*decided*). Both import a Word file and then become the book's home: the text is edited inside the formatter, so the draft and the formatted copy drift apart. In Cadrel the **manuscript in Write stays the one source of truth**. Format styles it and never edits the prose.
 - **Everything special is Markdown in Write** (*decided*). Stat boxes, images, texts, letters, verse, footnotes and part pages are fenced blocks and standard syntax in the manuscript, inserted from Write's menu and drawn styled in Write's editor. Format only decides how they look.
 - **Things you reuse are sets** (*decided*). Matter sets already work this way. Whole-book looks become **design sets** on the same pattern: named, Studio-wide, linked by a Book, layered under the Book's own choices, with *From design set* tags and *Make a copy for this book only*.
-- **One Book, many editions** (*decided*). Kindle, wide ebooks, paperback, hardcover, IngramSpark and large print are **editions** of one Book, each with its own ISBN, trim and paper, and each layered over the Book's design.
+- **One Book, many editions** (*decided*). Kindle, wide ebooks, paperback, hardcover and large print are **editions** of one Book, each with its own ISBN, trim and paper, and each layered over the Book's design.
 - **The preview is the file.** This already holds for the EPUB (`shared/export/preview.ts` uses `buildEpub`'s own body functions). Print gets the same guarantee: the spreads in the preview are the Paged.js layout the PDF prints.
 - **Fast on long books** (*decided*). LitRPG books run to 200k–400k words. The bar is a 400k-word book: the preview updates within about 300 ms of a change, print lays out in the background, and a full PDF takes under about 60 s.
 - **The assistant proposes; people decide.** Assistant work arrives as notes in Write, never as a changed manuscript, as with every other assistant job (overhaul step 6).
@@ -48,7 +48,7 @@ There was no internal feedback to draw on, so this table uses the widely reporte
 | Matter sets | `write/src/shared/matterSets.ts`, `write/electron/matterSets.ts` | The pattern design sets copy (store, set bar, link and detach) |
 | Manuscript parser | `write/src/shared/export/manuscript.ts` (`Block`), `shared/align.ts` (`:::` fences), `shared/chapters.ts` | New block kinds, from the same fence syntax as alignment |
 | Writers | `shared/export/epub.ts`, `printHtml.ts`, `docx.ts`, `html.ts` | Render the new blocks and designs |
-| Print engine | `electron/export/pdf.ts` (Paged.js in a hidden window), `gutter.ts`, `trim.ts` | Chunked layout, spreads, bleed, PDF/X post-processing |
+| Print engine | `electron/export/pdf.ts` (Paged.js in a hidden window), `gutter.ts`, `trim.ts` | Chunked layout, spreads, bleed, footnotes |
 | Write's editor | Milkdown Crepe (`@milkdown/crepe`) | Styled node views and an Insert menu for the new blocks |
 | Notes anchoring | `kernel/anchor.ts`, notes by chapter, paragraph and offset (0.23.0) | Anchors print tweaks and assistant notes |
 | Art assets | `kernel/asset.ts`, vault, approvals (M5) | Book images referenced by asset id, approved version resolved at export |
@@ -62,7 +62,7 @@ There was no internal feedback to draw on, so this table uses the widely reporte
 
 ### Manuscript elements (Markdown in Write)
 
-Each element is a `:::` fence (the syntax alignment already uses) or standard GFM, so a plain Markdown viewer still shows readable text. The exact spellings are settled at the start of F2. These are the proposals:
+Each element is a `:::` fence (the syntax alignment already uses) or standard GFM, so a plain Markdown viewer still shows readable text. These spellings are *decided*. Names are lower case, and a fence's first word picks the element:
 
 | Element | Syntax | EPUB | Print | DOCX |
 |---|---|---|---|---|
@@ -106,20 +106,23 @@ A Book holds a list of editions (*decided*) in its settings file (`<stem>.export
 
 ```
 Edition {
-  id, name                       // "Kindle", "Wide ebook", "Paperback (KDP)", "Hardcover (Ingram)", "Large print"
+  id, name                       // "Kindle", "Wide ebook", "Paperback (KDP)", "Hardcover (KDP)", "Large print"
   kind: ebook | paperback | hardcover | largePrint
-  channel: kdp | ingram | apple | kobo | google | bn | d2d | universal
+  channel: kdp | apple | kobo | google | bn | d2d | universal
   isbn, trim, paper: white | cream | colourStandard | colourPremium, bleed: boolean
   overrides: Partial<design + matter + export settings>   // the last layer
 }
 ```
 
-- **Hardcover**: KDP and IngramSpark case-laminate trims and their margins and gutter tables.
-- **IngramSpark / wide print**: Ingram trims, PDF/X output (see *Risks*), and paper choice feeding spine width.
+- **Hardcover**: KDP case-laminate trims and their margins and gutter tables.
+- **No IngramSpark print** (*decided*). Format makes KDP print files only. It doesn't make IngramSpark-ready PDFs, which need PDF/X that Chromium can't produce. The app says so where someone would look for it:
+  - The **Editions** step's *Add edition* list ends with a greyed *IngramSpark print* entry, reading "Cadrel doesn't make IngramSpark print files (they need PDF/X). Use a KDP paperback or hardcover edition, or convert the PDF with another tool."
+  - The same line appears on the **Export** step under any print edition, and in Format's help.
+  - Ebooks sold through IngramSpark or Draft2Digital use the wide EPUB as normal.
 - **Large print**: a generated variant (16 pt or more, a looser leading, its own trim, every box and image rescaled), labelled *Large Print* on the title page and copyright page.
 - **Per-store ebooks**: a KDP-tuned EPUB (Kindle CSS quirks, KF8 media queries, no links to other stores) and wide EPUBs per store. Back-matter titles hold **per-store URLs** (Amazon, Apple, Kobo, Google, B&N, universal) (*decided*), filled from Market and Launch records where known. Each edition uses its store's link and falls back to the universal one.
 - **Colour and B&W** (*decided*): a B&W edition converts images to greyscale (`sharp`) and checks DPI. A colour edition keeps RGB for ebooks and makes print-ready colour. Full-bleed images use the 0.125" bleed, and only on editions with bleed on.
-- **Studio record**: each print edition's final page count, trim, paper and ISBN are written to the Studio after an export (a new `edition` record; a schema upgrade). The Cover Designer and Launch read it from there.
+- **Studio record** (*decided*: take the schema upgrade): each print edition's final page count, trim, paper and ISBN are written to the Studio after an export. This uses a new `edition` table, the next schema number after the overhaul's and a worker revision. The Cover Designer and Launch read it from there. It ships in F7 with its release note's "A Studio upgrade is needed". Until a Studio is upgraded, Format still exports, and the Cover Designer falls back to the hand-imported template, saying why. The spec isn't kept only in the Book's settings file because the Cover Designer and Launch run in the Studio and need it whether or not the Write folder is on this computer.
 
 ### Per-chapter overrides and print tweaks
 
@@ -151,8 +154,8 @@ Box sets are built on the existing omnibus (`shared/export/omnibus.ts`) (*decide
 ### Validation
 
 - **EPUBCheck, bundled** (*decided*): run on every EPUB. This needs a small runtime (see *Risks*). Results appear on Format's Export step and as a Preflight pack.
-- **Print preflight**: fonts embedded, images at 300 DPI or more at their printed size, greyscale on B&W editions, bleed only where allowed, nothing in the margin safety zone, page count within the channel's limits, PDF/X conformance on Ingram editions.
-- **Store rule packs** (*decided*): `RulePack`s beside `KDP_PACK` for Apple, Kobo, Google, B&N and Ingram (other stores' links in a store's edition, image size limits, required metadata, Large Print labelling).
+- **Print preflight**: fonts embedded, images at 300 DPI or more at their printed size, greyscale on B&W editions, bleed only where allowed, nothing in the margin safety zone, and the page count within KDP's limits.
+- **Store rule packs** (*decided*): `RulePack`s beside `KDP_PACK` for Apple, Kobo, Google and B&N (other stores' links in a store's edition, image size limits, required metadata, Large Print labelling).
 - **Accessibility** (*decided*): EPUB Accessibility 1.1 metadata (`schema:accessMode`, features, hazards, summary), the semantic nav and landmarks, `lang` attributes, required alt text and a check that reading order follows the spine. This matters for the EU Accessibility Act.
 
 ### Cover Designer link
@@ -188,22 +191,35 @@ Each step ships on its own, behind no flag, with its own exit test (automated wh
 | **F2. Manuscript elements** | Fence and GFM syntax, parser block kinds, Write node views and the Insert menu, Reader and mobile fallbacks, rendering in EPUB, print and DOCX with a default style, `art:` images with approved-version resolution, footnotes (EPUB popups, print and DOCX), part pages, chapter subtitles and epigraphs, and page break, space and no-indent | A fixture manuscript with every element round-trips through Write unchanged, renders in all three outputs and passes EPUBCheck (F7 adds the check, so run it by hand here). A missing alt text or an unapproved image is flagged on the Manuscript step |
 | **F3. Design** | Curated heading designs and their controls, the ornament library, first-paragraph options, element styles, starter design sets, the Studio font library with upload, `fsType` check and sync, and the grown bundled fonts | A Book switched between the starter sets changes in the preview and both outputs. An uploaded font that forbids embedding is refused with the reason. A member on another computer exports with the uploaded font |
 | **F4. Print** | Chunked Paged.js layout per chapter in background windows with stitched folios, the live spreads preview, problem-page detection, anchored print tweaks with stale detection, per-chapter overrides, images in print with bleed, colour and B&W handling, and hyphenation | The 400k-word fixture's print preview shows the first spreads within 2 s and finishes in the background. The PDF finishes in under 60 s and matches the preview page for page. A tweak fixes a widow, survives an unrelated edit and goes stale when its paragraph changes |
-| **F5. Editions out** | Hardcover (KDP and Ingram), Ingram trims and PDF/X, large print, per-store EPUBs with per-store URLs from Market and Launch, the KDP-tuned EPUB, EPUB accessibility metadata, and device and theme preview frames | One Book exports Kindle, Wide, Paperback, Hardcover and Large print editions in one run. The Kindle EPUB carries no other store's links. Ingram's PDF passes a PDF/X validator |
+| **F5. Editions out** | KDP hardcover, large print, per-store EPUBs with per-store URLs from Market and Launch, the KDP-tuned EPUB, EPUB accessibility metadata, and device and theme preview frames | One Book exports Kindle, Wide, Paperback, Hardcover and Large print editions in one run. The Kindle EPUB carries no other store's links. The IngramSpark notice shows on the Editions and Export steps |
 | **F6. Box sets** | A box set as a Book of linked Books, its contents, matter, numbering and design options, and the omnibus becoming a box set | A three-book box set updates when book 2's manuscript changes, with correct nested contents and run-on folios |
 | **F7. Validation and the cover link** | Bundled EPUBCheck, print preflight and store rule packs as Preflight packs and on Format's Export step, the Studio `edition` record (schema upgrade), the Cover Designer reading it, and the stale-cover flag | Preflight lists EPUBCheck errors for a broken EPUB. Changing the trim makes the cover stale, in Cover & Art and in Preflight |
 | **F8. The assistant** | Pre-format cleanup, format review and store copy, through the queue as notes and proposals | A plain-text LitRPG manuscript gets cleanup notes. Accepting them produces the fences, and the format review flags a seeded widow |
 
 The order runs foundations first, then what customers see most (elements, design, print), then breadth (editions, box sets), then safety nets and the assistant. F5 to F7 can run in parallel once F4 is in.
 
-## Risks and spikes
+## Technical decisions
 
-These are spikes to run before the step that needs them:
+These were open risks in the first draft. Each is now decided (*decided*), so no step waits on a spike.
 
-- **PDF/X from Chromium.** Chromium prints RGB PDFs with transparency. PDF/X-1a needs CMYK and no transparency, while PDF/X-4 allows both with an output intent. Spike: whether IngramSpark accepts our PDF/X-4 made with `pdf-lib` (output intent, trim and bleed boxes) and images pre-converted with `sharp`. Ghostscript would do it but is AGPL, so avoid bundling it. *Before F5.*
-- **EPUBCheck runtime.** EPUBCheck is Java. The options are a `jlink`-trimmed JRE (~40 MB per platform) or a JS/WASM port if a maintained one exists. *Before F7.*
-- **Paged.js footnotes and chunking.** Paged.js footnote support is partial. Chunked layout relies on every chapter starting a new page, which holds unless "start anywhere" is chosen; those chapters lay out with their predecessor. *Before F4.*
-- **Milkdown node views** for nested fences (alignment around a box) and for footnote popovers. *Before F2.*
-- **Kindle rendering**: KDP converts the EPUB, so the bubbles and boxes need a Kindle-safe fallback. Check with Kindle Previewer by hand (it is not bundled). *In F2 and F5.*
+- **IngramSpark print PDFs are dropped.** There is no PDF/X work and no Ghostscript. The app says so instead (see *Editions*).
+- **EPUBCheck: bundled with a cut-down Java runtime.**
+  - What ships: EPUBCheck 5.x with a `jlink`-trimmed runtime (only `java.base`, `java.xml` and `java.naming`, roughly 35–40 MB per platform), built per platform in CI. Nothing is downloaded at run time, and the installer grows by that much.
+  - How it runs: in a child process with a time limit, its JSON report (`--json`) mapped to Preflight findings.
+  - When it's missing: if the runtime is missing or fails, the Export step says "EPUBCheck could not run" with the reason, and the export still succeeds. Preflight marks the check as not run, never as passed.
+  - Why not a port: no maintained JavaScript port exists, and the Java one is the reference that stores use.
+- **Footnotes in print: Paged.js's `float: footnote`, with a per-chapter endnotes fallback.**
+  - The approach: footnote bodies are placed with Paged.js 0.4's footnote support (`float: footnote`, `footnote-display: block`), styled by the design set.
+  - The fallback: a design-set switch, **Print footnotes as**, offers *page foot* (the default) or *endnotes at the end of each chapter*, the safe fallback for footnote-heavy books.
+  - Problems: a footnote that can't fit on its page is flagged as a problem page. The exit test of F4 includes a chapter with long and many footnotes.
+  - In the EPUB, footnotes are always popups.
+- **Chunked print layout.** Each chapter that starts a new page is laid out in its own background window, and folios are stitched afterwards. A chapter set to "start anywhere" is laid out with the chapter before it. Part pages and front and back matter are their own chunks.
+- **Write's editor: one remark plugin and one Milkdown node for all fences.**
+  - The plugin: `splitAligned`'s fence reader is generalised into a remark plugin, so Write, Format and the assistant read fences with the same code. It produces a `fence` mdast node (name, argument, children).
+  - The node: Milkdown gets a single `fence` node whose content is `block+`, so its contents stay editable and alignment can wrap a box. A node view per name draws the box, bubbles, letter or image card. Unknown names draw as a plain labelled block.
+  - Footnotes: these use the footnote nodes in Crepe's GFM preset, with a node view for the popover.
+  - Round trip: serialising back to Markdown writes the exact fence spelling, and a round-trip test runs every fixture through the editor unchanged (the F2 exit test).
+- **Kindle rendering: a Kindle-safe stylesheet on the KDP edition always.** It has no flex or grid layout and no background images. Bubbles become indented, labelled paragraphs with a left border, and boxes become bordered tables. Wide editions keep the full styling. Kindle Previewer is not bundled, and checking it by hand is part of the F5 manual walk-through.
 
 ## Out of scope
 
@@ -211,5 +227,6 @@ These were *decided*:
 
 - Editing the prose in Format (it stays in Write).
 - Uploading to KDP, IngramSpark or any store.
+- IngramSpark-ready (PDF/X) print files. Format says so in the app (see *Editions*).
 - Audiobooks.
 - Cover design beyond feeding the Cover Designer its specs.
