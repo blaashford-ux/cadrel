@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { UpdateProgress } from '../src/shared/update';
 import type { ThemeCustom } from '../src/shared/theme';
-import { DESKTOP_CAPABILITIES, READER_CAPABILITIES, type ExportProgress, type WriteApi, type MenuAction, type SyncStatus, type WindowInfo } from '../src/shared/api';
+import { DESKTOP_CAPABILITIES, READER_CAPABILITIES, type ExportProgress, type WriteApi, type WriteMode, type MenuAction, type SyncStatus, type WindowInfo } from '../src/shared/api';
 
 const api: WriteApi = {
   // Cadrel Reader's window is opened with this argument (see packages/reader); everything else is the full app.
@@ -10,8 +10,8 @@ const api: WriteApi = {
   ...(process.argv.includes('--cadrel-shell')
     ? {
         getMode: () => ipcRenderer.invoke('shell:writeMode'),
-        onMode: (cb: (mode: 'write' | 'read') => void) => {
-          const listener = (_e: unknown, mode: 'write' | 'read') => cb(mode);
+        onMode: (cb: (mode: WriteMode) => void) => {
+          const listener = (_e: unknown, mode: WriteMode) => cb(mode);
           ipcRenderer.on('shell:writeMode', listener);
           return () => ipcRenderer.removeListener('shell:writeMode', listener);
         }
@@ -76,11 +76,17 @@ const api: WriteApi = {
   listTextBlocks: () => ipcRenderer.invoke('blocks:list'),
   saveTextBlock: (input) => ipcRenderer.invoke('blocks:save', input),
   deleteTextBlock: (id) => ipcRenderer.invoke('blocks:delete', id),
+  listMatterSets: () => ipcRenderer.invoke('matter:list'),
+  saveMatterSet: (input) => ipcRenderer.invoke('matter:save', input),
+  deleteMatterSet: (id) => ipcRenderer.invoke('matter:delete', id),
+  matterBooks: (project) => ipcRenderer.invoke('matter:books', project),
+  linkMatter: (file, kind, id, copy) => ipcRenderer.invoke('matter:link', file, kind, id, copy === true),
   listCommunities: () => ipcRenderer.invoke('community:list'),
   saveCommunities: (links) => ipcRenderer.invoke('community:save', links),
   authorKit: () => ipcRenderer.invoke('author:kit'),
   bookCard: (asin: string) => ipcRenderer.invoke('author:bookCard', asin),
   getBookDetails: (file) => ipcRenderer.invoke('export:getDetails', file),
+  readBookText: (file) => ipcRenderer.invoke('export:readBook', file),
   saveBookDetails: (file, details, overrides) => ipcRenderer.invoke('export:saveDetails', file, details, overrides),
   setMarked: (file, marked) => ipcRenderer.invoke('export:setMarked', file, marked),
   relinkSidecar: (sidecar, md) => ipcRenderer.invoke('export:relink', sidecar, md),

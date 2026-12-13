@@ -145,7 +145,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await shell.locator('.series-name').innerText()).toBe('Dragon Rider');
     await waitFor(async () => (await tabs()).join('|') === 'Series|Book 1|Book 2', 'the Book tabs');
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Export', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
     // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
     const seen: Record<string, Page> = {};
@@ -577,6 +577,68 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     }
     await app.close();
   }, 180_000);
+
+  it('Matter and Export: front and back matter are saved sets any Book uses; Export puts a Book together; both are Write’s view in another mode', async () => {
+    const h = fs.mkdtempSync(path.join(tmp, 'matter-home-'));
+    const ud = fs.mkdtempSync(path.join(tmp, 'matter-data-'));
+    const { app, shell } = await launch({ home: h, userData: ud });
+    const call = <T,>(fn: string, ...args: unknown[]) => shell.evaluate(([f, a]) => { const [ns, name] = (f as string).split('.'); return (window as any).cadrel[ns!][name!](...(a as unknown[])); }, [fn, args] as const) as Promise<T>;
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
+    const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
+    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    const root = await write.evaluate(async () => {
+      const api = (window as any).cadrelWrite;
+      const cfg = await api.getProjectsConfig();
+      for (const n of ['Ember', 'Ash']) await api.createProject(n, cfg.templates[0].id);
+      return cfg.root as string;
+    });
+    for (const [n, f] of [['Ember', 'Ember.md'], ['Ash', 'Ash.md']]) {
+      fs.writeFileSync(path.join(root, n, f), `# One\n\nThe ${n} chapter.\n`);
+      await write.evaluate(([dir, file]) => (window as any).cadrelWrite.updateProject(dir, { manuscripts: [file] }), [path.join(root, n), f]);
+    }
+    const series = await call<{ id: string }>('manage.create', { name: 'Dragon Rider', kind: 'Series', template: null });
+    const b1 = await call<{ id: string }>('manage.create', { name: 'Book 1', parentId: series.id, kind: 'Book', template: null });
+    const b2 = await call<{ id: string }>('manage.create', { name: 'Book 2', parentId: series.id, kind: 'Book', template: null });
+    for (const [id, ref] of [[b1.id, 'Ember'], [b2.id, 'Ash']] as const) await call('studio.link', id, 'write', ref);
+    await call('scope.set', { project: series.id, book: null });
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
+
+    // Matter is Write's view in its matter mode: both Books are listed, each on its own pages.
+    await shell.getByRole('button', { name: 'Matter', exact: true }).click();
+    await write.getByRole('heading', { name: 'Front & back matter' }).waitFor();
+    expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('matter');
+    expect(await write.locator('.matter-table tbody tr td:first-child').allInnerTexts()).toEqual(['Book 1', 'Book 2']);
+    // Book 1's back matter becomes a set, and Book 2 takes it.
+    await write.getByRole('tab', { name: 'Back matter' }).click();
+    await write.getByRole('button', { name: 'Save as a set…' }).click();
+    await write.getByLabel('Set name').fill('Standard back');
+    await write.getByRole('button', { name: 'Save set' }).click();
+    await write.getByText('Editing the set “Standard back” · used by 1 book here').waitFor();
+    await write.getByLabel('Back matter for Ash.md').first().selectOption({ label: 'Standard back' });
+    await write.getByRole('button', { name: 'Use the set' }).click();
+    await write.getByText('used by 2 books here').waitFor();
+    // Editing the set reaches both Books' exports.
+    await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
+    await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
+    await write.locator('.page-actions').getByRole('button', { name: 'Save' }).click();
+    const bio = (file: string) => write.evaluate(async (f) => (await (window as any).cadrelWrite.getBookDetails(f)).details.back.about.text, file);
+    await waitFor(async () => (await bio(path.join(root, 'Ash', 'Ash.md'))) === 'Ann writes dragons.', 'the set to reach Book 2');
+    expect(await bio(path.join(root, 'Ember', 'Ember.md'))).toBe('Ann writes dragons.');
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'Ash', 'Ash.export.json'), 'utf8')).matter.back).toBeTruthy();
+
+    // Export is Write's view in its export mode: manuscript, matter and cover, then the export settings.
+    await shell.getByRole('button', { name: 'Export', exact: true }).click();
+    const parts = write.getByLabel('What goes into the book');
+    await parts.waitFor();
+    expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('export');
+    expect(await parts.innerText()).toContain('Ember.md');
+    expect(await parts.innerText()).toContain('About the author');
+    await write.getByRole('heading', { name: 'Outputs' }).waitFor();
+    // Back to Write: the editor, with no page over it.
+    await shell.getByRole('button', { name: 'Write', exact: true }).click();
+    await waitFor(async () => (await write.locator('.book-pages').count()) === 0, 'the page to give way to the editor');
+    await app.close();
+  }, 150_000);
 
   it('the Dashboard shows a project made in Write', async () => {
     const { app, shell } = await launch();

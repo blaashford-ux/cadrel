@@ -57,9 +57,10 @@ function PublishPanel() {
               <div className="row">
                 <h3 style={{ margin: 0 }}>Exports</h3>
                 <span className="grow" />
-                <button type="button" onClick={() => void window.cadrel.navigate('write')}>Export from Write</button>
+                <button type="button" onClick={() => void window.cadrel.navigate('matter')}>Front &amp; back matter</button>
+                <button type="button" className="primary" onClick={() => void window.cadrel.navigate('export')}>Export</button>
               </div>
-              <p className="muted small">Front and back matter, and the EPUB, print PDF and DOCX, are made in Write's Export. What is in {list.folder}'s Exports folder:</p>
+              <p className="muted small">The front and back matter are saved sets any Book can use (Matter); the EPUB, print PDF and DOCX are put together from the manuscript, the matter and the cover in Export. What is in {list.folder}'s Exports folder:</p>
               {list.exports.length ? (
                 <ul className="plain">{list.exports.map((e) => <li key={e.name}><span className="chip">{e.format.toUpperCase()}</span> {e.name} <span className="muted small">{e.modified ? day(e.modified) : ''}</span></li>)}</ul>
               ) : <p className="muted small">Nothing exported yet.</p>}

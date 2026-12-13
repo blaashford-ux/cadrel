@@ -61,6 +61,8 @@ import { useRewriteScroll } from './useRewriteScroll';
 import { Tree } from './Tree';
 import { buildRows, chapterKey, chapterLabel, fileNodes, keepFiles, rowsFiles, type Row } from './treeRows';
 import { OmnibusDialog } from './OmnibusDialog';
+import { ExportPage, MatterPage } from './BookPages';
+import type { WriteMode } from '../shared/api';
 import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
@@ -509,11 +511,13 @@ export function App() {
   }, [ws]);
   const atHome = started && !s.root;
   // Cadrel's Read tab: this window shows a Beta Reader's side (what was shared with them) instead of the author's projects.
-  const [readMode, setReadMode] = useState(false);
+  // Cadrel's Matter and Export pages: shown over the editor (which stays as it is underneath, open tabs and all).
+  const [mode, setMode] = useState<WriteMode>('write');
+  const readMode = mode === 'read';
   useEffect(() => {
     const w = window.cadrelWrite;
-    void w.getMode?.().then((m) => setReadMode(m === 'read'), () => undefined);
-    return w.onMode?.((m) => setReadMode(m === 'read'));
+    void w.getMode?.().then(setMode, () => undefined);
+    return w.onMode?.(setMode);
   }, []);
   // The Projects home keeps itself fresh: loaded when shown, and again when the window regains focus.
   useEffect(() => {
@@ -1775,6 +1779,23 @@ export function App() {
       />
     )}
     {prompt && !s.root && <PromptDialog spec={prompt} onClose={() => setPrompt(null)} />}
+    {(mode === 'matter' || mode === 'export') && (
+      <div className="book-pages">
+        {mode === 'matter' ? (
+          <MatterPage scope={wscope} />
+        ) : (
+          <ExportPage
+            scope={wscope}
+            chapterLevel={s.chapterLevel}
+            dirtyFiles={dirtyFiles}
+            saveFile={async (f) => {
+              const t = ws.tabForFile(f);
+              return t ? ws.save(t.id) : true;
+            }}
+          />
+        )}
+      </div>
+    )}
     </div>
   );
 }

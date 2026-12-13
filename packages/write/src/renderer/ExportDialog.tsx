@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { BookDetails } from '../shared/export/model';
+import type { LayerEditor } from './layerEditor';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { splitChapters } from '../shared/chapters';
 import { formatBytes } from '../shared/export/outputs';
@@ -22,11 +24,15 @@ interface Props {
   /** Bumped by the parent whenever Book Details were saved, so this dialog reloads them. */
   detailsVersion: number;
   onClose(): void;
+  /** Shown as a page (Cadrel's Export page) instead of a dialog: no Close, settings are saved with a button and before each export. */
+  inline?: boolean;
+  /** Extra sections at the top of the form, editing the same unsaved settings (the Export page's matter and cover). */
+  lead?(ctx: { details: BookDetails; layer: LayerEditor; edit: LayerEditor['edit']; save(): Promise<void> }): ReactNode;
 }
 
 type Phase = 'form' | 'running' | 'done';
 
-export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, onEditDetails, detailsVersion, onClose }: Props) {
+export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, onEditDetails, detailsVersion, onClose, inline, lead }: Props) {
   // The dialog exports the one file it was opened for; to export another, close it and ask for that file.
   const file = initialFile;
   const { layer, dirty, error: loadError, save: saveLayers } = useBookLayers(file, detailsVersion);
@@ -47,11 +53,11 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   useEffect(() => {
     let live = true;
     setConfirmed(false);
-    window.cadrelWrite
-      .readFile(file)
-      .then((f) => {
+    const api = window.cadrelWrite;
+    (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
+      .then((text) => {
         if (!live) return;
-        setChapters(splitChapters(f.text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
+        setChapters(splitChapters(text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
       })
       .catch((e) => live && setError(String(e)));
     return () => {
@@ -72,7 +78,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   useEffect(() => window.cadrelWrite.onExportProgress((p) => setProgress((prev) => [...prev, p])), []);
 
   const running = phase === 'running';
-  useEscape(() => !running && closeAndSave());
+  useEscape(() => !inline && !running && closeAndSave());
 
   const edit = layer?.edit ?? (() => undefined);
 
@@ -120,6 +126,9 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   const onExportClick = () => (dirtyBook ? setAskDirty(true) : void startExport(false));
 
   // ---- render -----------------------------------------------------------------------------
+  if ((!details || !layer) && inline) {
+    return <div className="book-page" aria-label="Export">{error ?? loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}</div>;
+  }
   if (!details || !layer) {
     return (
       <div className="modal-backdrop">
@@ -139,14 +148,27 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   const setIncluded = (title: string, on: boolean) =>
     edit((d) => void (d.export.excludedChapters = on ? d.export.excludedChapters.filter((t) => t !== title) : [...new Set([...d.export.excludedChapters, title])]));
 
-  return (
-    <div className="modal-backdrop">
-      <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
-        <h3>Export for KDP</h3>
+  // a plain function, not a component: a component made here would be new on each render and remount the form (losing focus)
+  const wrap = (children: ReactNode) =>
+    inline ? (
+      <div className="book-page export-page" aria-label="Export">{children}</div>
+    ) : (
+      <div className="modal-backdrop">
+        <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
+          {children}
+        </div>
+      </div>
+    );
+
+  return wrap(
+    <>
+        {!inline && <h3>Export for KDP</h3>}
 
         {phase === 'form' && (
           <div className="dialog-body">
             <p className="muted small">Exporting <strong>{basename(file)}</strong></p>
+
+            {lead?.({ details, layer, edit, save: saveLayers })}
 
             <section className="readback" aria-label="Confirm title and author">
               <h4>Check these are exactly right</h4>
@@ -322,9 +344,15 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
         <div className="modal-actions">
           {phase === 'form' && !askDirty && (
             <>
-              <button type="button" onClick={() => void closeAndSave()}>
-                Close
-              </button>
+              {inline ? (
+                <button type="button" disabled={!dirty} onClick={() => void saveLayers().catch((err) => setError(String(err)))}>
+                  {dirty ? 'Save settings' : 'Settings saved'}
+                </button>
+              ) : (
+                <button type="button" onClick={() => void closeAndSave()}>
+                  Close
+                </button>
+              )}
               <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} onClick={onExportClick} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined}>
                 Export
               </button>
@@ -354,13 +382,14 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
               <button type="button" onClick={() => setPhase('form')}>
                 Back to settings
               </button>
-              <button type="button" className="primary" onClick={onClose}>
-                Close
-              </button>
+              {!inline && (
+                <button type="button" className="primary" onClick={onClose}>
+                  Close
+                </button>
+              )}
             </>
           )}
         </div>
-      </div>
-    </div>
+    </>
   );
 }

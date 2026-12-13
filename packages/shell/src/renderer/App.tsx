@@ -31,10 +31,10 @@ import { useScope } from './useScope';
 import { viewScopeOf } from '@cadrel/kernel';
 
 const api = window.cadrel;
-const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', outline: 'Outline', beta: 'Beta', art: 'Cover & Art', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
+const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', dashboard: 'Dashboard', planner: 'Planner', editing: 'Edit', canon: 'Develop', outline: 'Outline', beta: 'Beta', art: 'Cover & Art', matter: 'Front & back matter', export: 'Export', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
 /** Pages the shell draws itself (the rest are modules in their own views). */
 const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings']);
-const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'export', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 const NEEDS_OVERVIEW = new Set<Page>(['home', 'overview', 'projects', 'dashboard']);
 const NEEDS_STUDIO = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files']);
 

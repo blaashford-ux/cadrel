@@ -9,8 +9,10 @@ export const READER_BLOCKED_CHANNELS: readonly string[] = [
   // changing files: a shared project is read-only here, notes travel in the review file (`review:save`)
   'fs:writeFile', 'fs:createFile', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'fs:importDocx',
   // export and its fonts
-  'export:getDetails', 'export:saveDetails', 'export:setMarked', 'export:relink', 'export:plan', 'export:run', 'export:open', 'export:pickCover', 'report:save',
+  'export:getDetails', 'export:readBook', 'export:saveDetails', 'export:setMarked', 'export:relink', 'export:plan', 'export:run', 'export:open', 'export:pickCover', 'report:save',
   'fonts:installed', 'fonts:preview',
+  // saved front and back matter sets
+  'matter:save', 'matter:delete', 'matter:link',
   // making and managing the person's own projects
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:addMissing', 'projects:move',
   // choosing any folder on the computer

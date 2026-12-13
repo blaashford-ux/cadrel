@@ -9,7 +9,10 @@ import { sanitizeBookDetails } from '../src/shared/export/model';
 import { makeExportDeps, pdfResources, setAssetsDir } from './export/deps';
 import { omnibusBooks, planExport, planOmnibus, runExport, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
-import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar } from './export/sidecar';
+import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink } from './export/sidecar';
+import { MatterStore } from './matterSets';
+import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
+import { applyOverrides } from '../src/shared/export/layers';
 import { createFile, createFolder, renameNode } from './fsops';
 import { importDocxFiles } from './importDocx';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
@@ -130,6 +133,8 @@ let aiRemote: AiRemote;
 let drafts: DraftStore;
 let host: WriteHost;
 let dataDir = '';
+/** The Studio's saved front and back matter sets. */
+let matterStore: MatterStore | null = null;
 const pendingFiles: string[] = [];
 /** A downloaded installer to start once the app has exited (see `update:install`). */
 let installerToRun: string | null = null;
@@ -307,7 +312,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -386,19 +391,26 @@ async function projectDirOf(file: string): Promise<string | null> {
   return null;
 }
 
-/** App defaults, with the enclosing project's own settings laid over them (the cascade: app < template < project). */
-async function defaultsFor(file: string): Promise<AppDefaults> {
+/**
+ * What a book inherits: the app's settings, the enclosing project's laid over them (app < template < project), then the saved front and
+ * back matter sets the book uses. `link` stands in for the book's saved link (to ask what it would inherit under another).
+ */
+async function layersFor(file: string, link?: MatterLink): Promise<{ defaults: AppDefaults; project: string[]; set: string[] }> {
   const app = settings.appDefaults();
   const dir = await projectDirOf(file);
   const meta = dir ? await projects.readMeta(dir) : null;
-  return effectiveDefaults(app, meta);
+  const base = effectiveDefaults(app, meta);
+  const l = link ?? (await readMatterLink(file));
+  const fromSets = l.front || l.back ? linkedOverrides(l, (await matterStore?.list()) ?? []) : {};
+  const defaults = Object.keys(fromSets).length ? { ...base, book: applyOverrides(base.book, fromSets) } : base;
+  return { defaults, project: meta ? Object.keys(meta.overrides.book) : [], set: Object.keys(fromSets) };
 }
+const defaultsFor = async (file: string, link?: MatterLink): Promise<AppDefaults> => (await layersFor(file, link)).defaults;
 
-/** The book fields the enclosing project sets itself (so the book dialogs can say where each value comes from). */
-async function projectFieldsFor(file: string): Promise<string[]> {
-  const dir = await projectDirOf(file);
-  const meta = dir ? await projects.readMeta(dir) : null;
-  return meta ? Object.keys(meta.overrides.book) : [];
+/** The book fields the enclosing project and the linked matter sets supply (so the book dialogs can say where each value comes from). */
+async function projectFieldsFor(file: string): Promise<{ project: string[]; set: string[] }> {
+  const { project, set } = await layersFor(file);
+  return { project, set };
 }
 
 const isMarkdown = (p: string) => /\.(md|markdown)$/i.test(p);
@@ -500,8 +512,21 @@ function registerIpc(): void {
   });
 
   // --- export: book details ---
+  /**
+   * A manuscript anywhere in the Root Folder, not only in the open project: Cadrel's Matter and Export pages work on every Book of a Series,
+   * whatever is open in the editor (or with nothing open).
+   */
+  const inBooks = (p: string): string => {
+    const full = path.resolve(p);
+    for (const base of [openRoot, projectsRoot()]) {
+      if (!base) continue;
+      const rel = path.relative(path.resolve(base), full);
+      if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return full;
+    }
+    throw new Error('That file is not in the Root Folder');
+  };
   const mdPath = (p: string) => {
-    const full = inRoot(p);
+    const full = inBooks(p);
     if (!isMarkdown(full)) throw new Error('Only Markdown files can be exported');
     return full;
   };
@@ -517,6 +542,7 @@ function registerIpc(): void {
   handle('export:setMarked', async (_e, p: string, marked: boolean) =>
     setMarked(mdPath(p), marked === true, await defaultsFor(mdPath(p)), await projectFieldsFor(mdPath(p)))
   );
+  handle('export:readBook', async (_e, p: string) => (await readWithStamp(mdPath(p))).text);
   handle('export:relink', async (_e, sidecar: string, md: string) => {
     const from = inRoot(sidecar);
     const target = sidecarPathFor(mdPath(md));
@@ -544,6 +570,47 @@ function registerIpc(): void {
   handle('blocks:list', () => blocks.list());
   handle('blocks:save', (_e, input: { kind?: unknown; name?: unknown; text?: unknown }) => blocks.save({ kind: input?.kind, name: input?.name, text: input?.text }));
   handle('blocks:delete', (_e, id: string) => blocks.remove(String(id)));
+  // --- saved front and back matter sets, and which ones each book uses ---
+  const matter = (matterStore = new MatterStore(path.join(dataDir, 'matter-sets.json')));
+  handle('matter:list', () => matter.list());
+  handle('matter:save', (_e, input: { id?: unknown; kind?: unknown; name?: unknown; overrides?: unknown }) =>
+    matter.save({ id: input?.id, kind: input?.kind, name: input?.name, overrides: input?.overrides })
+  );
+  handle('matter:delete', (_e, id: string) => matter.remove(String(id)));
+  /** The manuscripts of a project, each with its title and the sets it uses. */
+  handle('matter:books', async (_e, project: string) => {
+    const dir = inBooks(project);
+    const meta = await projects.readMeta(dir);
+    if (!meta) return [];
+    const out: { file: string; rel: string; title: string; matter: MatterLink }[] = [];
+    for (const rel of meta.manuscripts) {
+      if (!rel || rel.startsWith('/') || rel.split('/').some((x) => x === '' || x === '.' || x === '..') || !isMarkdown(rel)) continue;
+      const file = path.join(dir, ...rel.split('/'));
+      if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
+      const loaded = await loadDetails(file, await defaultsFor(file));
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter });
+    }
+    return out;
+  });
+  /**
+   * Points a book's front or back matter at a saved set (its own settings for those pages are dropped, so the set shows through), or takes
+   * it off one: `copy` keeps the set's pages as the book's own, otherwise the book goes back to the project's settings.
+   */
+  handle('matter:link', async (_e, p: string, kind: unknown, id: unknown, copy?: unknown) => {
+    const file = mdPath(p);
+    if (kind !== 'front' && kind !== 'back') throw new Error('Choose front or back matter.');
+    const sets = await matter.list();
+    const target = typeof id === 'string' ? sets.find((s) => s.id === id && s.kind === kind) : undefined;
+    if (typeof id === 'string' && !target) throw new Error('That set no longer exists.');
+    const current = await readMatterLink(file);
+    const link = sanitizeLink({ ...current, [kind]: target?.id ?? null });
+    const was = current[kind] ? sets.find((s) => s.id === current[kind]) : undefined;
+    await writeMatterLink(file, link, await defaultsFor(file, link), {
+      clear: MATTER_PATHS[kind],
+      keep: !target && copy === true && was ? was.overrides : undefined
+    });
+    return link;
+  });
   handle('author:bookCard', async (_e, asin: unknown) => (host.bookCard && typeof asin === 'string' ? await host.bookCard(asin).catch(() => null) : null));
   handle('author:kit', async () => (host.author ? await host.author().catch(() => null) : null));
   let exportAbort: AbortController | null = null;

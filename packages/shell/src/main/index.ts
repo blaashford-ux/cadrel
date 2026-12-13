@@ -749,10 +749,15 @@ function ensureView(id: ModuleId): WebContentsView {
 }
 
 /** Pages that show a Studio's own data. A Studio that is not connected here has none, so they say so instead of showing another Studio's. */
-const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
+const STUDIO_PAGES = new Set<Page>(['home', 'overview', 'dashboard', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'export', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
 
-/** Write's window shows the author's side (Write) or a Beta Reader's (Read): the same window, told which. */
-let writeMode: 'write' | 'read' = 'write';
+/**
+ * Write's window shows the author's side (Write), a Beta Reader's (Read), the Series' front and back matter (Matter) or a Book's export
+ * (Export): the same window, told which.
+ */
+type WriteMode = 'write' | 'read' | 'matter' | 'export';
+let writeMode: WriteMode = 'write';
+const WRITE_MODES = new Set<Page>(['write', 'read', 'matter', 'export']);
 /** The Read tab is for a Studio the person was invited to: what its owner shares with them is read there. An owner has no one to read. */
 const canRead = (): boolean => {
   const v = studios.view();
@@ -802,9 +807,10 @@ function showPage(next: Page): void {
   layout();
   for (const id of ['write', 'market', 'finance'] as const) views[id]?.setVisible(false);
   if (next === 'finance') authorFigures()?.invalidate(); // an Author looking at Finance sees what has been published since they last looked
-  const shown: ModuleId | null = next === 'read' ? 'write' : isModule(next) ? next : null; // Read is Write's window, in its reading mode
-  if (next === 'write' || next === 'read') {
-    writeMode = next;
+  // Read, Matter and Export are Write's window, in another mode
+  const shown: ModuleId | null = WRITE_MODES.has(next) ? 'write' : isModule(next) ? next : null;
+  if (WRITE_MODES.has(next)) {
+    writeMode = next as WriteMode;
     const wc = views.write?.webContents;
     if (wc && !wc.isDestroyed()) wc.send('shell:writeMode', writeMode);
   }

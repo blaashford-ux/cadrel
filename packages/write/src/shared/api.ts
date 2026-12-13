@@ -240,6 +240,9 @@ export interface CoreApi {
   confirmMarkEdited(chapterTitle: string): Promise<boolean>;
 }
 
+/** What Cadrel shows in Write's view: the editor, a Beta Reader's side, the front and back matter, or the export. */
+export type WriteMode = 'write' | 'read' | 'matter' | 'export';
+
 export interface BookDetailsResult {
   details: BookDetails;
   inherited: BookDetails;
@@ -247,6 +250,16 @@ export interface BookDetailsResult {
   overrides: string[];
   exists: boolean;
   damaged: boolean;
+  /** The saved front and back matter sets the book uses (null = its own). */
+  matter?: import('./matterSets').MatterLink;
+}
+
+/** A manuscript of a project as the Matter page lists it. */
+export interface MatterBook {
+  file: string;
+  rel: string;
+  title: string;
+  matter: import('./matterSets').MatterLink;
 }
 
 /** Export for KDP (EPUB, print PDF, DOCX) and the book details it needs. Desktop only. */
@@ -257,6 +270,8 @@ export interface ExportApi {
    * the project or the app, and `overrides` lists the fields the book sets itself.
    */
   getBookDetails(file: string): Promise<BookDetailsResult>;
+  /** A manuscript's text for the export, from any project in the Root Folder (the editor's own reads are kept to the open project). */
+  readBookText?(file: string): Promise<string>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;
   /** Marks/unmarks a file for export (creates or updates its export-settings file). */
@@ -334,6 +349,14 @@ export interface DesktopApi {
   listTextBlocks?(): Promise<import('./textBlocks').TextBlock[]>;
   saveTextBlock?(input: { kind: import('./textBlocks').BlockKind; name: string; text: string }): Promise<import('./textBlocks').TextBlock>;
   deleteTextBlock?(id: string): Promise<void>;
+  /** The Studio's saved front and back matter sets, which books use in place of their own pages. */
+  listMatterSets?(): Promise<import('./matterSets').MatterSet[]>;
+  saveMatterSet?(input: { id?: string; kind?: import('./matterSets').MatterKind; name?: string; overrides?: Record<string, unknown> }): Promise<import('./matterSets').MatterSet>;
+  deleteMatterSet?(id: string): Promise<void>;
+  /** A project's manuscripts with the sets each uses. */
+  matterBooks?(project: string): Promise<MatterBook[]>;
+  /** Points a book's front or back matter at a set (id) or back at its own (null; `copy` keeps the set's pages as the book's own). */
+  linkMatter?(file: string, kind: import('./matterSets').MatterKind, id: string | null, copy?: boolean): Promise<import('./matterSets').MatterLink>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */
   listCommunities?(): Promise<import('./community').CommunityLink[]>;
   saveCommunities?(links: { id?: string; name: string; url: string }[]): Promise<import('./community').CommunityLink[]>;
@@ -465,8 +488,8 @@ export interface ReviewSharingApi {
    * Cadrel Reader: an invitation link the app was opened with (a `cadrel-reader:` link clicked in a message), or null. Taking it clears it.
    */
   /** Cadrel's Read tab shows Write's window as a Beta Reader's: which one it is showing now, and when it changes. Only the Cadrel app has them. */
-  getMode?(): Promise<'write' | 'read'>;
-  onMode?(cb: (mode: 'write' | 'read') => void): () => void;
+  getMode?(): Promise<WriteMode>;
+  onMode?(cb: (mode: WriteMode) => void): () => void;
   takeInviteLink?(): Promise<string | null>;
   /** Cadrel Reader: called when an invitation link arrives while the app is already open. */
   onInviteLink?(cb: () => void): () => void;
