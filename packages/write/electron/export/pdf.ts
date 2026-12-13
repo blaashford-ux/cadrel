@@ -179,44 +179,42 @@ export interface PreviewResult {
   pages: number;
 }
 
-/** Lays the book out once and returns PNG images of chosen pages (1-based; default the first). Runs in the Electron main process. */
-export async function buildPrintPreview(book: BookBuild, resources: PdfResources, want: number[] = [1], signal?: AbortSignal): Promise<PreviewResult> {
+/**
+ * Lays the book out chunk by chunk (the same layout the PDF prints) and returns PNG images of chosen pages (1-based; default the first).
+ * `onImage` hears each picture as soon as its chunk is laid out, so the first spreads show while the rest of the book is still being laid out.
+ * Runs in the Electron main process.
+ */
+export async function buildPrintPreview(
+  book: BookBuild,
+  resources: PdfResources,
+  want: number[] = [1],
+  signal?: AbortSignal,
+  onImage?: (page: number, png: Uint8Array) => void
+): Promise<PreviewResult> {
   const s = book.settings.pdf;
   const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
-  const gutter = s.gutter === 'auto' ? 0.5 : s.gutter;
-  const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
-  const html = buildPrintHtml(book, layout, { fontCss, scripts });
-  const win = new BrowserWindow({ show: false, width: 1000, height: 1400, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, offscreen: true } });
-  win.webContents.setFrameRate(60);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cadrel-preview-'));
-  const stop = () => !win.isDestroyed() && win.destroy();
-  signal?.addEventListener('abort', stop);
-  try {
-    const file = path.join(dir, 'book.html');
-    await fs.writeFile(file, html);
-    await win.loadFile(file);
-    await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
-    const pages: number = await win.webContents.executeJavaScript(
-      `window.PagedPolyfill.preview().then(() => window.__cadrelWritePostLayout(${JSON.stringify(book.chapters[0].id)}, ${JSON.stringify(postLayoutConfig(book))}))`
-    );
-    const images: Uint8Array[] = [];
-    for (const n of want.map((x) => Math.min(Math.max(1, Math.floor(x)), Math.max(1, pages))).slice(0, 12)) {
-      const rect: { x: number; y: number; width: number; height: number } = await win.webContents.executeJavaScript(
-        `(() => { const el = document.querySelectorAll('.pagedjs_page')[${n - 1}]; el.scrollIntoView({ block: 'start' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`
-      );
-      await new Promise((r) => setTimeout(r, 150));
-      // the whole viewport, then the page cut out of it (a rectangle outside what has painted is an error in offscreen mode)
-      const shot = await win.webContents.capturePage();
-      const size = shot.getSize();
-      const f = size.width / 1000; // the picture may be scaled against the window's CSS pixels
-      const cut = shot.crop({ x: Math.max(0, Math.round(rect.x * f)), y: Math.max(0, Math.round(rect.y * f)), width: Math.max(1, Math.min(size.width, Math.round(rect.width * f))), height: Math.max(1, Math.min(size.height, Math.round(rect.height * f))) });
-      images.push(new Uint8Array(cut.toPNG()));
+  const trim = trimByKey(s.trim);
+  const estimate = estimatePages({ words: book.totalWords, chapters: book.chapters.length, trim, fontSize: s.fontSize, outerMargin: s.outerMargin, topMargin: s.topMargin, bottomMargin: s.bottomMargin, frontPages: book.front.length * 2 + 2 });
+  const pages = [...new Set(want.map((x) => Math.max(1, Math.floor(x))))].slice(0, 12);
+  let got = new Map<number, Uint8Array>();
+  // the same gutter search as the PDF, so the preview has the PDF's page count; a second pass (a book near a gutter threshold) replaces the pictures
+  const r = await layoutWithGutter({
+    auto: s.gutter === 'auto',
+    manualGutter: s.gutter === 'auto' ? 0 : s.gutter,
+    estimatedPages: estimate,
+    render: async (gutter) => {
+      got = new Map();
+      const mine = got;
+      const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
+      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), capture: { pages, onImage: (n, png) => { mine.set(n, png); onImage?.(n, png); } } });
+      return { output: out, pages: out.pages };
     }
-    return { images, pages };
-  } finally {
-    signal?.removeEventListener('abort', stop);
-    stop();
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
+  });
+  // a page past the end shows the last one, as before
+  const images = want.slice(0, 12).map((n) => {
+    const k = Math.min(Math.max(1, Math.floor(n)), Math.max(1, r.pages));
+    return got.get(k) ?? got.get(Math.max(1, ...[...got.keys()])) ?? new Uint8Array(0);
+  });
+  return { images, pages: r.pages };
 }

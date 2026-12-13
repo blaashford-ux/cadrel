@@ -12,7 +12,7 @@ import { sanitizeBookDetails } from '../../src/shared/export/model';
 import { resolveImages } from '../../src/shared/export/images';
 import { parseManuscript } from '../../src/shared/export/manuscript';
 import { fileImagePort } from './imagePort';
-import { buildPrintPdf } from './pdf';
+import { buildPrintPdf, buildPrintPreview } from './pdf';
 import { FontLibrary } from '../fontLibrary';
 
 app.disableHardwareAcceleration();
@@ -27,6 +27,19 @@ app.whenReady().then(async () => {
     const assembled = assembleBook(text, details, { images });
     if (!assembled.build) throw new Error(assembled.errors.join('; '));
     const started = Date.now();
+    const resources = { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') };
+    if (process.env.PREVIEW_PAGES) {
+      // preview mode: pictures of these pages (and when the first one was ready) instead of a PDF
+      const want = process.env.PREVIEW_PAGES.split(',').map(Number);
+      let first = -1;
+      const r = await buildPrintPreview(assembled.build, resources, want, undefined, () => { if (first < 0) first = Date.now() - started; });
+      await fs.mkdir(out + '.preview', { recursive: true });
+      await Promise.all(r.images.map((png, i) => fs.writeFile(path.join(out + '.preview', `${want[i]}.png`), png)));
+      await fs.writeFile(out + '.json', JSON.stringify({ pages: r.pages, firstMs: first, ms: Date.now() - started }));
+      await fs.writeFile(out, new Uint8Array(0));
+      app.exit(0);
+      return;
+    }
     let maxPass = 0;
     const log: string[] = [];
     const r = await buildPrintPdf(

@@ -67,6 +67,7 @@ interface Run {
   pages: PdfPage[];
   meta: { pages: number; gutter: number; warnings: string[]; passes: number; ms: number };
   details: BookDetails;
+  out: string;
 }
 
 async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), files: Record<string, Buffer | string> = {}, env: Record<string, string> = {}): Promise<Run> {
@@ -89,7 +90,13 @@ async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), fi
     env: { ...process.env, ...env }
   });
   const pdf = new Uint8Array(readFileSync(out));
-  return { pdf, pages: await analyzePdf(pdf), meta: JSON.parse(readFileSync(out + '.json', 'utf8')), details };
+  return { pdf, pages: env.PREVIEW_PAGES ? [] : await analyzePdf(pdf), meta: JSON.parse(readFileSync(out + '.json', 'utf8')), details, out };
+}
+
+/** The preview of a book in real Electron: pictures of the pages asked for (in `dir`), how many pages, and how soon the first picture was ready. */
+async function preview(md: string, pages: number[], edit: (d: BookDetails) => void = () => undefined): Promise<{ pages: number; firstMs: number; ms: number; dir: string }> {
+  const r = await render(edit, md, {}, { PREVIEW_PAGES: pages.join(',') });
+  return { ...(r.meta as unknown as { pages: number; firstMs: number; ms: number }), dir: r.out + '.preview' };
 }
 
 const labelOf = (line: { text: string }) => (/^\d{1,4}$/.test(line.text) ? line.text : null);
@@ -450,4 +457,29 @@ describe.skipIf(!haveEnv || !process.env.PERF_400K)('baseline: a 400k-word book'
     const m = await render(() => undefined, manuscript(70, 90));
     console.log(`[perf400k] ${m.meta.pages} pages, ${m.meta.passes} pass(es), harness ${m.meta.ms} ms, wall ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   }, 1_800_000);
+});
+
+describe.skipIf(!haveEnv)('print preview (the chunked layout, pictures of pages)', () => {
+  it('shows the pages asked for, and the page count is the PDF\'s', async () => {
+    const md = manuscript(8, 12);
+    const [pv, pdf] = await Promise.all([preview(md, [1, 2, 3, 6]), render(() => undefined, md)]);
+    expect(pv.pages).toBe(pdf.meta.pages);
+    for (const n of [1, 2, 3, 6]) {
+      const png = readFileSync(path.join(pv.dir, `${n}.png`));
+      expect(png.subarray(1, 4).toString()).toBe('PNG');
+      expect(png.length, `page ${n} has pixels`).toBeGreaterThan(1000);
+    }
+  }, 240_000);
+});
+
+describe.skipIf(!haveEnv || !process.env.PERF_400K)('the 400k-word book\'s print preview', () => {
+  it('shows the first spreads within 2 s and finishes the whole layout in the background; the PDF has the same page count', async () => {
+    const md = manuscript(70, 90);
+    const pv = await preview(md, [1, 2, 3, 4, 5, 6]);
+    console.log(`[perf400k] preview: first picture ${pv.firstMs} ms, whole layout ${(pv.ms / 1000).toFixed(1)} s, ${pv.pages} pages`);
+    expect(pv.firstMs).toBeLessThan(2000);
+    expect(pv.ms).toBeLessThan(60_000);
+    const pdf = await render(() => undefined, md);
+    expect(pdf.meta.pages).toBe(pv.pages);
+  }, 600_000);
 });

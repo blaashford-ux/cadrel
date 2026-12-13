@@ -1,4 +1,4 @@
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeImage } from 'electron';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,6 +29,8 @@ export interface ChunkEnv {
   onProgress?: (p: ChunkProgress) => void;
   /** Windows laid out at once (default: by the number of processors, 2 to 4). */
   concurrency?: number;
+  /** Preview mode: instead of printing, take pictures of these pages (1-based, of the whole book) and call `onImage` for each as soon as it is ready. */
+  capture?: { pages: number[]; onImage?: (page: number, png: Uint8Array) => void };
 }
 
 const concurrencyDefault = () => Math.min(4, Math.max(2, os.cpus().length - 1));
@@ -56,6 +58,27 @@ async function layoutChunk(book: BookBuild, layout: PrintLayout, env: ChunkEnv, 
     await dispose({ win, dir, pages: 0 });
     throw e;
   }
+}
+
+/** A picture of page `index` (0-based) of the window's Paged.js layout. */
+async function shoot(win: BrowserWindow, index: number): Promise<Uint8Array> {
+  const rect: { x: number; y: number; width: number; height: number } = await win.webContents.executeJavaScript(
+    `(() => { const el = document.querySelectorAll('.pagedjs_page')[${index}]; el.scrollIntoView({ block: 'start' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`
+  );
+  await new Promise((r) => setTimeout(r, 120));
+  // the whole viewport, then the page cut out of it (a rectangle outside what has painted is an error in offscreen mode)
+  const shot = await win.webContents.capturePage();
+  const size = shot.getSize();
+  const f = size.width / 1000; // the picture may be scaled against the window's CSS pixels
+  const cut = shot.crop({ x: Math.max(0, Math.round(rect.x * f)), y: Math.max(0, Math.round(rect.y * f)), width: Math.max(1, Math.min(size.width, Math.round(rect.width * f))), height: Math.max(1, Math.min(size.height, Math.round(rect.height * f))) });
+  return new Uint8Array(cut.toPNG());
+}
+
+/** A white page at trim size (96 px to the inch), for the blank page a recto chapter leaves behind it. */
+async function blankPng(w: number, h: number): Promise<Uint8Array> {
+  const W = Math.round(w * 96), H = Math.round(h * 96);
+  const buf = Buffer.alloc(W * H * 4, 255);
+  return new Uint8Array(nativeImage.createFromBitmap(buf, { width: W, height: H }).toPNG());
 }
 
 async function dispose(l: Laid): Promise<void> {
@@ -219,6 +242,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
         await dispose(l);
       }
     }
+    if (env.capture) return { pdf: new Uint8Array(0), pages: all.total, placement: all };
     // every chunk's labels were worked out as it was printed, from the pages before it, which is what `all` holds too
     const merged = await PDFDocument.create();
     const blankSize: [number, number] = [trim.width * 72, trim.height * 72];
@@ -237,8 +261,24 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const prefix: Placement = whole ?? prefixPlacement(p);
       const lab = labelsFor(p, prefix, heads);
       await l.win.webContents.executeJavaScript(`window.__cadrelWriteApplyChunk(${JSON.stringify({ lead, labels: lab.labels, heads: lab.heads, toc: lab.toc })})`);
+      if (env.capture) {
+        await captureFrom(l, p, lead);
+        return new Uint8Array(0);
+      }
       const buf = await l.win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } });
       return new Uint8Array(buf);
+    }
+    async function captureFrom(l: Laid, p: PlacedChunk, lead: number): Promise<void> {
+      const cap = env.capture!;
+      for (const g of cap.pages) {
+        if (g - 1 === p.start - 1 && p.blankBefore) {
+          cap.onImage?.(g, await blankPng(trim.width, trim.height));
+          continue;
+        }
+        const idx = g - 1 - p.start;
+        if (idx < 0 || idx >= p.pages) continue;
+        cap.onImage?.(g, await shoot(l.win, lead + idx));
+      }
     }
     /** What is known when chunk `p` is printed: the chunks up to it, and the first chapter if it is at or before it. */
     function prefixPlacement(p: PlacedChunk): Placement {
