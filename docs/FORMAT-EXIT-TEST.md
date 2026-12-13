@@ -96,3 +96,46 @@ Known limits (not built or not verified):
 - The format page's existing print controls (fonts, margins) stay on the Editions step; print-only design pieces (drop cap in print) are on the Design step.
 - A Word file names an uploaded font but cannot embed it; shipped fonts are not named (Word has none of them), so Word keeps Garamond.
 - The MCP server uses the library as last synced by the app; it does not sync itself.
+
+## F4. Print (chunked layout, preview spreads, problem pages, tweaks, overrides, pictures, hyphenation)
+
+Exit test (plan): the 400k-word fixture's print preview shows the first spreads within 2 s and finishes in the background; the PDF finishes in under 60 s and matches the preview page for page; a tweak fixes a widow, survives an unrelated edit and goes stale when its paragraph changes.
+
+**Measured** (this container: 4 cores, real Electron under xvfb, `electron/export/pdf.integration.test.ts` → "F4 exit test"; the book is the generated filler fixture, 70 chapters × 90 paragraphs, 558k whitespace-separated tokens, 1,211 pages):
+
+| | Before (one document) | Now (chunked) | Plan |
+|---|---|---|---|
+| First preview picture | whole layout first (~3 minutes for 2,753 pages; ~70 s extrapolated to this size) | **0.6 s** | under 2 s |
+| Whole preview layout | same | **15.8 s** | background |
+| PDF | ~70–75 s (extrapolated from the 2,753-page run: 180 s) | **26 s wall, 18 s in the harness**, 6.1 MB | under 60 s |
+
+The same test compares the preview's pages 2, 3 and 6 with the PDF's pages (ink in the same places, within 3 %), and the two page counts are equal. Run it with `npx vitest run electron/export/pdf.integration.test.ts -t "F4 exit"` (`SKIP_PERF=1` skips it).
+
+| Check | Where it is tested |
+|---|---|
+| Chunks: each chapter, the Contents, each front and back page is laid out in its own hidden window, several at once, then joined; folios, running heads, recto starts, blank versos and Contents numbers match the single-document layout (55k and 95k word gutter tables, front-matter sides, recto/no-recto, folio side, running heads) | `pdf.integration.test.ts` (the existing print tests, now through the chunked path) |
+| Page arithmetic (where a chunk falls, padding, folios, heads, Contents numbers) | `src/shared/export/printPlan.test.ts` |
+| Hyphenation (Liang patterns, 9 languages): long words break at line ends, off by default; three or more lines in a row ending in a hyphen is a problem with a "Turn hyphenation off" fix | `pdf.integration.test.ts` ("print settings, problems and tweaks…") |
+| Widow and orphan lines are settings; with 1 allowed the layout finds widows with fixes; with the default 2 it finds none and no overflow | same |
+| Print tweaks (tighten, loosen, keep with next, new page here, one more line): a tweak removes a real widow; survives an unrelated edit (text added elsewhere); goes stale when its paragraph changes and is then reported and not applied | `pdf.integration.test.ts`; `src/shared/export/printTweaks.test.ts` (moves with the paragraph, same-words twins, renamed chapter, per-edition, tighten/loosen cancel) |
+| Chapter overrides (no drop cap, starts on the next page or a recto, no running head, out of the Contents, own heading picture) | `pdf.integration.test.ts` ("a chapter override…") |
+| Pictures: a black-and-white edition prints greyscale pictures (no colour in any page raster), a colour edition keeps colour; bleed makes pages the trim + 0.125 in on the outer edge, top and foot with every page the same size, and a full-bleed picture covers the page; a picture below 200 pixels per inch is a problem with advice | `pdf.integration.test.ts` ("pictures, colour, bleed and footnotes…") |
+| Scene break is never left alone at the foot of a page | same |
+| Footnotes: "endnotes at the end of each chapter" puts every note after the chapter under a Notes heading; a note too long for a page (Paged.js cuts it off) is a problem page with the endnote switch as its fix, and the switch removes it | same |
+| Settings and layers: tweaks, overrides, bleed and colour are the Book's own (bleed and colour follow the edition's bleed and paper); hyphenation, widow/orphan lines and the footnote mode are part of a design set and so of profiles | `src/shared/designSets.test.ts`, `src/shared/export/printFixes.test.ts` |
+| MCP `format_set`: `hyphenate`, `widow_lines`, `orphan_lines`, `print_footnotes`; `format_preview` returns the problem pages and stale tweaks | `electron/formatTools.test.ts` |
+| Print preview in the Format page (eBook / Print switch, print edition picker, facing spreads with page 1 alone on the right, arrows, jump to a problem page, fix buttons make the tweak or change the setting, stale tweaks shown and removable) | `src/renderer/PrintPreview.test.tsx` |
+
+By hand (not automated): open a book in Format, choose **Print** above the preview, step through the spreads; open **Chapters** in the Manuscript step and use *Print exceptions* on a chapter; in Editions switch hyphenation on and see the page count change.
+
+**Known limits (not built or not verified)**
+- Print tweaks are created from a problem page's fix button (or by the Format page's list). There is no "tweak this paragraph" button on an arbitrary paragraph, and MCP can read problems and change settings but cannot add tweaks or chapter overrides.
+- Tweaks anchor to top-level paragraphs; a paragraph inside a quote, list, letter or box cannot be tweaked.
+- Hyphenation inserts soft hyphens, so the PDF's text carries them (copy or search can show a stray soft hyphen). Chromium's own hyphenation dictionaries are not used (they are not present in Electron). Languages without patterns (anything beyond English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish) are not hyphenated. The "no more than two lines in a row" rule is not enforced while laying out; a stack of three is reported as a problem page instead.
+- Moving to a spread whose pictures were not asked for lays the book out again (about 16 s on the 400k book; the first spreads and the one being viewed are always asked for).
+- A black-and-white edition's pictures are greyscale pixels in an RGB image, not single-channel greyscale images. Not checked against KDP's uploader.
+- Bleed is 0.125 in on the outer edge, top and foot (KDP's print-interior rule). It changes the PDF's page size; no crop marks. Only a full-bleed picture uses it.
+- A footnote too long for its page is cut off by Paged.js in "foot of the page" mode; it is detected and the endnote switch offered, but not repaired automatically.
+- Each chunk embeds its own font subsets, so the PDF is larger than one laid out as a single document would be: 6.1 MB for 1,211 pages here. Not compared with a single-document PDF of the same book.
+- The 400k number is for generated filler text with no pictures or footnotes; a book with many large pictures will take longer.
+- The legacy single-document layout (`buildPrintHtml`) is kept only for its tests; the app and the MCP use the chunked layout.

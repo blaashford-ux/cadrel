@@ -356,7 +356,8 @@ describe('Format page', () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     expect(host.querySelector('select[aria-label="Edition"]')).toBeTruthy();
     await choose('Edition', 'paperback');
-    expect(host.textContent).toContain('comes with print');
+    expect(host.textContent).not.toContain('comes with print'); // print editions have their own preview now (the Print tab)
+    expect([...host.querySelectorAll('.preview-mode button')].map((b) => b.textContent)).toEqual(['eBook', 'Print']);
   });
 
   it('keeps everything read-only for a role that cannot change the format', async () => {

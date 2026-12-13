@@ -10,7 +10,7 @@ import path from 'node:path';
 import type { BookBuild } from '../../src/shared/export/assemble';
 import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
-import { buildPrintHtml, postLayoutConfig, type PrintLayout } from '../../src/shared/export/printHtml';
+import type { PrintLayout } from '../../src/shared/export/printHtml';
 import { estimatePages, KDP_MAX_PAGES, KDP_MIN_PAGES, trimByKey } from '../../src/shared/export/trim';
 
 /** Where the print pipeline finds its bundled files. */
@@ -68,73 +68,6 @@ export async function loadBookFontCss(fontsDir: string, s: { font: string; headi
   const families = [...new Set([s.font, headingFamily(s), ...extra].map((f) => f.toLowerCase()))];
   const parts = await Promise.all(families.map((f) => loadFontCss(fontsDir, f)));
   return parts.filter(Boolean).join('\n');
-}
-
-interface Rendered {
-  pdf: Buffer;
-  pages: number;
-}
-
-/** Lays out one HTML document with Paged.js in a hidden window and prints it to PDF. */
-async function renderHtml(
-  html: string,
-  post: { firstBodyId: string; config: unknown },
-  onProgress: (p: PdfProgress) => void,
-  pass: number,
-  signal?: AbortSignal
-): Promise<Rendered> {
-  const win = new BrowserWindow({
-    show: false,
-    width: 1000,
-    height: 1400,
-    // Offscreen rendering keeps producing frames. A merely hidden window gets none, and Paged.js waits
-    // on animation frames between pages (laying out a book took ~1 s per page instead of ~20 ms).
-    webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false, spellcheck: false, offscreen: true }
-  });
-  win.webContents.setFrameRate(60);
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'cadrel-print-'));
-  let poll: NodeJS.Timeout | undefined;
-  // Destroying a window leaves its pending executeJavaScript/printToPDF promises unresolved, so
-  // every await below is raced against this one, which rejects on cancel.
-  let abort = () => undefined as void;
-  const cancelled = new Promise<never>((_, reject) => {
-    abort = () => {
-      if (!win.isDestroyed()) win.destroy();
-      reject(new Error('cancelled'));
-    };
-  });
-  cancelled.catch(() => undefined); // never an unhandled rejection
-  const guard = <T,>(p: Promise<T>): Promise<T> => Promise.race([p, cancelled]);
-  if (signal?.aborted) abort();
-  signal?.addEventListener('abort', abort);
-  try {
-    const file = path.join(dir, 'book.html');
-    await fs.writeFile(file, html);
-    await guard(win.loadFile(file));
-    await guard(win.webContents.executeJavaScript('document.fonts.ready.then(() => true)'));
-
-    poll = setInterval(() => {
-      if (win.isDestroyed()) return;
-      win.webContents
-        .executeJavaScript('document.querySelectorAll(".pagedjs_page").length')
-        .then((n: number) => onProgress({ stage: 'laying-out', page: n, pass }))
-        .catch(() => undefined);
-    }, 400);
-    const pages: number = await guard(
-      win.webContents.executeJavaScript(
-        `window.PagedPolyfill.preview().then(() => window.__cadrelWritePostLayout(${JSON.stringify(post.firstBodyId)}, ${JSON.stringify(post.config)}))`
-      )
-    );
-    clearInterval(poll);
-    onProgress({ stage: 'printing', pass });
-    const pdf = await guard(win.webContents.printToPDF({ preferCSSPageSize: true, printBackground: false, margins: { top: 0, bottom: 0, left: 0, right: 0 } }));
-    return { pdf, pages };
-  } finally {
-    if (poll) clearInterval(poll);
-    signal?.removeEventListener('abort', abort);
-    if (!win.isDestroyed()) win.destroy();
-    await fs.rm(dir, { recursive: true, force: true }).catch(() => undefined);
-  }
 }
 
 /** Builds the KDP print-interior PDF for a book. Runs in the Electron main process. */

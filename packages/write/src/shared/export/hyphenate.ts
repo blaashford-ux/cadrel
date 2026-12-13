@@ -1,3 +1,4 @@
+/// <reference path="./hyphen.d.ts" />
 import * as de from 'hyphen/de';
 import * as en from 'hyphen/en-gb';
 import * as us from 'hyphen/en-us';
