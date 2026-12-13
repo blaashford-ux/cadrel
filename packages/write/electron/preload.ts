@@ -90,6 +90,7 @@ const api: WriteApi = {
   defaultFormatProfile: (file) => ipcRenderer.invoke('format:defaultProfile', file),
   setDefaultFormatProfile: (file, id) => ipcRenderer.invoke('format:setDefault', file, id),
   planFormatProfile: (file, id) => ipcRenderer.invoke('format:plan', file, id),
+  firstFormatVisit: (p) => ipcRenderer.invoke('format:firstVisit', p),
   applyFormatProfile: (file, id, replaceOwn) => ipcRenderer.invoke('format:apply', file, id, replaceOwn === true),
   undoFormat: (file, undo) => ipcRenderer.invoke('format:undo', file, undo),
   formatCaps: () => ipcRenderer.invoke('format:caps'),

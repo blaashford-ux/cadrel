@@ -4,7 +4,7 @@
  */
 import type { AppDefaults } from '../src/shared/appDefaults';
 import { DESIGN_PATHS, type DesignSet } from '../src/shared/designSets';
-import { sanitizeEditions } from '../src/shared/export/editions';
+import { EDITION_TEMPLATES, sanitizeEditions } from '../src/shared/export/editions';
 import { allProfiles, FALLBACK_PROFILE, findByName, planProfile, type BookFormatState, type FormatProfile, type ProfilePlan } from '../src/shared/formatProfiles';
 import { MATTER_PATHS, type MatterLink, type MatterSet } from '../src/shared/matterSets';
 import { loadDetails, readExtras, restoreSettings, saveEditions, snapshotSettings, writeDesignLink, writeMatterLink } from './export/sidecar';
@@ -22,11 +22,21 @@ export interface FormatSources {
 /** A Book's design, matter links, editions and own fields, as the profile planner needs them. */
 export async function bookState(src: FormatSources, file: string): Promise<BookFormatState> {
   const loaded = await loadDetails(file, await src.defaultsFor(file));
-  return { design: loaded.design, matter: loaded.matter, editions: loaded.editions, own: loaded.overrides };
+  return { design: loaded.design, matter: loaded.matter, editions: loaded.editions, own: loaded.overrides, derived: !loaded.editionsSaved };
+}
+
+/**
+ * A Book that has never saved editions shows ones worked out from its outputs (an eBook, a paperback). A profile's editions of the same kind
+ * replace those, so a fresh Book gets exactly the profile's list; kinds the profile doesn't cover stay. A Book with saved editions only gains.
+ */
+function planningState(state: BookFormatState, profile: FormatProfile): BookFormatState {
+  if (!state.derived) return state;
+  const kinds = new Set(profile.editions.map((id) => EDITION_TEMPLATES.find((t) => t.id === id)?.kind).filter(Boolean));
+  return { ...state, editions: state.editions.filter((e) => !kinds.has(e.kind)) };
 }
 
 export async function planFor(src: FormatSources, file: string, profile: FormatProfile): Promise<ProfilePlan> {
-  return planProfile(profile, await bookState(src, file), { design: await src.designSets(), matter: await src.matterSets() });
+  return planProfile(profile, planningState(await bookState(src, file), profile), { design: await src.designSets(), matter: await src.matterSets() });
 }
 
 /** The profile a Book would take with nothing chosen: its Series' default, else Classic. */
@@ -53,7 +63,8 @@ export class NeedsConfirmation extends Error {
  */
 export async function applyProfile(src: FormatSources, file: string, profile: FormatProfile, opts: { replaceOwn?: boolean } = {}): Promise<{ plan: ProfilePlan; undo: string | null }> {
   const state = await bookState(src, file);
-  const plan = planProfile(profile, state, { design: await src.designSets(), matter: await src.matterSets() });
+  const kept = planningState(state, profile);
+  const plan = planProfile(profile, kept, { design: await src.designSets(), matter: await src.matterSets() });
   if (plan.replacedFields.length > 0 && !opts.replaceOwn) throw new NeedsConfirmation(plan.replacedFields);
   if (plan.links.length === 0 && plan.addedEditions.length === 0) return { plan, undo: null };
   const undo = await snapshotSettings(file);
@@ -62,8 +73,20 @@ export async function applyProfile(src: FormatSources, file: string, profile: Fo
   const defaults = await src.defaultsFor(file, matter, design);
   if (plan.links.some((l) => l.kind === 'design')) await writeDesignLink(file, design, defaults, { clear: DESIGN_PATHS });
   for (const kind of ['front', 'back'] as const) if (plan.links.some((l) => l.kind === kind)) await writeMatterLink(file, matter, defaults, { clear: MATTER_PATHS[kind] });
-  if (plan.addedEditions.length > 0) await saveEditions(file, sanitizeEditions([...state.editions, ...plan.addedEditions]), defaults);
+  if (plan.addedEditions.length > 0) await saveEditions(file, sanitizeEditions([...kept.editions, ...plan.addedEditions]), defaults);
   return { plan, undo };
+}
+
+/**
+ * Zero setup: a Book with no settings file yet takes its Series' default profile (or Classic). Returns what was applied, or null when the Book
+ * already has settings (it is never touched again). The manuscript is never read or written.
+ */
+export async function firstVisit(src: FormatSources, file: string): Promise<{ profile: FormatProfile; plan: ProfilePlan; undo: string | null } | null> {
+  const loaded = await loadDetails(file, await src.defaultsFor(file));
+  if (loaded.exists) return null;
+  const profile = await defaultProfileFor(src, file);
+  const { plan, undo } = await applyProfile(src, file, profile);
+  return { profile, plan, undo };
 }
 
 /** Restores the settings from before an `undo` id. */

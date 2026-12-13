@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
@@ -112,6 +112,21 @@ describe('format_export', () => {
   });
 });
 
+describe('zero setup', () => {
+  it('a fresh Book exports with the Series default profile and says what it applied; a Book with settings is left alone', async () => {
+    const projects = await readdir(path.join(dir, 'root'));
+    await tools.profiles.setDefault(projects[0]!, 'starter-pulp');
+    const r = await tools.export('The Lost King');
+    expect(r.first_setup?.profile).toBe('Pulp');
+    expect(r.results.every((x) => x.status === 'not made')).toBe(true); // no title or author yet, said plainly
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const again = await tools.export('The Lost King');
+    expect(again.first_setup).toBeUndefined();
+    expect(JSON.stringify(again.results)).toContain('made');
+    expect(again.results.filter((x) => x.kind === 'ebook').map((x) => x.status)).toEqual(['made']);
+  });
+});
+
 describe('print through the app’s layout', () => {
   const withApp = (root: string, data: string) =>
     new FormatTools({
@@ -129,6 +144,9 @@ describe('print through the app’s layout', () => {
     expect(by.ebook?.status).toMatch(/^made/);
     expect(by.paperback?.status).toMatch(/^made/);
     expect(await readFile(by.paperback!.file!, 'utf8')).toContain('%PDF The Lost King');
+    const all = await t.export('The Lost King'); // LitRPG: Kindle, Wide, 6 × 9
+    expect(all.results.every((x) => /^made/.test(x.status))).toBe(true);
+    expect(all.results.find((x) => x.note)?.note).toMatch(/Same file as “Kindle eBook”/);
   });
   it('previews pages of a print edition, and refuses when there is none', async () => {
     const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));

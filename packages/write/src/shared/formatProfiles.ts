@@ -164,6 +164,8 @@ export function findByName<T extends { id: string; name: string }>(items: readon
 // ---- what applying a profile would do --------------------------------------------------------
 
 export interface BookFormatState {
+  /** The editions were worked out from the Book's outputs, not saved by the person. */
+  derived?: boolean;
   design: DesignLink;
   matter: MatterLink;
   editions: Edition[];

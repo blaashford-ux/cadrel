@@ -46,11 +46,11 @@ describe('applying a profile to a Book', () => {
     const before = await readFile(sidecarPathFor(md), 'utf8');
     const litrpg = await findProfile(src, 'litrpg');
     const r = await applyProfile(src, md, litrpg);
-    expect(r.plan.addedEditions.map((e) => e.name)).toEqual(['Kindle eBook', 'Paperback 6 × 9 (KDP)']);
+    expect(r.plan.addedEditions.map((e) => e.name)).toEqual(['Kindle eBook', 'Wide eBook', 'Paperback 6 × 9 (KDP)']); // the editions worked out from the outputs are replaced by the profile's
     expect(r.undo).toBeTruthy();
     const state = await bookState(src, md);
     expect(state.design).toEqual({ design: 'starter-litrpg' });
-    expect(state.editions.map((e) => e.kind)).toEqual(['ebook', 'paperback', 'ebook', 'paperback']);
+    expect(state.editions.map((e) => e.kind)).toEqual(['ebook', 'ebook', 'paperback']);
     const loaded = await loadDetails(md, await src.defaultsFor(md));
     expect(loaded.details.export.sceneBreak).toBe('◆'); // the design shows through
     expect(loaded.details.title).toBe('Book');

@@ -11,7 +11,7 @@ import { DesignStore } from './designSets';
 import { MatterStore } from './matterSets';
 import { ProfileStore } from './formatProfiles';
 import { createBookLayers, projectDirOf } from './bookLayers';
-import { applyProfile, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
+import { applyProfile, firstVisit, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
 import { makeNodeExportDeps } from './export/nodeDeps';
 import { runExport, type ExportDeps } from './export/run';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
@@ -349,9 +349,11 @@ export class FormatTools {
     const rest = (req.editions ?? []).filter((e) => !/ingram/i.test(e));
     const applied = req.profile || req.design || req.front || req.back || rest.length ? await this.apply(ref, { ...req, editions: rest }) : null;
     const b = await this.locate(ref);
+    // a Book with no settings yet takes its Series' default profile first (zero setup), unless the request names what to use
+    const firstSetup = applied ? null : await firstVisit(this.sources, b.file);
     const defaults = await this.sources.defaultsFor(b.file);
     const loaded = await loadDetails(b.file, defaults);
-    const results: { edition: string; kind: EditionKind; status: 'made' | 'made with warnings' | 'not made'; file?: string; bytes?: number; warnings?: string[]; reason?: string; fix?: string }[] = [];
+    const results: { edition: string; kind: EditionKind; status: 'made' | 'made with warnings' | 'not made'; file?: string; bytes?: number; warnings?: string[]; reason?: string; fix?: string; note?: string }[] = [];
     if (wantsIngram) results.push({ edition: 'IngramSpark print', kind: 'paperback', status: 'not made', reason: INGRAM_NOTE, fix: 'Ask for a KDP paperback or hardcover edition instead.' });
 
     // which editions: the named ones among the Book's, else all of them
@@ -364,9 +366,14 @@ export class FormatTools {
 
     // one output per kind of file: the first edition of each kind is made; the Book's format code makes one print PDF
     const seen = new Set<string>();
+    const shares: { e: Edition; sibling: Edition }[] = [];
     const runnable: Edition[] = [];
     for (const e of chosen) {
       const out = e.kind === 'ebook' ? 'epub' : e.kind === 'word' ? 'docx' : 'pdf';
+      if (seen.has(out) && out !== 'pdf') {
+        shares.push({ e, sibling: runnable.find((r) => (r.kind === 'ebook' ? 'epub' : 'docx') === out)! });
+        continue;
+      }
       if (seen.has(out)) {
         results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: `Only one ${out.toUpperCase()} is made per run for now; “${e.name}” would need its own layout.`, fix: 'Export it on its own by naming only this edition.' });
         continue;
@@ -378,7 +385,7 @@ export class FormatTools {
     const problems = [!details.title.trim() && 'The book has no title.', !details.author.trim() && 'The book has no author.'].filter(Boolean) as string[];
     if (problems.length) {
       for (const e of runnable) results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: problems.join(' '), fix: 'format_set with title and author' });
-      return { book: b.title, applied: applied ?? undefined, results };
+      return { book: b.title, applied: applied ?? undefined, ...(firstSetup ? { first_setup: { profile: firstSetup.profile.name, undo: firstSetup.undo } } : {}), results };
     }
     applyEditions(details, runnable);
     const noPdf = !this.o.buildPdf;
@@ -401,7 +408,12 @@ export class FormatTools {
       if (!out) results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: r.errors.join(' ') || 'The file was not made.', fix: 'Check format_status for problems.' });
       else results.push({ edition: e.name, kind: e.kind, status: out.warnings.length ? 'made with warnings' : 'made', file: out.path, bytes: out.bytes, ...(out.warnings.length ? { warnings: out.warnings } : {}) });
     }
-    return { book: b.title, applied: applied ?? undefined, results, warnings: r.warnings };
+    // ebook and Word editions of one kind are the same file until their layouts differ: each says which file it is
+    for (const { e, sibling } of shares) {
+      const done = results.find((x) => x.edition === sibling.name);
+      if (done) results.push({ ...done, edition: e.name, note: `Same file as “${sibling.name}”: editions of one kind share a layout for now.` });
+    }
+    return { book: b.title, applied: applied ?? undefined, ...(firstSetup ? { first_setup: { profile: firstSetup.profile.name, undo: firstSetup.undo } } : {}), results, warnings: r.warnings };
   }
 }
 

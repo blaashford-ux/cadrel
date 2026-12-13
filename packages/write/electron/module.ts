@@ -13,7 +13,7 @@ import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, re
 import { DesignStore } from './designSets';
 import { createBookLayers, projectDirOf } from './bookLayers';
 import { ProfileStore } from './formatProfiles';
-import { applyProfile, defaultProfileFor, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
+import { applyProfile, defaultProfileFor, firstVisit, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
 import { STARTER_DESIGNS } from '../src/shared/formatProfiles';
 import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
 import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
@@ -329,7 +329,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -603,6 +603,11 @@ function registerIpc(): void {
   handle('format:profiles', () => profiles.list());
   handle('format:saveProfile', (_e, input: { id?: unknown; name?: unknown; design?: unknown; front?: unknown; back?: unknown; editions?: unknown }) => profiles.save(input ?? {}));
   handle('format:deleteProfile', (_e, id: string) => profiles.remove(String(id)));
+  /** A Book with no settings yet takes its Series' default profile (zero setup). Null when it already has settings. */
+  handle('format:firstVisit', async (_e, p: string) => {
+    const r = await firstVisit(formatSources, mdPath(p));
+    return r ? { profile: r.profile.name, undo: r.undo } : null;
+  });
   handle('format:defaultProfile', async (_e, p: string) => defaultProfileFor(formatSources, mdPath(p)));
   /** Makes a profile the default of the Series the book is in (null clears it). */
   handle('format:setDefault', async (_e, p: string, id: unknown) => {

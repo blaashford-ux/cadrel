@@ -380,6 +380,8 @@ export interface DesktopApi {
   setDefaultFormatProfile?(file: string, id: string | null): Promise<void>;
   /** What applying a profile would change (nothing is changed). */
   planFormatProfile?(file: string, id: string): Promise<import('./formatProfiles').ProfilePlan>;
+  /** Zero setup: a book with no settings takes its Series' default profile. Null when it already has settings. */
+  firstFormatVisit?(path: string): Promise<{ profile: string; undo: string | null } | null>;
   applyFormatProfile?(file: string, id: string, replaceOwn?: boolean): Promise<{ plan: import('./formatProfiles').ProfilePlan; undo: string | null }>;
   undoFormat?(file: string, undo: string): Promise<boolean>;
   /** What the person may do with a book's format: change it, export, manage design sets. */

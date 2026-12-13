@@ -146,6 +146,21 @@ function BookFormat({
   const [previewEdition, setPreviewEdition] = useState<string | null>(null);
   const anyDirty = dirty || ed.setsDirty || editionsDirty;
   const locked = book.closed || !caps.edit;
+  // zero setup: a Book with no settings yet takes its Series' default profile (or Classic) on its first visit
+  const [firstSetup, setFirstSetup] = useState<{ profile: string; undo: string | null } | null>(null);
+  const triedFirst = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loaded || loaded.exists || locked || triedFirst.current === file || !window.cadrelWrite.firstFormatVisit) return;
+    triedFirst.current = file;
+    window.cadrelWrite.firstFormatVisit(file).then(
+      (r) => {
+        if (!r) return;
+        setFirstSetup(r);
+        onChanged();
+      },
+      () => undefined
+    );
+  }, [loaded, locked, file, onChanged]);
 
   // ---- the live preview ---------------------------------------------------------------------
   const [preview, setPreview] = useState<{ preview: EpubPreview | null; errors: string[]; warnings: string[] } | null>(null);
@@ -224,6 +239,24 @@ function BookFormat({
           Save
         </button>
       </header>
+      {firstSetup && (
+        <div className="banner">
+          Set up with the <strong>{firstSetup.profile}</strong> profile: its design, matter and editions. Choose <em>Format as…</em> to use another.
+          {firstSetup.undo && (
+            <button
+              type="button"
+              onClick={() =>
+                void window.cadrelWrite.undoFormat?.(file, firstSetup.undo!).then(
+                  () => (setFirstSetup(null), onChanged()),
+                  (e) => setError(clean(e))
+                )
+              }
+            >
+              Undo
+            </button>
+          )}
+        </div>
+      )}
       {error && <div className="banner error">{error}</div>}
       {book.closed && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
       {!book.closed && !caps.edit && <div className="banner info">Your role can look at this Book’s format but not change it.</div>}
