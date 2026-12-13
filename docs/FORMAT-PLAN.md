@@ -16,7 +16,9 @@ Format today takes one Book from its manuscript to an EPUB, a KDP paperback PDF 
 - **One Book, many editions** (*decided*). Kindle, wide ebooks, paperback, hardcover and large print are **editions** of one Book, each with its own ISBN, trim and paper, and each layered over the Book's design.
 - **The preview is the file.** This already holds for the EPUB (`shared/export/preview.ts` uses `buildEpub`'s own body functions). Print gets the same guarantee: the spreads in the preview are the Paged.js layout the PDF prints.
 - **Fast on long books** (*decided*). LitRPG books run to 200k–400k words. The bar is a 400k-word book: the preview updates within about 300 ms of a change, print lays out in the background, and a full PDF takes under about 60 s.
-- **The assistant proposes; people decide.** Assistant work arrives as notes in Write, never as a changed manuscript, as with every other assistant job (overhaul step 6).
+- **Two equal ways in** (*decided*). Formatting a book by hand must be easy, and telling the assistant over MCP "format this book as EPUB and paperback using the LitRPG profile" must just work. Both go through the same code, profiles and checks, so they get the same files (see *Format profiles* and *Format over MCP*).
+- **Easy by default** (*decided*). A new Book in a Series is ready to export with no settings touched: it takes the Series' profile, and every problem Format shows comes with the action that fixes it.
+- **The assistant never changes the manuscript.** Edits and reviews arrive as notes in Write, as with every other assistant job (overhaul step 6). When a person asks it directly over MCP, the assistant may change a Book's **format settings** and write **export files**, as a person with the same capabilities could. The previous settings are kept, so the change can be undone in one step.
 - **Problems surface where they're fixed and again at Preflight.** Format flags a problem beside the setting that causes it. Preflight runs the same rules (one rule set, two places).
 
 ## The market feedback this answers
@@ -56,6 +58,7 @@ There was no internal feedback to draw on, so this table uses the widely reporte
 | Preflight | `kernel/preflight.ts`, `preflightRules.ts` (`RulePack`, `KDP_PACK`) | New print, accessibility and store packs |
 | Production template | `kernel/production.ts` (`export(format)` rule) | Gains `edition(id)`, so Publish ticks per edition |
 | Assistant queue | overhaul step 6 (`Format for KDP` job, notes into Write) | Cleanup, format review and store copy |
+| MCP server | `packages/mcp/src/modules/*` (about 85 tools today, none for formatting or export); the active-Studio file (`mcp/src/active.ts`) | A new `format` module; the server reaches the app's export through headless mode |
 | Permissions | `kernel/capabilities.ts`, PERMISSIONS.md | New `format.edit`, `format.export` and `design.manage` |
 
 ## Design
@@ -95,6 +98,70 @@ A design set is named, Studio-wide and kept like matter sets (`design-sets.json`
 
 **Layers** become: app → project → **design set** → matter sets → Book → **edition** (in `defaultsFor`). Linking, *Make a copy for this book only*, *Save as a set…*, delete-copies-into-Books and field tags all work exactly as for matter sets. A Series can share one look by linking every Book to the same set. Cadrel ships a handful of starter sets (e.g. *Classic*, *Pulp*, *LitRPG*, *Romance*), built from the curated designs, so a new Book looks finished on first open.
 
+### Format profiles (what "templates" means)
+
+A **format profile** is a named bundle of choices, saved Studio-wide beside design and matter sets (`format-profiles.json`). It holds:
+
+- a **design set**;
+- a **front matter set** and a **back matter set** (each may be "none");
+- a list of **edition templates** (below);
+- optionally, the output folder and the smart quotes and scene-break choices.
+
+It is the one thing a person picks, and the one name an assistant is given. Profiles are built from sets and add no settings of their own beyond these, so the layers stay as they are (app → project → design set → matter sets → Book → edition).
+
+- **Applying a profile** to a Book links its sets and adds an edition for each template the Book doesn't already have. It never removes an edition or a Book's own field without asking first, the same rule as choosing a matter set today. Applying it again later re-links the sets, so a Book follows changes to the profile's sets as it does today.
+- **A Series has a default profile** (set on Manage series and on Format's set bar). A Book added to the Series takes it at once, so its first visit to Format shows a finished-looking book with editions ready to export. Books already in the Series are offered *Apply to the other N books*.
+- **Starter profiles** ship with Cadrel. Each pairs a starter design set with a matter set made from the author's profile (about the author, community, Patreon) and the usual editions:
+  - *LitRPG*: Kindle, Wide ebook, 6 × 9 paperback;
+  - *Romance*: Kindle, Wide ebook, 5.5 × 8.5 paperback;
+  - *Pulp*: Kindle, 5 × 8 paperback;
+  - *Classic*: Kindle, Wide ebook, 5.5 × 8.5 paperback, hardcover.
+- Profiles, like sets, can be **duplicated, renamed and deleted**. Deleting one leaves its Books linked to its sets.
+
+### Edition templates
+
+An **edition template** is a named, reusable edition without the Book-specific parts: kind, channel, trim, paper, bleed and overrides, but no ISBN. *Kindle eBook*, *Wide eBook*, *Apple*, *Kobo*, *Google*, *B&N*, *Paperback 5 × 8 / 5.5 × 8.5 / 6 × 9 (KDP)*, *Hardcover 6 × 9 (KDP)*, *Large print 6 × 9 (KDP)* and *Word (DOCX)* ship with Cadrel. An author can save any edition as a template. *Add edition* lists the templates, and a profile names them.
+
+### Easy by default
+
+- **Zero setup.** A Book with no Format settings opens with its Series' default profile applied, or *Classic* if the Series has none. The title, author and year come from the Book's details. Export works on the first visit, with only the ISBN for print shown as missing (print exports without one and KDP assigns its own; Format says so).
+- **One picker.** **Format as…** at the top of the page lists the profiles with a thumbnail of each (the first chapter's opening page in that design). Choosing one shows what it would change (sets linked, editions added, fields replaced) and applies it on *Apply*. This is the hand-formatting equivalent of the MCP request.
+- **Every problem comes with its fix.** A problem shown beside the preview, on a step or in the export results always offers the action that resolves it, or opens the exact field:
+  - a missing alt text opens the image in Write;
+  - an unapproved image opens it in Art;
+  - a widow offers the print tweaks;
+  - a stale cover opens the Cover Designer;
+  - an EPUBCheck error names the chapter and opens it;
+  - a store link missing for a store's edition opens that title's link field.
+- **Plain choices first.** Each step shows its few main choices first and folds the rest under *More*. Defaults come from the profile, so most Books never open *More*.
+- **Export makes everything.** Export is one button that makes every edition, validates it and lists the files. Choosing editions is optional.
+
+### Format over MCP
+
+Format gets its own module in the MCP server (`packages/mcp/src/modules/format.ts`, with its instructions telling the assistant how to read a request like "format this book as EPUB and paperback using the LitRPG profile"). The tools work on any Book the person may format, found by Series and Book name as the other modules do.
+
+| Tool | What it does |
+|---|---|
+| `format_options` | Lists the profiles, design sets, front and back matter sets and edition templates, each with its id, name and a one-line description, so names in a request can be matched |
+| `format_status` | A Book's current format: its profile and sets, its editions, its problems with their severity, its last exports and whether they are out of date |
+| `format_apply` | Applies a profile, or design and matter sets and edition templates individually, to a Book. It returns what changed and an `undo` id |
+| `format_set` | Sets named fields on a Book or one edition (ISBN, trim, title page fields, per-store links), refusing unknown fields with the list of valid ones |
+| `format_preview` | Returns the pages of an edition as images (the first page of each kind, or chosen pages), so the assistant can check the look it was asked for |
+| `format_export` | Exports chosen editions (all by default), runs validation, and returns the result described below |
+| `format_undo` | Restores the settings from before an `undo` id |
+
+- **One call does the common case.** `format_export` also takes `profile`, `design`, `front`, `back` and `editions` (template names or kinds such as `epub`, `paperback`, `docx`). It applies them first, so "format this book in EPUB and paperback using the LitRPG profile" is a single call. Names are matched case-insensitively and by unique prefix. An ambiguous or unknown name is refused with the candidates, never guessed.
+- **What it returns.** A structured result per edition:
+  - **made**: the file path, page count, spine width, and EPUBCheck and Preflight summaries;
+  - **made with warnings**: the same, plus each warning and its fix;
+  - **not made**: the reason, and what would fix it.
+
+  Requests Format can't do by design (IngramSpark print, store upload) are answered as **not made** with the in-app wording, so the assistant tells the person plainly.
+- **It refuses rather than guesses.** No title or author, an image with no approved version where approval is required, a manuscript with unsaved edits open in Write, or a profile whose sets are missing all stop that edition with the reason. Other editions still run.
+- **Print works without the app open.** EPUB and DOCX are pure functions and run in the MCP server's process. The print PDF needs Chromium, so the server calls **Cadrel's headless export**: the Cadrel app started with `--format-export <request.json>`. It runs Write's main-process export code (`electron/export/run.ts`, `pdf.ts`) with no window shown and writes its result as JSON. If the app is already running, the request goes to it instead over its local channel, so two layouts never run at once. Both paths call the same `runExport` the Format page uses, so the files are identical.
+- **Permissions and safety.** The tools follow `format.edit` and `format.export` exactly as the page does. A confidential Series' Books are never reachable from a remote runner. The manuscript is read and never written, settings changes keep the old copy in `.cadrel/previous` and the `undo` id, and exports only write to the Book's output folder.
+- **Through the assistant queue as well.** A Planner task *Format the book* assigned to the Assistant runs the same tools with the Book's default profile. Its result is a proposal in *In review* listing the files, and accepting it closes the Publish tasks the exports meet.
+
 ### Fonts
 
 - **Studio font library** (*decided*): upload `.ttf`/`.otf`. The font's OS/2 `fsType` is read, and a font that forbids embedding is refused with the reason (a "preview & print" font is allowed for print only). Fonts are kept in the Studio vault and synced to members' computers, so a hired formatter has the same fonts. They are embedded in EPUB and PDF and named in DOCX.
@@ -131,7 +198,7 @@ Edition {
 
 ### Format's page, reshaped
 
-The page keeps its shape: steps on the left in finishing order, the preview on the right, Save at the top and the preview following unsaved settings. The steps become:
+**Format as…** sits at the top of the page beside Save (see *Easy by default*). The page keeps its shape: steps on the left in finishing order, the preview on the right, Save at the top and the preview following unsaved settings. The steps become:
 
 1. **Manuscript & cover**: unchanged, plus the per-chapter overrides in the chapter list and an **Elements** summary ("12 stat boxes, 3 images, 1 part page"), with any unresolved image or alt text shown as a problem.
 2. **Front matter** and 3. **Back matter**: unchanged, plus per-store URLs on titles.
@@ -188,15 +255,16 @@ Each step ships on its own, behind no flag, with its own exit test (automated wh
 | Step | Contents | Exit test |
 |---|---|---|
 | **F1. Editions, sets plumbing, permissions** | The `editions` model and the migration of existing settings, the design-set store and layer (holding today's style settings only), the Design and Editions steps with today's controls, the preview's edition picker, `format.*` and `design.manage`, the Formatter role, `edition(id)` completion rule, and incremental per-chapter EPUB preview | An existing Book opens with its outputs as editions and exports byte-identical files. A Series shares a design set across two Books. A guest with Formatter changes the design but cannot save the manuscript. The 400k-word EPUB preview updates in under 300 ms |
+| **F1.5. Profiles, easy defaults, Format over MCP** | Format profiles and edition templates, the Series default profile and new Books taking it, starter profiles, the **Format as…** picker, fix actions on every problem Format shows at this point, the *More* folding, the `format` MCP module with all seven tools, headless export (`--format-export`) and its routing to a running app, and the *Format the book* queue job | **By hand:** a new Book added to a Series with a default profile reaches a valid EPUB and paperback PDF in three clicks or fewer (open Format, Export, confirm the title readback) with nothing typed. **Over MCP:** with the app closed, one `format_export` call ("EPUB and paperback, LitRPG profile") on a fresh Book returns *made* for both, with the same bytes the Format page makes. An unknown profile name is refused with the candidates, and an IngramSpark request returns *not made* with the in-app wording. `format_undo` restores the earlier settings |
 | **F2. Manuscript elements** | Fence and GFM syntax, parser block kinds, Write node views and the Insert menu, Reader and mobile fallbacks, rendering in EPUB, print and DOCX with a default style, `art:` images with approved-version resolution, footnotes (EPUB popups, print and DOCX), part pages, chapter subtitles and epigraphs, and page break, space and no-indent | A fixture manuscript with every element round-trips through Write unchanged, renders in all three outputs and passes EPUBCheck (F7 adds the check, so run it by hand here). A missing alt text or an unapproved image is flagged on the Manuscript step |
 | **F3. Design** | Curated heading designs and their controls, the ornament library, first-paragraph options, element styles, starter design sets, the Studio font library with upload, `fsType` check and sync, and the grown bundled fonts | A Book switched between the starter sets changes in the preview and both outputs. An uploaded font that forbids embedding is refused with the reason. A member on another computer exports with the uploaded font |
 | **F4. Print** | Chunked Paged.js layout per chapter in background windows with stitched folios, the live spreads preview, problem-page detection, anchored print tweaks with stale detection, per-chapter overrides, images in print with bleed, colour and B&W handling, and hyphenation | The 400k-word fixture's print preview shows the first spreads within 2 s and finishes in the background. The PDF finishes in under 60 s and matches the preview page for page. A tweak fixes a widow, survives an unrelated edit and goes stale when its paragraph changes |
 | **F5. Editions out** | KDP hardcover, large print, per-store EPUBs with per-store URLs from Market and Launch, the KDP-tuned EPUB, EPUB accessibility metadata, and device and theme preview frames | One Book exports Kindle, Wide, Paperback, Hardcover and Large print editions in one run. The Kindle EPUB carries no other store's links. The IngramSpark notice shows on the Editions and Export steps |
 | **F6. Box sets** | A box set as a Book of linked Books, its contents, matter, numbering and design options, and the omnibus becoming a box set | A three-book box set updates when book 2's manuscript changes, with correct nested contents and run-on folios |
 | **F7. Validation and the cover link** | Bundled EPUBCheck, print preflight and store rule packs as Preflight packs and on Format's Export step, the Studio `edition` record (schema upgrade), the Cover Designer reading it, and the stale-cover flag | Preflight lists EPUBCheck errors for a broken EPUB. Changing the trim makes the cover stale, in Cover & Art and in Preflight |
-| **F8. The assistant** | Pre-format cleanup, format review and store copy, through the queue as notes and proposals | A plain-text LitRPG manuscript gets cleanup notes. Accepting them produces the fences, and the format review flags a seeded widow |
+| **F8. The assistant** | Pre-format cleanup, format review and store copy, through the queue as notes and proposals, built on the F1.5 tools (the review reads `format_status` and `format_preview`) | A plain-text LitRPG manuscript gets cleanup notes. Accepting them produces the fences, and the format review flags a seeded widow |
 
-The order runs foundations first, then what customers see most (elements, design, print), then breadth (editions, box sets), then safety nets and the assistant. F5 to F7 can run in parallel once F4 is in.
+F1.5 comes straight after F1 so both ways in work from the start. Each later step adds its features to the page, to profiles and to the MCP tools together: every new setting is reachable from `format_set`, and every new problem carries its fix action. A step isn't done until both are true. The order runs foundations first, then what customers see most (elements, design, print), then breadth (editions, box sets), then safety nets and the assistant. F5 to F7 can run in parallel once F4 is in.
 
 ## Technical decisions
 
@@ -219,6 +287,12 @@ These were open risks in the first draft. Each is now decided (*decided*), so no
   - The node: Milkdown gets a single `fence` node whose content is `block+`, so its contents stay editable and alignment can wrap a box. A node view per name draws the box, bubbles, letter or image card. Unknown names draw as a plain labelled block.
   - Footnotes: these use the footnote nodes in Crepe's GFM preset, with a node view for the popover.
   - Round trip: serialising back to Markdown writes the exact fence spelling, and a round-trip test runs every fixture through the editor unchanged (the F2 exit test).
+- **Headless export for MCP: the Cadrel app's own binary, not a separate renderer.**
+  - How it runs: `--format-export <request.json>` starts Cadrel's main process with no window, loads Write's export module, runs `runExport` and writes the result JSON next to the request.
+  - Why not Chromium or Playwright in the MCP server: that would add a second browser engine whose layout could differ from the app's.
+  - Finding the app: the MCP server knows where Cadrel is installed from the active-Studio file, which gains the app's path.
+  - When Cadrel is already running: the request goes to the running app over a local channel (a named pipe or socket that only this user can open), so only one layout runs at a time.
+  - Where it's tested: in CI on all three platforms, as part of F1.5's exit test.
 - **Kindle rendering: a Kindle-safe stylesheet on the KDP edition always.** It has no flex or grid layout and no background images. Bubbles become indented, labelled paragraphs with a left border, and boxes become bordered tables. Wide editions keep the full styling. Kindle Previewer is not bundled, and checking it by hand is part of the F5 manual walk-through.
 
 ## Out of scope
