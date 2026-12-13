@@ -70,6 +70,7 @@ export const ASSISTANT_SKILLS: Record<string, AssistantSkill> = {
   'copy-edit': S('copy-edit', 'Copy edit', 'Spelling, grammar, punctuation and consistency, left as suggested corrections on the manuscript in Write.', [MANUSCRIPT], [], 'cadrel-copy-edit', { need: 'required', pass: 'copy' }),
   'continuity-check': S('continuity-check', 'Continuity check', 'Checks the manuscript against the series bible and itself (names, dates, places, who knows what) and leaves a note at each slip.', [MANUSCRIPT, 'Outline.md'], [], 'cadrel-timeline-tracker', { need: 'allowed' }),
   'format-for-kdp': S('format-for-kdp', 'Format for KDP', 'Checks the manuscript is ready to format (headings, scene breaks, stray marks) and leaves a note at each thing to fix.', [MANUSCRIPT], [], 'format-for-kdp', { need: 'allowed', pass: 'proof' }),
+  'format-book': S('format-book', 'Format the book', 'Formats the Book with the profile the task names (else its Series’ default) and makes its files with the format tools (format_export), then proposes a summary: each file made and anything that needs the author. It never changes the manuscript text.', [], [], 'none'),
   'preflight-review': S('preflight-review', 'Preflight review', 'Reads the manuscript, blurb and keywords as a last check before upload and lists what still needs doing.', [MANUSCRIPT, 'Marketing/Blurb.md', 'Marketing/Keywords.md'], ['Assistant/Preflight review.md'], 'preflight-review'),
   general: S('general', 'Any task', 'Does what the task’s description asks, and proposes its result as a note.', ['Outline.md', 'Premise.md'], [], 'none')
 };
@@ -87,7 +88,7 @@ export const TEMPLATE_SKILLS: Record<string, string> = {
   'b.line': 'line-edit',
   'b.copy': 'copy-edit',
   'b.continuity': 'continuity-check',
-  'b.print': 'format-for-kdp',
+  'b.print': 'format-book',
   'b.epub': 'preflight-review'
 };
 /** What the plan dialog gives the assistant when asked to: a Book's blurb, keywords and first edit pass. */

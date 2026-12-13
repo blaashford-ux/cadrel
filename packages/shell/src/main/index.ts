@@ -11,7 +11,8 @@ import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
 import { fileFromArgv } from '@cadrel/write/electron/launch';
-import { runHeadlessRequest, servePdf, socketPathFor } from '@cadrel/write/electron/export/pdfBridge';
+import { runFormatExport } from '@cadrel/write/electron/export/headless';
+import { servePdf, socketPathFor } from '@cadrel/write/electron/export/pdfBridge';
 import { buildPrintPreview } from '@cadrel/write/electron/export/pdf';
 import { makeExportDeps, pdfResources, setAssetsDir } from '@cadrel/write/electron/export/deps';
 import { createMarketModule, type MarketModule } from '@cadrel/market-desktop/src/main/module.js';
@@ -1931,8 +1932,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     if (exportReqArg) {
       app.dock?.hide();
       setAssetsDir(path.join(here, 'assets'));
-      const deps = makeExportDeps();
-      await runHeadlessRequest(exportReqArg, { pdf: (book, say) => deps.buildPdf(book, say), preview: (book, pages) => buildPrintPreview(book, pdfResources(), pages) });
+      await runFormatExport(exportReqArg, pdfResources());
       app.exit(0);
       return;
     }

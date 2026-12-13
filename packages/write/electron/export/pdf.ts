@@ -194,10 +194,13 @@ export async function buildPrintPreview(book: BookBuild, resources: PdfResources
       const rect: { x: number; y: number; width: number; height: number } = await win.webContents.executeJavaScript(
         `(() => { const el = document.querySelectorAll('.pagedjs_page')[${n - 1}]; el.scrollIntoView({ block: 'start' }); const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.ceil(r.width), height: Math.ceil(r.height) }; })()`
       );
-      await new Promise((r) => setTimeout(r, 100));
-      win.setContentSize(Math.max(1000, rect.x + rect.width + 20), Math.max(1400, rect.y + rect.height + 20));
-      const img = await win.webContents.capturePage(rect);
-      images.push(new Uint8Array(img.toPNG()));
+      await new Promise((r) => setTimeout(r, 150));
+      // the whole viewport, then the page cut out of it (a rectangle outside what has painted is an error in offscreen mode)
+      const shot = await win.webContents.capturePage();
+      const size = shot.getSize();
+      const f = size.width / 1000; // the picture may be scaled against the window's CSS pixels
+      const cut = shot.crop({ x: Math.max(0, Math.round(rect.x * f)), y: Math.max(0, Math.round(rect.y * f)), width: Math.max(1, Math.min(size.width, Math.round(rect.width * f))), height: Math.max(1, Math.min(size.height, Math.round(rect.height * f))) });
+      images.push(new Uint8Array(cut.toPNG()));
     }
     return { images, pages };
   } finally {
