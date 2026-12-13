@@ -33,6 +33,8 @@ export interface BundledFont {
 const BOTH: readonly FontRole[] = ['heading', 'body'];
 const HEAD: readonly FontRole[] = ['heading'];
 const BODY: readonly FontRole[] = ['body'];
+/** Not offered for the book's own text: picked for letters, system boxes, text messages and similar elements. */
+const NONE: readonly FontRole[] = [];
 
 export const BUNDLED_FONTS: readonly BundledFont[] = [
   { family: 'EB Garamond', slug: 'eb-garamond', note: 'A faithful Garamond revival: classic, elegant, slightly light. The default.', roles: BODY },
@@ -49,7 +51,14 @@ export const BUNDLED_FONTS: readonly BundledFont[] = [
   { family: 'Playfair Display', slug: 'playfair-display', note: 'High-contrast display serif: dramatic headings.', roles: HEAD, files: 'variable' },
   { family: 'Marcellus', slug: 'marcellus', note: 'A flared Roman-inscription face: classical headings (one weight).', roles: HEAD, files: 'regular' },
   { family: 'Fraunces', slug: 'fraunces', note: 'A soft, old-style display serif with character.', roles: HEAD },
-  { family: 'Bodoni Moda', slug: 'bodoni-moda', note: 'A fashion-magazine Bodoni: very high contrast.', roles: HEAD }
+  { family: 'Bodoni Moda', slug: 'bodoni-moda', note: 'A fashion-magazine Bodoni: very high contrast.', roles: HEAD },
+  { family: 'Cinzel', slug: 'cinzel', note: 'Roman-inscription capitals: epic and sword-and-sorcery headings (one weight).', roles: HEAD, files: 'regular', kind: 'display' },
+  { family: 'Bebas Neue', slug: 'bebas-neue', note: 'Tall, tight, all-capitals display face: thrillers and pulp covers and headings (one weight).', roles: HEAD, files: 'regular', kind: 'display' },
+  { family: 'Inter', slug: 'inter', note: 'A neutral screen sans: text messages, status windows and clean body text.', roles: BOTH, kind: 'sans' },
+  { family: 'Open Sans', slug: 'open-sans', note: 'A friendly, open sans: easy for text-message bubbles and notices.', roles: BOTH, kind: 'sans' },
+  { family: 'JetBrains Mono', slug: 'jetbrains-mono', note: 'A crisp monospace with clear letters: game windows, stat sheets and system boxes.', roles: NONE, kind: 'mono' },
+  { family: 'Courier Prime', slug: 'courier-prime', note: 'A typewriter monospace: letters, reports and old-style terminals.', roles: NONE, kind: 'mono' },
+  { family: 'Caveat', slug: 'caveat', note: 'A quick handwriting: notes, diaries and scrawled messages (one weight).', roles: NONE, files: 'regular', kind: 'hand' }
 ];
 
 /** The Studio font library's families, set by whoever is about to export (the app, the AI server). Looked up after the shipped fonts. */

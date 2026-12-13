@@ -104,7 +104,8 @@ async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: 
 /** Parsed chapters of each book being previewed, so a keystroke re-parses only the chapter it changed. */
 const previewCaches = new Map<string, ParseCache>();
 
-export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now'>, details: BookDetails): Promise<PreviewResult> {
+export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts'>, details: BookDetails): Promise<PreviewResult> {
+  setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title.');
   if (!details.author.trim()) errors.push('The book needs an author or pen name.');

@@ -395,19 +395,33 @@ describe.skipIf(!haveEnv)('book elements in the real print layout', () => {
 });
 
 describe.skipIf(!haveEnv)('design sets in the real print layout', () => {
-  it('each starter set lays out and its heading design shows', async () => {
+  it('each starter set lays out, shows its heading design, and prints in its own fonts', async () => {
     const { STARTER_DESIGNS } = await import('../../src/shared/formatProfiles');
     const { applyDesign } = await import('../../src/shared/designSets');
     const dir = process.env.DESIGN_PDF_DIR;
+    const png = Buffer.from(PNG_BASE64, 'base64');
+    const index = { assets: { 'map-1': { versions: [{ n: 1, file: 'a.png', approved: true }] }, 'portrait-1': { versions: [{ n: 1, file: 'a.png', approved: true }] } } };
+    const md = ELEMENTS_MD + '\n# Chapter 3: More\n\n' + Array.from({ length: 12 }, (_, i) => `Filler paragraph ${i} with words to run on and fill the page properly.`).join('\n\n') + '\n';
+    const expected: Record<string, RegExp[]> = {
+      'starter-classic': [/EBGaramond/i],
+      'starter-pulp': [/Cinzel/i, /LibreBaskerville/i],
+      'starter-litrpg': [/JetBrainsMono/i, /Inter/i, /SourceSerif/i],
+      'starter-romance': [/Caveat/i, /Playfair/i, /Alegreya/i]
+    };
+    const seen = new Set<string>();
     for (const s of STARTER_DESIGNS) {
-      const r = await render((d) => void Object.assign(d, applyDesign(d, { design: s.id }, STARTER_DESIGNS)), manuscript(3, 6));
-      const first = r.pages.find((p, i) => i > 3 && p.lines.some((l) => /^(chapter|level|CHAPTER)/i.test(l.text)));
+      const r = await render((d) => void Object.assign(d, applyDesign(d, { design: s.id }, STARTER_DESIGNS)), md, { 'a.png': png, '.cadrel/art.json': JSON.stringify(index) });
+      const first = r.pages.find((p, i) => i > 3 && p.lines.some((l) => /^(chapter|level|book)/i.test(l.text)));
       expect(first, s.name).toBeTruthy();
+      const names = (pdfFonts(r.pdf) ?? []).map((f) => f.name.replace(/^[A-Z]{6}\+/, '').replace(/[-_ ]/g, ''));
+      for (const want of expected[s.id]) expect(names.some((n) => want.test(n)), `${s.name} prints in ${want}: ${names.join(', ')}`).toBe(true);
+      expect((pdfFonts(r.pdf) ?? []).every((f) => f.embedded), `${s.name}: every font embedded`).toBe(true);
+      seen.add(names.sort().join('|'));
       if (dir) writeFileSync(path.join(dir, `${s.id}.pdf`), r.pdf);
     }
-  }, 300_000);
+    expect(seen.size, 'the four sets print in four different font sets').toBe(4);
+  }, 400_000);
 });
-
 
 describe.skipIf(!haveEnv)('an uploaded font in the real print layout', () => {
   it('is embedded in the PDF, for a print-only licence as well', async () => {
