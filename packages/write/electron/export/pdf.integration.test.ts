@@ -383,4 +383,12 @@ describe.skipIf(!haveEnv)('book elements in the real print layout', () => {
     expect((partPage + 1) % 2).toBe(1);
     if (process.env.ELEMENTS_PDF) writeFileSync(process.env.ELEMENTS_PDF, r.pdf);
   }, 240_000);
+
+  it('splits a stat sheet taller than a page without losing a row', async () => {
+    const rows = Array.from({ length: 70 }, (_, i) => `Skill ${i}: ${i}`).join('\n');
+    const r = await render(() => undefined, `# Chapter 1: Long\n\nIntro.\n\n::: stats Big Sheet\n${rows}\n:::\n\nAfter.\n`);
+    const all = r.pages.map((p) => p.lines.map((l) => l.text).join(' '));
+    expect(all.filter((t) => /Skill \d+ \d+/.test(t)).length).toBeGreaterThanOrEqual(2);
+    for (const i of [0, 35, 69]) expect(all.some((t) => t.includes(`Skill ${i} ${i}`))).toBe(true);
+  }, 240_000);
 });

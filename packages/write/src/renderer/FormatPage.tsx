@@ -3,6 +3,7 @@
  * setting are edited on the left, in the order a book is put together; the right shows the EPUB as it will be, page by page, with its
  * Contents, and follows each change. The EPUB, print PDF and DOCX are made from the last step.
  */
+import { describeElements, summarizeElements, type ElementSummary } from '../shared/fences';
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -345,10 +346,14 @@ function BookFormat({
 
 function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, saveManuscript, coverSrc }: { file: string; rel: string; details: BookDetails; edit(fn: (d: BookDetails) => void): void; chapterLevel: number; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; coverSrc: string | null }) {
   const [chapters, setChapters] = useState<{ title: string; words: number }[] | null>(null);
+  const [elements, setElements] = useState<ElementSummary | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     const api = window.cadrelWrite;
+    (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
+      .then((text) => live && setElements(summarizeElements(text)))
+      .catch(() => undefined);
     (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
       .then((text) => live && setChapters(splitChapters(text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) }))))
       .catch((e) => live && setReadError(clean(e)));
@@ -368,6 +373,13 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
         <p>
           <code className="path">{rel}</code>
         </p>
+        {elements && describeElements(elements).length > 0 && (
+          <p className="elements-summary">
+            <strong>Book elements:</strong> {describeElements(elements).join(', ')}.
+            {elements.noAlt > 0 && <span className="warn-text"> {elements.noAlt === 1 ? '1 picture has' : `${elements.noAlt} pictures have`} no alt text: open the manuscript and describe {elements.noAlt === 1 ? 'it' : 'them'} in the square brackets.</span>}
+            {elements.art > 0 && <span> Pictures from Art print their approved version.</span>}
+          </p>
+        )}
         {manuscriptDirty && (
           <div className="banner warn">
             The manuscript has unsaved edits; the book is made from the saved file.{' '}

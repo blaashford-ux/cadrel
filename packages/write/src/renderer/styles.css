@@ -931,3 +931,14 @@ button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var
 .profile-card[aria-pressed="true"] { border-color: var(--accent, #6b5bd6); box-shadow: 0 0 0 1px var(--accent, #6b5bd6); }
 .profile-thumb { width: 90px; height: 120px; overflow: hidden; background: #fffdf8; border-radius: 3px; display: block; }
 .profile-manage { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+
+/* book elements (::: stats, ::: verse …) in the formatted editor: a labelled box whose text is edited as written */
+.editor .md-fence { position: relative; margin: 1.1em 0 0.6em; padding: 0.5em 0.75em; border: 1px solid var(--faint); border-radius: 6px; background: color-mix(in srgb, var(--faint) 12%, transparent); white-space: pre-wrap; font-size: 0.95em; line-height: 1.45; }
+.editor .md-fence::before { content: attr(data-label); position: absolute; left: 8px; top: -0.8em; padding: 0 6px; font: 600 10.5px/1.4 system-ui, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--bg, #fff); pointer-events: none; }
+.editor .md-fence-stats, .editor .md-fence-texts, .editor .md-fence-system, .editor .md-fence-notice { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.88em; }
+.editor .md-fence-notice { border-style: double; border-width: 3px; }
+.editor .md-fence-letter, .editor .md-fence-epigraph { font-style: italic; border-left-width: 3px; }
+.editor .md-fence-handwritten { border-style: dashed; }
+.editor .md-fence-part { text-align: center; font-weight: 600; }
+.editor .md-fence-void, .editor .md-fence-space, .editor .md-fence-page-break { margin: 0.9em 0; padding: 0.15em 0; border: 0; border-top: 1px dashed var(--faint); text-align: center; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.editor .md-fence-void::before { content: attr(data-label); }

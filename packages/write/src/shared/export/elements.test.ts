@@ -10,7 +10,7 @@ import { buildPrintHtml } from './printHtml';
 import { ELEMENTS_MD, fixturePort } from './testing/elementsFixture';
 import { epubcheckAvailable, runEpubcheck } from './testing/epubcheck';
 import { stripFences } from '../align';
-import { segmentFences } from '../fences';
+import { describeElements, segmentFences, summarizeElements } from '../fences';
 
 const details = () => defaultBookDetails({ title: 'Elements', author: 'Me', year: 2031 });
 async function build(port = fixturePort()) {
@@ -26,6 +26,20 @@ describe('fence grammar', () => {
     const segs = segmentFences('::: center\n::: verse\na\n:::\n:::\n::: page-break\n::: wobble\nx\n:::\n');
     expect(segs.filter((s) => s.kind === 'element').map((s) => s.kind === 'element' && [s.name, s.align])).toEqual([['verse', 'center'], ['page-break', null]]);
     expect(stripFences('::: stats T\nA: 1\n:::\n')).toBe('A: 1\n');
+  });
+});
+
+describe('element summary', () => {
+  it('counts what the manuscript holds and the pictures that need alt text', () => {
+    const t = summarizeElements(ELEMENTS_MD + '\n![](art:z)\n');
+    expect(t.counts.stats).toBe(1);
+    expect(t.counts.part).toBe(1);
+    expect(t.pictures).toBe(3);
+    expect(t.noAlt).toBe(1);
+    expect(t.art).toBe(3);
+    expect(t.footnotes).toBe(1);
+    expect(describeElements(t)).toEqual(expect.arrayContaining(['1 stat sheet', '1 part page', '3 pictures', '1 footnote']));
+    expect(describeElements(summarizeElements('Just text.'))).toEqual([]);
   });
 });
 

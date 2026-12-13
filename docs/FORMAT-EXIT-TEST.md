@@ -54,3 +54,20 @@ Each step of docs/FORMAT-PLAN.md has automated tests and a short manual walk-thr
 7. Give a *Format the book* task to the Assistant on a Book: it lands in *In review* with the files listed; the *Print PDF* task closes when the PDF exists.
 
 **Known limits at F1.5**: several editions of one *print* kind (a 5 × 8 and a 6 × 9 paperback together) make only the first per run until F4; ebook and Word editions of one kind share one file until their layouts differ (F5). The print preview in the Format page still shows the ebook until F4. The assistant's *Format the book* skill runs on the AI app's own session: it needs the AI Kit connected and the format tools available (Cadrel passes them to the server).
+
+## F2. Book elements (fences, footnotes, pictures)
+
+Fixture: `packages/write/src/shared/export/testing/elementsFixture.ts` holds one manuscript with every element: subtitle, epigraph, footnote, no-indent, stat sheet (two sections), system message, notification, text messages, letter, handwritten note, verse (also inside an alignment fence), a full-page Art picture, an inline picture, extra space, a page break and a part page.
+
+Automated (all run in CI):
+- `src/shared/export/elements.test.ts`: the grammar; the fixture parses to every block kind; EPUB, print HTML and Word contain each element; `verifyEpub` is clean; **EPUBCheck** (the real validator, via `pip install epubcheck`) reports no errors or warnings on the fixture.
+- `src/renderer/fencePlugin.test.ts`: the fixture goes through the real Milkdown editor and comes out as the same book (same blocks, same warnings), and saving twice gives the same text. A `---` line in a stat sheet is not turned into a heading.
+- `electron/export/pdf.integration.test.ts` ("book elements in the real print layout"): real Electron + Paged.js lays out the fixture. The stat sheet, the footnote at the page foot and the part page are in the PDF, the part page is on a recto and has no folio. Set `ELEMENTS_PDF=/some/file.pdf` to keep the PDF and look at it.
+
+By hand (not automated):
+1. Open a chapter in Write and use **Insert…** (or `/` then "Book elements"). Each element appears as a labelled box; type in it, save, reopen: the text is as typed.
+2. Format → Manuscript & cover shows "Book elements: 1 stat sheet, …"; remove an image's alt text and the step says so; export shows the problem with a **Review the pictures** / **Add the alt text** button.
+3. Export all three outputs. Open the EPUB in a reader that supports pop-up footnotes (Apple Books, Kindle Previewer) and tap a note; open the .docx in Word and check the stat table, the shaded boxes, the Word footnote and that the part page has no page number.
+4. A stat sheet taller than a page runs over onto the next page without losing a row (tested). The plan also asked for a "continued" mark on the second piece; I tried two ways (a repeated title row, a marker on the split piece) and Paged.js did not apply either, so the mark is **not** built.
+
+Known limits: how `art:` ids map to files is the project's `.cadrel/art.json` index (version → file, `approved`); nothing in the app writes that file yet, so until Art's sync does, pictures from Art resolve only when the index is present. A plain path inside the Write folder always works. Elements are edited as their written text in a styled box (not a custom per-element widget). Text-message sides default to "first speaker left, others right"; Format choosing the names comes with the design sets (F3).

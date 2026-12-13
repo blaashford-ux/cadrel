@@ -90,7 +90,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         break;
       case 'stats':
         out.push(
-          `<table class="stats">${b.title ? `<caption>${esc(b.title)}</caption>` : ''}${b.sections
+          `<table class="stats">${b.title ? (medium === 'print' ? `<thead><tr><th class="stats-title" colspan="2">${esc(b.title)}</th></tr></thead>` : `<caption>${esc(b.title)}</caption>`) : ''}${b.sections
             .map(
               (sec) =>
                 `<tbody>${sec

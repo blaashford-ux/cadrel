@@ -1,3 +1,5 @@
+import { INSERTABLE } from './fencePlugin';
+import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten';
 import { upgradeAnchor } from '../shared/review/anchorV2';
@@ -1485,6 +1487,24 @@ export function App() {
                           </button>
                         ))}
                       </span>
+                    )}
+                    {!paneLocked && !zone && tab.mode === 'visual' && caps.windowChrome && navs.current.get(tab.id)?.format && (
+                      <select
+                        aria-label="Insert a book element"
+                        title="Insert a stat sheet, message, letter, verse, picture, part page, page break…"
+                        value=""
+                        onChange={(e) => {
+                          const name = e.target.value as ElementName;
+                          if (name) navs.current.get(tab.id)?.format?.insertElement(name);
+                        }}
+                      >
+                        <option value="">Insert…</option>
+                        {INSERTABLE.map((el) => (
+                          <option key={el.name} value={el.name} title={el.hint}>
+                            {el.label}
+                          </option>
+                        ))}
+                      </select>
                     )}
                     {rwLink && !noEdit && !zone && (
                       <button

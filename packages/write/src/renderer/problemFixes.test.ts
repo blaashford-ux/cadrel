@@ -4,6 +4,8 @@ import { fixFor } from './problemFixes';
 
 describe('fixes for the problems Format shows', () => {
   it('points each known problem at the step that holds it', () => {
+    expect(fixFor('“Chapter 1”: the image “art:x” has no alt text')).toMatchObject({ step: 'book' });
+    expect(fixFor('“A”: the picture “art:y” is not approved in Art; version 2 (the latest) was used.')).toMatchObject({ step: 'book' });
     expect(fixFor('The book needs a title (Book Details → Title page).')).toMatchObject({ step: 'front' });
     expect(fixFor('Choose at least one output (Editions).')).toMatchObject({ step: 'editions' });
     expect(fixFor('There are no chapters to export. Every chapter needs a Heading 1 (a line starting with “# ”).')).toMatchObject({ step: 'book' });

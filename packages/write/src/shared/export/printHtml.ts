@@ -130,8 +130,8 @@ table.stats th { text-align: left; font-weight: 700; padding: 0.12em 0.8em 0.12e
 table.stats td { text-align: right; padding: 0.12em 0.6em 0.12em 0.8em; }
 table.stats td.plain { text-align: center; font-style: italic; }
 table.stats tbody + tbody { border-top: 0.75pt solid #000; }
-/* a sheet too tall for the page splits; each piece after the first says so */
-table.stats[data-split-from] caption::after { content: " (continued)"; font-weight: 400; text-transform: none; letter-spacing: 0; }
+/* a sheet too tall for one page runs over onto the next (there is no "continued" mark: Paged.js does not repeat the title row) */
+table.stats th.stats-title { text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; background: #e6e6e6; border-bottom: 1.5pt solid #000; }
 aside.box { border: 1pt solid #000; margin: 1.2em 1.2em; padding: 0.5em 0.9em; font-family: "Courier New", monospace; break-inside: avoid; }
 aside.box.notice { border: 3pt double #000; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: "Courier New", monospace; font-size: 0.92em; }
