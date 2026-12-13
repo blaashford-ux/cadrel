@@ -1,5 +1,5 @@
 import { formatChapterHeading, type ChapterHeading } from './headings';
-import { applySmartQuotes, parseManuscript, type Block } from './manuscript';
+import { applySmartQuotes, parseManuscript, type Block, type ParseCache } from './manuscript';
 import { buildBackMatter, buildFrontMatter, type AuthorLinks, type MatterPage } from './matter';
 import type { BookDetails, ExportSettings } from './model';
 import { countWords } from '../words';
@@ -55,13 +55,13 @@ export interface AssembleResult {
 export function assembleBook(
   source: string,
   details: BookDetails,
-  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null } = {}
+  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
 ): AssembleResult {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title (Book Details → Title page).');
   if (!details.author.trim()) errors.push('The book needs an author or pen name (Book Details → Title page).');
 
-  const parsed = parseManuscript(source, env.chapterLevel);
+  const parsed = parseManuscript(source, env.chapterLevel, env.cache);
   const warnings = [...parsed.warnings];
   const s = details.export;
 

@@ -11,6 +11,7 @@ import { omnibusBooks, planExport, planOmnibus, previewExport, runExport, runOmn
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
 import { DesignStore } from './designSets';
+import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
 import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
 import { MatterStore } from './matterSets';
@@ -104,6 +105,11 @@ export interface WriteHost {
    * When set, Write needs no first-run setup, and the folder is created if it is missing.
    */
   defaultRoot?: () => string;
+  /**
+   * When set, the host says whether the person may do something in the Studio (a capability such as `format.edit`). Write asks before changing
+   * a book's format settings, editions or design sets and before exporting. Without it (Write on its own) everything is allowed.
+   */
+  can?: (capability: string) => Promise<boolean>;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
@@ -440,6 +446,8 @@ function registerIpc(): void {
   /** `ipcMain.handle` that also nudges Google Drive sync after the handlers that change the user's files. */
   const handle = (channel: string, listener: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) =>
     ipcMain.handle(channel, async (e, ...args) => {
+      const need = FORMAT_CHANNEL_CAPS[channel];
+      if (need && host.can && !(await anyCapability(need, host.can))) throw new Error(refusalFor(channel));
       const result = await listener(e, ...args);
       if (SYNC_TRIGGERS.has(channel)) touched();
       return result;
@@ -603,19 +611,24 @@ function registerIpc(): void {
     await writeDesignLink(file, link, await defaultsFor(file, undefined, link), { clear: DESIGN_PATHS, keep: !target && copy === true && was ? was.overrides : undefined });
     return link;
   });
+  handle('format:caps', async () => {
+    const can = host.can ?? (async () => true);
+    const any = (caps: readonly string[]) => anyCapability(caps, can);
+    return { edit: await any(FORMAT_CHANNEL_CAPS['export:saveDetails']), export: await any(FORMAT_CHANNEL_CAPS['export:run']), design: await any(FORMAT_CHANNEL_CAPS['design:save']) };
+  });
   handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {
     const dir = inBooks(project);
     const meta = await projects.readMeta(dir);
     if (!meta) return [];
-    const out: { file: string; rel: string; title: string; matter: MatterLink }[] = [];
+    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink }[] = [];
     for (const rel of meta.manuscripts) {
       if (!rel || rel.startsWith('/') || rel.split('/').some((x) => x === '' || x === '.' || x === '..') || !isMarkdown(rel)) continue;
       const file = path.join(dir, ...rel.split('/'));
       if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
       const loaded = await loadDetails(file, await defaultsFor(file));
-      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter });
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design });
     }
     return out;
   });

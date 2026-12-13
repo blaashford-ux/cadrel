@@ -265,6 +265,7 @@ export interface MatterBook {
   rel: string;
   title: string;
   matter: import('./matterSets').MatterLink;
+  design?: import('./designSets').DesignLink;
 }
 
 /** Export for KDP (EPUB, print PDF, DOCX) and the book details it needs. Desktop only. */
@@ -370,6 +371,8 @@ export interface DesktopApi {
   deleteDesignSet?(id: string): Promise<void>;
   /** Points a book at a design set (id) or back at its own look (null; `copy` keeps the set's look as the book's own). */
   linkDesign?(file: string, id: string | null, copy?: boolean): Promise<import('./designSets').DesignLink>;
+  /** What the person may do with a book's format: change it, export, manage design sets. */
+  formatCaps?(): Promise<{ edit: boolean; export: boolean; design: boolean }>;
   /** Saves a book's editions. */
   saveEditions?(file: string, editions: import('./export/editions').Edition[]): Promise<import('./export/editions').Edition[]>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */

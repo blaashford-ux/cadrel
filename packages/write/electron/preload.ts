@@ -84,6 +84,7 @@ const api: WriteApi = {
   saveDesignSet: (input) => ipcRenderer.invoke('design:save', input),
   deleteDesignSet: (id) => ipcRenderer.invoke('design:delete', id),
   linkDesign: (file, id, copy) => ipcRenderer.invoke('design:link', file, id, copy === true),
+  formatCaps: () => ipcRenderer.invoke('format:caps'),
   saveEditions: (file, editions) => ipcRenderer.invoke('editions:save', file, editions),
   matterBooks: (project) => ipcRenderer.invoke('matter:books', project),
   linkMatter: (file, kind, id, copy) => ipcRenderer.invoke('matter:link', file, kind, id, copy === true),

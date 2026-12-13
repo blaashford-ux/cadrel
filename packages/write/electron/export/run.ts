@@ -1,5 +1,6 @@
 import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult } from '../../src/shared/api';
 import { assembleBook, type BookBuild } from '../../src/shared/export/assemble';
+import type { ParseCache } from '../../src/shared/export/manuscript';
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { buildDocx } from '../../src/shared/export/docx';
 import { buildEpub, verifyEpub, type EpubCover, type EpubFamilyFiles, type EpubFonts } from '../../src/shared/export/epub';
@@ -88,12 +89,15 @@ async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: 
  * The EPUB as it would be made from the manuscript on disk and `details` (the form's unsaved settings), for the Format page's
  * preview. Missing title or author are shown as such, and reported, rather than stopping the preview.
  */
+/** Parsed chapters of each book being previewed, so a keystroke re-parses only the chapter it changed. */
+const previewCaches = new Map<string, ParseCache>();
+
 export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now'>, details: BookDetails): Promise<PreviewResult> {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title.');
   if (!details.author.trim()) errors.push('The book needs an author or pen name.');
   const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
-  const assembled = assembleBook(await deps.readText(file), shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null) });
+  const assembled = assembleBook(await deps.readText(file), shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache: previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!) });
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
   const coverPath = details.export.epub.coverImage.trim();

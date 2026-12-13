@@ -161,12 +161,20 @@ function tidyScenes(blocks: Block[], ctx: Ctx): Block[] {
 
 const YAML_FRONT = /^---[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/;
 
-/** Parses a manuscript file into chapters (one per heading of `chapterLevel`, default Heading 1), ready for any output format. */
-export function parseManuscript(source: string, chapterLevel = 1): Manuscript {
+/** Chapters already parsed, by their text, so a change to one chapter does not re-parse the rest. */
+export type ParseCache = Map<string, { chapter: ManuscriptChapter; warnings: string[] }>;
+
+/**
+ * Parses a manuscript file into chapters (one per heading of `chapterLevel`, default Heading 1), ready for any output format.
+ * With a `cache`, a chapter whose text is unchanged since the last call is not parsed again (its parsed chapter is returned as the same
+ * object, which also lets smart quotes reuse their work), and chapters no longer in the book are dropped from the cache.
+ */
+export function parseManuscript(source: string, chapterLevel = 1, cache?: ParseCache): Manuscript {
   const doc = splitChapters(source, chapterLevel);
   const level = doc.level;
   const chapters: ManuscriptChapter[] = [];
   const warnings: string[] = [];
+  const seen = new Set<string>();
 
   for (const c of doc.chapters) {
     if (c.isPreamble) {
@@ -174,21 +182,29 @@ export function parseManuscript(source: string, chapterLevel = 1): Manuscript {
       if (text) warnings.push(`Text before the first Heading ${level} was left out (${countWords(text).toLocaleString()} words).`);
       continue;
     }
-    // each alignment fence is parsed on its own, so its blocks can carry the alignment
-    const parts = splitAligned(c.raw).map((seg) => ({ align: seg.align, nodes: (parser.parse(seg.text) as Root).children }));
-    const all = parts.flatMap((p) => p.nodes.map((node) => ({ node, align: p.align })));
-    const headIdx = all.findIndex((x) => x.node.type === 'heading' && x.node.depth === level);
-    const head = all[headIdx]?.node;
-    const title = head && head.type === 'heading' ? inlinesToPlain(toInlines(head.children, new Ctx(''))) : c.title;
-    const ctx = new Ctx(title || '(untitled)', level);
-    const blocks = tidyScenes(
-      parts.flatMap((p) => withAlign(toBlocks(p.nodes.filter((n) => n !== head), ctx), p.align)),
-      ctx
-    );
-    if (blocks.length === 0) ctx.warn('this chapter is empty');
-    warnings.push(...ctx.warnings);
-    chapters.push({ title: title.trim(), blocks, words: countWords(stripFences(c.raw)) });
+    const key = `${level}\u0000${c.raw}`;
+    seen.add(key);
+    let hit = cache?.get(key);
+    if (!hit) {
+      // each alignment fence is parsed on its own, so its blocks can carry the alignment
+      const parts = splitAligned(c.raw).map((seg) => ({ align: seg.align, nodes: (parser.parse(seg.text) as Root).children }));
+      const all = parts.flatMap((p) => p.nodes.map((node) => ({ node, align: p.align })));
+      const headIdx = all.findIndex((x) => x.node.type === 'heading' && x.node.depth === level);
+      const head = all[headIdx]?.node;
+      const title = head && head.type === 'heading' ? inlinesToPlain(toInlines(head.children, new Ctx(''))) : c.title;
+      const ctx = new Ctx(title || '(untitled)', level);
+      const blocks = tidyScenes(
+        parts.flatMap((p) => withAlign(toBlocks(p.nodes.filter((n) => n !== head), ctx), p.align)),
+        ctx
+      );
+      if (blocks.length === 0) ctx.warn('this chapter is empty');
+      hit = { chapter: { title: title.trim(), blocks, words: countWords(stripFences(c.raw)) }, warnings: ctx.warnings };
+      cache?.set(key, hit);
+    }
+    warnings.push(...hit.warnings);
+    chapters.push(hit.chapter);
   }
+  if (cache) for (const k of [...cache.keys()]) if (!seen.has(k)) cache.delete(k);
   return { chapters, warnings };
 }
 
@@ -249,21 +265,29 @@ function smartenBlocks(blocks: Block[]): Block[] {
   });
 }
 
-/** Returns the manuscript with typographic quotes, unless it already uses them (mode 'auto'). */
+// per parsed chapter (the cache returns the same object while its text is unchanged)
+const hasQuotes = new WeakMap<ManuscriptChapter, boolean>();
+const smartened = new WeakMap<ManuscriptChapter, ManuscriptChapter>();
+
+/** Returns the manuscript with typographic quotes, unless it already uses them (mode 'auto'). Work is remembered per chapter. */
 export function applySmartQuotes(m: Manuscript, mode: SmartQuotes): { manuscript: Manuscript; applied: boolean } {
   if (mode === 'never') return { manuscript: m, applied: false };
   if (mode === 'auto') {
-    const all = m.chapters.map((c) => JSON.stringify(c.blocks) + c.title).join('\n');
-    if (hasTypographicQuotes(all)) return { manuscript: m, applied: false };
+    const typographic = m.chapters.some((c) => {
+      let v = hasQuotes.get(c);
+      if (v === undefined) hasQuotes.set(c, (v = hasTypographicQuotes(JSON.stringify(c.blocks) + c.title)));
+      return v;
+    });
+    if (typographic) return { manuscript: m, applied: false };
   }
   return {
     manuscript: {
       ...m,
-      chapters: m.chapters.map((c) => ({
-        ...c,
-        title: smartenString(c.title),
-        blocks: smartenBlocks(c.blocks)
-      }))
+      chapters: m.chapters.map((c) => {
+        let out = smartened.get(c);
+        if (!out) smartened.set(c, (out = { ...c, title: smartenString(c.title), blocks: smartenBlocks(c.blocks) }));
+        return out;
+      })
     },
     applied: true
   };

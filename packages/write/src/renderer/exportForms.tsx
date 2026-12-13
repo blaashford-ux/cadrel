@@ -30,10 +30,12 @@ export interface OutputsFormProps extends ExportFormProps {
   heading?: string;
   /** The cover is chosen elsewhere on the page. */
   noCover?: boolean;
+  /** No on/off box per output: the Book's editions decide which are made (Format). */
+  noToggle?: boolean;
 }
 
 /** The output checkboxes, each with its own variables. */
-export function OutputsForm({ details, edit, template, only, heading, noCover }: OutputsFormProps) {
+export function OutputsForm({ details, edit, template, only, heading, noCover, noToggle }: OutputsFormProps) {
   const e = details.export;
   const toggleOutput = (k: OutputKind, on: boolean) => edit((d) => void (d.export.outputs[k] = on));
   return (
@@ -41,7 +43,7 @@ export function OutputsForm({ details, edit, template, only, heading, noCover }:
               <h4>{heading ?? 'Outputs'}</h4>
               {KINDS.filter((k) => !only || only.includes(k)).map((k) => (
                 <div key={k} className="output-block">
-                  <Toggle label={OUTPUT_LABELS[k]} path={`export.outputs.${k}`} checked={e.outputs[k]} onChange={(v) => toggleOutput(k, v)} />
+                  {!noToggle && <Toggle label={OUTPUT_LABELS[k]} path={`export.outputs.${k}`} checked={e.outputs[k]} onChange={(v) => toggleOutput(k, v)} />}
                   {e.outputs[k] && k === 'epub' && (
                     <div className="output-panel">
                       <div className="row2">

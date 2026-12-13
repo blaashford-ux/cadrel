@@ -18,19 +18,21 @@ import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { KINDS, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
+import { applyEditions, DesignSetBar, EditionList, EditionPicker, useDesignSets } from './DesignEditions';
+import type { Edition } from '../shared/export/editions';
 import { Toggle } from './formParts';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
-type Step = 'book' | 'front' | 'back' | 'style' | 'print' | 'export';
+type Step = 'book' | 'front' | 'back' | 'design' | 'editions' | 'export';
 const STEPS: { id: Step; label: string; hint: string }[] = [
   { id: 'book', label: 'Manuscript & cover', hint: 'What the book is made from' },
   { id: 'front', label: 'Front matter', hint: 'Title page, copyright, dedication' },
   { id: 'back', label: 'Back matter', hint: 'The pages after the story' },
-  { id: 'style', label: 'Ebook style', hint: 'Headings, fonts, paragraphs' },
-  { id: 'print', label: 'Print & Word', hint: 'Paperback PDF and DOCX' },
+  { id: 'design', label: 'Design', hint: 'The look: headings, fonts, paragraphs' },
+  { id: 'editions', label: 'Editions', hint: 'Kindle, wide, paperback, Word…' },
   { id: 'export', label: 'Export', hint: 'Check and make the files' }
 ];
 
@@ -57,7 +59,7 @@ function focusFor(step: Step, p: EpubPreview | null): string | null {
   if (step === 'book') return first('cover') ?? 'title';
   if (step === 'front') return 'title';
   if (step === 'back') return first('back');
-  if (step === 'style') return first('chapter');
+  if (step === 'design') return first('chapter');
   if (step === 'export') return 'nav';
   return null;
 }
@@ -69,6 +71,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
   // after a save only the sets are read again: the Book's own settings are already as saved, and reading them again would redraw the page
   const [setsVersion, setSetsVersion] = useState(0);
   const sets = useMatterSets(`${version}:${setsVersion}`);
+  const designSets = useDesignSets(`${version}:${setsVersion}`);
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
   const [file, setFile] = useState<string | null>(null);
   useEffect(() => {
@@ -85,6 +88,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
       book={book}
       books={books}
       sets={sets}
+      designSets={designSets}
       version={version}
       onChanged={bump}
       onSaved={refreshSets}
@@ -100,6 +104,7 @@ function BookFormat({
   book,
   books,
   sets,
+  designSets,
   version,
   onChanged,
   onSaved,
@@ -111,6 +116,7 @@ function BookFormat({
   book: ScopeBook;
   books: ScopeBook[];
   sets: ReturnType<typeof useMatterSets>;
+  designSets: ReturnType<typeof useDesignSets>;
   version: number;
   /** Matter links changed: read everything again. */
   onChanged(): void;
@@ -128,8 +134,17 @@ function BookFormat({
   const [step, setStep] = useState<Step>('book');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const anyDirty = dirty || ed.setsDirty;
-  const locked = book.closed;
+  // what the person may do here: format (`format.edit`) and manage design sets (`design.manage`); everything until the Studio says otherwise
+  const [caps, setCaps] = useState({ edit: true, export: true, design: true });
+  useEffect(() => void window.cadrelWrite.formatCaps?.().then(setCaps, () => undefined), []);
+  // editions: the saved list, or one per output until the person changes it
+  const [editionsDraft, setEditionsDraft] = useState<Edition[] | null>(null);
+  useEffect(() => setEditionsDraft(null), [file, version]);
+  const editions = editionsDraft ?? loaded?.editions ?? [];
+  const editionsDirty = editionsDraft !== null && JSON.stringify(editionsDraft) !== JSON.stringify(loaded?.editions ?? []);
+  const [previewEdition, setPreviewEdition] = useState<string | null>(null);
+  const anyDirty = dirty || ed.setsDirty || editionsDirty;
+  const locked = book.closed || !caps.edit;
 
   // ---- the live preview ---------------------------------------------------------------------
   const [preview, setPreview] = useState<{ preview: EpubPreview | null; errors: string[]; warnings: string[] } | null>(null);
@@ -166,7 +181,11 @@ function BookFormat({
   const saveAll = useCallback(async () => {
     if (dirty) await saveLayer();
     await ed.saveSets();
-  }, [dirty, saveLayer, ed]);
+    if (editionsDirty && editionsDraft) {
+      await window.cadrelWrite.saveEditions?.(file, editionsDraft);
+      setEditionsDraft(null);
+    }
+  }, [dirty, saveLayer, ed, editionsDirty, editionsDraft, file]);
   const save = async () => {
     setSaving(true);
     setError(null);
@@ -196,7 +215,7 @@ function BookFormat({
         {picker}
         <span className="spacer" />
         {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
-        <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), onChanged())}>
+        <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), setEditionsDraft(null), onChanged())}>
           Discard
         </button>
         <button type="button" className="primary" disabled={!anyDirty || saving || locked} onClick={() => void save()}>
@@ -204,7 +223,8 @@ function BookFormat({
         </button>
       </header>
       {error && <div className="banner error">{error}</div>}
-      {locked && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
+      {book.closed && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
+      {!book.closed && !caps.edit && <div className="banner info">Your role can look at this Book’s format but not change it.</div>}
       <div className="format-body">
         <aside className="format-panel">
           <nav className="format-steps" role="tablist" aria-label="Format steps">
@@ -236,16 +256,25 @@ function BookFormat({
                     )}
                   </>
                 )}
-                {step === 'style' && (
+                {step === 'design' && (
                   <>
+                    <DesignSetBar file={file} books={books} sets={designSets} linked={designSets.find((x) => x.id === loaded?.design?.design)} current={view} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
                     <TextForm details={view} edit={layer.edit} />
-                    <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook" noCover />
+                    <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook look" noCover noToggle />
                   </>
                 )}
-                {step === 'print' && (
+                {step === 'editions' && (
                   <>
-                    <p className="muted small">The paperback PDF and the Word file use the same text, front and back matter; these are their own page settings. The preview shows the ebook.</p>
-                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word" />
+                    <EditionList
+                      editions={editions}
+                      locked={locked}
+                      onChange={(next) => {
+                        setEditionsDraft(next);
+                        layer.edit((d) => applyEditions(d, next));
+                      }}
+                    />
+                    <p className="muted small">Page settings for the print and Word editions. The preview shows the ebook.</p>
+                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle />
                   </>
                 )}
                 {step === 'export' && (
@@ -268,7 +297,7 @@ function BookFormat({
             )}
           </div>
         </aside>
-        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} />
+        <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
       </div>
     </div>
   );
@@ -384,7 +413,7 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
   useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
 
   const problems = [...previewErrors];
-  if (!KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Ebook style, or Print & Word).');
+  if (!KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
 
   const start = async (saveFirst: boolean) => {
     setAskDirty(false);
@@ -584,7 +613,7 @@ function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview
   return <div ref={host} className="preview-pages" style={{ ['--page-w' as string]: `${width}px` }} />;
 }
 
-function PreviewPane({ result, busy, focus, onJump }: { result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
+function PreviewPane({ result, busy, focus, onJump, extra }: { extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
   const [device, setDevice] = useState<(typeof DEVICES)[number]['id']>('ereader');
   const width = DEVICES.find((d) => d.id === device)!.width;
   const p = result?.preview ?? null;
@@ -594,6 +623,7 @@ function PreviewPane({ result, busy, focus, onJump }: { result: { preview: EpubP
     <section className="format-preview" aria-label="EPUB preview">
       <div className="preview-bar">
         <strong>EPUB preview</strong>
+        {extra}
         {p && (
           <span className="muted small">
             {p.chapters} chapter{p.chapters === 1 ? '' : 's'} · {p.words.toLocaleString()} words

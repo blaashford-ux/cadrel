@@ -7,6 +7,8 @@ import { applyOverrides, LEAF_PATHS, type Overrides } from '../shared/export/lay
 import { defaultBookDetails, type BookDetails } from '../shared/export/model';
 import { applyMatter, linkedOverrides, MATTER_PATHS, matterFrom, type MatterKind, type MatterLink, type MatterSet } from '../shared/matterSets';
 import type { WriteScope } from '../shared/scope';
+import { designFrom, linkedDesign, type DesignLink, type DesignSet, DESIGN_PATHS } from '../shared/designSets';
+import { editionsFromOutputs, type Edition } from '../shared/export/editions';
 import { MatterPage } from './BookPages';
 import { FormatPage, matterSummary } from './FormatPage';
 import { previewExport } from '../../electron/export/run';
@@ -18,16 +20,37 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const ONE = '/root/Saga Book 1/One.md';
 const TWO = '/root/Saga Book 2/Two.md';
 let sets: MatterSet[];
+let designSets: DesignSet[];
+let designs: Record<string, DesignLink>;
+let savedEditions: Record<string, Edition[]>;
+let caps: { edit: boolean; export: boolean; design: boolean };
 let books: Record<string, { own: Overrides; title: string; matter: MatterLink }>;
 const base = () => defaultBookDetails({ title: '', author: 'A. Writer' });
 const resolved = (file: string): BookDetails => {
   const b = books[file];
-  const inherited = applyMatter(base(), b.matter, sets);
+  const inherited = applyMatter(applyOverrides(base(), linkedDesign(designs[file] ?? { design: null }, designSets)), b.matter, sets);
   return { ...applyOverrides(inherited, b.own), title: b.title };
 };
 const bridge = {
   getProjectsConfig: vi.fn(async () => ({ root: '/root' })),
-  matterBooks: vi.fn(async (dir: string) => Object.entries(books).filter(([f]) => f.startsWith(dir + '/')).map(([file, b]) => ({ file, rel: file.slice(dir.length + 1), title: b.title, matter: b.matter }))),
+  matterBooks: vi.fn(async (dir: string) => Object.entries(books).filter(([f]) => f.startsWith(dir + '/')).map(([file, b]) => ({ file, rel: file.slice(dir.length + 1), title: b.title, matter: b.matter, design: designs[file] }))),
+  listDesignSets: vi.fn(async () => designSets),
+  saveDesignSet: vi.fn(async (input: { id?: string; name?: string; overrides?: Overrides }) => {
+    const cur = designSets.find((x) => x.id === input.id);
+    const saved: DesignSet = { id: cur?.id ?? `design${designSets.length + 1}`, name: input.name ?? cur!.name, overrides: input.overrides ?? cur!.overrides, updated: '' };
+    designSets = cur ? designSets.map((x) => (x.id === saved.id ? saved : x)) : [...designSets, saved];
+    return saved;
+  }),
+  deleteDesignSet: vi.fn(async (id: string) => void (designSets = designSets.filter((x) => x.id !== id))),
+  linkDesign: vi.fn(async (file: string, id: string | null, copy?: boolean) => {
+    const was = designSets.find((x) => x.id === designs[file]?.design);
+    books[file].own = Object.fromEntries(Object.entries(books[file].own).filter(([p]) => !DESIGN_PATHS.includes(p)));
+    if (!id && copy && was) Object.assign(books[file].own, was.overrides);
+    designs[file] = { design: id };
+    return designs[file];
+  }),
+  saveEditions: vi.fn(async (file: string, e: Edition[]) => void (savedEditions[file] = e)),
+  formatCaps: vi.fn(async () => caps),
   listMatterSets: vi.fn(async () => sets),
   saveMatterSet: vi.fn(async (input: { id?: string; kind?: MatterKind; name?: string; overrides?: Overrides }) => {
     const cur = sets.find((s) => s.id === input.id);
@@ -49,8 +72,11 @@ const bridge = {
     const setFields = Object.keys(linkedOverrides(b.matter, sets));
     return {
       details: resolved(file),
-      inherited: applyMatter(base(), b.matter, sets),
+      inherited: applyMatter(applyOverrides(base(), linkedDesign(designs[file] ?? { design: null }, designSets)), b.matter, sets),
       origins: Object.fromEntries(LEAF_PATHS.map((p) => [p, setFields.includes(p) ? 'set' : 'app'])),
+      design: designs[file] ?? { design: null },
+      editions: savedEditions[file] ?? editionsFromOutputs(resolved(file).export, ''),
+      editionsSaved: !!savedEditions[file],
       overrides: Object.keys(b.own),
       exists: true,
       damaged: false,
@@ -99,6 +125,10 @@ beforeEach(() => {
     [ONE]: { own: { 'dedication.enabled': true, 'dedication.text': 'For Jo' }, title: 'The Lost King', matter: { front: null, back: 'back1' } },
     [TWO]: { own: {}, title: 'The Found Queen', matter: { front: null, back: null } }
   };
+  designSets = [{ id: 'pulp', name: 'Pulp', overrides: { ...designFrom(base()), 'export.sceneBreak': '* * *' }, updated: '' }];
+  designs = {};
+  savedEditions = {};
+  caps = { edit: true, export: true, design: true };
   (window as unknown as { cadrelWrite: unknown }).cadrelWrite = bridge;
   for (const f of Object.values(bridge)) f.mockClear();
   host = document.createElement('div');
@@ -138,7 +168,7 @@ const typeIn = async (el: Element | null, value: string) => {
     el!.dispatchEvent(new Event('input', { bubbles: true }));
   });
 };
-const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name);
+const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name || t.querySelector('.step-label')?.textContent === name);
 
 describe('Matter page', () => {
   it('lists every Book in the Series with the sets each uses, and asks before a set replaces a Book’s own pages', async () => {
@@ -226,7 +256,7 @@ describe('Format page', () => {
   it('edits the front and back matter in place, a linked set for every Book that uses it, with the steps saying what each adds', async () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     const steps = [...host.querySelectorAll('.format-steps [role="tab"]')].map((t) => t.querySelector('.step-label')!.textContent);
-    expect(steps).toEqual(['Manuscript & cover', 'Front matter', 'Back matter', 'Ebook style', 'Print & Word', 'Export']);
+    expect(steps).toEqual(['Manuscript & cover', 'Front matter', 'Back matter', 'Design', 'Editions', 'Export']);
     expect(host.querySelector('.format-steps')!.textContent).toContain('Title page · Copyright page · Dedication');
     await click([...host.querySelectorAll('.format-steps [role="tab"]')].find((t) => t.textContent?.includes('Back matter')));
     expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
@@ -240,7 +270,7 @@ describe('Format page', () => {
   it('exports from the last step once the title and author are confirmed, and shows what it made', async () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     await click(button('Next: Front matter →'));
-    for (const next of ['Next: Back matter →', 'Next: Ebook style →', 'Next: Print & Word →', 'Next: Export →']) await click(button(next));
+    for (const next of ['Next: Back matter →', 'Next: Design →', 'Next: Editions →', 'Next: Export →']) await click(button(next));
     const go = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Export EPUB')) as HTMLButtonElement;
     expect(go.disabled).toBe(true);
     await click([...host.querySelectorAll('label.toggle')].find((l) => l.textContent?.includes('exactly as they should appear'))!.querySelector('input'));
@@ -248,6 +278,58 @@ describe('Format page', () => {
     await click(go);
     expect(bridge.runExport).toHaveBeenCalledWith(ONE);
     expect(host.textContent).toContain('The Lost King - Ebook.epub');
+  });
+
+  it('picks a design set for the Book, shows the Studio’s sets, and makes a copy for this Book only', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(tab('Design'));
+    expect([...host.querySelectorAll('select[aria-label="Design set"] option')].map((o) => o.textContent)).toEqual(['This book’s own', 'Pulp']);
+    await choose('Design set', 'pulp');
+    expect(bridge.linkDesign).toHaveBeenCalledWith(ONE, 'pulp', true);
+    await waitFor(() => host.textContent!.includes('used by 1 book here'), 'the link to show');
+    await click(button('Make a copy for this book only'));
+    expect(bridge.linkDesign).toHaveBeenLastCalledWith(ONE, null, true);
+    expect(books[ONE].own['export.sceneBreak']).toBe('* * *');
+  });
+
+  it('only offers to save or delete design sets to someone who manages them', async () => {
+    caps = { edit: true, export: true, design: false };
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(tab('Design'));
+    expect(button('Save as a set…')).toBeUndefined();
+    await choose('Design set', 'pulp');
+    expect(button('Delete set')).toBeUndefined();
+    expect(button('Make a copy for this book only')).toBeTruthy();
+  });
+
+  it('lists the Book’s editions (one per output until changed), adds one, and saves them with the Book', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(tab('Editions'));
+    expect([...host.querySelectorAll('.edition')].map((e) => e.getAttribute('aria-label'))).toEqual(['Edition eBook', 'Edition Paperback (KDP)']);
+    expect(host.textContent).toContain('IngramSpark');
+    expect((host.querySelector('option[value="ingram"]') as HTMLOptionElement).disabled).toBe(true);
+    expect(button('Save')!.disabled).toBe(true);
+    await choose('Edition to add', 'hc-6x9');
+    await click(button('Add edition'));
+    expect([...host.querySelectorAll('.edition')]).toHaveLength(3);
+    expect(button('Save')!.disabled).toBe(false);
+    await click(button('Save'));
+    expect(bridge.saveEditions).toHaveBeenCalledWith(ONE, expect.arrayContaining([expect.objectContaining({ id: 'hc-6x9', kind: 'hardcover', trim: '6x9' })]));
+  });
+
+  it('shows an edition picker beside the preview once there is more than one edition', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    expect(host.querySelector('select[aria-label="Edition"]')).toBeTruthy();
+    await choose('Edition', 'paperback');
+    expect(host.textContent).toContain('comes with print');
+  });
+
+  it('keeps everything read-only for a role that cannot change the format', async () => {
+    caps = { edit: false, export: true, design: false };
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    expect(host.textContent).toContain('can look at this Book’s format but not change it');
+    expect((host.querySelector('fieldset.format-step') as HTMLFieldSetElement).disabled).toBe(true);
+    expect(button('Save')!.disabled).toBe(true);
   });
 
   it('says what each kind of matter adds', () => {
