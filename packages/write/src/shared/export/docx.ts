@@ -22,6 +22,7 @@ import {
   WidthType,
   type ISectionOptions
 } from 'docx';
+import { bundledFont } from './fonts';
 import type { BookBuild, BuiltChapter } from './assemble';
 import { ornamentById } from './design';
 import type { Align } from '../align';
@@ -33,7 +34,9 @@ import { trimByKey } from './trim';
 /** The non-breaking space the skill requires for the blank paragraph between body paragraphs. */
 export const NBSP = String.fromCharCode(160);
 
-const FONT = 'Garamond';
+/** Word has none of the shipped fonts, so a Word file names Garamond; a font uploaded to the Studio is named as itself (the file says which font to use). */
+const DEFAULT_FONT_NAME = 'Garamond';
+const docxFont = (family: string, fallback: string): string => (bundledFont(family)?.library ? bundledFont(family)!.family : fallback);
 
 interface RunStyle {
   bold?: boolean;
@@ -71,6 +74,7 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
   const gap = s.paragraphStyle === 'blockGap';
   const indent = s.paragraphStyle === 'indent';
   const dz = book.settings.design;
+  const FONT = docxFont(book.settings.pdf.font, DEFAULT_FONT_NAME);
   const sceneBreak = (dz.sceneOrnament && ornamentById(dz.sceneOrnament)?.glyph) || book.settings.sceneBreak;
   const margin = convertInchesToTwip(0.75);
   /** One blank line (in twips) after every back-matter paragraph, line and link. */
@@ -205,13 +209,13 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
           items.push({ kind: 'stats', p: [statsTable(b), new Paragraph({ children: [], spacing: { before: 0, after: 0 } })] });
           break;
         case 'box':
-          items.push({ kind: 'box', p: blocksToParagraphs(b.blocks, false, undefined, { run: { font: 'Courier New' }, shade: b.kind === 'notice' ? 'E0E0E0' : 'F0F0F0', box: true }) });
+          items.push({ kind: 'box', p: blocksToParagraphs(b.blocks, false, undefined, { run: { font: docxFont(dz.elements.systemFont, 'Courier New') }, shade: b.kind === 'notice' ? 'E0E0E0' : 'F0F0F0', box: true }) });
           break;
         case 'texts':
           items.push({
             kind: 'texts',
             p: b.messages.map((m) =>
-              body([...(m.name ? [run(`${m.name}: `, { bold: true, font: 'Arial' })] : []), ...runsFor(m.inlines, { font: 'Arial' })], {
+              body([...(m.name ? [run(`${m.name}: `, { bold: true, font: docxFont(dz.elements.textFont, 'Arial') })] : []), ...runsFor(m.inlines, { font: docxFont(dz.elements.textFont, 'Arial') })], {
                 align: 'left',
                 deco: { shade: m.side === 'right' ? 'D0D0D0' : 'EBEBEB', left: m.side === 'right' ? convertInchesToTwip(1.4) : convertInchesToTwip(0.2), right: m.side === 'right' ? convertInchesToTwip(0.2) : convertInchesToTwip(1.4) }
               })

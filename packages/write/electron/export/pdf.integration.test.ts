@@ -69,7 +69,7 @@ interface Run {
   details: BookDetails;
 }
 
-async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), files: Record<string, Buffer | string> = {}): Promise<Run> {
+async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), files: Record<string, Buffer | string> = {}, env: Record<string, string> = {}): Promise<Run> {
   const dir = mkdtempSync(path.join(work, 'run-'));
   for (const [name, data] of Object.entries(files)) {
     mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
@@ -85,7 +85,8 @@ async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), fi
   const out = path.join(dir, 'out.pdf');
   execFileSync('xvfb-run', ['-a', electronBin, '--no-sandbox', harness, path.join(dir, 'book.md'), path.join(dir, 'details.json'), out, root], {
     stdio: 'pipe',
-    timeout: 240_000
+    timeout: 240_000,
+    env: { ...process.env, ...env }
   });
   const pdf = new Uint8Array(readFileSync(out));
   return { pdf, pages: await analyzePdf(pdf), meta: JSON.parse(readFileSync(out + '.json', 'utf8')), details };
@@ -407,3 +408,24 @@ describe.skipIf(!haveEnv)('design sets in the real print layout', () => {
   }, 300_000);
 });
 
+
+describe.skipIf(!haveEnv)('an uploaded font in the real print layout', () => {
+  it('is embedded in the PDF, for a print-only licence as well', async () => {
+    const { FontLibrary } = await import('../fontLibrary');
+    const { shippedFontBytes, withFamilyName, withFsType } = await import('../../src/shared/export/testing/fontFixtures');
+    const upload = withFamilyName(shippedFontBytes('marcellus'), 'Marcellus', 'Marcelluz');
+    for (const [label, bytes] of [['installable', upload], ['preview and print', withFsType(upload, 4)]] as const) {
+      const lib = path.join(work, `lib-${label.replace(/\W/g, '')}`);
+      await new FontLibrary(lib).add(bytes);
+      const r = await render((d) => {
+        d.export.pdf.font = 'Marcelluz';
+        d.export.pdf.headingFont = '';
+      }, manuscript(2, 4), {}, { CADREL_FONT_LIBRARY: lib });
+      const fonts = pdfFonts(r.pdf) ?? [];
+      const mine = fonts.find((f) => /Marcelluz/i.test(f.name));
+      expect(mine, `${label}: ${JSON.stringify(fonts)}`).toBeTruthy();
+      expect(mine!.embedded).toBe(true);
+      expect(r.meta.warnings.join(' ')).not.toMatch(/Marcelluz/);
+    }
+  }, 300_000);
+});

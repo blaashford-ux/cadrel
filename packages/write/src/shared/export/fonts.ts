@@ -21,6 +21,13 @@ export interface BundledFont {
    * `regular`: one upstream file (Regular.ttf); bold and italic are synthesised by the renderer.
    */
   files?: 'static' | 'variable' | 'regular';
+  /**
+   * A font from the Studio font library (uploaded, not shipped): its faces, the folder they are in (absolute) and where the licence lets it
+   * be used. Library fonts carry no OFL.txt; the owner's licence is theirs to keep.
+   */
+  library?: { faces: readonly FontFile[]; dir: string; use: 'all' | 'print' };
+  /** What the roles list leaves open: the kind of face, for the element font pickers. */
+  kind?: 'serif' | 'sans' | 'mono' | 'hand' | 'display';
 }
 
 const BOTH: readonly FontRole[] = ['heading', 'body'];
@@ -45,14 +52,24 @@ export const BUNDLED_FONTS: readonly BundledFont[] = [
   { family: 'Bodoni Moda', slug: 'bodoni-moda', note: 'A fashion-magazine Bodoni: very high contrast.', roles: HEAD }
 ];
 
+/** The Studio font library's families, set by whoever is about to export (the app, the AI server). Looked up after the shipped fonts. */
+let libraryFonts: readonly BundledFont[] = [];
+export const setLibraryFonts = (fonts: readonly BundledFont[]): void => {
+  libraryFonts = fonts;
+};
+export const getLibraryFonts = (): readonly BundledFont[] => libraryFonts;
+
 /** Body default, and the base of a book's look. */
 export const DEFAULT_FONT = BUNDLED_FONTS[0].family;
 
 export const bundledFontsFor = (role: FontRole): readonly BundledFont[] => BUNDLED_FONTS.filter((b) => b.roles.includes(role));
+export const fontsOfKind = (kind: NonNullable<BundledFont['kind']>): readonly BundledFont[] => [...BUNDLED_FONTS, ...libraryFonts].filter((b) => b.kind === kind);
 
 export interface FontFile {
   /** File name inside the family's folder. */
   file: string;
+  /** The CSS format() name; TrueType unless said. */
+  format?: 'truetype' | 'opentype';
   /** A number, or a range for a variable font (or a single face standing in for the weights it lacks). */
   weight: number | string;
   style: 'normal' | 'italic';
@@ -74,7 +91,7 @@ const REGULAR_ONLY: readonly FontFile[] = [{ file: 'Regular.ttf', weight: '400 9
 
 /** The font files a family ships, in the order they are embedded. */
 export const fontFiles = (b: BundledFont): readonly FontFile[] =>
-  b.files === 'variable' ? VARIABLE_FILES : b.files === 'regular' ? REGULAR_ONLY : FONT_FILES;
+  b.library ? b.library.faces : b.files === 'variable' ? VARIABLE_FILES : b.files === 'regular' ? REGULAR_ONLY : FONT_FILES;
 
 /** The file used for the preview line in the settings. */
 export const previewFile = (b: BundledFont): string => fontFiles(b)[0].file;
@@ -87,8 +104,12 @@ export const embeddedLicenceName = (b: BundledFont) => `${b.slug}-${LICENCE_FILE
 
 export const bundledFont = (family: string): BundledFont | undefined => {
   const f = family.trim().toLowerCase();
-  return BUNDLED_FONTS.find((b) => b.family.toLowerCase() === f);
+  return BUNDLED_FONTS.find((b) => b.family.toLowerCase() === f) ?? libraryFonts.find((b) => b.family.toLowerCase() === f);
 };
+
+/** True for a font whose licence lets it into an ebook: every shipped font, and a library font not limited to print. */
+export const embeddableInEbook = (b: BundledFont): boolean => !b.library || b.library.use === 'all';
+
 
 /**
  * A font family name that is safe to put in CSS, XML and JSON: no control characters, quotes, backslashes
@@ -115,7 +136,7 @@ export function fontFaceCss(b: BundledFont, url: (file: FontFile) => string): st
   return fontFiles(b)
     .map(
       (f) =>
-        `@font-face { font-family: "${b.family}"; font-style: ${f.style}; font-weight: ${f.weight}; font-display: block; src: url("${url(f)}") format("truetype"); }`
+        `@font-face { font-family: "${b.family}"; font-style: ${f.style}; font-weight: ${f.weight}; font-display: block; src: url("${url(f)}") format("${f.format ?? 'truetype'}"); }`
     )
     .join('\n');
 }

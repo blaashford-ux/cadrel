@@ -48,6 +48,9 @@ export interface DesignSettings {
     /** Fonts for letters and handwritten notes: a bundled family, or empty for the book's own. */
     letterFont: string;
     handwrittenFont: string;
+    /** Fonts for system boxes and stat sheets (a monospace face) and for text-message bubbles (a sans face); empty keeps the generic family. */
+    systemFont: string;
+    textFont: string;
     /** Indent per step in verse, in tenths of an em. */
     verseIndent: number;
     /** Print in greys only (a black-and-white interior). */
@@ -66,6 +69,8 @@ export const defaultDesign = (): DesignSettings => ({
     texts: { left: '#e6e6e6', right: '#c4c4c4' },
     letterFont: '',
     handwrittenFont: '',
+    systemFont: '',
+    textFont: '',
     verseIndent: 15,
     bwSafe: true
   }
@@ -212,6 +217,8 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   out.push(`aside.box.notice { ${borderCss(e.notice.border, '1pt', '4pt')} background: ${fill(e.notice.fill, '#e0e0e0')}; }`);
   out.push(`div.texts p.msg.left { background: ${fill(e.texts.left, '#e6e6e6')}; }`);
   out.push(`div.texts p.msg.right { background: ${fill(e.texts.right, '#c4c4c4')}; }`);
+  if (e.systemFont) out.push(`aside.box, aside.box p, table.stats { font-family: ${stack(e.systemFont)}; }`);
+  if (e.textFont) out.push(`div.texts p.msg { font-family: ${stack(e.textFont)}; }`);
   if (e.letterFont) out.push(`div.letter, div.letter p { font-family: ${stack(e.letterFont)}; }`);
   if (e.handwrittenFont) out.push(`div.letter.hand, div.letter.hand p { font-family: ${stack(e.handwrittenFont)}; }`);
   const step = e.verseIndent / 10;
@@ -267,8 +274,13 @@ export function sanitizeDesign(raw: unknown): DesignSettings {
       texts: { left: colour(tx.left, d.elements.texts.left), right: colour(tx.right, d.elements.texts.right) },
       letterFont: family(e.letterFont),
       handwrittenFont: family(e.handwrittenFont),
+      systemFont: family(e.systemFont),
+      textFont: family(e.textFont),
       verseIndent: Math.round(num(e.verseIndent, d.elements.verseIndent, 5, 40)),
       bwSafe: bool(e.bwSafe, d.elements.bwSafe)
     }
   };
 }
+
+/** The families a design asks for beyond the book's own fonts (letters, handwriting, system boxes, text bubbles), each once. */
+export const designFontFamilies = (d: DesignSettings): string[] => [...new Set([d.elements.letterFont, d.elements.handwrittenFont, d.elements.systemFont, d.elements.textFont].filter(Boolean))];

@@ -6,7 +6,8 @@ import type { DraftRecord, Prefs, Session, ThemeSource } from '../src/shared/api
 import { DraftStore } from './drafts';
 import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
-import { makeExportDeps, pdfResources, setAssetsDir } from './export/deps';
+import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
+import { FontLibrary, FontRefused, FONT_LIBRARY_DIR, type FontSyncResult, type FontVault } from './fontLibrary';
 import { omnibusBooks, planExport, planOmnibus, previewExport, runExport, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
@@ -38,7 +39,7 @@ import { makeReviews } from '../src/shared/backend/reviews';
 import { makeProjects } from '../src/shared/backend/projects';
 import { mergeReviewFiles, parseReviewFile, serializeReviewFile } from '../src/shared/review/comments';
 import { nodeFs } from './nodeFs';
-import { bundledFont, previewFile } from '../src/shared/export/fonts';
+import { bundledFont, fontFiles, previewFile, setLibraryFonts } from '../src/shared/export/fonts';
 import { listInstalledFonts } from './fonts';
 import { sanitizeAppDefaults, type AppDefaults } from '../src/shared/appDefaults';
 import { defaultRootFolder, effectiveDefaults, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
@@ -134,6 +135,8 @@ export interface WriteHost {
    * Reader: the Read tab lists those manuscripts, read-only with notes, exactly as Cadrel Reader does. Without it Write has nothing to read.
    */
   betaReading?: () => Promise<JoinedStudio[]>;
+  /** The Studio's vault as a place for fonts every member shares (Cadrel supplies it; Write on its own has none, so uploads stay on this computer). */
+  fontVault?: () => FontVault | null;
   /** The author's profile and published books, for the Book Details form (Cadrel gives them; Write on its own has neither). */
   author?: () => Promise<AuthorKit | null>;
   /** The cover and blurb of one of the author's books, for the Also By page. */
@@ -367,12 +370,30 @@ async function createProjectFolder(name: string, templateId: string) {
   return projects.createProject(projectsRoot(), String(name), template, { app: settings.appDefaults() });
 }
 
-/** A bundled font as a data URL for the preview line (null for a font that is not bundled). */
+let fontLibrary: FontLibrary;
+let lastFontSync = 0;
+let fontSyncing: Promise<FontSyncResult | null> | null = null;
+
+/** Brings the font library level with the Studio's vault. `force` skips the half-minute rest between runs; null when there is no vault. */
+async function syncFonts(force: boolean): Promise<FontSyncResult | null> {
+  const vault = host.fontVault?.() ?? null;
+  if (!vault) return null;
+  if (!force && Date.now() - lastFontSync < 30_000) return null;
+  fontSyncing ??= fontLibrary.sync(vault).finally(() => {
+    lastFontSync = Date.now();
+    fontSyncing = null;
+  });
+  return fontSyncing;
+}
+
+/** A font as a data URL for the preview line: a shipped font, or one from the Studio font library (null for any other). */
 async function fontPreview(family: string): Promise<string | null> {
+  setLibraryFonts(await fontLibrary.families());
   const b = bundledFont(String(family));
   if (!b) return null;
-  const data = await fsp.readFile(path.join(pdfResources().fontsDir, b.slug, previewFile(b))).catch(() => null);
-  return data ? `data:font/ttf;base64,${data.toString('base64')}` : null;
+  const f = fontFiles(b)[0];
+  const data = await fsp.readFile(path.join(b.library?.dir ?? path.join(pdfResources().fontsDir, b.slug), b.library ? f.file : previewFile(b))).catch(() => null);
+  return data ? `data:font/${f.format === 'opentype' ? 'otf' : 'ttf'};base64,${data.toString('base64')}` : null;
 }
 
 async function renameProjectFolder(p: string, name: string): Promise<string> {
@@ -752,6 +773,39 @@ function registerIpc(): void {
   });
   handle('fonts:installed', () => listInstalledFonts());
   handle('fonts:preview', (_e, family: string) => fontPreview(family));
+  // --- the Studio font library: uploads are checked for their embedding licence, then shared through the Studio vault ---
+  handle('fonts:library', async () => {
+    void syncFonts(false).catch(() => undefined);
+    return fontLibrary.list();
+  });
+  handle('fonts:add', async (_e, items: { name?: unknown; bytes?: unknown }[]) => {
+    const added: { family: string; note: string; use: string }[] = [];
+    const refused: { name: string; reason: string }[] = [];
+    for (const it of Array.isArray(items) ? items.slice(0, 40) : []) {
+      const name = typeof it?.name === 'string' ? it.name.slice(0, 200) : 'font';
+      const raw = it?.bytes;
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      if (!bytes) {
+        refused.push({ name, reason: 'That file could not be read.' });
+        continue;
+      }
+      if (bytes.length > 30 * 1024 * 1024) {
+        refused.push({ name, reason: 'That file is larger than 30 MB, which is too big for a font.' });
+        continue;
+      }
+      try {
+        const r = await fontLibrary.add(bytes);
+        added.push({ family: r.face.family, note: r.note, use: r.face.use });
+      } catch (e) {
+        if (e instanceof FontRefused) refused.push({ name, reason: e.message });
+        else throw e;
+      }
+    }
+    const shared = added.length > 0 ? await syncFonts(true).catch(() => null) : null;
+    return { added, refused, shared: shared ? shared.pushed.length > 0 || shared.errors.length === 0 : null, errors: shared?.errors ?? [] };
+  });
+  handle('fonts:remove', (_e, id: string) => fontLibrary.remove(String(id)));
+  handle('fonts:sync', async () => (await syncFonts(true)) ?? { pushed: [], pulled: [], refused: [], errors: [], unavailable: true });
   handle('export:pickCover', async (e) => {
     const win = winOf(e);
     const opts = { properties: ['openFile' as const], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png'] }] };
@@ -999,6 +1053,9 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
   host = h;
   dataDir = h.dataDir ?? app.getPath('userData');
   if (h.assetsDir) setAssetsDir(h.assetsDir);
+  fontLibrary = new FontLibrary(path.join(dataDir, FONT_LIBRARY_DIR));
+  setFontLibraryDir(path.join(dataDir, FONT_LIBRARY_DIR));
+  setFontLibrarySync(() => syncFonts(false));
   settings = new SettingsStore(path.join(dataDir, 'settings.json'));
   aiRemote = new AiRemote({ file: path.join(dataDir, 'ai-remote.json'), fs: nodeFs, root: () => projectsRoot(), version: app.getVersion() });
   await settings.load();

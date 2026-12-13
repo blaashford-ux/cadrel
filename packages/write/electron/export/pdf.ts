@@ -1,9 +1,10 @@
 import { BrowserWindow } from 'electron';
+import { designFontFamilies } from '../../src/shared/export/design';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { BookBuild } from '../../src/shared/export/assemble';
-import { bundledFont, fontFaceCss, fontFiles, headingFamily } from '../../src/shared/export/fonts';
+import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
 import { buildPrintHtml, postLayoutConfig, type PrintLayout } from '../../src/shared/export/printHtml';
 import { estimatePages, KDP_MAX_PAGES, KDP_MIN_PAGES, trimByKey } from '../../src/shared/export/trim';
@@ -14,6 +15,8 @@ export interface PdfResources {
   fontsDir: string;
   /** Path to Paged.js's paged.polyfill.js. */
   pagedJsPath: string;
+  /** The Studio font library's families, when there is one: set for the printing process before the fonts are read. */
+  libraryFonts?: () => Promise<BundledFont[]>;
 }
 
 export interface PdfProgress {
@@ -39,13 +42,19 @@ export async function loadFontCss(fontsDir: string, family: string): Promise<str
   const bundled = bundledFont(family);
   if (!bundled) return '';
   const data = new Map<string, string>();
-  for (const f of fontFiles(bundled)) data.set(f.file, (await fs.readFile(path.join(fontsDir, bundled.slug, f.file))).toString('base64'));
-  return fontFaceCss(bundled, (f) => `data:font/ttf;base64,${data.get(f.file)}`);
+  for (const f of fontFiles(bundled)) data.set(f.file, (await fs.readFile(path.join(bundled.library?.dir ?? path.join(fontsDir, bundled.slug), f.file))).toString('base64'));
+  return fontFaceCss(bundled, (f) => `data:font/${f.format === 'opentype' ? 'otf' : 'ttf'};base64,${data.get(f.file)}`);
+}
+
+/** The book's face rules, after the Studio font library is made known to this process. */
+async function loadBookFontCssFor(resources: PdfResources, book: BookBuild): Promise<string> {
+  if (resources.libraryFonts) setLibraryFonts(await resources.libraryFonts().catch(() => []));
+  return loadBookFontCss(resources.fontsDir, book.settings.pdf, designFontFamilies(book.settings.design));
 }
 
 /** Face rules for the body font and, when it is a different bundled family, the heading font. */
-export async function loadBookFontCss(fontsDir: string, s: { font: string; headingFont?: string }): Promise<string> {
-  const families = [...new Set([s.font, headingFamily(s)].map((f) => f.toLowerCase()))];
+export async function loadBookFontCss(fontsDir: string, s: { font: string; headingFont?: string }, extra: readonly string[] = []): Promise<string> {
+  const families = [...new Set([s.font, headingFamily(s), ...extra].map((f) => f.toLowerCase()))];
   const parts = await Promise.all(families.map((f) => loadFontCss(fontsDir, f)));
   return parts.filter(Boolean).join('\n');
 }
@@ -127,7 +136,7 @@ export async function buildPrintPdf(
   const s = book.settings.pdf;
   const trim = trimByKey(s.trim);
   onProgress({ stage: 'preparing' });
-  const [fontCss, paged] = await Promise.all([loadBookFontCss(resources.fontsDir, s), fs.readFile(resources.pagedJsPath, 'utf8')]);
+  const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
 
   const estimate = estimatePages({
@@ -171,7 +180,7 @@ export interface PreviewResult {
 /** Lays the book out once and returns PNG images of chosen pages (1-based; default the first). Runs in the Electron main process. */
 export async function buildPrintPreview(book: BookBuild, resources: PdfResources, want: number[] = [1], signal?: AbortSignal): Promise<PreviewResult> {
   const s = book.settings.pdf;
-  const [fontCss, paged] = await Promise.all([loadBookFontCss(resources.fontsDir, s), fs.readFile(resources.pagedJsPath, 'utf8')]);
+  const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
   const gutter = s.gutter === 'auto' ? 0.5 : s.gutter;
   const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };

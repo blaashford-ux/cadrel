@@ -290,6 +290,13 @@ export interface ExportApi {
   listInstalledFonts(): Promise<string[]>;
   /** The regular face of a bundled font as a data: URL, so the form can preview it. */
   bundledFontPreview(family: string): Promise<string | null>;
+  /** The Studio font library's faces on this computer. */
+  fontLibrary(): Promise<import('./export/fontLibrary').LibraryFace[]>;
+  /** Adds uploaded .ttf/.otf files; a font whose licence forbids embedding is refused with the reason. */
+  addFonts(items: { name: string; bytes: Uint8Array }[]): Promise<FontUploadResult>;
+  removeFont(id: string): Promise<void>;
+  /** Brings the library level with the Studio's vault. `unavailable` when this app has no Studio vault. */
+  syncFonts(): Promise<{ pushed: string[]; pulled: string[]; refused: { family: string; reason: string }[]; errors: string[]; unavailable?: boolean }>;
   /** Native image picker for the EPUB cover. */
   pickCoverImage(): Promise<string | null>;
 
@@ -562,6 +569,14 @@ export interface Capabilities {
    * and switched between, and the project list is the Studio's (nothing here creates, renames or deletes a project).
    */
   studio?: boolean;
+}
+
+export interface FontUploadResult {
+  added: { family: string; note: string; use: 'all' | 'print' }[];
+  refused: { name: string; reason: string }[];
+  /** Whether the new fonts reached the Studio's vault (null when there is no Studio vault, so they stay on this computer). */
+  shared: boolean | null;
+  errors: string[];
 }
 
 export const DESKTOP_CAPABILITIES: Capabilities = { export: true, windowChrome: true, folderPicker: true, launchFiles: true, fonts: true, importDocx: true, sync: true, review: true, update: true, ai: true, manageProjects: false };

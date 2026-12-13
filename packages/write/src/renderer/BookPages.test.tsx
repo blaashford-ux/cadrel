@@ -129,7 +129,11 @@ const bridge = {
   pickCoverImage: vi.fn(async () => '/art/cover.jpg'),
   pickFolder: vi.fn(async () => null),
   listInstalledFonts: vi.fn(async () => [] as string[]),
-  bundledFontPreview: vi.fn(async () => null)
+  bundledFontPreview: vi.fn(async () => null),
+  fontLibrary: vi.fn(async () => []),
+  addFonts: vi.fn(async () => ({ added: [], refused: [], shared: null, errors: [] })),
+  removeFont: vi.fn(async () => undefined),
+  syncFonts: vi.fn(async () => ({ pushed: [], pulled: [], refused: [], errors: [], unavailable: true }))
 };
 
 const scope: WriteScope = {

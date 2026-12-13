@@ -11,10 +11,12 @@ import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
 import { fileFromArgv } from '@cadrel/write/electron/launch';
+import { vaultFonts } from '@cadrel/write/electron/fontVault';
+import { FONT_LIBRARY_DIR } from '@cadrel/write/electron/fontLibrary';
 import { runFormatExport } from '@cadrel/write/electron/export/headless';
 import { servePdf, socketPathFor } from '@cadrel/write/electron/export/pdfBridge';
 import { buildPrintPreview } from '@cadrel/write/electron/export/pdf';
-import { makeExportDeps, pdfResources, setAssetsDir } from '@cadrel/write/electron/export/deps';
+import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir } from '@cadrel/write/electron/export/deps';
 import { createMarketModule, type MarketModule } from '@cadrel/market-desktop/src/main/module.js';
 import { createFinanceModule, type FinanceModule } from '@cadrel/finance-desktop/src/main/module.js';
 import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/launcher.js';
@@ -1932,6 +1934,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     if (exportReqArg) {
       app.dock?.hide();
       setAssetsDir(path.join(here, 'assets'));
+      setFontLibraryDir(path.join(writeData(), FONT_LIBRARY_DIR));
       await runFormatExport(exportReqArg, pdfResources());
       app.exit(0);
       return;
@@ -2032,6 +2035,8 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       can: async (capability) => (peopleHost.service ? peopleHost.may(capability) : true),
       // files in a project are kept in the Studio's vault: read-only until checked out, and a check-in is what makes a version
       files: createFileControl({ vault: () => new VaultHost(peopleHost, vaultWhere()).localVault, dir: projectsFolder, names: async () => new Map((await peopleHost.peopleList().catch(() => [])).map((p) => [p.id, p.name])), me: () => peopleHost.me, machine: () => os.hostname(), mayForce: () => peopleHost.may('vault.force'), betaNotes: (fileId) => peopleHost.betaNotes(fileId) }),
+      // fonts uploaded to the Studio are kept in its vault, so every member's computer receives them with the rest of the Studio's files
+      fontVault: () => vaultFonts(new VaultHost(peopleHost, vaultWhere()).localVault, projectsFolder()),
       templates: () => admin.templates(),
       projectStages: async () => (await stageByFolder()).all(),
       theme: { get: themeState, set: setTheme },

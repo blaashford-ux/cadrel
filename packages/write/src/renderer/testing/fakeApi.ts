@@ -182,6 +182,10 @@ export class FakeApi implements WriteApi {
   installedFonts: string[] = ['Georgia', 'Times New Roman'];
   listInstalledFonts = async () => this.installedFonts;
   bundledFontPreview = async () => null;
+  fontLibrary = async () => [];
+  addFonts = async () => ({ added: [], refused: [], shared: null as boolean | null, errors: [] as string[] });
+  removeFont = async () => undefined;
+  syncFonts = async () => ({ pushed: [] as string[], pulled: [] as string[], refused: [] as { family: string; reason: string }[], errors: [] as string[], unavailable: true as boolean | undefined });
   pickCoverImage = async () => this.coverPick;
   launchFiles: string[] = [];
   takeLaunchFiles = async () => this.launchFiles.splice(0);

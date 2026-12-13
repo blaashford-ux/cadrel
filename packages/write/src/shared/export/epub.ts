@@ -1,10 +1,10 @@
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
-import { designCss, defaultDesign, type DesignSettings } from './design';
+import { designCss, defaultDesign, designFontFamilies, type DesignSettings } from './design';
 import { blocksHtml, chapterLeadHtml, esc, footnotesHtml, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { imageDataUrl } from './images';
 import type { MatterPage } from './matter';
-import { bundledFont, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
+import { bundledFont, embeddableInEbook, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
 import type { BodyAlign, ParagraphStyle } from './model';
 
 /** The files of a bundled font family, to embed. Keys are the family's file names, plus its OFL.txt. */
@@ -13,11 +13,11 @@ export type EpubFamilyFiles = Record<string, Uint8Array>;
 export type EpubFonts = Record<string, EpubFamilyFiles>;
 
 /** The bundled families an EPUB with these settings embeds, body first, each once. */
-export function epubFontFamilies(s: { font: string; headingFont?: string }): string[] {
+export function epubFontFamilies(s: { font: string; headingFont?: string }, extra: readonly string[] = []): string[] {
   const out: string[] = [];
-  for (const f of [s.font, headingFamily(s)]) {
+  for (const f of [s.font, headingFamily(s), ...extra]) {
     const b = bundledFont(f);
-    if (b && !out.includes(b.family)) out.push(b.family);
+    if (b && embeddableInEbook(b) && !out.includes(b.family)) out.push(b.family);
   }
   return out;
 }
@@ -35,7 +35,7 @@ export function epubCss(opts: { design?: DesignSettings; fontSize: number; parag
   const stack = fontStack(opts.font ?? 'EB Garamond');
   const headStack = fontStack(headingFamily({ font: opts.font ?? 'EB Garamond', headingFont: opts.headingFont }));
   const faces = opts.embedFont
-    ? epubFontFamilies({ font: opts.font ?? 'EB Garamond', headingFont: opts.headingFont })
+    ? epubFontFamilies({ font: opts.font ?? 'EB Garamond', headingFont: opts.headingFont }, opts.design ? designFontFamilies(opts.design) : [])
         .map((fam) => {
           const b = bundledFont(fam)!;
           return fontFaceCss(b, (f) => `fonts/${embeddedFileName(b, f)}`);
@@ -227,11 +227,11 @@ export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts)
   const s = book.settings;
   const m = book.meta;
   // Embed only when every bundled family the book uses came with all its files and its licence.
-  const families = epubFontFamilies(s.epub).map((fam) => bundledFont(fam)!);
+  const families = epubFontFamilies(s.epub, designFontFamilies(s.design)).map((fam) => bundledFont(fam)!);
   const embedded = fonts
     ? families.filter((b) => {
         const have = fonts[b.family.toLowerCase()];
-        return !!have && have[LICENCE_FILE] && fontFiles(b).every((f) => have[f.file]);
+        return !!have && (b.library || have[LICENCE_FILE]) && fontFiles(b).every((f) => have[f.file]);
       })
     : [];
   const embed = embedded.length > 0 && embedded.length === families.length;
@@ -350,8 +350,8 @@ ${ncxPoints}
   if (embed) {
     let n = 0;
     for (const b of embedded) {
-      for (const f of fontFiles(b)) items.push({ id: `font-${++n}`, href: `fonts/${embeddedFileName(b, f)}`, type: 'font/ttf' });
-      items.push({ id: `font-${++n}`, href: `fonts/${embeddedLicenceName(b)}`, type: 'text/plain' });
+      for (const f of fontFiles(b)) items.push({ id: `font-${++n}`, href: `fonts/${embeddedFileName(b, f)}`, type: f.format === 'opentype' ? 'font/otf' : 'font/ttf' });
+      if (!b.library) items.push({ id: `font-${++n}`, href: `fonts/${embeddedLicenceName(b)}`, type: 'text/plain' });
     }
   }
   const manifest = items
@@ -389,7 +389,7 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
       const have = fonts[b.family.toLowerCase()];
       for (const f of fontFiles(b)) zip[`OEBPS/fonts/${embeddedFileName(b, f)}`] = [have[f.file], { level: 6, mtime }];
       // The font's original copyright notice and OFL text travel with it (SIL OFL 1.1, condition 2).
-      zip[`OEBPS/fonts/${embeddedLicenceName(b)}`] = [have[LICENCE_FILE], { level: 6, mtime }];
+      if (!b.library) zip[`OEBPS/fonts/${embeddedLicenceName(b)}`] = [have[LICENCE_FILE], { level: 6, mtime }];
     }
   }
   return zipSync(zip);

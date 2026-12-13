@@ -1,7 +1,7 @@
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { bundledFont, fontFiles, LICENCE_FILE } from '../../src/shared/export/fonts';
+import { bundledFont, fontFiles, LICENCE_FILE, type BundledFont } from '../../src/shared/export/fonts';
 import { writeBytesAtomic } from '../files';
 import { listInstalledFonts } from '../fonts';
 import type { ExportDeps } from './run';
@@ -15,9 +15,11 @@ import { loadDetails } from './sidecar';
 export function makeNodeExportDeps(
   fontsDir: string,
   getDefaults: (file: string) => AppDefaults | Promise<AppDefaults> = () => defaultAppDefaults(),
-  author?: () => Promise<AuthorLinks | null>
+  author?: () => Promise<AuthorLinks | null>,
+  libraryFonts?: () => Promise<BundledFont[]>
 ): Omit<ExportDeps, 'buildPdf'> {
   return {
+    ...(libraryFonts ? { libraryFonts } : {}),
     ...(author ? { author } : {}),
     chapterLevel: async (file) => (await getDefaults(file)).chapterLevel,
     readText: (p) => fsp.readFile(p, 'utf8'),
@@ -31,9 +33,10 @@ export function makeNodeExportDeps(
       const b = bundledFont(family);
       if (!b) return null;
       const out: Record<string, Uint8Array> = {};
-      for (const f of fontFiles(b)) out[f.file] = new Uint8Array(await fsp.readFile(path.join(fontsDir, b.slug, f.file)));
-      // The licence travels with the font: it is read here and must be present, or the font is not embedded.
-      out[LICENCE_FILE] = new Uint8Array(await fsp.readFile(path.join(fontsDir, b.slug, LICENCE_FILE)));
+      const dir = b.library?.dir ?? path.join(fontsDir, b.slug);
+      for (const f of fontFiles(b)) out[f.file] = new Uint8Array(await fsp.readFile(path.join(dir, f.file)));
+      // The licence travels with a shipped font: it is read here and must be present, or the font is not embedded. A library font's licence is its owner's.
+      if (!b.library) out[LICENCE_FILE] = new Uint8Array(await fsp.readFile(path.join(dir, LICENCE_FILE)));
       return out;
     },
     installedFonts: listInstalledFonts,

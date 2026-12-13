@@ -16,7 +16,9 @@ export const FORMAT_CHANNEL_CAPS: Readonly<Record<string, readonly string[]>> = 
   'format:deleteProfile': ['design.manage'],
   'format:setDefault': ['design.manage'],
   'design:save': ['design.manage'],
-  'design:delete': ['design.manage']
+  'design:delete': ['design.manage'],
+  'fonts:add': ['design.manage'],
+  'fonts:remove': ['design.manage']
 };
 
 /** Whether `can` says yes to at least one of the capabilities. */
@@ -38,7 +40,9 @@ const WHAT: Record<string, string> = {
   'format:deleteProfile': 'delete format profiles',
   'format:setDefault': 'set a Series’ default profile',
   'design:save': 'create or change design sets',
-  'design:delete': 'delete design sets'
+  'design:delete': 'delete design sets',
+  'fonts:add': 'add fonts to the Studio font library',
+  'fonts:remove': 'remove fonts from the Studio font library'
 };
 
 /** The message shown when a channel is refused. */

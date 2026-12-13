@@ -4,6 +4,7 @@
  * so the preview cannot say something the file does not.
  */
 import type { BookBuild, TocEntry } from './assemble';
+import { designFontFamilies } from './design';
 import { chapterBodyHtml, previewImageSrc, coverBodyHtml, epubCss, epubFontFamilies, frontPageTitle, tocListHtml } from './epub';
 import { matterPageHtml } from './html';
 
@@ -53,5 +54,5 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
     .replace(/^body, p \{/m, '.epub-body, .epub-body p {')
     // Kindle-only rules mean nothing here
     .replace(/@media amzn-kf8 \{[^}]*\}\s*\}/g, '');
-  return { css, pages, toc: book.toc, fonts: epubFontFamilies(s.epub), words: book.totalWords, chapters: book.chapters.length };
+  return { css, pages, toc: book.toc, fonts: epubFontFamilies(s.epub, designFontFamilies(s.design)), words: book.totalWords, chapters: book.chapters.length };
 }

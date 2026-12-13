@@ -5,6 +5,8 @@ import { buildPrintPdf, type PdfResources } from './pdf';
 import type { ExportDeps } from './run';
 import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaults';
 import { makeNodeExportDeps } from './nodeDeps';
+import { FontLibrary } from '../fontLibrary';
+import type { BundledFont } from '../../src/shared/export/fonts';
 
 let assetsRoot: string | null = null;
 /** Where the bundled `fonts/` and `vendor/` folders are, when that is not the app's own `assets` folder (a host app ships them). */
@@ -14,11 +16,28 @@ export function setAssetsDir(dir: string | null): void {
 /** The folder holding the bundled assets (`fonts/`, `vendor/`, `help/`, `icon.png`). */
 export const assetsDir = () => assetsRoot ?? path.join(app.getAppPath(), 'assets');
 
+let libraryDir: string | null = null;
+/** Where the Studio font library is kept (a folder in Write's data folder), once the app knows its data folder. */
+export function setFontLibraryDir(dir: string | null): void {
+  libraryDir = dir;
+}
+let librarySync: (() => Promise<unknown>) | null = null;
+/** What brings the library level with the Studio before an export reads it (so a member exports with fonts someone else uploaded). */
+export function setFontLibrarySync(fn: (() => Promise<unknown>) | null): void {
+  librarySync = fn;
+}
+export const libraryFontsNow = async (): Promise<BundledFont[]> => {
+  if (!libraryDir) return [];
+  await librarySync?.().catch(() => undefined);
+  return new FontLibrary(libraryDir).families();
+};
+
 /** Bundled files the print pipeline needs (inside the asar when packaged). */
 export function pdfResources(): PdfResources {
   return {
     fontsDir: path.join(assetsDir(), 'fonts'),
-    pagedJsPath: path.join(assetsDir(), 'vendor', 'paged.polyfill.js')
+    pagedJsPath: path.join(assetsDir(), 'vendor', 'paged.polyfill.js'),
+    libraryFonts: libraryFontsNow
   };
 }
 
@@ -29,7 +48,7 @@ export function makeExportDeps(
   author?: () => Promise<AuthorLinks | null>
 ): ExportDeps {
   return {
-    ...makeNodeExportDeps(resources.fontsDir, getDefaults, author),
+    ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(
         book,

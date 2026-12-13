@@ -6,7 +6,8 @@ import { fileImagePort } from './imagePort';
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { buildDocx } from '../../src/shared/export/docx';
 import { buildEpub, verifyEpub, type EpubCover, type EpubFamilyFiles, type EpubFonts } from '../../src/shared/export/epub';
-import { bundledFont, DEFAULT_FONT, headingFamily } from '../../src/shared/export/fonts';
+import { bundledFont, DEFAULT_FONT, embeddableInEbook, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
+import { designFontFamilies } from '../../src/shared/export/design';
 import type { BookDetails } from '../../src/shared/export/model';
 import { composeOmnibus, describeBook, type OmnibusBook, type OmnibusBookInfo, type OmnibusRecipe } from '../../src/shared/export/omnibus';
 import { outputFileName, resolveOutputDir } from '../../src/shared/export/outputs';
@@ -28,6 +29,8 @@ export interface ExportDeps {
   ): Promise<{ bytes: Uint8Array; pages: number; gutter: number; warnings: string[] }>;
   /** The files of a bundled font family (keyed by FONT_FILES names), for embedding in the EPUB. */
   loadBundledFont?(family: string): Promise<EpubFamilyFiles | null>;
+  /** The Studio font library's families on this computer, made known to the export before it looks fonts up. */
+  libraryFonts?(): Promise<BundledFont[]>;
   /** Families installed on this computer; empty or absent when that can't be known. */
   installedFonts?(): Promise<string[]>;
   /** The heading level that starts a chapter (default 1). */
@@ -133,6 +136,7 @@ export async function runExport(
   const cancelled = () => signal?.aborted === true;
 
   say('prepare', 'Reading the manuscript…');
+  setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const details = await deps.loadDetails(file);
   const wanted = KINDS.filter((k) => details.export.outputs[k]);
   if (wanted.length === 0) {
@@ -169,9 +173,11 @@ export async function runExport(
   }
   let epubFonts: EpubFonts | undefined;
   if (wanted.includes('epub')) {
-    for (const family of new Set([book.settings.epub.font, headingFamily(book.settings.epub)])) {
+    for (const family of new Set([book.settings.epub.font, headingFamily(book.settings.epub), ...designFontFamilies(book.settings.design)])) {
       const bundled = bundledFont(family);
-      if (bundled) {
+      if (bundled && !embeddableInEbook(bundled)) {
+        result.warnings.push(`“${family}” is licensed for preview and print only, so the EPUB doesn’t embed it and e-readers will use their own font. The print PDF uses it.`);
+      } else if (bundled) {
         const files = (await deps.loadBundledFont?.(family).catch(() => null)) ?? undefined;
         if (files) (epubFonts ??= {})[bundled.family.toLowerCase()] = files;
         else result.warnings.push(`The font files for “${family}” couldn’t be read, so the EPUB doesn’t embed them.`);

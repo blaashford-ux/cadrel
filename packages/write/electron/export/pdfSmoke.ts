@@ -13,6 +13,7 @@ import { resolveImages } from '../../src/shared/export/images';
 import { parseManuscript } from '../../src/shared/export/manuscript';
 import { fileImagePort } from './imagePort';
 import { buildPrintPdf } from './pdf';
+import { FontLibrary } from '../fontLibrary';
 
 app.disableHardwareAcceleration();
 // The hidden render windows are destroyed after each pass; don't let that quit the harness.
@@ -30,7 +31,7 @@ app.whenReady().then(async () => {
     const log: string[] = [];
     const r = await buildPrintPdf(
       assembled.build,
-      { fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') },
+      { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') },
       (p) => {
         maxPass = Math.max(maxPass, p.pass ?? 0);
         if (p.stage !== 'laying-out') log.push(`${Date.now() - started}ms ${p.stage} pass ${p.pass ?? '-'}`);

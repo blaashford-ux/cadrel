@@ -13,6 +13,7 @@ import { ProfileStore } from './formatProfiles';
 import { createBookLayers, projectDirOf } from './bookLayers';
 import { applyProfile, firstVisit, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
 import { makeNodeExportDeps } from './export/nodeDeps';
+import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
 import { runExport, type ExportDeps } from './export/run';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
@@ -325,7 +326,7 @@ export class FormatTools {
     details.export.outputs = { epub: false, pdf: true, docx: false };
     let captured: BookBuild | null = null;
     const deps: ExportDeps = {
-      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f)),
+      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
       loadDetails: async () => details,
       writeBytes: async () => undefined,
       mkdirp: async () => undefined,
@@ -397,7 +398,7 @@ export class FormatTools {
     details.export.outputs = { epub: kinds.epub, pdf: kinds.pdf && !noPdf, docx: kinds.docx };
     if (!details.export.outputs.epub && !details.export.outputs.pdf && !details.export.outputs.docx) return { book: b.title, applied: applied ?? undefined, results };
     const deps: ExportDeps = {
-      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f)),
+      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
       loadDetails: async () => details,
       buildPdf: this.o.buildPdf ?? (async () => fail('no PDF'))
     };
