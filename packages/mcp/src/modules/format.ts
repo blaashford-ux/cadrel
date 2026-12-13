@@ -1,0 +1,53 @@
+/**
+ * Format from the assistant: the same layers, profiles and export code as the Format page (one implementation, `FormatTools` in Write), so
+ * "format this book as EPUB and paperback using the LitRPG profile" makes the files the page would. The tools never touch manuscript text.
+ */
+import { z } from 'zod';
+import { FormatTools, type FormatToolsOptions } from '@cadrel/write/electron/formatTools';
+import type { McpModule } from '../server.js';
+
+export const FORMAT_INSTRUCTIONS =
+  'Format tools style a book without changing its text. format_options lists the profiles (a design set + matter sets + editions in one name, such as "LitRPG"), design sets, matter sets and edition templates; format_status shows a book\'s current settings and problems. format_apply applies a profile or named parts (it refuses to replace a book\'s own edition choices unless replace_own is true) and returns an undo id; format_set changes named fields; format_export makes the files (EPUB, DOCX; print PDF only where the app\'s layout is available) and reports each edition as made, made with warnings, or not made with the reason and a fix. format_undo restores the settings from before an apply or set. To "format this book as EPUB and paperback using the LitRPG profile", call format_export with profile "LitRPG" and editions naming the kinds wanted. An unknown profile or book name is refused with the candidates: pick one, never guess. IngramSpark print files are not made.';
+
+const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
+const failure = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] });
+async function guarded<T>(job: () => Promise<T>) {
+  try {
+    return reply(await job());
+  } catch (e) {
+    return failure(e instanceof Error ? e.message : String(e));
+  }
+}
+
+export function formatModule(o: FormatToolsOptions): McpModule {
+  return {
+    id: 'format',
+    title: 'Format (profiles, editions, export)',
+    instructions: FORMAT_INSTRUCTIONS,
+    register: (server) => {
+      const tools = new FormatTools(o);
+      const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
+      const write = (idempotent: boolean) => ({ readOnlyHint: false, destructiveHint: false, idempotentHint: idempotent, openWorldHint: false }) as const;
+      const book = z.string().describe('A book: "Project / file", its title, or its file name. An ambiguous name is refused with the candidates.');
+      const parts = {
+        profile: z.string().optional().describe('A format profile: its id or name (see format_options).'),
+        design: z.string().optional().describe('A design set, by id or name.'),
+        front: z.string().optional().describe('A front-matter set, by id or name.'),
+        back: z.string().optional().describe('A back-matter set, by id or name.'),
+        editions: z.array(z.string()).optional().describe('Edition template ids or names, e.g. "kindle", "pb-6x9".'),
+        replace_own: z.boolean().optional().describe('Allow replacing editions or settings the book chose for itself. Without it such a request is refused.')
+      };
+
+      server.registerTool('format_options', { description: 'What can be applied: profiles, design sets, matter sets, edition templates and the settable fields.', inputSchema: {}, annotations: readOnly }, () => guarded(() => tools.options()));
+      server.registerTool('format_status', { description: 'A book\'s current format settings (design, matter, editions, where each setting comes from) and any problems.', inputSchema: { book }, annotations: readOnly }, ({ book: b }) => guarded(() => tools.status(b)));
+      server.registerTool('format_apply', { description: 'Applies a profile and/or named parts to a book. Returns what changed and an undo id.', inputSchema: { book, ...parts }, annotations: write(true) }, ({ book: b, ...req }) => guarded(() => tools.apply(b, req)));
+      server.registerTool(
+        'format_set',
+        { description: 'Changes named fields on a book (see format_options for the names), or fields of one edition. Returns an undo id.', inputSchema: { book, fields: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])).describe('Field name → new value.'), edition: z.string().optional().describe('An edition (name) whose name, isbn, trim, paper or bleed the fields change.') }, annotations: write(true) },
+        ({ book: b, fields, edition }) => guarded(() => tools.set(b, fields, edition))
+      );
+      server.registerTool('format_export', { description: 'Makes the files for a book\'s editions (all, or those named), applying a profile first if given. Each edition is reported made / made with warnings / not made, with the reason and a fix.', inputSchema: { book, ...parts }, annotations: write(false) }, ({ book: b, ...req }) => guarded(() => tools.export(b, req)));
+      server.registerTool('format_undo', { description: 'Restores a book\'s format settings from before a format_apply or format_set, using its undo id.', inputSchema: { book, undo: z.string().describe('The undo id returned earlier.') }, annotations: write(true) }, ({ book: b, undo }) => guarded(() => tools.undo(b, undo)));
+    }
+  };
+}

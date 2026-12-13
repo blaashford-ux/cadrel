@@ -21,6 +21,7 @@ import { listOutlines, readOutline } from '@cadrel/write/src/shared/agent/tools'
 import type { OutlineSource } from '@cadrel/market-library';
 import type { ServerOptions as WriteOptions } from '@cadrel/write/mcp/server';
 import { resolveLibraryRoot } from '@cadrel/market-mcp/src/config.js';
+import { formatModule } from './modules/format.js';
 import { capabilitiesOf, composeInstructions, createCadrelServer, SERVER_NAME, type McpModule } from './server.js';
 import { writeModule } from './modules/write.js';
 import { studioModule } from './modules/studio.js';
@@ -94,6 +95,8 @@ const both = (a: McpModule, b: McpModule): McpModule => ({ ...a, instructions: `
 type Viewer = NonNullable<Parameters<typeof makeProjectResolver>[0]['view']>;
 type RecordsParts = { assistant?: McpModule; closedBooks?: ClosedBooks; view?: Viewer; stageForNewBook?: () => Promise<{ workflowId: string; stage: string } | null> };
 const studioFor = (w: Found<{ options: WriteOptions }>, r?: RecordsParts) => studioModule({ studio, user, ...(flag('community-links') ? { communityLinks: flag('community-links')! } : {}), ...(r?.closedBooks ? { closed: r.closedBooks } : {}), ...(r?.view ? { view: r.view } : {}), ...(r?.stageForNewBook ? { stageForNewBook: r.stageForNewBook } : {}), ...(w.ok ? { write: { fs: nodeFs, root: w.value.options.root } } : {}) });
+/** Format tools, where Write's data and font folders were given (the app passes them). */
+const formatFor = (w: Found<{ options: WriteOptions }>): McpModule[] => (w.ok && flag('format-data') && flag('fonts') ? [formatModule({ root: w.value.options.root, dataDir: flag('format-data')!, fontsDir: flag('fonts')! })] : []);
 /** Write's options with the Project and Book resolution of the studio's tree (which folder a Project or Book means, what came before a Book). */
 const scoped = (o: WriteOptions, closed?: ClosedBooks, view?: Viewer): WriteOptions => {
   const r = makeProjectResolver({ studio, closed, view });
@@ -251,7 +254,7 @@ async function main(): Promise<void> {
   if (process.argv.includes('--print-handshake')) {
     const market = await findMarket(false);
     const records = await findRecords(false, write);
-    const modules = [studioFor(write), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(write.value.options)] : []), ...(market.ok ? [market.value.module] : [])];
+    const modules = [studioFor(write), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(write.value.options)] : []), ...formatFor(write), ...(market.ok ? [market.value.module] : [])];
     process.stdout.write(
       JSON.stringify({ serverInfo: { name: SERVER_NAME, version: VERSION }, capabilities: capabilitiesOf(modules), instructions: composeInstructions(modules), protocolVersions: SUPPORTED_PROTOCOL_VERSIONS })
     );
@@ -270,7 +273,7 @@ async function main(): Promise<void> {
       ...write.value.options,
       token,
       port: Number(flag('port') ?? 47831),
-      makeServer: (o) => createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), writeModule(scoped(o, records.ok ? records.value.closedBooks : undefined, records.ok ? records.value.view : undefined)), ...(market?.ok ? [market.value.module] : [])] })
+      makeServer: (o) => createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), writeModule(scoped(o, records.ok ? records.value.closedBooks : undefined, records.ok ? records.value.view : undefined)), ...formatFor(write), ...(market?.ok ? [market.value.module] : [])] })
     });
     watchLifecycle({ retireFile: retireFile(), onStop: (why) => stopNow(why, () => { records.ok && records.value.close(); market?.ok && market.value.close(); }) });
     say(`Cadrel AI access ready on http://${http.host}:${http.port}  (MCP: /mcp, REST: /api, description: /openapi.json)`);
@@ -286,7 +289,7 @@ async function main(): Promise<void> {
   if (!market.ok) say(`Market tools left out: ${market.reason}.`);
   const closed = records.ok ? records.value.closedBooks : undefined;
   const view = records.ok ? records.value.view : undefined;
-  const server = createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(scoped(write.value.options, closed, view))] : []), ...(market.ok ? [market.value.module] : [])] });
+  const server = createCadrelServer({ version: VERSION, modules: [studioFor(write, records.ok ? records.value : undefined), ...(records.ok ? [records.value.module, ...(records.value.assistant ? [records.value.assistant] : [])] : []), ...(write.ok ? [writeModule(scoped(write.value.options, closed, view))] : []), ...formatFor(write), ...(market.ok ? [market.value.module] : [])] });
   await server.connect(new StdioServerTransport());
   const closeAll = () => {
     if (market.ok) market.value.close();

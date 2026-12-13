@@ -1,0 +1,113 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { unzipSync } from 'fflate';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { defaultTemplates } from '../src/shared/projects';
+import { FormatTools, INGRAM_NOTE } from './formatTools';
+import { createProject, updateMeta } from './projects';
+
+let dir: string;
+let tools: FormatTools;
+let file: string;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(tmpdir(), 'ft-'));
+  const root = path.join(dir, 'root');
+  await mkdir(root);
+  const p = await createProject(root, 'Saga Book 1', defaultTemplates().find((t) => t.id === 'blank')!, {});
+  file = path.join(p.path, 'The Lost King.md');
+  await writeFile(file, '# Chapter 1: One\n\n"Hi," she said.\n\n# Chapter 2: Two\n\nBye.\n');
+  await updateMeta(p.path, { manuscripts: ['The Lost King.md'] });
+  const data = path.join(dir, 'data');
+  await mkdir(data);
+  tools = new FormatTools({ root, dataDir: data, fontsDir: path.resolve(__dirname, '../assets/fonts') });
+});
+afterEach(async () => void (await rm(dir, { recursive: true, force: true })));
+
+describe('format_options and finding a Book', () => {
+  it('lists profiles, sets and edition templates with ids, and the settable fields', async () => {
+    const o = await tools.options();
+    expect(o.profiles.map((p) => p.name)).toEqual(['LitRPG', 'Romance', 'Pulp', 'Classic']);
+    expect(o.profiles[0]!.summary).toContain('LitRPG design');
+    expect(o.design_sets.map((d) => d.name)).toContain('Pulp');
+    expect(o.edition_templates.map((t) => t.id)).toContain('hc-6x9');
+    expect(Object.keys(o.settable_fields)).toContain('scene_break');
+  });
+  it('finds a Book by title, file name or project, and refuses an unknown one with the candidates', async () => {
+    for (const ref of ['The Lost King', 'the lost king', 'Saga Book 1', 'Saga Book 1 / The Lost King.md', 'the lost']) expect((await tools.locate(ref)).file).toBe(file);
+    await expect(tools.locate('Nope')).rejects.toThrow(/There is no book “Nope”.*The Lost King/);
+  });
+});
+
+describe('format_set, format_apply, format_undo', () => {
+  it('refuses unknown fields with the valid ones, and sets named fields with an undo', async () => {
+    await expect(tools.set('The Lost King', { colour: 'red' })).rejects.toThrow(/no setting “colour”.*scene_break/);
+    const r = await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer', scene_break: '***' });
+    expect(r.changed).toEqual(['title = The Lost King', 'author = A. Writer', 'scene_break = ***']);
+    expect((await tools.status('The Lost King')).problems).toEqual([]);
+    const text = await readFile(file.replace(/\.md$/, '.export.json'), 'utf8');
+    expect(text).toContain('"***"');
+    await tools.undo('The Lost King', r.undo);
+    expect((await tools.status('The Lost King')).problems.map((p) => p.message)).toContain('The book has no author.');
+  });
+  it('applies a profile (by a unique prefix of its name) and says what changed; unknown names are refused', async () => {
+    await expect(tools.apply('The Lost King', { profile: 'zzz' })).rejects.toThrow(/no format profile “zzz”/);
+    const r = await tools.apply('The Lost King', { profile: 'litr' });
+    expect(r.applied).toBe('LitRPG');
+    expect(r.changed).toEqual(expect.arrayContaining(['design: own → LitRPG']));
+    expect(r.undo).toBeTruthy();
+    const s = await tools.status('The Lost King');
+    expect(s.design_set).toBe('LitRPG');
+    expect(s.editions.map((e) => e.kind)).toEqual(expect.arrayContaining(['ebook', 'paperback']));
+    expect(s.editions_saved).toBe(true);
+    await tools.undo('The Lost King', r.undo!);
+    expect((await tools.status('The Lost King')).design_set).toBeNull();
+  });
+  it('sets an edition’s ISBN and trim, refusing a bad trim', async () => {
+    await tools.apply('The Lost King', { profile: 'classic' });
+    await expect(tools.set('The Lost King', { trim: '1x1' }, 'Paperback')).rejects.toThrow(/trim must be one of/);
+    const r = await tools.set('The Lost King', { isbn: '978-1-23456-789-7', trim: '6x9' }, 'Paperback');
+    expect(r.changed).toHaveLength(2);
+    const e = (await tools.status('The Lost King')).editions.find((x) => x.kind === 'paperback')!;
+    expect([e.isbn, e.trim]).toEqual(['978-1-23456-789-7', '6x9']);
+  });
+});
+
+describe('format_export', () => {
+  it('makes the EPUB and Word file, and says the print PDF is not made here, in one call that also applies a profile', async () => {
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await tools.export('The Lost King', { profile: 'classic', editions: ['epub', 'paperback', 'docx'] });
+    const by = Object.fromEntries(r.results.map((x) => [x.kind, x]));
+    expect(by.ebook!.status).toBe('made');
+    const zip = unzipSync(new Uint8Array(await readFile(by.ebook!.file!)));
+    expect(Object.keys(zip)).toContain('mimetype');
+    expect(by.word!.status).toBe('made');
+    expect(by.paperback!.status).toBe('not made');
+    expect(by.paperback!.reason).toMatch(/page layout/);
+  });
+  it('makes the same EPUB the Format page makes', async () => {
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await tools.export('The Lost King', { editions: ['epub'] });
+    const { makeNodeExportDeps } = await import('./export/nodeDeps');
+    const { runExport } = await import('./export/run');
+    const { loadDetails } = await import('./export/sidecar');
+    const out = new Map<string, Uint8Array>();
+    const d = { ...makeNodeExportDeps(path.resolve(__dirname, '../assets/fonts')), loadDetails: async () => (await loadDetails(file)).details, buildPdf: async () => ({ bytes: new Uint8Array(), pages: 1, gutter: 0.4, warnings: [] }), writeBytes: async (p: string, b: Uint8Array) => void out.set(path.basename(p), b), now: () => new Date('2031-01-01'), uuid: () => 'x' };
+    expect((await runExport(file, d)).ok).toBe(true);
+    expect(r.results[0]!.status).toBe('made');
+    // the document, style sheet and fonts are the same bytes (only the identifier and time in the package file differ)
+    const theirs = unzipSync(new Uint8Array(await readFile(r.results[0]!.file!)));
+    const ours = unzipSync(out.get('The Lost King - Ebook.epub')!);
+    const same = Object.keys(ours).filter((n) => !/\.opf$|nav|toc/i.test(n));
+    expect(same.length).toBeGreaterThan(3);
+    for (const n of same) expect(Buffer.from(theirs[n]!).equals(Buffer.from(ours[n]!)), n).toBe(true);
+  });
+  it('refuses a request for IngramSpark print with the in-app wording, and a book with no title or author', async () => {
+    const none = await tools.export('The Lost King', { editions: ['epub'] }).catch((e) => e);
+    expect(none.results?.[0]?.reason ?? none.message).toMatch(/title|author/);
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await tools.export('The Lost King', { editions: ['IngramSpark print', 'epub'] });
+    expect(r.results.find((x) => x.edition === 'IngramSpark print')).toMatchObject({ status: 'not made', reason: INGRAM_NOTE });
+    expect(r.results.find((x) => x.kind === 'ebook')!.status).toBe('made');
+  });
+});

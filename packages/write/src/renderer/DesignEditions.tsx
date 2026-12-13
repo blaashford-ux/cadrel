@@ -187,14 +187,7 @@ const KIND_LABEL: Record<EditionKind, string> = { ebook: 'eBook', paperback: 'Pa
 const PAPER_LABEL: Record<(typeof PAPERS)[number], string> = { white: 'White', cream: 'Cream', colourStandard: 'Colour (standard)', colourPremium: 'Colour (premium)' };
 export const INGRAM_NOTE = 'Cadrel doesn’t make IngramSpark print files (they need PDF/X). Use a KDP paperback or hardcover edition, or convert the PDF with another tool.';
 
-/** The Book's details with its outputs and page sizes following a list of editions (the export code still reads these fields). */
-export function applyEditions(d: BookDetails, editions: readonly Edition[]): void {
-  d.export.outputs = outputsFromEditions(editions);
-  const print = editions.find((e) => isPrint(e.kind) && e.trim);
-  if (print) d.export.pdf.trim = print.trim;
-  const word = editions.find((e) => e.kind === 'word' && e.trim);
-  if (word) d.export.docx.trim = word.trim;
-}
+export { applyEditions } from '../shared/export/applyEditions';
 
 export function EditionList({ editions, onChange, locked }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean }) {
   const [template, setTemplate] = useState(EDITION_TEMPLATES[0].id);
