@@ -31,6 +31,12 @@ export interface RenderEnv {
   leadInWords?: number;
   /** The picture to show for a scene break instead of the glyph text (an ornament's key in the picture store). */
   sceneOrnament?: string;
+  /** Print: extra classes and attributes for a top-level paragraph (its place in the chapter, and any print tweak on it). */
+  para?: (blockIndex: number) => { classes?: string; attrs?: string };
+  /** A picture for this chapter's heading instead of the book's (a chapter override). */
+  headingImage?: string;
+  /** Print: footnotes are gathered at the end of the chapter instead of standing at the foot of their page. */
+  endnotes?: boolean;
 }
 
 /** The first `n` words of a paragraph's opening text and what follows, or null if it does not open with plain text. */
@@ -56,6 +62,7 @@ export function inlinesHtml(inlines: Inline[], medium: Medium, env: RenderEnv = 
         case 'br':
           return '<br/>';
         case 'fnref': {
+          if (medium === 'print' && env.endnotes) return `<sup class="fnc">${i.n}</sup>`;
           if (medium === 'print') {
             // the note stands at the foot of the page it is on: the layout lifts this span there
             const f = env.footnotes?.find((x) => x.n === i.n);
@@ -78,15 +85,17 @@ export function inlinesHtml(inlines: Inline[], medium: Medium, env: RenderEnv = 
 export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, env: RenderEnv = {}): string {
   let prev: Block['t'] | null = null; // first paragraph after a heading / scene break has no indent
   const out: string[] = [];
-  const inner: RenderEnv = env.opener ? { ...env, opener: false } : env;
-  for (const b of blocks) {
+  const { para: paraAttrs, ...rest } = env;
+  const inner: RenderEnv = env.opener ? { ...rest, opener: false } : rest;
+  for (const [bi, b] of blocks.entries()) {
     const first = prev === null || prev === 'scene' || prev === 'sub' || (prev !== 'para' && prev !== 'quote' && prev !== 'list' && prev !== 'code');
     switch (b.t) {
       case 'para': {
         const opens = env.opener === true && out.length === 0;
-        const cls = [first || b.noIndent ? 'first' : '', opens ? 'opener' : '', b.noIndent ? 'noindent' : '', b.align ? `al-${b.align}` : ''].filter(Boolean).join(' ');
+        const extra = paraAttrs?.(bi);
+        const cls = [first || b.noIndent ? 'first' : '', opens ? 'opener' : '', b.noIndent ? 'noindent' : '', b.align ? `al-${b.align}` : '', extra?.classes ?? ''].filter(Boolean).join(' ');
         const lead = opens && env.leadInWords ? splitLeadIn(b.inlines, env.leadInWords) : null;
-        out.push(`<p${cls ? ` class="${cls}"` : ''}>${lead ? `<span class="leadin">${esc(lead.head)}</span>${inlinesHtml(lead.rest, medium, env)}` : inlinesHtml(b.inlines, medium, env)}</p>`);
+        out.push(`<p${cls ? ` class="${cls}"` : ''}${extra?.attrs ?? ''}>${lead ? `<span class="leadin">${esc(lead.head)}</span>${inlinesHtml(lead.rest, medium, env)}` : inlinesHtml(b.inlines, medium, env)}</p>`);
         break;
       }
       case 'sub':
@@ -173,6 +182,15 @@ export function chapterLeadHtml(c: BuiltChapter, medium: Medium, sceneBreak: str
   return out.join('\n');
 }
 
+/** Print: a chapter's notes gathered after its text, each under its number. */
+export function endnotesHtml(c: BuiltChapter, medium: Medium, env: RenderEnv): string {
+  if (!c.footnotes?.length) return '';
+  const items = c.footnotes
+    .map((f) => `<li value="${f.n}">${f.blocks.map((b) => (b.t === 'para' ? inlinesHtml(b.inlines, medium, env) : '')).filter(Boolean).join(' ')}</li>`)
+    .join('\n');
+  return `<div class="endnotes">\n<h2 class="sub">Notes</h2>\n<ol>\n${items}\n</ol>\n</div>`;
+}
+
 /** An ebook's footnotes for a chapter: EPUB 3 notes a reader can show as a pop-up, and that read as end notes where it cannot. */
 export function footnotesHtml(c: BuiltChapter, sceneBreak: string, env: RenderEnv): string {
   if (!c.footnotes?.length) return '';
@@ -198,7 +216,8 @@ export function headingElementHtml(c: BuiltChapter, d: DesignSettings, env: Rend
   if (c.kind === 'part') return `<h1 class="part"${id}>${chapterHeadingHtml(c)}</h1>`;
   const h = d.heading;
   const orn = h.ornament ? env.imageSrc?.(`ornament:${h.ornament}`) : null;
-  const pic = h.image ? env.imageSrc?.(h.image) : null;
+  const image = env.headingImage || h.image;
+  const pic = image ? env.imageSrc?.(image) : null;
   if (h.design === 'classic' && !orn && !pic) return `<h1 class="chapter"${id}>${chapterHeadingHtml(c)}</h1>`;
   const hd = c.heading;
   const ornHtml = (pos: string) => (orn ? `<span class="hd-orn hd-orn-${pos}"><img src="${esc(orn)}" alt=""/></span>` : '');

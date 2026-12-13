@@ -10,6 +10,8 @@ export interface ChunkCount {
   recto: boolean;
   /** Its first page is where a chapter opens (no running head). */
   opener: boolean;
+  /** A chapter override: no running head on this chunk's pages. */
+  noHead?: boolean;
   /** Pages in the chunk, not counting a padding page. */
   pages: number;
 }
@@ -73,7 +75,7 @@ export function labelsFor(c: PlacedChunk, all: Placement, heads: RunningHeads | 
     // a part page is counted but carries no number
     labels.push(c.kind === 'part' ? '' : folio(g, all.firstBody));
     const recto = g % 2 === 0;
-    out.push(!heads || c.kind === 'front' || c.kind === 'toc' || (all.firstBody >= 0 && g < all.firstBody) || (j === 0 && c.opener) ? '' : recto ? heads.recto : heads.verso);
+    out.push(!heads || c.kind === 'front' || c.kind === 'toc' || c.noHead || (all.firstBody >= 0 && g < all.firstBody) || (j === 0 && c.opener) ? '' : recto ? heads.recto : heads.verso);
   }
   const toc: Record<string, string> = {};
   for (const p of all.chunks) toc[p.id] = folio(p.start, all.firstBody);

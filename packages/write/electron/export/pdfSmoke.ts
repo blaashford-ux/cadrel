@@ -23,8 +23,8 @@ app.whenReady().then(async () => {
   try {
     const details = sanitizeBookDetails(JSON.parse(await fs.readFile(detailsFile, 'utf8')));
     const text = await fs.readFile(md, 'utf8');
-    const images = await resolveImages(parseManuscript(text).chapters, fileImagePort(md, { readBytes: async (f) => new Uint8Array(await fs.readFile(f)), readText: (f) => fs.readFile(f, 'utf8') }));
-    const assembled = assembleBook(text, details, { images });
+    const images = await resolveImages(parseManuscript(text).chapters, fileImagePort(md, { readBytes: async (f) => new Uint8Array(await fs.readFile(f)), readText: (f) => fs.readFile(f, 'utf8') }), [...(details.export.design.heading.image ? [{ src: details.export.design.heading.image, where: 'heading' }] : []), ...details.export.chapterOverrides.filter((o) => o.image).map((o) => ({ src: o.image!, where: o.title }))]);
+    const assembled = assembleBook(text, details, { images, ...(process.env.EDITION ? { edition: process.env.EDITION } : {}) });
     if (!assembled.build) throw new Error(assembled.errors.join('; '));
     const started = Date.now();
     const resources = { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') };
@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
       }
     );
     await fs.writeFile(out, r.bytes);
-    await fs.writeFile(out + '.json', JSON.stringify({ pages: r.pages, gutter: r.gutter, warnings: r.warnings, passes: maxPass, ms: Date.now() - started, log }));
+    await fs.writeFile(out + '.json', JSON.stringify({ pages: r.pages, gutter: r.gutter, warnings: r.warnings, problems: r.problems, staleTweaks: r.staleTweaks, passes: maxPass, ms: Date.now() - started, log }));
     app.exit(0);
   } catch (e) {
     await fs.writeFile(out + '.error', String(e instanceof Error ? e.stack : e));

@@ -1,7 +1,9 @@
 import { isBackMatterTitle, type BookBuild } from './assemble';
 import { fontStack, headingFamily } from './fonts';
 import { designCss } from './design';
-import { blocksHtml, chapterLeadHtml, esc, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
+import { blocksHtml, chapterLeadHtml, endnotesHtml, esc, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
+import { hyphenateHtml } from './hyphenate';
+import { resolveTweaks } from './printTweaks';
 import { imageDataUrl } from './images';
 import type { ParagraphStyle } from './model';
 import { trimByKey } from './trim';
@@ -73,8 +75,18 @@ export function printCss(book: BookBuild, layout: PrintLayout): string {
   return `${pageCss(book, layout)}
 
 html { font-family: ${stack}; font-size: ${s.fontSize}pt; }
-body { margin: 0; font-family: ${stack}; font-size: ${s.fontSize}pt; line-height: 1.25; color: #000; hyphens: none; -webkit-hyphens: none; }
-p { text-align: ${s.bodyAlign === 'left' ? 'left' : 'justify'}; orphans: 2; widows: 2; }
+body { margin: 0; font-family: ${stack}; font-size: ${s.fontSize}pt; line-height: 1.25; color: #000; hyphens: ${s.hyphenate ? 'manual' : 'none'}; -webkit-hyphens: ${s.hyphenate ? 'manual' : 'none'}; }
+p { text-align: ${s.bodyAlign === 'left' ? 'left' : 'justify'}; orphans: ${s.orphans}; widows: ${s.widows}; }
+p.tw-tighten { letter-spacing: -0.012em; word-spacing: -0.06em; }
+p.tw-loosen { letter-spacing: 0.012em; word-spacing: 0.06em; }
+p.tw-keepNext { break-after: avoid; }
+p.tw-breakBefore { break-before: page; }
+p.tw-extraLine { line-height: 1.17; }
+section.nodrop p.opener::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; font-weight: inherit; }
+sup.fnc { font-size: 0.7em; line-height: 0; }
+.endnotes { margin-top: 2em; font-size: 0.9em; }
+.endnotes ol { padding-left: 1.6em; margin: 0; }
+.endnotes li { margin: 0 0 0.4em; text-align: left; }
 ${paragraphCss(s.paragraphStyle)}
 .al-left { text-align: left; } .al-center { text-align: center; } .al-right { text-align: right; } .al-justify { text-align: justify; }
 p.al-center, p.al-right { text-indent: 0; }
@@ -196,6 +208,8 @@ export interface PrintSection {
   recto: boolean;
   /** Counts as the page where a chapter opens (no running head there). */
   opener: boolean;
+  /** No running head on its pages (a chapter override). */
+  noHead?: boolean;
   /** The chapter or back page it came from. */
   chapterId?: string;
 }
@@ -224,23 +238,36 @@ export function printSections(book: BookBuild): PrintSection[] {
     if (!u) urls.set(src, (u = imageDataUrl(i)));
     return u;
   };
+  const pdf = book.settings.pdf;
+  const overrides = new Map(book.settings.chapterOverrides.map((o) => [o.title, o]));
+  const tweaks = resolveTweaks(book.chapters, book.settings.printTweaks, book.edition ?? '');
   for (const c of book.chapters) {
     const part = c.kind === 'part';
+    const ov = overrides.get(c.title);
+    const mine = tweaks.applied.get(c.title);
     const dz = book.settings.design;
     const env: RenderEnv = {
       chapterId: c.id,
       footnotes: c.footnotes,
       imageSrc,
+      para: (bi) => ({ attrs: ` data-p="${bi}"`, ...(mine?.has(bi) ? { classes: mine.get(bi)!.map((k) => `tw-${k}`).join(' ') } : {}) }),
+      ...(pdf.footnotes === 'endnotes' ? { endnotes: true } : {}),
+      ...(ov?.image ? { headingImage: ov.image } : {}),
       ...(part ? {} : { opener: true, leadInWords: dz.firstParagraph.leadIn === 'words' ? dz.firstParagraph.leadInWords : 0, ...(dz.sceneOrnament ? { sceneOrnament: `ornament:${dz.sceneOrnament}` } : {}) })
     };
     const lead = chapterLeadHtml(c, 'print', sceneBreak, env);
+    const text = blocksHtml(c.blocks, 'print', sceneBreak, env);
+    const notes = pdf.footnotes === 'endnotes' && !part ? endnotesHtml(c, 'print', { ...env, endnotes: false }) : '';
+    const body = pdf.hyphenate && !part ? hyphenateHtml(`${text}${notes ? `\n${notes}` : ''}`, book.meta.language) : `${text}${notes ? `\n${notes}` : ''}`;
+    const cls = ['body', part ? 'part-page' : '', ov?.noDropCap ? 'nodrop' : ''].filter(Boolean).join(' ');
     out.push({
       id: c.id,
       kind: part ? 'part' : 'body',
-      recto: part || rectoAll,
+      recto: part || (ov?.start === 'next' ? false : ov?.start === 'recto' ? true : rectoAll),
       opener: true,
+      ...(ov?.noRunningHead ? { noHead: true } : {}),
       chapterId: c.id,
-      html: `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n${headingElementHtml(c, dz, env, false)}\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
+      html: `<section class="${cls}" id="${c.id}">\n${headingElementHtml(c, dz, env, false)}\n${lead ? `${lead}\n` : ''}${body}\n</section>`
     });
   }
   for (const p of book.back) {
@@ -329,6 +356,64 @@ window.__cadrelWriteApplyChunk = function (cfg) {
     if (num) num.textContent = (cfg.toc && cfg.toc[a.getAttribute('data-toc-target')]) || '';
   });
   return pages.length;
+};
+// Looks over each page of the chunk for what a person would fix by hand. \`cfg.lead\` pages are padding; \`cfg.last\` says the last page is a chapter's end.
+window.__cadrelWriteProblems = function (cfg) {
+  var out = [];
+  var pages = Array.prototype.slice.call(document.querySelectorAll('.pagedjs_pages .pagedjs_page')).slice(cfg.lead || 0);
+  var minLines = cfg.minLines || 2;
+  var snip = function (el) { return (el.textContent || '').replace(/\u00AD/g, '').replace(/\\s+/g, ' ').trim().slice(0, 60); };
+  var paraOf = function (el) { var v = el.getAttribute('data-p'); return v === null ? -1 : Number(v); };
+  pages.forEach(function (pg, i) {
+    var content = pg.querySelector('.pagedjs_page_content');
+    if (!content) return;
+    var cr = content.getBoundingClientRect();
+    var used = 0;
+    content.querySelectorAll('p, figure, table, aside, li, blockquote, h1, h2').forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      if (r.height === 0 || r.width === 0) return;
+      if (el.closest('.pagedjs_footnote_area')) return;
+      used = Math.max(used, r.bottom - cr.top);
+      if (r.bottom > cr.bottom + 2 || r.right > cr.right + 2) out.push({ page: i, kind: 'overflow', para: paraOf(el), snippet: snip(el) });
+    });
+    content.querySelectorAll('p[data-p]').forEach(function (p) {
+      var cs = getComputedStyle(p);
+      var lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.25;
+      var r = p.getBoundingClientRect();
+      var lines = Math.round(r.height / lh);
+      if (p.hasAttribute('data-split-from') && lines < minLines) out.push({ page: i, kind: 'widow', para: paraOf(p), snippet: snip(p) });
+      if (p.hasAttribute('data-split-to') && lines < minLines) out.push({ page: i, kind: 'orphan', para: paraOf(p), snippet: snip(p) });
+      if ((p.textContent || '').indexOf('\u00AD') < 0) return;
+      // a soft hyphen that has been used to break a line has a width; three such lines in a row stack
+      var tops = [];
+      var walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      var n;
+      while ((n = walker.nextNode())) {
+        var t = n.nodeValue, k = -1;
+        while ((k = t.indexOf('\u00AD', k + 1)) >= 0) {
+          var rg = document.createRange();
+          rg.setStart(n, k); rg.setEnd(n, k + 1);
+          var rc = rg.getClientRects()[0];
+          if (rc && rc.width > 0.5) tops.push(Math.round(rc.top));
+        }
+      }
+      tops.sort(function (a, b) { return a - b; });
+      var run = 1, worst = tops.length ? 1 : 0;
+      for (var q = 1; q < tops.length; q++) {
+        run = tops[q] - tops[q - 1] <= lh * 1.6 && tops[q] !== tops[q - 1] ? run + 1 : 1;
+        worst = Math.max(worst, run);
+      }
+      if (worst >= 3) out.push({ page: i, kind: 'stackedHyphens', para: paraOf(p), snippet: snip(p) });
+    });
+    var fa = pg.querySelector('.pagedjs_footnote_area');
+    if (fa && fa.scrollHeight > fa.clientHeight + 2) out.push({ page: i, kind: 'footnoteOverflow', para: -1, snippet: snip(fa) });
+    if (cfg.last && i === pages.length - 1 && pages.length > 1 && used > 0 && used < cr.height * 0.12) {
+      var ps = content.querySelectorAll('p[data-p]');
+      var lp = ps.length ? ps[ps.length - 1] : null;
+      out.push({ page: i, kind: 'nearEmptyLastPage', para: lp ? paraOf(lp) : -1, snippet: lp ? snip(lp) : '' });
+    }
+  });
+  return out;
 };
 `;
 

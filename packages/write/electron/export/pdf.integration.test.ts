@@ -483,3 +483,100 @@ describe.skipIf(!haveEnv || !process.env.PERF_400K)('the 400k-word book\'s print
     expect(pdf.meta.pages).toBe(pv.pages);
   }, 600_000);
 });
+
+interface Prob { page: number; kind: string; chapter: string; snippet: string; fixes: { label: string; tweak?: { kind: string; anchor: { chapter: string; quote: string; before: string; hash: string } }; set?: { path: string; value: unknown } }[] }
+const problemsOf = (r: Run): Prob[] => (r.meta as unknown as { problems: Prob[] }).problems;
+const staleOf = (r: Run) => (r.meta as unknown as { staleTweaks: unknown[] }).staleTweaks;
+
+describe.skipIf(!haveEnv)('print settings, problems and tweaks in the real print layout', () => {
+  const md = manuscript(10, 24);
+  const loose = (d: BookDetails) => { d.export.pdf.widows = 1; d.export.pdf.orphans = 1; };
+
+  const longWords = 'extraordinarily unquestionably administration communication responsibility understanding magnificent unfortunately circumstances investigation consequently approximately misunderstanding professional international'.split(' ');
+  const longMd = Array.from({ length: 6 }, (_, c) => `# Chapter ${c + 1}: Long\n\n` + Array.from({ length: 20 }, (_, p) => Array.from({ length: 70 }, (_, w) => longWords[(c * 7 + p * 3 + w * 5 + (w % 3)) % longWords.length]).join(' ') + '.\n').join('\n')).join('\n');
+
+  it('hyphenation breaks long words at line ends (and is off by default)', async () => {
+    const md = longMd;
+    const off = await render(() => undefined, md);
+    const on = await render((d) => { d.export.pdf.hyphenate = true; }, md);
+    const ends = (r: Run) => r.pages.flatMap((p) => p.lines).filter((l) => /[-\u2010]$/.test(l.text)).length;
+    expect(ends(off)).toBe(0);
+    expect(ends(on)).toBeGreaterThan(10);
+    expect(on.meta.pages).toBeLessThanOrEqual(off.meta.pages);
+    // stacked hyphens are found when three or more lines in a row end in one
+    const stacked = problemsOf(on).filter((p) => p.kind === 'stackedHyphens');
+    console.log(`[hyph] ${ends(on)} hyphenated line ends, ${stacked.length} stacked-hyphen problems, ${on.meta.pages} vs ${off.meta.pages} pages`);
+    expect(problemsOf(off).filter((p) => p.kind === 'stackedHyphens')).toEqual([]);
+    expect(stacked.length).toBeGreaterThan(0);
+    expect(stacked[0].fixes.some((f) => f.set?.path === 'export.pdf.hyphenate')).toBe(true);
+  }, 240_000);
+
+  it('finds widows and orphans when the book allows them, and each comes with fixes', async () => {
+    const r = await render(loose, md);
+    const found = problemsOf(r).filter((p) => p.kind === 'widow' || p.kind === 'orphan');
+    expect(found.length).toBeGreaterThan(0);
+    for (const p of found) {
+      expect(p.page).toBeGreaterThan(0);
+      expect(p.chapter).toMatch(/^Chapter \d+/);
+      expect(p.fixes.some((f) => f.tweak)).toBe(true);
+    }
+  }, 240_000);
+
+  it('by default (two lines) the layout leaves no widows or orphans for a person to fix', async () => {
+    const r = await render(() => undefined, md);
+    expect(problemsOf(r).filter((p) => p.kind === 'widow' || p.kind === 'orphan')).toEqual([]);
+  }, 240_000);
+
+  it('a tweak fixes a widow, survives an unrelated edit, and goes stale when its paragraph changes', async () => {
+    const base = await render(loose, md);
+    const widows = problemsOf(base).filter((p) => p.kind === 'widow' && p.fixes.some((f) => f.tweak));
+    expect(widows.length).toBeGreaterThan(0);
+    let fix: { tweak: NonNullable<Prob['fixes'][number]['tweak']>; snippet: string } | null = null;
+    outer: for (const w of widows.slice(0, 4)) {
+      for (const kind of ['tighten', 'extraLine', 'loosen']) {
+        const f = w.fixes.find((x) => x.tweak?.kind === kind);
+        if (!f?.tweak) continue;
+        const withTweak = await render((d) => { loose(d); d.export.printTweaks = [{ id: 'w1', kind: kind as 'tighten', edition: '', ...f.tweak!.anchor }]; }, md);
+        const still = problemsOf(withTweak).some((p) => p.kind === 'widow' && p.snippet === w.snippet);
+        if (!still && staleOf(withTweak).length === 0) {
+          fix = { tweak: f.tweak, snippet: w.snippet };
+          break outer;
+        }
+      }
+    }
+    expect(fix, 'some tweak removes the first widows').not.toBeNull();
+    const tw = (d: BookDetails) => { loose(d); d.export.printTweaks = [{ id: 'w1', kind: fix!.tweak.kind as 'tighten', edition: '', ...fix!.tweak.anchor }]; };
+    // an unrelated edit: a new paragraph in the last chapter, after everything the tweak touches
+    const edited = md.replace(/\n# Chapter 10:/, '\n# Chapter 10:').trimEnd() + '\n\nA closing line nobody expected.\n';
+    const after = await render(tw, edited);
+    expect(staleOf(after)).toEqual([]);
+    expect(problemsOf(after).some((p) => p.kind === 'widow' && p.snippet === fix!.snippet)).toBe(false);
+    // the paragraph itself changes
+    const quote = fix.tweak.anchor.quote.slice(0, 20);
+    const changed = md.replace(quote, quote.slice(0, -2) + 'zz');
+    const stale = await render(tw, changed);
+    expect(staleOf(stale)).toHaveLength(1);
+    expect(stale.meta.warnings.some((w) => /print tweak/i.test(w))).toBe(true);
+  }, 900_000);
+
+  it('a chapter override: no drop cap, opens on the next page, no running head, hidden from Contents', async () => {
+    const r = await render((d) => {
+      d.export.pdf.dropCaps = true;
+      d.export.pdf.runningHead = 'title';
+      d.export.pdf.rectoStarts = true;
+      d.export.chapterOverrides = [{ title: 'Chapter 3: ' + md.match(/# Chapter 3: (.*)/)![1], start: 'next', noRunningHead: true, hideFromContents: true }];
+    }, md);
+    const toc = r.pages.find((p) => p.lines.some((l) => l.text === 'CONTENTS'))!;
+    const tocText = toc.lines.map((l) => l.text).join(' ');
+    expect(tocText).toContain('Chapter 2');
+    expect(tocText).not.toContain('Chapter 3');
+    expect(tocText).toContain('Chapter 4');
+    const i3 = chapterPage(r.pages, 3);
+    expect(i3).toBeGreaterThan(0);
+    // opens straight after chapter 2's last page, whichever side that is (no blank page before it)
+    expect(r.pages[i3 - 1].lines.length).toBeGreaterThan(0);
+    const head = (p: PdfPage) => p.lines.filter((l) => l.y < 50).map((l) => l.text).join(' ');
+    expect(head(r.pages[i3 + 1])).not.toContain('The Lost King');
+    expect(head(r.pages[chapterPage(r.pages, 4) + 1])).toContain('The Lost King');
+  }, 240_000);
+});

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import type { BookBuild } from '../../src/shared/export/assemble';
 import { buildChunkHtml, postLayoutConfig, printSections, type PrintLayout, type PrintSection } from '../../src/shared/export/printHtml';
+import { problemsFor, type PrintProblem, type RawProblem } from '../../src/shared/export/printProblems';
 import { labelsFor, placeChunks, placeNext, type ChunkCount, type PlacedChunk, type Placement } from '../../src/shared/export/printPlan';
 import { trimByKey } from '../../src/shared/export/trim';
 
@@ -86,12 +87,16 @@ async function dispose(l: Laid): Promise<void> {
   await fs.rm(l.dir, { recursive: true, force: true }).catch(() => undefined);
 }
 
-const counts = (sections: PrintSection[], pages: number[]): ChunkCount[] => sections.map((s, i) => ({ id: s.id, kind: s.kind, recto: s.recto, opener: s.opener, pages: pages[i] }));
+const sortProblems = (p: PrintProblem[]): PrintProblem[] => [...p].sort((a, b) => a.page - b.page);
+
+const counts = (sections: PrintSection[], pages: number[]): ChunkCount[] => sections.map((s, i) => ({ id: s.id, kind: s.kind, recto: s.recto, opener: s.opener, ...(s.noHead ? { noHead: true } : {}), pages: pages[i] }));
 
 export interface ChunkedResult {
   pdf: Uint8Array;
   pages: number;
   placement: Placement;
+  /** What the layout found wrong on its pages, in page order. */
+  problems: PrintProblem[];
 }
 
 /** Runs `n` jobs `limit` at a time, in index order, calling `settle(i, result)` for each as it finishes. */
@@ -155,6 +160,8 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
   const known: boolean[] = new Array(n).fill(false);
   const pdfs: (Uint8Array | null)[] = new Array(n).fill(null);
   const placed: (PlacedChunk | null)[] = new Array(n).fill(null);
+  const problems: PrintProblem[] = [];
+  const seenProblems = new Set<number>(); // chunks whose pages have been looked over
   const tocIdx = sections.findIndex((s) => s.kind === 'toc');
   let doneCount = 0;
   const pagesSoFar = () => pageCount.reduce((a, b) => a + b, 0);
@@ -205,7 +212,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
         while (!known[i] && !failure) await new Promise<void>((r) => waiters.push(r));
         if (failure) throw failure;
         if (env.signal?.aborted) throw new Error('cancelled');
-        const p = placeNext({ id: sections[i].id, kind: sections[i].kind, recto: sections[i].recto, opener: sections[i].opener, pages: pageCount[i] }, pos);
+        const p = placeNext({ id: sections[i].id, kind: sections[i].kind, recto: sections[i].recto, opener: sections[i].opener, ...(sections[i].noHead ? { noHead: true } : {}), pages: pageCount[i] }, pos);
         placed[i] = p;
         pos = p.start + p.pages;
         if (i === tocIdx) {
@@ -242,7 +249,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
         await dispose(l);
       }
     }
-    if (env.capture) return { pdf: new Uint8Array(0), pages: all.total, placement: all };
+    if (env.capture) return { pdf: new Uint8Array(0), pages: all.total, placement: all, problems: sortProblems(problems) };
     // every chunk's labels were worked out as it was printed, from the pages before it, which is what `all` holds too
     const merged = await PDFDocument.create();
     const blankSize: [number, number] = [trim.width * 72, trim.height * 72];
@@ -253,13 +260,20 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const take = doc.getPageIndices().slice(p.verso ? 1 : 0, (p.verso ? 1 : 0) + p.pages);
       for (const page of await merged.copyPages(doc, take)) merged.addPage(page);
     }
-    return { pdf: await merged.save({ useObjectStreams: true }), pages: all.total, placement: all };
+    return { pdf: await merged.save({ useObjectStreams: true }), pages: all.total, placement: all, problems: sortProblems(problems) };
 
     /** Writes the chunk's folios, heads and Contents numbers, and prints it. `all` is the whole placement (Contents only); otherwise the prefix is enough. */
     async function printChunk(l: Laid, p: PlacedChunk, lead: number, whole: Placement | null): Promise<Uint8Array> {
       // folios need only the pages before the chunk and where the first chapter falls
       const prefix: Placement = whole ?? prefixPlacement(p);
       const lab = labelsFor(p, prefix, heads);
+      const idx = sections.findIndex((x) => x.id === p.id);
+      if ((p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx)) {
+        seenProblems.add(idx);
+        const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${JSON.stringify({ lead, last: p.kind === 'body', minLines: 2 })}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
+        if (!Array.isArray(raw)) throw new Error(`looking over ${p.id}: ${(raw as { error?: string }).error ?? 'no answer'}`);
+        problems.push(...problemsFor(raw, p.start, sections[idx].chapterId, book));
+      }
       await l.win.webContents.executeJavaScript(`window.__cadrelWriteApplyChunk(${JSON.stringify({ lead, labels: lab.labels, heads: lab.heads, toc: lab.toc })})`);
       if (env.capture) {
         await captureFrom(l, p, lead);

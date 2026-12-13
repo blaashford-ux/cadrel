@@ -47,7 +47,7 @@ const KINDS: ExportKind[] = ['epub', 'pdf', 'docx'];
 async function picturesFor(file: string, text: string, deps: Pick<ExportDeps, 'readBytes' | 'readText' | 'chapterLevel'>, details: BookDetails, cache?: ParseCache) {
   const head = details.export.design.heading.image;
   const ms = parseManuscript(text, await deps.chapterLevel?.(file), cache);
-  return resolveImages(ms.chapters, fileImagePort(file, deps), head ? [{ src: head, where: 'the chapter-head picture' }] : []);
+  return resolveImages(ms.chapters, fileImagePort(file, deps), [...(head ? [{ src: head, where: 'the chapter-head picture' }] : []), ...details.export.chapterOverrides.filter((o) => o.image).map((o) => ({ src: o.image!, where: `“${o.title}” (chapter override)` }))]);
 }
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 

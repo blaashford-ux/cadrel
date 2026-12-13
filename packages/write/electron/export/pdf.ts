@@ -1,3 +1,6 @@
+import { resolveTweaks } from '../../src/shared/export/printTweaks';
+import type { PrintProblem } from '../../src/shared/export/printProblems';
+import type { PrintTweak } from '../../src/shared/export/model';
 import { BrowserWindow } from 'electron';
 import { buildChunkedPdf } from './printChunks';
 import { designFontFamilies } from '../../src/shared/export/design';
@@ -33,6 +36,10 @@ export interface PdfResult {
   pages: number;
   gutter: number;
   warnings: string[];
+  /** What the layout found wrong on the pages (widows, stacked hyphens, overflow…), with the fixes on offer. */
+  problems: PrintProblem[];
+  /** Print tweaks whose paragraph has changed: listed, not applied. */
+  staleTweaks: PrintTweak[];
 }
 
 /**
@@ -135,6 +142,7 @@ export async function buildPrintPdf(
   signal?: AbortSignal
 ): Promise<PdfResult> {
   const s = book.settings.pdf;
+  const s2 = book.settings;
   const trim = trimByKey(s.trim);
   onProgress({ stage: 'preparing' });
   const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
@@ -161,7 +169,7 @@ export async function buildPrintPdf(
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin };
       const r = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), onProgress: (p) => onProgress({ stage: 'laying-out', page: p.pages, pass }) });
       onProgress({ stage: 'printing', pass });
-      return { output: r.pdf, pages: r.pages };
+      return { output: r, pages: r.pages };
     }
   });
 
@@ -169,7 +177,9 @@ export async function buildPrintPdf(
   if (result.pages < KDP_MIN_PAGES) warnings.push(`The interior is ${result.pages} pages; KDP paperbacks need at least ${KDP_MIN_PAGES}.`);
   if (result.pages > KDP_MAX_PAGES) warnings.push(`The interior is ${result.pages} pages; KDP's maximum is ${KDP_MAX_PAGES}.`);
   if (s.gutter !== 'auto' && result.gutter < 0.375) warnings.push('The inside margin is narrower than KDP recommends (0.375 in minimum).');
-  return { bytes: new Uint8Array(result.output), pages: result.pages, gutter: result.gutter, warnings };
+  const stale = resolveTweaks(book.chapters, s2.printTweaks, book.edition ?? '').stale;
+  for (const t of stale) warnings.push(`A print tweak on “${t.chapter}” (“${t.quote.slice(0, 40)}…”) no longer matches its paragraph, so it was not applied.`);
+  return { bytes: new Uint8Array(result.output.pdf), pages: result.pages, gutter: result.gutter, warnings, problems: result.output.problems, staleTweaks: stale };
 }
 
 export interface PreviewResult {

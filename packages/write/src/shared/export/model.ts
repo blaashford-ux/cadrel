@@ -131,7 +131,7 @@ export interface ExportSettings {
     headingFont: string;
     /** A drop cap on the first paragraph of each chapter. */
     dropCaps: boolean;
-    /** Break long words with hyphens (Liang patterns for the book's language), never more than two lines in a row. */
+    /** Break long words with hyphens, by the Liang patterns for the book's language (no patterns, no hyphens). */
     hyphenate: boolean;
     /** The fewest lines of a paragraph left alone at the top (widows) or foot (orphans) of a page. */
     widows: number;

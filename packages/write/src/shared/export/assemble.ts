@@ -48,6 +48,8 @@ export interface BookBuild {
   images: ImageStore;
   imageProblems: ImageProblem[];
   settings: ExportSettings;
+  /** The edition this build is for (print tweaks can be limited to one). */
+  edition?: string;
   totalWords: number;
   warnings: string[];
 }
@@ -77,7 +79,7 @@ function withOrnaments(store: ImageStore, ...ids: string[]): ImageStore {
 export function assembleBook(
   source: string,
   details: BookDetails,
-  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
+  env: { edition?: string; now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
 ): AssembleResult {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title (Book Details → Title page).');
@@ -123,8 +125,9 @@ export function assembleBook(
   const now = env.now ?? new Date();
   const year = details.copyright.year.trim() || String(now.getFullYear());
 
+  const hidden = new Set(s.chapterOverrides.filter((o) => o.hideFromContents).map((o) => o.title));
   const toc: TocEntry[] = [
-    ...chapters.map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)' })),
+    ...chapters.filter((c) => !hidden.has(c.title)).map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)' })),
     ...back.filter((p) => p.heading).map((p) => ({ id: `back-${p.id}`, label: p.heading! }))
   ];
 
@@ -151,6 +154,7 @@ export function assembleBook(
       images: withOrnaments(env.images?.store ?? new Map(), s.design.heading.ornament, s.design.sceneOrnament),
       imageProblems,
       settings: s,
+      ...(env.edition !== undefined ? { edition: env.edition } : {}),
       totalWords: chapters.reduce((n, c) => n + c.words, 0) + countWords(front.map((p) => p.blocks.map((b) => ('text' in b ? b.text : '')).join(' ')).join(' ')),
       warnings
     }
