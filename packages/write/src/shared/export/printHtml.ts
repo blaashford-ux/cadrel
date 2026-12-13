@@ -1,6 +1,7 @@
 import { isBackMatterTitle, type BookBuild } from './assemble';
 import { fontStack, headingFamily } from './fonts';
-import { blocksHtml, chapterHeadingHtml, chapterLeadHtml, esc, matterPageHtml, type RenderEnv } from './html';
+import { designCss } from './design';
+import { blocksHtml, chapterLeadHtml, esc, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { imageDataUrl } from './images';
 import type { ParagraphStyle } from './model';
 import { trimByKey } from './trim';
@@ -163,6 +164,8 @@ span.fn { float: footnote; footnote-display: block; text-indent: 0; text-align: 
 ::footnote-call { content: counter(footnote-call, decimal); font-size: 0.7em; vertical-align: super; line-height: 0; }
 ::footnote-marker { content: counter(footnote-marker, decimal) ". "; font-size: 0.8em; }
 
+${s.dropCaps ? `p.opener::first-letter { float: left; font-size: ${(book.settings.design.firstParagraph.dropLines * 1.07).toFixed(2)}em; line-height: 0.8; padding-right: 0.08em; padding-top: 0.05em; font-weight: 700; }` : ''}
+${designCss(book.settings.design, 'print', (f) => fontStack(f))}
 h1 { font-family: ${headStack}; text-align: center; font-weight: 700; }
 h1.chapter { font-size: 1.6em; margin: 0 0 2em; padding-top: ${fmt(s.chapterSink)}in; break-after: avoid; }
 h1.matter { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; break-after: avoid; }
@@ -206,11 +209,17 @@ export function printBody(book: BookBuild): string {
     return u;
   };
   for (const c of book.chapters) {
-    const env: RenderEnv = { chapterId: c.id, footnotes: c.footnotes, imageSrc };
-    const lead = chapterLeadHtml(c, 'print', sceneBreak, env);
     const part = c.kind === 'part';
+    const dz = book.settings.design;
+    const env: RenderEnv = {
+      chapterId: c.id,
+      footnotes: c.footnotes,
+      imageSrc,
+      ...(part ? {} : { opener: true, leadInWords: dz.firstParagraph.leadIn === 'words' ? dz.firstParagraph.leadInWords : 0, ...(dz.sceneOrnament ? { sceneOrnament: `ornament:${dz.sceneOrnament}` } : {}) })
+    };
+    const lead = chapterLeadHtml(c, 'print', sceneBreak, env);
     sections.push(
-      `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n<h1 class="${part ? 'part' : 'chapter'}">${chapterHeadingHtml(c)}</h1>\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
+      `<section class="body${part ? ' part-page' : ''}" id="${c.id}">\n${headingElementHtml(c, dz, env, false)}\n${lead ? `${lead}\n` : ''}${blocksHtml(c.blocks, 'print', sceneBreak, env)}\n</section>`
     );
   }
   for (const p of book.back) {

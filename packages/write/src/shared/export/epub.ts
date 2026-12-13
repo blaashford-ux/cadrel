@@ -1,6 +1,7 @@
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
-import { blocksHtml, chapterHeadingHtml, chapterLeadHtml, esc, footnotesHtml, matterPageHtml, type RenderEnv } from './html';
+import { designCss, defaultDesign, type DesignSettings } from './design';
+import { blocksHtml, chapterLeadHtml, esc, footnotesHtml, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { imageDataUrl } from './images';
 import type { MatterPage } from './matter';
 import { bundledFont, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
@@ -30,7 +31,7 @@ export interface EpubCover {
 const XHTML_NS = 'xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"';
 
 /** The skill's EPUB stylesheet, with the per-book options applied. */
-export function epubCss(opts: { fontSize: number; paragraphStyle: ParagraphStyle; bodyAlign?: BodyAlign; dropCaps: boolean; font?: string; headingFont?: string; embedFont?: boolean }): string {
+export function epubCss(opts: { design?: DesignSettings; fontSize: number; paragraphStyle: ParagraphStyle; bodyAlign?: BodyAlign; dropCaps: boolean; font?: string; headingFont?: string; embedFont?: boolean }): string {
   const stack = fontStack(opts.font ?? 'EB Garamond');
   const headStack = fontStack(headingFamily({ font: opts.font ?? 'EB Garamond', headingFont: opts.headingFont }));
   const faces = opts.embedFont
@@ -94,12 +95,10 @@ img.cover { max-width: 100%; height: auto; }
 ${
   opts.dropCaps
     ? `
-/* Drop cap on the paragraph immediately after a chapter heading only. h1.chapter + p (not a class)
-   structurally can't match the paragraph after a scene break. ::first-letter, not a wrapping span,
-   for accessibility — a span makes screen readers pronounce the letter apart from the word. */
-h1.chapter + p::first-letter {
+/* Drop cap on the opening paragraph of each chapter. ::first-letter, not a wrapping span, for accessibility: a span makes screen readers pronounce the letter apart from the word. */
+p.opener::first-letter {
   float: left;
-  font-size: 3.2em;
+  font-size: ${((opts.design?.firstParagraph.dropLines ?? 3) * 1.07).toFixed(2)}em;
   line-height: 0.8em;
   padding-right: 0.08em;
   padding-top: 0.05em;
@@ -107,7 +106,7 @@ h1.chapter + p::first-letter {
 }
 
 @media amzn-kf8 {
-  h1.chapter + p::first-letter { line-height: 1em; }
+  p.opener::first-letter { line-height: 1em; }
 }
 `
     : ''
@@ -158,6 +157,7 @@ a.noteref { font-size: 0.75em; vertical-align: super; line-height: 0; text-decor
 div.footnotes { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.6em; font-size: 0.85em; }
 aside.footnote { text-indent: 0; margin: 0 0 0.4em 0; }
 aside.footnote p { display: inline; text-indent: 0; }
+${designCss(opts.design ?? defaultDesign(), 'ebook', (f) => fontStack(f))}
 #toc ol { list-style-type: none; padding-left: 0; }
 #toc li { margin-bottom: 0.75em; line-height: 1.4; }
 #toc a { text-decoration: none; }
@@ -189,11 +189,17 @@ export const coverBodyHtml = (src: string): string => `<p class="cover"><img cla
 export const frontPageTitle = (p: MatterPage): string =>
   p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
 /** A chapter's body: its heading, then its text. */
-export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc']): string {
-  const env: RenderEnv = { chapterId: c.id, footnotes: c.footnotes, ...(imageSrc ? { imageSrc } : {}) };
+export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc'], design: DesignSettings = defaultDesign()): string {
+  const part = c.kind === 'part';
+  const env: RenderEnv = {
+    chapterId: c.id,
+    footnotes: c.footnotes,
+    ...(imageSrc ? { imageSrc } : {}),
+    ...(part ? {} : { opener: true, leadInWords: design.firstParagraph.leadIn === 'words' ? design.firstParagraph.leadInWords : 0, ...(design.sceneOrnament ? { sceneOrnament: `ornament:${design.sceneOrnament}` } : {}) })
+  };
   const lead = chapterLeadHtml(c, 'ebook', sceneBreak, env);
   const notes = footnotesHtml(c, sceneBreak, env);
-  return [`<h1 class="${c.kind === 'part' ? 'part' : 'chapter'}" id="${c.id}">${chapterHeadingHtml(c)}</h1>`, lead, blocksHtml(c.blocks, 'ebook', sceneBreak, env), notes].filter(Boolean).join('\n');
+  return [headingElementHtml(c, design, env), lead, blocksHtml(c.blocks, 'ebook', sceneBreak, env), notes].filter(Boolean).join('\n');
 }
 /** Where a picture is, for a document in `text/`. */
 export const epubImageSrc = (book: BookBuild) => (src: string): string | null => {
@@ -229,7 +235,7 @@ export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts)
       })
     : [];
   const embed = embedded.length > 0 && embedded.length === families.length;
-  const css = epubCss({ fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: embed });
+  const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: embed });
   const lang = m.language;
   const files: Record<string, string> = {};
   const items: Item[] = [];
@@ -290,7 +296,7 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   // --- chapters ---
   const sceneBreak = s.sceneBreak;
   const chapterPage = (c: BuiltChapter) =>
-    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak, epubImageSrc(book)));
+    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak, epubImageSrc(book), s.design));
   for (const c of book.chapters) add(c.id, textHref(c.id), chapterPage(c));
 
   // --- back matter ---

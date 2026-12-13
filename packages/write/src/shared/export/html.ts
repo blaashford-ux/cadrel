@@ -2,6 +2,7 @@ import type { BuiltChapter } from './assemble';
 import type { Block, Footnote, Inline } from './manuscript';
 import type { MatterPage, PageBlock } from './matter';
 import { safeUrl } from './matter';
+import type { DesignSettings } from './design';
 
 /** XML/HTML text escaping. Also drops characters that are illegal in XML 1.0. */
 export function esc(text: string): string {
@@ -24,6 +25,20 @@ export interface RenderEnv {
   footnotes?: Footnote[];
   /** The `src` to put on an `<img>` for a picture the manuscript names, or null when it could not be found (the picture is then left out). */
   imageSrc?: (src: string) => string | null;
+  /** The chapter's first block is its opening: it is marked (`opener`) so the first-paragraph options can style it. */
+  opener?: boolean;
+  /** Set the first N words of the opening paragraph in small capitals. */
+  leadInWords?: number;
+  /** The picture to show for a scene break instead of the glyph text (an ornament's key in the picture store). */
+  sceneOrnament?: string;
+}
+
+/** The first `n` words of a paragraph's opening text and what follows, or null if it does not open with plain text. */
+function splitLeadIn(inlines: Inline[], n: number): { head: string; rest: Inline[] } | null {
+  const f = inlines[0];
+  if (!f || f.t !== 'text' || n < 1) return null;
+  const m = new RegExp(`^(\\s*(?:\\S+\\s+){0,${n - 1}}\\S+)([\\s\\S]*)$`).exec(f.text);
+  return m ? { head: m[1]!, rest: [{ t: 'text', text: m[2]! }, ...inlines.slice(1)] } : null;
 }
 
 export function inlinesHtml(inlines: Inline[], medium: Medium, env: RenderEnv = {}): string {
@@ -63,26 +78,31 @@ export function inlinesHtml(inlines: Inline[], medium: Medium, env: RenderEnv = 
 export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, env: RenderEnv = {}): string {
   let prev: Block['t'] | null = null; // first paragraph after a heading / scene break has no indent
   const out: string[] = [];
+  const inner: RenderEnv = env.opener ? { ...env, opener: false } : env;
   for (const b of blocks) {
     const first = prev === null || prev === 'scene' || prev === 'sub' || (prev !== 'para' && prev !== 'quote' && prev !== 'list' && prev !== 'code');
     switch (b.t) {
       case 'para': {
-        const cls = [first || b.noIndent ? 'first' : '', b.noIndent ? 'noindent' : '', b.align ? `al-${b.align}` : ''].filter(Boolean).join(' ');
-        out.push(`<p${cls ? ` class="${cls}"` : ''}>${inlinesHtml(b.inlines, medium, env)}</p>`);
+        const opens = env.opener === true && out.length === 0;
+        const cls = [first || b.noIndent ? 'first' : '', opens ? 'opener' : '', b.noIndent ? 'noindent' : '', b.align ? `al-${b.align}` : ''].filter(Boolean).join(' ');
+        const lead = opens && env.leadInWords ? splitLeadIn(b.inlines, env.leadInWords) : null;
+        out.push(`<p${cls ? ` class="${cls}"` : ''}>${lead ? `<span class="leadin">${esc(lead.head)}</span>${inlinesHtml(lead.rest, medium, env)}` : inlinesHtml(b.inlines, medium, env)}</p>`);
         break;
       }
       case 'sub':
         out.push(`<h${b.level} class="sub${b.align ? ` al-${b.align}` : ''}">${inlinesHtml(b.inlines, medium, env)}</h${b.level}>`);
         break;
-      case 'scene':
-        out.push(`<p class="scenebreak">${esc(sceneBreak)}</p>`);
+      case 'scene': {
+        const pic = env.sceneOrnament ? env.imageSrc?.(env.sceneOrnament) : null;
+        out.push(pic ? `<p class="scenebreak"><img class="orn" src="${esc(pic)}" alt=""/></p>` : `<p class="scenebreak">${esc(sceneBreak)}</p>`);
         break;
+      }
       case 'quote':
-        out.push(`<blockquote${b.align ? ` class="al-${b.align}"` : ''}>${blocksHtml(b.blocks.map((x) => (b.align && (x.t === 'para' || x.t === 'sub') && !x.align ? { ...x, align: b.align } : x)), medium, sceneBreak, env)}</blockquote>`);
+        out.push(`<blockquote${b.align ? ` class="al-${b.align}"` : ''}>${blocksHtml(b.blocks.map((x) => (b.align && (x.t === 'para' || x.t === 'sub') && !x.align ? { ...x, align: b.align } : x)), medium, sceneBreak, inner)}</blockquote>`);
         break;
       case 'list': {
         const tag = b.ordered ? 'ol' : 'ul';
-        out.push(`<${tag}${b.align ? ` class="al-${b.align}"` : ''}>${b.items.map((it) => `<li>${blocksHtml(it, medium, sceneBreak, env).replace(/^<p( class="first")?>([\s\S]*?)<\/p>$/, '$2')}</li>`).join('')}</${tag}>`);
+        out.push(`<${tag}${b.align ? ` class="al-${b.align}"` : ''}>${b.items.map((it) => `<li>${blocksHtml(it, medium, sceneBreak, inner).replace(/^<p( class="first")?>([\s\S]*?)<\/p>$/, '$2')}</li>`).join('')}</${tag}>`);
         break;
       }
       case 'code':
@@ -101,7 +121,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         );
         break;
       case 'box':
-        out.push(`<aside class="box ${b.kind}" role="note">${blocksHtml(b.blocks, medium, sceneBreak, env)}</aside>`);
+        out.push(`<aside class="box ${b.kind}" role="note">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</aside>`);
         break;
       case 'texts':
         out.push(
@@ -111,7 +131,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         );
         break;
       case 'letter':
-        out.push(`<div class="letter${b.hand ? ' hand' : ''}${b.align ? ` al-${b.align}` : ''}">${blocksHtml(b.blocks, medium, sceneBreak, env)}</div>`);
+        out.push(`<div class="letter${b.hand ? ' hand' : ''}${b.align ? ` al-${b.align}` : ''}">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</div>`);
         break;
       case 'verse':
         out.push(
@@ -141,7 +161,8 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
 const bare = (h: string) => h.replace(/^<p( class="[^"]*")?>([\s\S]*?)<\/p>$/, '$2');
 
 /** What sits between a chapter's heading and its text: the subtitle and the epigraph. */
-export function chapterLeadHtml(c: BuiltChapter, medium: Medium, sceneBreak: string, env: RenderEnv): string {
+export function chapterLeadHtml(c: BuiltChapter, medium: Medium, sceneBreak: string, envIn: RenderEnv): string {
+  const env: RenderEnv = { ...envIn, opener: false };
   const out: string[] = [];
   if (c.subtitle?.length) out.push(`<p class="chsub">${inlinesHtml(c.subtitle, medium, env)}</p>`);
   if (c.epigraph) {
@@ -165,10 +186,36 @@ export function footnotesHtml(c: BuiltChapter, sceneBreak: string, env: RenderEn
   return `<div class="footnotes">\n${items}\n</div>`;
 }
 
-/** The chapter heading with its italic subtitle part, as inner HTML. */
+/** The chapter heading with its italic subtitle part, as inner HTML (the classic look). */
 export function chapterHeadingHtml(c: BuiltChapter): string {
   const h = c.heading;
   return h.rest ? `${esc(h.prefix)}: <em>${esc(h.rest)}</em>` : esc(h.prefix);
+}
+
+/** The whole heading element for a chapter or part, in the book's heading design. */
+export function headingElementHtml(c: BuiltChapter, d: DesignSettings, env: RenderEnv, idAttr = true): string {
+  const id = idAttr ? ` id="${c.id}"` : '';
+  if (c.kind === 'part') return `<h1 class="part"${id}>${chapterHeadingHtml(c)}</h1>`;
+  const h = d.heading;
+  const orn = h.ornament ? env.imageSrc?.(`ornament:${h.ornament}`) : null;
+  const pic = h.image ? env.imageSrc?.(h.image) : null;
+  if (h.design === 'classic' && !orn && !pic) return `<h1 class="chapter"${id}>${chapterHeadingHtml(c)}</h1>`;
+  const hd = c.heading;
+  const ornHtml = (pos: string) => (orn ? `<span class="hd-orn hd-orn-${pos}"><img src="${esc(orn)}" alt=""/></span>` : '');
+  const num = hd.rest ? `<span class="hd-num">${esc(hd.prefix)}</span>` : '';
+  const title = hd.rest ? esc(hd.rest) : esc(hd.prefix);
+  return [
+    `<h1 class="chapter hd hd-${h.design}"${id}>`,
+    pic ? `<span class="hd-img"><img src="${esc(pic)}" alt=""/></span>` : '',
+    ornHtml('top'),
+    '<span class="hd-rule r-top"></span>',
+    num,
+    '<span class="hd-rule r-mid"></span>',
+    `<span class="hd-title">${title}</span>`,
+    '<span class="hd-rule r-end"></span>',
+    ornHtml('bottom'),
+    '</h1>'
+  ].join('');
 }
 
 function pageBlockHtml(b: PageBlock, medium: Medium, headingClass: string): string {

@@ -196,8 +196,8 @@ describe('buildEpub options', () => {
     expect(read(files, 'OEBPS/nav.xhtml')).toContain('>Chapter One: Coming Back</a>');
   });
 
-  it('drop caps only when enabled, and only on h1.chapter + p', () => {
-    expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: true })).toContain('h1.chapter + p::first-letter');
+  it('drop caps only when enabled, and only on the opening paragraph', () => {
+    expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: true })).toContain('p.opener::first-letter');
     expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: false })).not.toContain('first-letter');
   });
 
@@ -355,7 +355,7 @@ describe('buildEpub — alignment', () => {
 
   it('puts the alignment on the blocks of each fence', () => {
     const { html } = page();
-    expect(html).toMatch(/<p class="first">Plain\.<\/p>/);
+    expect(html).toMatch(/<p class="first opener">Plain\.<\/p>/);
     expect(html).toContain('<p class="al-center">Centred.</p>');
     expect(html).toContain('<p class="al-center">Also centred.</p>');
     expect(html).toContain('<blockquote class="al-right">');

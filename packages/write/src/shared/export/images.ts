@@ -5,7 +5,7 @@
  */
 import type { Block, ManuscriptChapter } from './manuscript';
 
-export type ImageMime = 'image/jpeg' | 'image/png';
+export type ImageMime = 'image/jpeg' | 'image/png' | 'image/svg+xml';
 
 export interface ImageFile {
   mime: ImageMime;
@@ -101,12 +101,13 @@ export interface ResolvedImages {
 }
 
 /** Looks up every picture the chapters use. Alt text is checked here too, so one list holds everything wrong with the pictures. */
-export async function resolveImages(chapters: ManuscriptChapter[], port: ImagePort | null | undefined): Promise<ResolvedImages> {
+export async function resolveImages(chapters: ManuscriptChapter[], port: ImagePort | null | undefined, extra: { src: string; where: string }[] = []): Promise<ResolvedImages> {
   const store: ImageStore = new Map();
   const problems: ImageProblem[] = [];
-  for (const c of chapters) {
-    for (const img of chapterImages(c)) {
-      const where = c.title || '(untitled)';
+  const jobs = [...chapters.flatMap((c) => chapterImages(c).map((img) => ({ src: img.src, alt: img.alt, where: c.title || '(untitled)' }))), ...extra.map((e) => ({ src: e.src, alt: 'decorative', where: e.where }))];
+  {
+    for (const img of jobs) {
+      const where = img.where;
       if (!img.alt) problems.push({ kind: 'noAlt', src: img.src, chapter: where, message: `“${where}”: the picture ${describe(img.src)} has no alt text.` });
       if (store.has(img.src)) continue;
       const found: ImageLookup = port ? await port.find(img.src).catch((): ImageLookup => ({ ok: false, reason: 'missing' })) : { ok: false, reason: 'missing', detail: 'no pictures are available here' };

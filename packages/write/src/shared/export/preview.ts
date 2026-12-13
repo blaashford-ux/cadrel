@@ -45,10 +45,10 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
     label: 'Contents',
     html: `<nav id="toc"><h1>CONTENTS</h1>\n<ol>\n${tocListHtml(book, (id) => `#${previewPageId(id)}`)}\n</ol>\n</nav>`
   });
-  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak, previewImageSrc(book)) });
+  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak, previewImageSrc(book), s.design) });
   for (const p of book.back) pages.push({ id: `back-${p.id}`, kind: 'back', label: p.heading || 'Notes', html: matterPageHtml(p, 'ebook') });
 
-  const css = epubCss({ fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: false })
+  const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: false })
     // inside the preview there is no <body>: each page is a .epub-body
     .replace(/^body, p \{/m, '.epub-body, .epub-body p {')
     // Kindle-only rules mean nothing here

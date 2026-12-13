@@ -3,12 +3,14 @@
  * last-used export variables. Stored as JSON beside the manuscript (see sidecar.ts).
  */
 
+import { defaultDesign, sanitizeDesign, type DesignSettings } from './design';
 import { cleanFamily, DEFAULT_FONT } from './fonts';
 
 export type ParagraphStyle = 'blockGap' | 'blockNoGap' | 'indent';
 /** Body text alignment for a whole book: justified or left. (Single paragraphs can be aligned with a `::: center` fence.) */
 export type BodyAlign = 'justify' | 'left';
-export type ChapterHeadingStyle = 'verbatim' | 'numberWord';
+export type ChapterHeadingStyle = 'verbatim' | 'numberWord' | 'numeral' | 'roman';
+export const HEADING_STYLES = ['verbatim', 'numberWord', 'numeral', 'roman'] as const;
 export type RunningHead = 'none' | 'author' | 'title' | 'authorTitle';
 export type SmartQuotes = 'auto' | 'always' | 'never';
 
@@ -59,6 +61,8 @@ export interface ExportSettings {
   chapterHeading: ChapterHeadingStyle;
   smartQuotes: SmartQuotes;
   sceneBreak: string;
+  /** Heading design, first paragraph, ornaments and element styles (see design.ts). */
+  design: DesignSettings;
   epub: {
     language: string;
     description: string;
@@ -93,6 +97,8 @@ export interface ExportSettings {
     font: string;
     /** Font family for chapter headings and titles. Empty = the same as `font`. */
     headingFont: string;
+    /** A drop cap on the first paragraph of each chapter. */
+    dropCaps: boolean;
   };
   docx: {
     trim: string;
@@ -134,6 +140,7 @@ export function defaultExportSettings(): ExportSettings {
     chapterHeading: 'verbatim',
     smartQuotes: 'auto',
     sceneBreak: '•  •  •',
+    design: defaultDesign(),
     epub: { language: 'en', description: '', coverImage: '', dropCaps: true, paragraphStyle: 'blockGap', bodyAlign: 'justify', fontSize: 11, font: DEFAULT_FONT, headingFont: '' },
     pdf: {
       trim: DEFAULT_TRIM,
@@ -149,7 +156,8 @@ export function defaultExportSettings(): ExportSettings {
       paragraphStyle: 'blockNoGap',
       bodyAlign: 'justify',
       font: DEFAULT_FONT,
-      headingFont: ''
+      headingFont: '',
+      dropCaps: false
     },
     docx: { trim: DEFAULT_TRIM, paragraphStyle: 'blockGap', bodyAlign: 'justify', fontSize: 11 }
   };
@@ -287,7 +295,8 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
       excludedChapters: Array.isArray(ex.excludedChapters)
         ? ex.excludedChapters.filter((x): x is string => typeof x === 'string').slice(0, 1000)
         : [],
-      chapterHeading: oneOf(ex.chapterHeading, ['verbatim', 'numberWord'] as const, e.chapterHeading),
+      chapterHeading: oneOf(ex.chapterHeading, HEADING_STYLES, e.chapterHeading),
+      design: sanitizeDesign(ex.design),
       smartQuotes: oneOf(ex.smartQuotes, ['auto', 'always', 'never'] as const, e.smartQuotes),
       sceneBreak: str(ex.sceneBreak, e.sceneBreak, 40) || e.sceneBreak,
       epub: {
@@ -315,7 +324,8 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         paragraphStyle: oneOf(pd.paragraphStyle, PSTYLES, e.pdf.paragraphStyle),
         bodyAlign: oneOf(pd.bodyAlign, BODY_ALIGNS, e.pdf.bodyAlign),
         font: cleanFamily(pd.font, e.pdf.font),
-        headingFont: cleanFamily(pd.headingFont, '')
+        headingFont: cleanFamily(pd.headingFont, ''),
+        dropCaps: bool(pd.dropCaps, e.pdf.dropCaps)
       },
       docx: {
         trim: str(dx.trim, e.docx.trim, 20) || e.docx.trim,

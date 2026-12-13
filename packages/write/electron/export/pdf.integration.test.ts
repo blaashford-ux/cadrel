@@ -392,3 +392,18 @@ describe.skipIf(!haveEnv)('book elements in the real print layout', () => {
     for (const i of [0, 35, 69]) expect(all.some((t) => t.includes(`Skill ${i} ${i}`))).toBe(true);
   }, 240_000);
 });
+
+describe.skipIf(!haveEnv)('design sets in the real print layout', () => {
+  it('each starter set lays out and its heading design shows', async () => {
+    const { STARTER_DESIGNS } = await import('../../src/shared/formatProfiles');
+    const { applyDesign } = await import('../../src/shared/designSets');
+    const dir = process.env.DESIGN_PDF_DIR;
+    for (const s of STARTER_DESIGNS) {
+      const r = await render((d) => void Object.assign(d, applyDesign(d, { design: s.id }, STARTER_DESIGNS)), manuscript(3, 6));
+      const first = r.pages.find((p, i) => i > 3 && p.lines.some((l) => /^(chapter|level|CHAPTER)/i.test(l.text)));
+      expect(first, s.name).toBeTruthy();
+      if (dir) writeFileSync(path.join(dir, `${s.id}.pdf`), r.pdf);
+    }
+  }, 300_000);
+});
+

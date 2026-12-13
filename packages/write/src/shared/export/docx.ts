@@ -23,6 +23,7 @@ import {
   type ISectionOptions
 } from 'docx';
 import type { BookBuild, BuiltChapter } from './assemble';
+import { ornamentById } from './design';
 import type { Align } from '../align';
 import type { Block, Inline } from './manuscript';
 import type { MatterPage, PageBlock } from './matter';
@@ -69,7 +70,8 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
   const size = Math.round(s.fontSize * 2); // half-points
   const gap = s.paragraphStyle === 'blockGap';
   const indent = s.paragraphStyle === 'indent';
-  const sceneBreak = book.settings.sceneBreak;
+  const dz = book.settings.design;
+  const sceneBreak = (dz.sceneOrnament && ornamentById(dz.sceneOrnament)?.glyph) || book.settings.sceneBreak;
   const margin = convertInchesToTwip(0.75);
   /** One blank line (in twips) after every back-matter paragraph, line and link. */
   const BACK_GAP = Math.round(size * 10 * 1.2);
@@ -355,10 +357,14 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
   }
 
   // ---- body: chapters + back matter ---------------------------------------------------------
+  const caseOpts = { allCaps: dz.heading.case === 'upper', smallCaps: dz.heading.case === 'smallCaps' };
+  const hSize = Math.round(size * dz.heading.size);
   const headingText = (c: BuiltChapter) =>
     c.heading.rest
-      ? [new TextRun({ text: `${c.heading.prefix}: `, font: FONT, size: Math.round(size * 1.6), bold: true, color: '000000' }), new TextRun({ text: c.heading.rest, font: FONT, size: Math.round(size * 1.6), bold: true, italics: true, color: '000000' })]
-      : [new TextRun({ text: c.heading.prefix, font: FONT, size: Math.round(size * 1.6), bold: true, color: '000000' })];
+      ? [new TextRun({ text: `${c.heading.prefix}: `, font: FONT, size: hSize, bold: true, color: '000000', ...caseOpts }), new TextRun({ text: c.heading.rest, font: FONT, size: hSize, bold: true, italics: true, color: '000000', ...caseOpts })]
+      : [new TextRun({ text: c.heading.prefix, font: FONT, size: hSize, bold: true, color: '000000', ...caseOpts })];
+  const headAlign = dz.heading.align === 'left' ? AlignmentType.LEFT : dz.heading.align === 'right' ? AlignmentType.RIGHT : AlignmentType.CENTER;
+  const headOrnament = dz.heading.ornament ? ornamentById(dz.heading.ornament)?.glyph : '';
 
   const bodyChildren: Flow[] = [];
   /** Where each part page's section starts, and how far its content runs: a part page is a section of its own. */
@@ -396,13 +402,14 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
       new Paragraph({
         heading: 'Heading1',
         children: [new Bookmark({ id: c.id, children: headingText(c) })],
-        alignment: AlignmentType.CENTER,
+        alignment: headAlign,
         spacing: { before: 0, after: c.subtitle?.length ? 120 : 480 },
         // no page break before chapter 1: the section boundary already starts it fresh
         ...(!firstBody ? { pageBreakBefore: true } : {})
       })
     );
     firstBody = false;
+    if (headOrnament) bodyChildren.push(new Paragraph({ alignment: headAlign, spacing: { before: 0, after: 240 }, children: [run(headOrnament)] }));
     if (c.subtitle?.length) bodyChildren.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 360 }, children: runsFor(c.subtitle, { italics: true }) }));
     if (c.epigraph) {
       const ep = c.epigraph;

@@ -1,4 +1,5 @@
 import { formatChapterHeading, type ChapterHeading } from './headings';
+import { ornamentById, ornamentSrc } from './design';
 import type { ImageProblem, ImageStore } from './images';
 import { applySmartQuotes, parseManuscript, type Block, type Footnote, type Inline, type ManuscriptChapter, type ParseCache } from './manuscript';
 import { buildBackMatter, buildFrontMatter, type AuthorLinks, type MatterPage } from './matter';
@@ -61,6 +62,18 @@ export interface AssembleResult {
   errors: string[];
 }
 
+/** The ornaments the design uses, added to the picture store as SVG files. */
+function withOrnaments(store: ImageStore, ...ids: string[]): ImageStore {
+  const out: ImageStore = new Map(store);
+  for (const id of new Set(ids.filter(Boolean))) {
+    const o = ornamentById(id);
+    if (!o) continue;
+    const vb = /viewBox="0 0 (\d+) (\d+)"/.exec(o.svg);
+    out.set(ornamentSrc(id), { src: ornamentSrc(id), path: `images/orn-${id}.svg`, mime: 'image/svg+xml', bytes: new TextEncoder().encode(o.svg), width: Number(vb?.[1] ?? 100), height: Number(vb?.[2] ?? 24), version: null, approved: true });
+  }
+  return out;
+}
+
 export function assembleBook(
   source: string,
   details: BookDetails,
@@ -93,7 +106,7 @@ export function assembleBook(
   let nPart = 0;
   const chapters: BuiltChapter[] = manuscript.chapters.map((c) => {
     const part = c.kind === 'part';
-    const heading = part ? { prefix: c.title, rest: null, plain: c.title } : formatChapterHeading(c.title, s.chapterHeading);
+    const heading = part ? { prefix: c.title, rest: null, plain: c.title } : formatChapterHeading(c.title, s.chapterHeading, s.design.heading.prefix);
     const built: BuiltChapter = { id: part ? `part${++nPart}` : `chapter${++nChapter}`, title: c.title, heading, blocks: c.blocks, words: c.words };
     if (part) built.kind = 'part';
     if (c.subtitle) built.subtitle = c.subtitle;
@@ -135,7 +148,7 @@ export function assembleBook(
       chapters,
       back,
       toc,
-      images: env.images?.store ?? new Map(),
+      images: withOrnaments(env.images?.store ?? new Map(), s.design.heading.ornament, s.design.sceneOrnament),
       imageProblems,
       settings: s,
       totalWords: chapters.reduce((n, c) => n + c.words, 0) + countWords(front.map((p) => p.blocks.map((b) => ('text' in b ? b.text : '')).join(' ')).join(' ')),

@@ -50,6 +50,9 @@ export const STARTER_DESIGNS: readonly DesignSet[] = [
       d.export.epub.paragraphStyle = 'indent';
       d.export.pdf.paragraphStyle = 'indent';
       d.export.pdf.chapterSink = 0.75;
+      d.export.design.heading = { ...d.export.design.heading, design: 'spaced-caps', ornament: 'dots', size: 1.4 };
+      d.export.design.firstParagraph = { ...d.export.design.firstParagraph, leadIn: 'words', leadInWords: 3 };
+      d.export.design.sceneOrnament = 'asterism';
     })
   },
   {
@@ -65,7 +68,10 @@ export const STARTER_DESIGNS: readonly DesignSet[] = [
       d.export.epub.dropCaps = false;
       d.export.epub.paragraphStyle = 'blockGap';
       d.export.pdf.paragraphStyle = 'blockNoGap';
-      d.export.chapterHeading = 'numberWord';
+      d.export.chapterHeading = 'numeral';
+      d.export.design.heading = { ...d.export.design.heading, design: 'rule-between', ornament: '', prefix: 'Level' };
+      d.export.design.sceneOrnament = 'diamonds';
+      d.export.design.elements = { ...d.export.design.elements, stats: { border: 'double', fill: '#dfe8f0', titleBar: true }, system: { border: 'solid', fill: '#e8eef4' }, notice: { border: 'double', fill: '#f3e6c8' }, texts: { left: '#e6edf3', right: '#b9cde0' } };
     })
   },
   {
@@ -80,6 +86,10 @@ export const STARTER_DESIGNS: readonly DesignSet[] = [
       d.export.pdf.headingFont = 'Playfair Display';
       d.export.epub.dropCaps = true;
       d.export.pdf.chapterSink = 1.5;
+      d.export.design.heading = { ...d.export.design.heading, design: 'orn-both', ornament: 'fleuron', size: 1.5 };
+      d.export.design.sceneOrnament = 'fleuron';
+      d.export.design.firstParagraph = { ...d.export.design.firstParagraph, dropLines: 3 };
+      d.export.design.elements = { ...d.export.design.elements, texts: { left: '#f3e1e6', right: '#e3b9c6' }, letterFont: 'Alegreya' };
     })
   }
 ];

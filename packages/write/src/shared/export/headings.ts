@@ -23,19 +23,30 @@ export interface ChapterHeading {
 
 const NUMBERED = /^\s*(chapter|part|book)\s+(\d{1,3})\s*(?:[:.–—-]\s*(.*))?$/i;
 
+export function toRoman(n: number): string {
+  if (!Number.isInteger(n) || n < 1 || n > 3999) return String(n);
+  const t: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+  let out = '';
+  for (const [v, r] of t) while (n >= v) ((out += r), (n -= v));
+  return out;
+}
+
 /**
- * 'verbatim' uses the heading exactly as written. 'numberWord' turns "Chapter 12: Coming Back"
- * into "Chapter Twelve" + italic "Coming Back"; headings that don't match stay verbatim.
+ * 'verbatim' uses the heading exactly as written. 'numberWord' turns "Chapter 12: Coming Back" into "Chapter Twelve" + italic
+ * "Coming Back"; 'numeral' keeps "Chapter 12" and 'roman' makes it "Chapter XII". Headings that don't start with a number stay verbatim.
+ * A `prefix` replaces the word before the number ("Chapter", "Part", "Book") in the styles that reformat it.
  */
-export function formatChapterHeading(title: string, style: ChapterHeadingStyle): ChapterHeading {
+export function formatChapterHeading(title: string, style: ChapterHeadingStyle, prefix = ''): ChapterHeading {
   const plainTitle = title.trim();
-  if (style === 'numberWord') {
+  if (style !== 'verbatim') {
     const m = NUMBERED.exec(plainTitle);
     if (m) {
-      const word = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
-      const prefix = `${word} ${numberToWords(parseInt(m[2], 10))}`;
+      const n = parseInt(m[2], 10);
+      const word = prefix.trim() || m[1][0].toUpperCase() + m[1].slice(1).toLowerCase();
+      const label = style === 'numberWord' ? numberToWords(n) : style === 'roman' ? toRoman(n) : String(n);
+      const head = `${word} ${label}`;
       const rest = m[3]?.trim() ? m[3].trim() : null;
-      return { prefix, rest, plain: rest ? `${prefix}: ${rest}` : prefix };
+      return { prefix: head, rest, plain: rest ? `${head}: ${rest}` : head };
     }
   }
   return { prefix: plainTitle, rest: null, plain: plainTitle };

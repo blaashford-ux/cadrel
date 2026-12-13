@@ -41,9 +41,10 @@ export interface ExportDeps {
 const KINDS: ExportKind[] = ['epub', 'pdf', 'docx'];
 
 /** Looks up the pictures a manuscript uses (Art assets and files in the Write folder). */
-async function picturesFor(file: string, text: string, deps: Pick<ExportDeps, 'readBytes' | 'readText' | 'chapterLevel'>, cache?: ParseCache) {
+async function picturesFor(file: string, text: string, deps: Pick<ExportDeps, 'readBytes' | 'readText' | 'chapterLevel'>, details: BookDetails, cache?: ParseCache) {
+  const head = details.export.design.heading.image;
   const ms = parseManuscript(text, await deps.chapterLevel?.(file), cache);
-  return resolveImages(ms.chapters, fileImagePort(file, deps));
+  return resolveImages(ms.chapters, fileImagePort(file, deps), head ? [{ src: head, where: 'the chapter-head picture' }] : []);
 }
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 
@@ -107,7 +108,7 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
   const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
   const text = await deps.readText(file);
   const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
-  const images = await picturesFor(file, text, deps, cache);
+  const images = await picturesFor(file, text, deps, shown, cache);
   const assembled = assembleBook(text, shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
@@ -139,7 +140,7 @@ export async function runExport(
     return result;
   }
   const text = await deps.readText(file);
-  const images = await picturesFor(file, text, deps);
+  const images = await picturesFor(file, text, deps, details);
   const assembled = assembleBook(text, details, { now: deps.now?.(), uuid: deps.uuid, chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), images });
   if (!assembled.build) {
     result.errors.push(...assembled.errors);
