@@ -7,6 +7,7 @@
  * The SDK is loaded only when a job runs, so the app starts without it.
  */
 import { z } from 'zod';
+import { ASSISTANT_SKILLS, JOB_LIMITS, MANUSCRIPT, type JobNote } from '@cadrel/kernel';
 import type { RunHere } from './assistantRunner';
 
 export interface AgentRunnerOptions {
@@ -25,7 +26,11 @@ const SYSTEM = [
   'Report progress now and then with cadrel_log (one short line each). When you are done, call cadrel_submit once with a summary for the person',
   'who will review it and, for each file you propose, its full text (only the paths in may_write, or a path under Assistant/). If the work cannot',
   'be done from what you have (a file it needs is missing or empty), call cadrel_fail and say what is missing. Do not ask questions: nobody is',
-  'there to answer them.'
+  'there to answer them.',
+  'An editing task (the brief has leave_notes) is not a document: put what you find in cadrel_submit’s notes, where each note names its manuscript',
+  'file and quotes the exact words it is about, copied from that file’s text in the brief (never a “## Chapter” heading line). Cadrel puts them',
+  'in the author’s notes panel in Write, beside the text. Use a comment for a point and a suggestion (inside one paragraph) for a rewording. If',
+  'some notes are refused, fix their quotes and submit again.'
 ].join(' ');
 
 /** Makes the built-in runner. Throws when the SDK cannot be loaded. */
@@ -40,11 +45,30 @@ export function agentRunner(o: AgentRunnerOptions): RunHere {
         sdk.tool('cadrel_log', 'A short line of progress for the person watching the task.', { text: z.string().max(480) }, async ({ text: t }) => (await tools.log(t), text('Logged.'))),
         sdk.tool(
           'cadrel_submit',
-          'Submit the result for review: a summary, and the full text of each proposed file.',
-          { summary: z.string(), files: z.array(z.object({ path: z.string(), text: z.string() })).optional() },
-          async ({ summary, files }) => {
+          'Submit the result for review: a summary, and the full text of each proposed file, or for an editing task the notes on the manuscript.',
+          {
+            summary: z.string(),
+            files: z.array(z.object({ path: z.string(), text: z.string() })).optional(),
+            notes: z
+              .array(
+                z.object({
+                  file: z.string().describe('The manuscript file, as named in the brief (after “manuscript: ”).'),
+                  kind: z.enum(['comment', 'suggestion']),
+                  quote: z.string().max(JOB_LIMITS.quote).describe('The exact words the note is about, copied from the manuscript text.'),
+                  body: z.string().max(JOB_LIMITS.noteBody).optional().describe('The point (comments), or why (suggestions).'),
+                  replacement: z.string().max(JOB_LIMITS.replacement).optional().describe('Suggestions: the text that replaces the quote.'),
+                  category: z.string().optional(),
+                  chapter: z.number().int().min(0).optional(),
+                  before: z.string().optional(),
+                  after: z.string().optional()
+                })
+              )
+              .max(JOB_LIMITS.notes)
+              .optional()
+          },
+          async ({ summary, files, notes }) => {
             try {
-              await tools.submit({ summary, files: files ?? [] });
+              await tools.submit({ summary, files: files ?? [], ...(notes ? { notes: notes as JobNote[] } : {}) });
               done = true;
               return text('Submitted for review. You are done.');
             } catch (e) {
@@ -95,9 +119,31 @@ export function agentRunner(o: AgentRunnerOptions): RunHere {
   };
 }
 
-/** A stand-in for tests (CADREL_FAKE_ASSISTANT): proposes a short file for each path the job may write, without calling any model. */
+/**
+ * A stand-in for tests (CADREL_FAKE_ASSISTANT), calling no model: proposes a short file for each path the job may write, or for an editing skill
+ * leaves a comment on the opening words of each chapter.
+ */
 export const fakeRunner: RunHere = async (job, _brief, tools) => {
   await tools.log('Reading the files.');
+  if (ASSISTANT_SKILLS[job.skill]?.notes) {
+    const notes: JobNote[] = [];
+    for (const i of job.inputs ?? []) {
+      if (!i.path.startsWith(`${MANUSCRIPT}/`)) continue;
+      const file = i.path.slice(MANUSCRIPT.length + 1);
+      let chapter = -1;
+      let noted = -1;
+      for (const line of i.text.split('\n')) {
+        const h = /^## Chapter (\d+): /.exec(line);
+        if (h) chapter = Number(h[1]);
+        else if (line.trim() && chapter !== noted) {
+          noted = chapter;
+          notes.push({ file, kind: 'comment', quote: line.trim().split(/\s+/).slice(0, 5).join(' '), body: `The test assistant’s note on chapter ${chapter}.`, category: 'test', chapter });
+        }
+      }
+    }
+    await tools.submit({ summary: `Done: ${job.taskTitle}. ${notes.length} notes in Write.`, files: [], notes });
+    return;
+  }
   const files = job.writes.map((path) => ({ path, text: `# ${job.taskTitle}\n\nProposed by the test assistant from ${(job.inputs ?? []).map((i) => i.path).join(', ') || 'no files'}.\n` }));
   await tools.submit({ summary: `Done: ${job.taskTitle}.`, files });
 };

@@ -5,9 +5,9 @@
  * settings. Electron-free; tested in test/assistantRunner.test.ts.
  */
 import { ASSISTANT_SKILLS, getProject, subtreeIds, jobBrief, type AssistantJob, type AssistantToken, type Digest, type ProjectTree } from '@cadrel/kernel';
-import { AssistantRunner, DEFAULT_RUNNER_SETTINGS, type AssistantCalls, type AssistantFiles, type RunHere } from './assistantRunner';
+import { AssistantRunner, DEFAULT_RUNNER_SETTINGS, type AssistantCalls, type AssistantFiles, type PlacedStore, type RunHere } from './assistantRunner';
 import type { AssistantSettings } from './settings';
-import type { AssistantPageState } from '../shared/api';
+import type { AssistantJobView, AssistantPageState } from '../shared/api';
 
 export type { AssistantPageState };
 
@@ -43,6 +43,8 @@ export interface AssistantHostOptions {
   /** Whether the person may mark this Series confidential. */
   mayMarkConfidential: (projectId: string) => Promise<boolean>;
   setConfidential: (projectId: string, on: boolean) => Promise<void>;
+  /** Where the notes placed in Write are remembered (a file in the app's data); in memory when absent. */
+  placed?: PlacedStore;
   changed?: () => void;
   now?: () => number;
 }
@@ -66,6 +68,7 @@ export class AssistantHost {
       settings: () => this.runnerSettings(),
       runHere: () => this.runHere(),
       brief: (job) => this.briefOf(job),
+      ...(this.o.placed ? { placed: this.o.placed } : {}),
       ...(this.o.now ? { now: this.o.now } : {}),
       ...(this.o.changed ? { changed: this.o.changed } : {})
     });
@@ -148,8 +151,14 @@ export class AssistantHost {
     const top = tree.projects.filter((p) => !p.parentId && p.status !== 'archived');
     const series = await Promise.all(top.map(async (p) => ({ id: p.id, name: p.name, confidential: p.confidential === true, may: await this.o.mayMarkConfidential(p.id).catch(() => false) })));
     const server = this.o.server();
-    return { available: true, ...base, connector: server ? `${server.replace(/\/+$/, '')}/mcp` : null, tokens, jobs, series };
+    return { available: true, ...base, connector: server ? `${server.replace(/\/+$/, '')}/mcp` : null, tokens, jobs: jobs.map(this.view), series };
   }
+
+  /** A job with its notes in Write, where they have been placed. */
+  private view = (j: AssistantJob): AssistantJobView => {
+    const placed = this.runner.placedFor(j);
+    return placed ? { ...j, placed } : j;
+  };
 
   async call(name: string, args: unknown[]): Promise<unknown> {
     if (!(ASSISTANT_CALL_NAMES as readonly string[]).includes(name)) throw new AssistantError('That is not something the assistant can do.');
@@ -159,10 +168,12 @@ export class AssistantHost {
     switch (name) {
       case 'jobs': {
         const f = (args[0] ?? {}) as { taskId?: unknown; projectIds?: unknown };
-        return svc.jobs({ ...(typeof f.taskId === 'string' ? { taskId: f.taskId } : {}), ...(Array.isArray(f.projectIds) ? { projectIds: f.projectIds.map(String) } : {}) });
+        return (await svc.jobs({ ...(typeof f.taskId === 'string' ? { taskId: f.taskId } : {}), ...(Array.isArray(f.projectIds) ? { projectIds: f.projectIds.map(String) } : {}) })).map(this.view);
       }
-      case 'job':
-        return svc.job(id());
+      case 'job': {
+        const j = await svc.job(id());
+        return j ? this.view(j) : null;
+      }
       case 'mayWorkOn':
         return svc.mayWorkOn(id());
       case 'queue': {
@@ -179,6 +190,8 @@ export class AssistantHost {
       case 'accept':
         return this.runner.accept(id());
       case 'sendBack': {
+        const before = await svc.job(id());
+        if (before?.status === 'submitted') await this.runner.withdraw(before); // the edit's notes come out of Write; the next attempt leaves its own
         const job = await svc.requeue(id(), typeof args[1] === 'string' ? args[1] : undefined);
         void this.runner.tick();
         return job;

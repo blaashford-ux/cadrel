@@ -63,4 +63,30 @@ describe('project documents', () => {
     const f = await localFacts(tree, 'b', { write: async () => [], hasOutline: async () => false, docs: (folder) => docs.facts(folder) });
     expect([f.docs, f.exports]).toEqual([['blurb'], []]);
   });
+
+  it('gives the assistant the manuscript as Write’s notes see it, puts an edit’s notes in the notes panel, and takes them out again', async () => {
+    await fsp.writeFile(path.join(root, 'Embers', 'Manuscript', 'Draft.md'), '# One\n\nThe *ember* glowed in the dark.\n\n# Two\n\nShe ran for the hills.\n');
+    const [m] = await docs.manuscript('Embers');
+    // formatting marks gone, as the quote must match
+    expect(m).toEqual({ file: 'Manuscript/Draft.md', text: expect.stringContaining('## Chapter 0: One') });
+    expect(m!.text).toContain('The ember glowed in the dark.');
+    expect(m!.text).toContain('## Chapter 1: Two');
+
+    const r = await docs.placeNotes('Embers', 'developmental-edit', [
+      { file: 'Manuscript/Draft.md', kind: 'comment', quote: 'The ember glowed', body: 'Whose ember?', chapter: 0 },
+      { file: 'Manuscript/Draft.md', kind: 'suggestion', quote: 'ran for', replacement: 'fled to' },
+      { file: 'Manuscript/Draft.md', kind: 'comment', quote: 'not in the book', body: 'Lost.' }
+    ]);
+    expect(r.map((x) => x.ok)).toEqual([true, true, false]);
+    const review = JSON.parse(await fsp.readFile(path.join(root, 'Embers', '.cadrel', 'review', 'ai-assistant-developmental.json'), 'utf8'));
+    expect(review.reviewer).toMatchObject({ name: 'Assistant · Developmental edit' });
+    expect(review.items.map((i: { anchor: { quote: string }; editType: string; origin: string; status: string }) => [i.anchor.quote, i.editType, i.origin, i.status])).toEqual([
+      ['The ember glowed', 'developmental', 'ai', 'open'],
+      ['ran for', 'developmental', 'ai', 'open']
+    ]);
+
+    await docs.withdrawNotes('Embers', r.flatMap((x) => (x.ok ? [x.id] : [])));
+    const after = JSON.parse(await fsp.readFile(path.join(root, 'Embers', '.cadrel', 'review', 'ai-assistant-developmental.json'), 'utf8'));
+    expect(after.items.map((i: { status: string }) => i.status)).toEqual(['deleted', 'deleted']);
+  });
 });

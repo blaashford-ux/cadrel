@@ -8,7 +8,8 @@
 import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import type { AgentContext } from '@cadrel/write/src/shared/agent/tools';
 import { listProjectFiles, readProjectFile, writeProjectFile, type ProjectFileInfo } from '@cadrel/write/src/shared/agent/projectFiles';
-import { listFiles } from '@cadrel/write/src/shared/agent/tools';
+import { addNotes, listChapters, listFiles, readChapter, withdrawNote, type NoteInput } from '@cadrel/write/src/shared/agent/tools';
+import { ASSISTANT_SKILLS, type JobNote } from '@cadrel/kernel';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
@@ -64,18 +65,57 @@ export class ProjectDocs {
   }
 
   /**
-   * The manuscript as one text, for the assistant to read: the files the project set as manuscripts, else the Markdown in its Manuscript folder
-   * (analyses and reports beside it left out), in order. Null when there is none.
+   * The manuscript, for the assistant to read: the files the project set as manuscripts, else the Markdown in its Manuscript folder (analyses and
+   * reports beside it left out), in order. Each file is given as the plain text of its chapters (formatting marks gone, a paragraph a line), which
+   * is the text Write matches a note's quote against, each chapter headed `## Chapter <n>: <title>`.
    */
-  async manuscript(folder: string, designated: string[] = []): Promise<string | null> {
-    if (/[\\/]/.test(folder) || folder.startsWith('.')) return null;
+  async manuscript(folder: string, designated: string[] = []): Promise<{ file: string; text: string }[]> {
+    if (/[\\/]/.test(folder) || folder.startsWith('.')) return [];
     const md = /\.(md|markdown)$/i;
     const files = (await listFiles(this.ctx(), folder).catch(() => [])).map((f) => f.file).filter((f) => (designated.length ? designated.includes(f) && md.test(f) : isManuscriptFile(f)));
-    if (!files.length) return null;
-    const parts: string[] = [];
-    for (const f of files) parts.push(await nodeFs.readText(path.join(this.root(), folder, f)).catch(() => ''));
-    const text = parts.filter((t) => t.trim()).join('\n\n');
-    return text.trim() ? text : null;
+    const out: { file: string; text: string }[] = [];
+    for (const f of files) {
+      const { chapters } = await listChapters(this.ctx(), folder, f).catch(() => ({ chapters: [] as { index: number }[] }));
+      const parts: string[] = [];
+      for (const c of chapters) {
+        const r = await readChapter(this.ctx(), folder, f, c.index).catch(() => null);
+        if (r && r.text.trim()) parts.push(`## Chapter ${r.index}: ${r.title || '(before the first heading)'}\n\n${r.text}`);
+      }
+      if (parts.length) out.push({ file: f, text: parts.join('\n\n') });
+    }
+    return out;
+  }
+
+  /** The assistant, as its notes are signed in Write's notes panel. */
+  private assistantCtx(): AgentContext {
+    return { fs: nodeFs, root: this.root(), agent: 'assistant', agentName: 'Assistant' };
+  }
+
+  /**
+   * Puts an editing skill's notes in Write's notes panel, through the code Write's own AI reviewers use (the same quote matching, limits and
+   * duplicate check), signed "Assistant · Developmental edit" and so on. Each note is placed or comes back with why not.
+   */
+  async placeNotes(folder: string, skillId: string, notes: JobNote[]): Promise<({ ok: true; id: string } | { ok: false; error: string })[]> {
+    const skill = ASSISTANT_SKILLS[skillId];
+    const pass = skill?.notes?.pass;
+    // the three edits Write knows sign as its own passes; any other check by its name
+    const label = pass && pass !== 'proof' ? pass : (skill?.name ?? skillId);
+    const out: ({ ok: true; id: string } | { ok: false; error: string })[] = [];
+    for (let i = 0; i < notes.length; i += 50) {
+      const batch: NoteInput[] = notes.slice(i, i + 50).map((n) => ({ ...n, ...(pass ? { editType: pass } : {}) }));
+      try {
+        for (const r of await addNotes(this.assistantCtx(), folder, label, batch)) out.push(r.ok ? { ok: true, id: r.id } : { ok: false, error: r.error });
+      } catch (e) {
+        const error = e instanceof Error ? e.message : String(e);
+        for (let k = 0; k < batch.length; k++) out.push({ ok: false, error });
+      }
+    }
+    return out;
+  }
+
+  /** Takes the assistant's notes back out (a note the author already accepted stays). */
+  async withdrawNotes(folder: string, ids: string[]): Promise<void> {
+    for (const id of ids) await withdrawNote(this.assistantCtx(), folder, id).catch(() => undefined);
   }
 
   /** What the production rules read: the documents in PROJECT_DOCS that have enough words to count, and the export formats present. */

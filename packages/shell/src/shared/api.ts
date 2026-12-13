@@ -1787,6 +1787,19 @@ export interface DeskApi {
 }
 
 /** The assistant as a team member (docs/OVERHAUL-PLAN.md section 6, step 6), as the pages see it. */
+/** An edit's notes as Cadrel put them in Write's notes panel: how many went in, on which files, and any whose quote was not found in the text. */
+export interface PlacedNotes {
+  at: string;
+  /** The Book's Write folder they went into. */
+  folder: string;
+  files: string[];
+  /** The ids of the notes placed (Write's), so sending the edit back can take them out. */
+  ids: string[];
+  failed: { file: string; quote: string; body?: string; replacement?: string; error: string }[];
+}
+/** A job as the pages see it: with its notes in Write, once placed. */
+export type AssistantJobView = AssistantJob & { placed?: PlacedNotes | null };
+
 export interface AssistantPageState {
   available: boolean;
   reason?: string;
@@ -1803,23 +1816,23 @@ export interface AssistantPageState {
   tokens: AssistantToken[];
   skills: AssistantSkill[];
   /** The jobs this person gave, still open, newest first. */
-  jobs: AssistantJob[];
+  jobs: AssistantJobView[];
   /** Each Series: whether it is confidential, and whether this person may change that. */
   series: { id: string; name: string; confidential: boolean; may: boolean }[];
 }
 export interface AssistantApi {
   state(): Promise<AssistantPageState>;
   /** The jobs on a task, or on projects. */
-  jobs(f: { taskId?: string; projectIds?: string[] }): Promise<AssistantJob[]>;
-  job(id: string): Promise<AssistantJob | null>;
+  jobs(f: { taskId?: string; projectIds?: string[] }): Promise<AssistantJobView[]>;
+  job(id: string): Promise<AssistantJobView | null>;
   mayWorkOn(projectId: string): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** Gives a task to the assistant: it starts as soon as the task waits on nothing. */
   queue(i: { taskId: string; skill?: string | null; brief?: string }): Promise<AssistantJob>;
   /** Runs a job on this computer (the built-in runner). */
   runHere(id: string): Promise<AssistantJob>;
   stop(id: string): Promise<boolean>;
-  /** Writes the proposed files into the Write folder and closes the task. */
-  accept(id: string): Promise<{ written: string[] }>;
+  /** Writes the proposed files into the Write folder (an edit's notes are already in Write) and closes the task. */
+  accept(id: string): Promise<{ written: string[]; notes: number }>;
   /** Sends a proposal (or a failed job) back to the queue with a note. */
   sendBack(id: string, note?: string): Promise<AssistantJob>;
   cancel(id: string): Promise<AssistantJob>;

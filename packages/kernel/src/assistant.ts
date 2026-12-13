@@ -9,6 +9,8 @@
  *   - A runner (Cowork, Claude Duet through the remote connector, or Cadrel itself) **claims** a ready job, writes to its **log**, and **submits** a
  *     proposal: a summary and, for the files it may write, their proposed text. Submitting moves the task to *In review* with the person who gave
  *     it, and tells them. Nothing is written to their files until they **accept**; **send back** queues it again with their note.
+ *   - An **editing** skill (developmental, line and copy edits, continuity and formatting checks) does not propose files: it leaves **notes** on the
+ *     manuscript, each quoting the text it is about, which Cadrel puts in Write's notes panel beside everyone else's, for the author to work through.
  */
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
@@ -28,6 +30,12 @@ const audit = (c: Ctx, action: string, target: string, detail: unknown) => ({
 
 /** The Book's manuscript (its chapters, in order), as a file a skill reads. */
 export const MANUSCRIPT = '@manuscript';
+/**
+ * One manuscript file, as it is added to a job: `@manuscript/<its path in the Book's folder>`, holding the plain text of its chapters (the text a
+ * note's quote must match).
+ */
+export const manuscriptInput = (file: string) => `${MANUSCRIPT}/${file}`;
+export const isManuscriptInput = (p: string) => p === MANUSCRIPT || p.startsWith(`${MANUSCRIPT}/`);
 /** Where a skill's notes go when it has no document of its own to write. */
 export const ASSISTANT_FOLDER = 'Assistant/';
 
@@ -42,9 +50,14 @@ export interface AssistantSkill {
   writes: string[];
   /** The skill to use where the runner has it (the Cadrel skills installed with the AI Kit). */
   uses: string;
+  /**
+   * An editing skill: what it finds goes on the manuscript as notes in Write (`required`: at least one; `allowed`: none is a fine answer, as when a
+   * check finds nothing). `pass` is Write's editing pass the notes belong to, when it is one of them.
+   */
+  notes?: { need: 'required' | 'allowed'; pass?: 'developmental' | 'line' | 'copy' | 'proof' };
 }
 
-const S = (id: string, name: string, does: string, reads: string[], writes: string[], uses = `cadrel-${id}`): AssistantSkill => ({ id, name, does, reads, writes, uses });
+const S = (id: string, name: string, does: string, reads: string[], writes: string[], uses = `cadrel-${id}`, notes?: AssistantSkill['notes']): AssistantSkill => ({ id, name, does, reads, writes, uses, ...(notes ? { notes } : {}) });
 
 export const ASSISTANT_SKILLS: Record<string, AssistantSkill> = {
   'series-developer': S('series-developer', 'Series developer', 'Develops the Series premise: hook, genre and tropes, reader, cast and the shape of the series.', ['Premise.md', 'Series Arc.md'], ['Premise.md']),
@@ -52,11 +65,11 @@ export const ASSISTANT_SKILLS: Record<string, AssistantSkill> = {
   'beat-to-draft': S('beat-to-draft', 'Beat to draft', 'Turns the outline’s chapter entries into beat-by-beat summaries the author writes from.', ['Outline.md'], ['Assistant/Beats.md'], 'beat-to-draft'),
   'outline-to-blurb': S('outline-to-blurb', 'Outline to blurb', 'Writes a spoiler-free sales blurb from the outline and premise.', ['Outline.md', 'Premise.md'], ['Marketing/Blurb.md']),
   'outline-to-keywords': S('outline-to-keywords', 'Outline to keywords', 'Writes the seven KDP keyword fields (50 characters each), one per line.', ['Outline.md', 'Premise.md', 'Marketing/Blurb.md'], ['Marketing/Keywords.md']),
-  'developmental-edit': S('developmental-edit', 'Developmental edit', 'A big-picture edit: structure, pacing, character and stakes. Leaves notes in Write where it can, and a summary.', [MANUSCRIPT, 'Outline.md'], ['Assistant/Developmental edit.md']),
-  'line-edit': S('line-edit', 'Line edit', 'Sentence craft, rhythm, word choice and repetition. Leaves notes in Write where it can, and a summary.', [MANUSCRIPT], ['Assistant/Line edit.md']),
-  'copy-edit': S('copy-edit', 'Copy edit', 'Spelling, grammar, punctuation and consistency. Leaves notes in Write where it can, and a summary.', [MANUSCRIPT], ['Assistant/Copy edit.md']),
-  'continuity-check': S('continuity-check', 'Continuity check', 'Checks the manuscript against the series bible and itself: names, dates, places, who knows what.', [MANUSCRIPT, 'Outline.md'], ['Assistant/Continuity.md'], 'cadrel-timeline-tracker'),
-  'format-for-kdp': S('format-for-kdp', 'Format for KDP', 'Checks the manuscript is ready to format: headings, scene breaks, stray marks; says what to fix before export.', [MANUSCRIPT], ['Assistant/Formatting.md'], 'format-for-kdp'),
+  'developmental-edit': S('developmental-edit', 'Developmental edit', 'A big-picture edit: structure, pacing, character and stakes, left as notes on the manuscript in Write, with a summary.', [MANUSCRIPT, 'Outline.md'], [], 'cadrel-developmental-edit', { need: 'required', pass: 'developmental' }),
+  'line-edit': S('line-edit', 'Line edit', 'Sentence craft, rhythm, word choice and repetition, left as notes and suggested rewordings on the manuscript in Write.', [MANUSCRIPT], [], 'cadrel-line-edit', { need: 'required', pass: 'line' }),
+  'copy-edit': S('copy-edit', 'Copy edit', 'Spelling, grammar, punctuation and consistency, left as suggested corrections on the manuscript in Write.', [MANUSCRIPT], [], 'cadrel-copy-edit', { need: 'required', pass: 'copy' }),
+  'continuity-check': S('continuity-check', 'Continuity check', 'Checks the manuscript against the series bible and itself (names, dates, places, who knows what) and leaves a note at each slip.', [MANUSCRIPT, 'Outline.md'], [], 'cadrel-timeline-tracker', { need: 'allowed' }),
+  'format-for-kdp': S('format-for-kdp', 'Format for KDP', 'Checks the manuscript is ready to format (headings, scene breaks, stray marks) and leaves a note at each thing to fix.', [MANUSCRIPT], [], 'format-for-kdp', { need: 'allowed', pass: 'proof' }),
   'preflight-review': S('preflight-review', 'Preflight review', 'Reads the manuscript, blurb and keywords as a last check before upload and lists what still needs doing.', [MANUSCRIPT, 'Marketing/Blurb.md', 'Marketing/Keywords.md'], ['Assistant/Preflight review.md'], 'preflight-review'),
   general: S('general', 'Any task', 'Does what the task’s description asks, and proposes its result as a note.', ['Outline.md', 'Premise.md'], [], 'none')
 };
@@ -97,7 +110,24 @@ export type Runner = (typeof RUNNERS)[number];
 export const RUNNER_NAMES: Record<Runner, string> = { cowork: 'Cowork', duet: 'Claude Duet', here: 'Cadrel', mcp: 'an AI app' };
 
 export interface JobFile { path: string; text: string; truncated?: boolean }
-export interface JobResult { summary: string; files: JobFile[] }
+/**
+ * A note on the manuscript, as an editing skill leaves it: the exact text it is about (`quote`, as the job's manuscript text has it), and either the
+ * point (`comment`) or a rewording to replace the quote with (`suggestion`). `before`, `after` and `chapter` pick one of several places the quote
+ * appears. Cadrel places it in Write's notes panel, where the same checks apply.
+ */
+export interface JobNote {
+  /** The manuscript file, as named in the job's files (without `@manuscript/`). */
+  file: string;
+  kind: 'comment' | 'suggestion';
+  quote: string;
+  body?: string;
+  replacement?: string;
+  category?: string;
+  before?: string;
+  after?: string;
+  chapter?: number;
+}
+export interface JobResult { summary: string; files: JobFile[]; notes?: JobNote[] }
 export interface JobLogLine { at: string; text: string }
 
 export interface AssistantJob {
@@ -230,7 +260,7 @@ const cleanPath = (p: unknown): string => {
 const cleanPaths = (v: unknown, d: string[]): string[] => (v === undefined || v === null ? d : Array.isArray(v) ? [...new Set(v.slice(0, 30).map((p) => (p === MANUSCRIPT ? MANUSCRIPT : cleanPath(p))))] : fail('invalid', 'Files are a list.'));
 
 /** Limits that keep a job inside one database row everywhere (D1's largest value is 2 MB). */
-export const JOB_LIMITS = { inputs: 1_500_000, file: 400_000, result: 600_000, summary: 20_000, log: 200, logLine: 500, brief: 4000 } as const;
+export const JOB_LIMITS = { inputs: 1_500_000, file: 400_000, result: 600_000, summary: 20_000, log: 200, logLine: 500, brief: 4000, notes: 500, quote: 600, noteBody: 4000, replacement: 2000 } as const;
 
 export interface NewJob {
   taskId: string;
@@ -273,7 +303,7 @@ export async function attachInputs(db: Db, c: Ctx, id: string, inputs: unknown):
   const files: JobFile[] = [];
   for (const x of (inputs as unknown[]).slice(0, 40)) {
     const f = x as Partial<JobFile>;
-    const path = f?.path === MANUSCRIPT ? MANUSCRIPT : cleanPath(f?.path);
+    const path = f?.path === MANUSCRIPT ? MANUSCRIPT : typeof f?.path === 'string' && f.path.startsWith(`${MANUSCRIPT}/`) ? manuscriptInput(cleanPath(f.path.slice(MANUSCRIPT.length + 1))) : cleanPath(f?.path);
     const text = typeof f?.text === 'string' ? f.text : '';
     const keep = Math.max(0, Math.min(text.length, room));
     room -= keep;
@@ -338,16 +368,59 @@ export async function submitJob(db: Db, c: Ctx, id: string, result: unknown): Pr
     if (files.some((f) => f.path === path)) fail('invalid', `“${path}” is proposed twice.`);
     files.push({ path, text });
   }
+  const notes = cleanNotes(j, r.notes);
+  size += notes.reduce((n, x) => n + x.quote.length + (x.body?.length ?? 0) + (x.replacement?.length ?? 0) + 200, 0);
   if (size > JOB_LIMITS.result) fail('invalid', 'The proposal is too large.');
-  const log = [...j.log, { at: c.now, text: 'Sent for review.' }].slice(-JOB_LIMITS.log);
-  const r2 = await db.run("UPDATE assistant_job SET status = 'submitted', result = ?, submitted_at = ?, log = ?, updated_at = ? WHERE id = ? AND studio_id = ? AND status = 'claimed'", [JSON.stringify({ summary, files }), c.now, JSON.stringify(log), c.now, j.id, c.studioId]);
+  const log = [...j.log, { at: c.now, text: notes.length ? `Sent for review, with ${notes.length} note${notes.length === 1 ? '' : 's'} on the manuscript.` : 'Sent for review.' }].slice(-JOB_LIMITS.log);
+  const r2 = await db.run("UPDATE assistant_job SET status = 'submitted', result = ?, submitted_at = ?, log = ?, updated_at = ? WHERE id = ? AND studio_id = ? AND status = 'claimed'", [JSON.stringify({ summary, files, ...(notes.length ? { notes } : {}) }), c.now, JSON.stringify(log), c.now, j.id, c.studioId]);
   if (r2.changes !== 1) fail('conflict', 'That job changed meanwhile.');
   await db.batch([
     { sql: "UPDATE task SET status = 'in_review', assignee_id = ?, reviewer_id = ?, updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ? AND state = 'open'", params: [j.requestedBy, j.requestedBy, c.now, c.actor, j.taskId, c.studioId] },
     tellStmt(c, j.requestedBy, 'proposal', j.taskId, `proposes “${j.taskTitle}” for your review`),
-    audit(c, 'assistant.submit', j.taskId, { job: j.id, files: files.map((f) => f.path) })
+    audit(c, 'assistant.submit', j.taskId, { job: j.id, files: files.map((f) => f.path), notes: notes.length })
   ]);
   return mustGet(db, c, id);
+}
+
+const noteText = (v: unknown, max: number, what: string, at: string): string | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  if (typeof v !== 'string') return fail('invalid', `${at}: ${what} is text.`);
+  if (v.length > max) fail('invalid', `${at}: ${what} is too long (${max} characters at most).`);
+  return v;
+};
+
+/** The notes of a proposal, checked: only an editing skill leaves them, and an edit must leave some. Where each goes is checked when it is placed. */
+function cleanNotes(j: AssistantJob, raw: unknown): JobNote[] {
+  const skill = ASSISTANT_SKILLS[j.skill];
+  const list: unknown[] = raw === undefined || raw === null ? [] : Array.isArray(raw) ? raw : fail('invalid', 'Notes are a list.');
+  if (!skill?.notes) {
+    if (list.length) fail('invalid', `${skill?.name ?? 'This skill'} does not leave notes on the manuscript; propose files instead.`);
+    return [];
+  }
+  if (!list.length && skill.notes.need === 'required') fail('invalid', `A ${skill.name.toLowerCase()} is left as notes on the manuscript: send them in “notes”, each quoting the exact text it is about.`);
+  if (list.length > JOB_LIMITS.notes) fail('invalid', `At most ${JOB_LIMITS.notes} notes in one proposal.`);
+  return list.map((x, i) => {
+    const n = (x ?? {}) as Partial<JobNote>;
+    const at = `Note ${i + 1}`;
+    const file = typeof n.file === 'string' && n.file.trim() ? cleanPath(n.file.startsWith(`${MANUSCRIPT}/`) ? n.file.slice(MANUSCRIPT.length + 1) : n.file) : fail('invalid', `${at} needs the manuscript file it is on.`);
+    const kind = n.kind === 'comment' || n.kind === 'suggestion' ? n.kind : fail('invalid', `${at}: kind is “comment” or “suggestion”.`);
+    const quote = noteText(n.quote, JOB_LIMITS.quote, 'the quote', at) ?? fail('invalid', `${at} needs a quote: the exact text it is about.`);
+    const body = noteText(n.body, JOB_LIMITS.noteBody, 'the body', at)?.trim();
+    if (kind === 'comment' && !body) fail('invalid', `${at} is a comment with nothing to say.`);
+    const replacement = kind === 'suggestion' ? (typeof n.replacement === 'string' ? (noteText(n.replacement, JOB_LIMITS.replacement, 'the replacement', at) ?? '') : fail('invalid', `${at} is a suggestion with no replacement.`)) : undefined;
+    const chapter = n.chapter === undefined || n.chapter === null ? undefined : Number.isInteger(n.chapter) && (n.chapter as number) >= 0 ? (n.chapter as number) : fail('invalid', `${at}: chapter is a chapter number.`);
+    const out: JobNote = { file, kind, quote };
+    if (body) out.body = body;
+    if (replacement !== undefined) out.replacement = replacement;
+    const category = noteText(n.category, 60, 'the category', at);
+    const before = noteText(n.before, 200, '“before”', at);
+    const after = noteText(n.after, 200, '“after”', at);
+    if (category) out.category = category;
+    if (before) out.before = before;
+    if (after) out.after = after;
+    if (chapter !== undefined) out.chapter = chapter;
+    return out;
+  });
 }
 
 /** The runner could not do it. The task goes back to *To do* with the person, who is told why; they can queue it again. */

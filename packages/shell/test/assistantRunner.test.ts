@@ -10,6 +10,7 @@ import { AssistantHost } from '../src/main/assistantHost';
 import { unclaimed, type AssistantFiles, type RunHere } from '../src/main/assistantRunner';
 import { fakeRunner } from '../src/main/agentRunner';
 import type { AssistantSettings } from '../src/main/settings';
+import type { AssistantJobView } from '../src/shared/api';
 
 const S = 'studio1';
 const at = '2026-01-01T00:00:00.000Z';
@@ -24,13 +25,24 @@ async function setup(o: { runner?: RunHere | null; settings?: AssistantSettings;
   const svc = new StudioService({ db, studioId: S, access: dbAccess(db, S), now: () => new Date(now()), projects: async () => tree });
   const ana = svc.as('ana');
   // Book One's folder has the outline; the Series' folder has the premise; the manuscript is the Book's chapters
-  const disk: Record<string, string> = { 'Book One/Outline.md': '# Outline\n\nA storm.', 'Storm/Premise.md': 'A sailor and a storm.', 'Book One/@manuscript': 'Chapter 1. Rain.' };
+  const disk: Record<string, string> = { 'Book One/Outline.md': '# Outline\n\nA storm.', 'Storm/Premise.md': 'A sailor and a storm.', 'Book One/@manuscript': '## Chapter 1: Rain\n\nIt rained all night on the harbour wall.' };
+  const notesIn: { folder: string; skill: string; id: string; quote: string }[] = [];
+  const withdrawn: string[] = [];
   const saved: Record<string, string> = {};
   const files: AssistantFiles = {
     folders: async (id) => (id === 'b1' ? ['Book One', 'Storm'] : id === 'ser' ? ['Storm'] : []),
     read: async (folder, file) => disk[`${folder}/${file}`] ?? null,
-    manuscript: async (folder) => disk[`${folder}/@manuscript`] ?? null,
-    save: async (folder, file, text) => void (saved[`${folder}/${file}`] = text)
+    manuscript: async (folder) => (disk[`${folder}/@manuscript`] ? [{ file: 'Manuscript/Book One.md', text: disk[`${folder}/@manuscript`]! }] : []),
+    save: async (folder, file, text) => void (saved[`${folder}/${file}`] = text),
+    // as Write's notes do: a note is placed only where its quote is in the text
+    placeNotes: async (folder, skill, notes) =>
+      notes.map((n) => {
+        if (!(disk[`${folder}/@manuscript`] ?? '').includes(n.quote)) return { ok: false as const, error: 'The quote was not found.' };
+        const id = `n${notesIn.length + 1}`;
+        notesIn.push({ folder, skill, id, quote: n.quote });
+        return { ok: true as const, id };
+      }),
+    withdrawNotes: async (_folder, ids) => void withdrawn.push(...ids)
   };
   let settings: AssistantSettings = o.settings ?? {};
   const changed = vi.fn();
@@ -57,7 +69,7 @@ async function setup(o: { runner?: RunHere | null; settings?: AssistantSettings;
     changed,
     now
   });
-  return { ana, host, saved, clock, changed, getSettings: () => settings };
+  return { ana, host, saved, clock, changed, notesIn, withdrawn, disk, getSettings: () => settings };
 }
 
 describe('the assistant on this computer', () => {
@@ -65,7 +77,7 @@ describe('the assistant on this computer', () => {
     const { host } = await setup();
     const inputs = await host.runner.inputsFor({ projectId: 'b1', skill: 'developmental-edit', reads: ['@manuscript', 'Outline.md', 'Premise.md', 'Missing.md'] });
     expect(inputs).toEqual([
-      { path: '@manuscript', text: 'Chapter 1. Rain.' },
+      { path: '@manuscript/Manuscript/Book One.md', text: '## Chapter 1: Rain\n\nIt rained all night on the harbour wall.' },
       { path: 'Outline.md', text: '# Outline\n\nA storm.' },
       { path: 'Premise.md', text: 'A sailor and a storm.' }
     ]);
@@ -97,8 +109,56 @@ describe('the assistant on this computer', () => {
     const job = await host.call('queue', [{ taskId: t.id, skill: 'outline-to-keywords' }]) as { id: string };
     await host.call('runHere', [job.id]);
     expect(saved).toEqual({});
-    expect(await host.call('accept', [job.id])).toEqual({ written: ['Marketing/Keywords.md'] });
+    expect(await host.call('accept', [job.id])).toEqual({ written: ['Marketing/Keywords.md'], notes: 0 });
     expect(Object.keys(saved)).toEqual(['Book One/Marketing/Keywords.md']);
+    expect((await ana.work.task(t.id))!.state).toBe('done');
+  });
+
+  it('reads a job’s files when it can start, not when it was given: an edit planned early sees the finished draft', async () => {
+    const { ana, host, disk, clock } = await setup();
+    const draft = await ana.work.createTask({ projectId: 'b1', title: 'Draft' });
+    const edit = await ana.work.createTask({ projectId: 'b1', title: 'Developmental edit' });
+    await ana.work.addDependency(edit.id, draft.id);
+    const job = (await host.call('queue', [{ taskId: edit.id, skill: 'developmental-edit' }])) as { id: string };
+    await host.tick();
+    expect((await ana.assistant.job(job.id, true))!.hasInputs).toBe(false); // waiting on the draft: nothing read yet
+    disk['Book One/@manuscript'] = '## Chapter 1: Rain\n\nThe finished draft.';
+    clock.t += 60_000;
+    await ana.work.setStatus(draft.id, 'done');
+    await host.tick();
+    expect((await ana.assistant.job(job.id, true))!.inputs!.find((i) => i.path.startsWith('@manuscript/'))!.text).toContain('The finished draft.');
+  });
+
+  it('an edit comes back as notes, put in Write as soon as it arrives; sending it back takes them out, accepting closes the task', async () => {
+    const runner = vi.fn<RunHere>(async (_job, _brief, tools) => {
+      await tools.submit({
+        summary: 'The opening drags.',
+        files: [],
+        notes: [
+          { file: 'Manuscript/Book One.md', kind: 'comment', quote: 'It rained all night', body: 'Open on the sailor, not the weather.', chapter: 1 },
+          { file: 'Manuscript/Book One.md', kind: 'suggestion', quote: 'harbor', replacement: 'quay' }
+        ]
+      });
+    });
+    const { ana, host, notesIn, withdrawn } = await setup({ runner });
+    const t = await ana.work.createTask({ projectId: 'b1', title: 'Developmental edit' });
+    const job = (await host.call('queue', [{ taskId: t.id, skill: 'developmental-edit' }])) as { id: string };
+    await host.call('runHere', [job.id]);
+    // placed straight away, in the Book's folder, signed for the skill; the one whose quote is not in the text is kept with why
+    expect(notesIn).toEqual([{ folder: 'Book One', skill: 'developmental-edit', id: 'n1', quote: 'It rained all night' }]);
+    const view = (await host.call('job', [job.id])) as AssistantJobView;
+    expect(view.status).toBe('submitted');
+    expect(view.placed).toMatchObject({ folder: 'Book One', files: ['Manuscript/Book One.md'], ids: ['n1'], failed: [{ quote: 'harbor', error: 'The quote was not found.' }] });
+    // a later pass does not place them again
+    await host.tick();
+    expect(notesIn).toHaveLength(1);
+    expect((await ana.work.task(t.id))!.status).toBe('in_review');
+
+    await host.call('sendBack', [job.id, 'Less about the weather.']);
+    expect(withdrawn).toEqual(['n1']);
+    await host.call('runHere', [job.id]);
+    expect(notesIn.map((n) => n.id)).toEqual(['n1', 'n2']);
+    expect(await host.call('accept', [job.id])).toEqual({ written: [], notes: 1 });
     expect((await ana.work.task(t.id))!.state).toBe('done');
   });
 

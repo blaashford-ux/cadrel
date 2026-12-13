@@ -61,6 +61,41 @@ describe('the queue', () => {
     expect((await getTask(db, at(ana), t.id))!.assistant).toBeNull();
   });
 
+  it('an edit comes back as notes on the manuscript, never as a document; other skills leave no notes', async () => {
+    const t = await createTask(db, at(ana), { projectId: 'b1', title: 'Developmental edit' });
+    const job = await queueJob(db, at(ana), { taskId: t.id, skill: 'developmental-edit' });
+    expect(job.writes).toEqual([]);
+    await attachInputs(db, at(ana), job.id, [{ path: '@manuscript/Manuscript/Book.md', text: '## Chapter 0: One\n\nRain.' }]);
+    expect((await getJob(db, at(ana), job.id, true))!.inputs!.map((i) => i.path)).toEqual(['@manuscript/Manuscript/Book.md']);
+    expect(await code(attachInputs(db, at(ana), job.id, [{ path: '@manuscript/../x', text: 'no' }]))).toBe('invalid');
+    await claimJob(db, at(ana), job.id, 'duet');
+    // an edit with no notes, a note with no quote, a comment with nothing to say, a suggestion with no replacement: all refused
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'Looks fine.' }))).toBe('invalid');
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ file: 'Manuscript/Book.md', kind: 'comment', body: 'Hm' }] }))).toBe('invalid');
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ file: 'Manuscript/Book.md', kind: 'comment', quote: 'Rain' }] }))).toBe('invalid');
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ file: 'Manuscript/Book.md', kind: 'suggestion', quote: 'Rain' }] }))).toBe('invalid');
+    const sent = await submitJob(db, at(ana), job.id, {
+      summary: 'The opening is slow.',
+      files: [],
+      notes: [
+        { file: '@manuscript/Manuscript/Book.md', kind: 'comment', quote: 'Rain.', body: 'Start with a person.', chapter: 0, ignored: true },
+        { file: 'Manuscript/Book.md', kind: 'suggestion', quote: 'Rain', replacement: 'Sleet', category: 'word choice' }
+      ]
+    });
+    expect(sent.result!.notes).toEqual([
+      { file: 'Manuscript/Book.md', kind: 'comment', quote: 'Rain.', body: 'Start with a person.', chapter: 0 },
+      { file: 'Manuscript/Book.md', kind: 'suggestion', quote: 'Rain', replacement: 'Sleet', category: 'word choice' }
+    ]);
+    expect(sent.log.at(-1)!.text).toBe('Sent for review, with 2 notes on the manuscript.');
+    for (const s of ['developmental-edit', 'line-edit', 'copy-edit']) expect(ASSISTANT_SKILLS[s]!.notes?.need, s).toBe('required');
+    expect(ASSISTANT_SKILLS['continuity-check']!.notes?.need).toBe('allowed');
+
+    const blurb = await createTask(db, at(ana), { projectId: 'b1', title: 'Blurb' });
+    const bj = await queueJob(db, at(ana), { taskId: blurb.id, skill: 'outline-to-blurb' });
+    await claimJob(db, at(ana), bj.id, 'cowork');
+    expect(await code(submitJob(db, at(ana), bj.id, { summary: 'x', files: [{ path: 'Marketing/Blurb.md', text: 'y' }], notes: [{ file: 'a.md', kind: 'comment', quote: 'q', body: 'b' }] }))).toBe('invalid');
+  });
+
   it('a job whose task waits on something open is not ready and cannot be claimed until it is done', async () => {
     const draft = await createTask(db, at(ana), { projectId: 'b1', title: 'Draft' });
     const dev = await createTask(db, at(ana), { projectId: 'b1', title: 'Developmental pass' });

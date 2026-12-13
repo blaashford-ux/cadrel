@@ -155,6 +155,28 @@ describe('the assistant on a task', () => {
     expect(bridge.assistant.accept).toHaveBeenCalledWith('j1');
   });
 
+  it('an edit is notes in Write: the panel says how many and where, lists any it could not place, and opens Write', async () => {
+    withTask({ jobId: 'j1', status: 'submitted', skill: 'developmental-edit', runner: 'duet' });
+    const notes = [
+      { file: 'Manuscript/Book.md', kind: 'comment', quote: 'It rained', body: 'Start with Mara.' },
+      { file: 'Manuscript/Book.md', kind: 'comment', quote: 'The tide', body: 'Raise the stakes.' },
+      { file: 'Manuscript/Book.md', kind: 'suggestion', quote: 'harbor', replacement: 'quay' }
+    ];
+    bridge.assistant.jobs.mockImplementation(async () => [
+      job({ skill: 'developmental-edit', runner: 'duet', writes: [], result: { summary: 'The opening drags.', files: [], notes }, placed: { at: T, folder: 'Book', files: ['Manuscript/Book.md'], ids: ['n1', 'n2'], failed: [{ file: 'Manuscript/Book.md', quote: 'harbor', replacement: 'quay', error: 'The quote was not found.' }] } })
+    ]);
+    await render();
+    await click(byText('.board-open', 'Blurb draft'));
+    const box = q('.assistant-box').textContent!;
+    expect(box).toContain('Its notes are in Write');
+    expect(box).toContain('2 notes in Write on Manuscript/Book.md');
+    expect(q('[aria-label="Notes not placed"]').textContent).toContain('harbor');
+    await click(byText('.assistant-box button', 'Open in Write'));
+    expect(bridge.navigate).toHaveBeenCalledWith('write');
+    await click(byText('.assistant-box button', 'Accept the edit'));
+    expect(bridge.assistant.accept).toHaveBeenCalledWith('j1');
+  });
+
   it('a job nobody picked up says so and offers Run here; one in progress shows its runner and log', async () => {
     withTask({ jobId: 'j1', status: 'queued', skill: 'outline-to-blurb', runner: null }, { status: 'todo' });
     bridge.assistant.jobs.mockImplementation(async () => [job({ status: 'queued', runner: null, result: null, readySince: '2026-01-01T00:00:00.000Z' })]);

@@ -37,6 +37,7 @@ import { ProjectStages } from './stages';
 import { folderHasOutline, projectOutlines } from './outlines';
 import { ProjectDocs } from './projectDocs';
 import { AssistantHost } from './assistantHost';
+import { jsonPlacedStore } from './assistantRunner';
 import { agentRunner, fakeRunner } from './agentRunner';
 import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
@@ -1440,8 +1441,11 @@ function registerShellIpc(): void {
       },
       read: async (folder, file) => (await projectDocs.read(folder, file))?.text ?? null,
       manuscript: async (folder) => projectDocs.manuscript(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []),
-      save: async (folder, file, text) => void (await projectDocs.save(folder, file, text, false))
+      save: async (folder, file, text) => void (await projectDocs.save(folder, file, text, false)),
+      placeNotes: (folder, skill, notes) => projectDocs.placeNotes(folder, skill, notes),
+      withdrawNotes: (folder, ids) => projectDocs.withdrawNotes(folder, ids)
     },
+    placed: jsonPlacedStore(path.join(userData, 'assistant', 'placed-notes.json')),
     settings: () => settings.get().assistant ?? {},
     saveSettings: (change) => settings.update((s) => {
       const a = { ...(s.assistant ?? {}) };

@@ -606,6 +606,11 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     for (const k of ['b.dev', 'b.blurb', 'b.keywords']) expect((await byKey(k)).assistant?.status).toBe('queued');
     const m = await call<{ folder: string }>('manage.manuscript', book);
     fs.writeFileSync(path.join(m.folder, 'Outline.md'), '# Outline\n\nA salt marsh, a missing sister, a tide that keeps secrets.\n');
+    // the draft: two chapters in the Book's manuscript (the template's own file, when it made one)
+    const msDir = path.join(m.folder, 'Manuscript');
+    fs.mkdirSync(msDir, { recursive: true });
+    const msName = fs.readdirSync(msDir).find((f) => f.endsWith('.md')) ?? 'Salt.md';
+    fs.writeFileSync(path.join(msDir, msName), '# The Marsh\n\nMara waded out at low tide to find her sister.\n\n# The Tide\n\nWater rose over the causeway before dawn.\n');
 
     // The draft is finished: the first edit pass starts by itself and comes back for review.
     const close = async (id: string): Promise<void> => {
@@ -618,13 +623,32 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await close((await byKey('b.draft')).id);
     await waitFor(async () => (await byKey('b.dev')).status === 'in_review', 'the developmental pass to come back', 30_000);
     expect((await byKey('b.dev')).assistant).toMatchObject({ status: 'submitted', runner: 'here' });
-    const [dev] = await call<{ id: string }[]>('assistant.jobs', { taskId: (await byKey('b.dev')).id });
-    await call('assistant.accept', dev!.id);
-    expect(fs.existsSync(path.join(m.folder, 'Assistant', 'Developmental edit.md'))).toBe(true);
+    // the edit is notes on the manuscript, in Write's notes panel (signed by the assistant, a developmental pass), not a document
+    const reviewFile = path.join(m.folder, '.cadrel', 'review', 'ai-assistant-developmental.json');
+    await waitFor(() => fs.existsSync(reviewFile), 'the edit’s notes to reach Write');
+    const review = JSON.parse(fs.readFileSync(reviewFile, 'utf8'));
+    expect(review.reviewer.name).toBe('Assistant · Developmental edit');
+    expect(review.items.map((i: { file: string; anchor: { quote: string }; editType: string; status: string }) => [i.file, i.anchor.quote, i.editType, i.status])).toEqual([
+      [`Manuscript/${msName}`, 'The Marsh', 'developmental', 'open'],
+      [`Manuscript/${msName}`, 'The Tide', 'developmental', 'open']
+    ]);
+    expect(fs.existsSync(path.join(m.folder, 'Assistant'))).toBe(false);
+    // reviewed from the task: how many notes and where, then accepted
+    await call('scope.set', { project: series.id, book });
+    await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
+    const devCard = shell.locator('.board-card', { hasText: 'Developmental' }).first();
+    await waitFor(async () => (await devCard.innerText()).includes('Assistant · to review'), 'the edit card to say so');
+    await devCard.locator('.board-open').click();
+    const devPanel = shell.locator('.task-panel');
+    await devPanel.locator('.assistant-notes').getByText('2 notes in Write').waitFor();
+    expect(await devPanel.locator('.assistant-notes').innerText()).toContain(`on Manuscript/${msName}`);
+    await devPanel.getByRole('button', { name: 'Accept the edit' }).click();
+    await waitFor(async () => (await byKey('b.dev')).state === 'done', 'the edit task to close');
+    await devPanel.getByRole('button', { name: 'Close the task' }).click();
 
     // The pass accepted, the blurb starts; it is reviewed in the Planner and accepted there, which writes it into the Book's folder.
     await waitFor(async () => (await byKey('b.blurb')).status === 'in_review', 'the blurb to come back', 30_000);
-    await call('scope.set', { project: series.id, book });
+    await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
     await shell.evaluate(() => (window as any).cadrel.navigate('planner'));
     const card = shell.locator('.board-card', { hasText: 'Blurb' }).first();
     await waitFor(async () => (await card.innerText()).includes('Assistant · to review'), 'the blurb card to say so');

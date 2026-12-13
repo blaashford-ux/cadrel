@@ -8,10 +8,19 @@
  *     within a few minutes, and run on its own when the person turns that on.
  *   - **Accept.** A proposal is written into the Write folder only when the person accepts it, through Write's project-file functions (so what
  *     it replaces is kept in `.cadrel/previous`, and the manuscript is never written).
+ *   - **Notes.** An editing skill's proposal is notes on the manuscript. As soon as it arrives they are put in Write's notes panel (through the same
+ *     code as Write's own AI reviewers, signed "Assistant · Developmental edit" and so on), because that is where an author works through an edit;
+ *     the task stays *In review* until the person accepts it. Sending it back takes out the notes still open. What was placed is remembered on this
+ *     computer, so it is done once.
  *
  * Electron-free; the runner itself is passed in (test/assistantRunner.test.ts uses a fake one).
  */
-import { ASSISTANT_SKILLS, MANUSCRIPT, type AssistantJob, type JobFilter, type JobFile, type JobResult, type Runner } from '@cadrel/kernel';
+import { ASSISTANT_SKILLS, MANUSCRIPT, manuscriptInput, type AssistantJob, type JobFilter, type JobFile, type JobNote, type JobResult, type Runner } from '@cadrel/kernel';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { PlacedNotes } from '../shared/api';
+
+export type { PlacedNotes };
 
 /** The service's assistant calls, as the person using the app. */
 export interface AssistantCalls {
@@ -30,10 +39,57 @@ export interface AssistantFiles {
   /** The project's Write folder and its parent's (a Book's Series), nearest first; empty when it has none. */
   folders(projectId: string): Promise<string[]>;
   read(folder: string, file: string): Promise<string | null>;
-  /** The manuscript's chapters, in order, as one text; null when the folder has none. */
-  manuscript(folder: string): Promise<string | null>;
+  /**
+   * The manuscript, file by file in order: each file's chapters as plain text (the text a note's quote is matched against), headed
+   * `## Chapter <n>: <title>`. Empty when the folder has none.
+   */
+  manuscript(folder: string): Promise<{ file: string; text: string }[]>;
   save(folder: string, file: string, text: string): Promise<void>;
+  /** Puts notes in Write's notes panel for the folder, signed for the skill. Each note is placed or comes back with why not. */
+  placeNotes(folder: string, skill: string, notes: JobNote[]): Promise<({ ok: true; id: string } | { ok: false; error: string })[]>;
+  /** Takes notes out of the notes panel (those the author has already accepted stay). */
+  withdrawNotes(folder: string, ids: string[]): Promise<void>;
 }
+
+/** What has been placed for which proposal, kept on this computer. */
+export interface PlacedStore {
+  get(key: string): PlacedNotes | undefined;
+  set(key: string, value: PlacedNotes | undefined): void;
+}
+export const memoryPlacedStore = (): PlacedStore => {
+  const m = new Map<string, PlacedNotes>();
+  return { get: (k) => m.get(k), set: (k, v) => void (v ? m.set(k, v) : m.delete(k)) };
+};
+/** The store kept in a JSON file (the newest 500 proposals), so notes are placed once even across restarts. */
+export function jsonPlacedStore(file: string): PlacedStore {
+  let m: Map<string, PlacedNotes> | null = null;
+  const load = () => {
+    if (m) return m;
+    try {
+      m = new Map(Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, PlacedNotes>));
+    } catch {
+      m = new Map();
+    }
+    return m;
+  };
+  const save = () => {
+    const all = [...load()].slice(-500);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(Object.fromEntries(all)));
+    fs.renameSync(`${file}.tmp`, file);
+  };
+  return {
+    get: (k) => load().get(k),
+    set: (k, v) => {
+      const map = load();
+      if (v) map.set(k, v);
+      else map.delete(k);
+      save();
+    }
+  };
+}
+/** One proposal: the job as it was submitted (a job sent back and done again is a new proposal). */
+const placedKey = (j: Pick<AssistantJob, 'id' | 'submittedAt'>) => `${j.id}@${j.submittedAt ?? ''}`;
 
 /** What a runner may do with the job it is running. */
 export interface RunTools {
@@ -60,6 +116,8 @@ export interface AssistantRunnerOptions {
   runHere: () => RunHere | null;
   /** The job's brief for a runner (kernel `jobBrief`). */
   brief: (job: AssistantJob) => Promise<Record<string, unknown>>;
+  /** Where placed notes are remembered; in memory by default. */
+  placed?: PlacedStore;
   now?: () => number;
   /** Something changed that the pages show. */
   changed?: () => void;
@@ -77,11 +135,15 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).sli
 
 export class AssistantRunner {
   private readonly running = new Map<string, AbortController>();
-  /** Jobs whose files were added at this `updatedAt`, so they are not read again until the job changes. */
+  /** Jobs whose files were added once they could start (their `readySince`), so they are not read again until that changes. */
   private readonly attached = new Map<string, string>();
   private ticking: Promise<void> | null = null;
 
-  constructor(private readonly o: AssistantRunnerOptions) {}
+  private readonly store: PlacedStore;
+
+  constructor(private readonly o: AssistantRunnerOptions) {
+    this.store = o.placed ?? memoryPlacedStore();
+  }
 
   private now = () => (this.o.now ?? Date.now)();
 
@@ -101,18 +163,23 @@ export class AssistantRunner {
     if (!calls) return;
     const mine = await calls.jobs({ status: 'queued', requestedBy: this.o.me() });
     let changed = false;
+    // The files are read when the job can start (its task waits on nothing), and again whenever what it waited on finished since: a job given
+    // when the Book was planned must see the draft as it is when the draft is done, not the empty one it started with.
     for (const j of mine) {
-      if (j.hasInputs && this.attached.get(j.id) === j.updatedAt) continue;
-      if (j.hasInputs && !this.attached.has(j.id)) {
-        this.attached.set(j.id, j.updatedAt); // added before the app started; leave them
-        continue;
-      }
+      if (!j.ready) continue;
+      const when = j.readySince ?? j.requestedAt;
+      if (this.attached.get(j.id) === when) continue;
       const inputs = await this.inputsFor(j).catch(() => null);
       if (!inputs) continue;
-      const after = await calls.attachInputs(j.id, inputs).catch(() => null);
-      if (after) {
-        this.attached.set(j.id, after.updatedAt);
+      if (await calls.attachInputs(j.id, inputs).catch(() => null)) {
+        this.attached.set(j.id, when);
         changed = true;
+      }
+    }
+    // proposals of notes go into Write as soon as they arrive
+    for (const j of await calls.jobs({ status: 'submitted', requestedBy: this.o.me() }).catch(() => [])) {
+      if (j.result?.notes?.length && !this.store.get(placedKey(j))) {
+        if (await this.place(j).catch(() => null)) changed = true;
       }
     }
     const s = this.o.settings();
@@ -129,7 +196,13 @@ export class AssistantRunner {
     const reads = job.reads.length ? job.reads : (ASSISTANT_SKILLS[job.skill]?.reads ?? []);
     for (const p of reads) {
       for (const folder of folders) {
-        const text = p === MANUSCRIPT ? await this.o.files.manuscript(folder).catch(() => null) : await this.o.files.read(folder, p).catch(() => null);
+        if (p === MANUSCRIPT) {
+          const files = (await this.o.files.manuscript(folder).catch(() => [])).filter((f) => f.text.trim());
+          if (!files.length) continue;
+          for (const f of files) out.push({ path: manuscriptInput(f.file), text: f.text });
+          break;
+        }
+        const text = await this.o.files.read(folder, p).catch(() => null);
         if (text != null && text.trim()) {
           out.push({ path: p, text });
           break;
@@ -151,7 +224,8 @@ export class AssistantRunner {
     if (this.running.has(jobId)) throw new Error('That is already running here.');
     const before = await calls.job(jobId);
     if (!before) throw new Error('That assistant job is not there.');
-    if (before.status === 'queued' && !before.hasInputs) {
+    if (before.status === 'queued') {
+      // read the files now: they may have changed since they were added
       const inputs = await this.inputsFor(before).catch(() => []);
       if (inputs.length) await calls.attachInputs(jobId, inputs).catch(() => null);
     }
@@ -178,7 +252,10 @@ export class AssistantRunner {
       } catch (e) {
         if (!ended) await calls.fail(jobId, ctl.signal.aborted ? 'Stopped on this computer.' : `The assistant here stopped: ${errText(e)}`).catch(() => null);
       }
-      return (await calls.job(jobId)) ?? job;
+      const after = (await calls.job(jobId)) ?? job;
+      // an edit done here goes into Write at once, without waiting for the next pass
+      if (after.status === 'submitted' && after.result?.notes?.length) await this.place(after).catch(() => null);
+      return after;
     } finally {
       this.running.delete(jobId);
       this.o.changed?.();
@@ -192,11 +269,46 @@ export class AssistantRunner {
     return !!c;
   }
 
+  /** What was placed for a job's current proposal, if anything. */
+  placedFor(job: Pick<AssistantJob, 'id' | 'submittedAt' | 'status'>): PlacedNotes | null {
+    return job.status === 'submitted' || job.status === 'accepted' ? (this.store.get(placedKey(job)) ?? null) : null;
+  }
+
   /**
-   * Accepts a proposal: writes each proposed file into the project's Write folder (replacing keeps the old copy), then closes the job and its
-   * task. Nothing is closed if a file cannot be written.
+   * Puts a proposal's notes in Write's notes panel, in the Book's own folder (the manuscript is there). Remembered once placed, whatever came of
+   * each note, so it is never done twice; a note whose quote is not in the text is kept with the reason, for the task panel to show.
    */
-  async accept(jobId: string): Promise<{ written: string[] }> {
+  async place(job: AssistantJob): Promise<PlacedNotes> {
+    const done = this.store.get(placedKey(job));
+    if (done) return done;
+    const notes = job.result?.notes ?? [];
+    const [folder] = await this.o.files.folders(job.projectId);
+    if (!folder) throw new Error('This has no Write folder to put the notes in. Give it a manuscript folder first.');
+    const results = notes.length ? await this.o.files.placeNotes(folder, job.skill, notes) : [];
+    const ids: string[] = [];
+    const failed: PlacedNotes['failed'] = [];
+    results.forEach((r, i) => {
+      if (r.ok) ids.push(r.id);
+      else failed.push({ quote: notes[i]!.quote, ...(notes[i]!.body ? { body: notes[i]!.body } : {}), ...(notes[i]!.replacement !== undefined ? { replacement: notes[i]!.replacement } : {}), file: notes[i]!.file, error: r.error });
+    });
+    const rec: PlacedNotes = { at: new Date(this.now()).toISOString(), folder, files: [...new Set(notes.filter((_, i) => results[i]?.ok).map((n) => n.file))], ids, failed };
+    this.store.set(placedKey(job), rec);
+    return rec;
+  }
+
+  /** Takes a proposal's notes back out of Write (sending it back), so the next attempt starts clean. Notes the author already accepted stay. */
+  async withdraw(job: AssistantJob): Promise<void> {
+    const rec = this.store.get(placedKey(job));
+    if (!rec) return;
+    if (rec.ids.length) await this.o.files.withdrawNotes(rec.folder, rec.ids).catch(() => undefined);
+    this.store.set(placedKey(job), undefined);
+  }
+
+  /**
+   * Accepts a proposal: writes each proposed file into the project's Write folder (replacing keeps the old copy), and makes sure its notes are in
+   * Write, then closes the job and its task. Nothing is closed if a file cannot be written.
+   */
+  async accept(jobId: string): Promise<{ written: string[]; notes: number }> {
     const calls = this.o.calls();
     if (!calls) throw new Error('The assistant is not available for this Studio on this computer.');
     const job = await calls.job(jobId);
@@ -212,8 +324,9 @@ export class AssistantRunner {
         written.push(f.path);
       }
     }
+    const notes = job.result.notes?.length ? (await this.place(job)).ids.length : 0;
     await calls.accept(jobId);
     this.o.changed?.();
-    return { written };
+    return { written, notes };
   }
 }

@@ -603,6 +603,8 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .assistant-box { border: 1px solid var(--border, #ddd); border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
 .assistant-log { max-height: 10em; overflow: auto; }
 .assistant-file { max-height: 18em; overflow: auto; white-space: pre-wrap; font-size: 0.85em; background: var(--surface-2, rgba(0,0,0,0.04)); padding: 6px; }
+.assistant-notes { margin: 6px 0; }
+.assistant-notes q { font-style: italic; }
 .assistant-chip { font-size: 0.8em; }
 .inbox-list .digest { text-align: left; }
 .inbox-list .digest-text { display: block; white-space: pre-wrap; font-weight: normal; }

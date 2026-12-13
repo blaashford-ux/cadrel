@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ASSISTANT_SKILLS, RUNNER_NAMES, type AssistantJob } from '@cadrel/kernel';
+import type { AssistantJobView } from '../shared/api';
 
 const api = window.cadrel.assistant;
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -22,9 +23,10 @@ export function assistantBadge(a: { status: string; runner: string | null } | nu
 /**
  * The assistant's part of a task (docs/OVERHAUL-PLAN.md section 6, step 6): where its job is (waiting on other work, queued, in progress with its
  * runner and live log), and, when it is done, its proposal to accept or send back. A job nobody picked up in time says so and offers *Run here*.
+ * An edit's proposal is notes, already in Write's notes panel: the box says how many and where, lists any that could not be placed, and opens Write.
  */
 export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged: () => void }) {
-  const [job, setJob] = useState<AssistantJob | null>(null);
+  const [job, setJob] = useState<AssistantJobView | null>(null);
   const [minutes, setMinutes] = useState(3);
   const [canRunHere, setCanRunHere] = useState(false);
   const [running, setRunning] = useState<string[]>([]);
@@ -93,8 +95,13 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
       )}
       {job.status === 'submitted' && job.result && (
         <div className="assistant-proposal">
-          <p className="small muted">Proposed by the assistant{job.runner ? ` (${RUNNER_NAMES[job.runner]})` : ''}. Nothing is written until you accept.</p>
+          {job.result.notes?.length ? (
+            <p className="small muted">Edited by the assistant{job.runner ? ` (${RUNNER_NAMES[job.runner]})` : ''}. Its notes are in Write, beside the text; work through them there, then accept to close the task.</p>
+          ) : (
+            <p className="small muted">Proposed by the assistant{job.runner ? ` (${RUNNER_NAMES[job.runner]})` : ''}. Nothing is written until you accept.</p>
+          )}
           <p className="tk-body">{job.result.summary}</p>
+          {!!job.result.notes?.length && <NotesInWrite job={job} />}
           {job.result.files.length > 0 && (
             <ul className="plain">
               {job.result.files.map((f) => (
@@ -108,11 +115,12 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
           {sendingBack ? (
             <form onSubmit={(e) => (e.preventDefault(), void act(() => api.sendBack(job.id, note)).then(() => (setSendingBack(false), setNote(''))))}>
               <textarea aria-label="What to change" rows={3} value={note} placeholder="What should be different?" onChange={(e) => setNote(e.target.value)} />
+              {!!job.result.notes?.length && <p className="small muted">The notes it left that you have not accepted come out of Write, and the next attempt leaves its own.</p>}
               <div className="row"><button type="submit">Send back</button><button type="button" className="link" onClick={() => setSendingBack(false)}>Cancel</button></div>
             </form>
           ) : (
             <div className="row">
-              <button type="button" className="primary" onClick={() => void act(() => api.accept(job.id))}>Accept{job.result.files.length ? ` and save ${job.result.files.length === 1 ? 'the file' : `${job.result.files.length} files`}` : ''}</button>
+              <button type="button" className="primary" onClick={() => void act(() => api.accept(job.id))}>{job.result.notes?.length && !job.result.files.length ? 'Accept the edit' : `Accept${job.result.files.length ? ` and save ${job.result.files.length === 1 ? 'the file' : `${job.result.files.length} files`}` : ''}`}</button>
               <button type="button" onClick={() => setSendingBack(true)}>Send back…</button>
             </div>
           )}
@@ -120,5 +128,34 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
       )}
       {job.status === 'queued' && <button type="button" className="link small" onClick={() => void act(() => api.cancel(job.id))}>Take it back from the assistant</button>}
     </section>
+  );
+}
+
+/** Where an edit's notes went: how many are in Write and on which files, and any whose quote was not in the text (shown here, so none is lost). */
+function NotesInWrite({ job }: { job: AssistantJobView }) {
+  const total = job.result?.notes?.length ?? 0;
+  const p = job.placed;
+  if (!p) return <p className="small" role="status">Putting {total} note{total === 1 ? '' : 's'} into Write…</p>;
+  return (
+    <div className="assistant-notes">
+      <p className="small">
+        <strong>{p.ids.length} note{p.ids.length === 1 ? '' : 's'} in Write</strong>
+        {p.files.length ? ` on ${p.files.join(', ')}` : ''}, signed “Assistant”.{' '}
+        <button type="button" onClick={() => void window.cadrel.navigate('write')}>Open in Write</button>
+      </p>
+      {p.failed.length > 0 && (
+        <details>
+          <summary className="small warn">{p.failed.length} could not be placed: the text they quote was not found</summary>
+          <ul className="plain small" aria-label="Notes not placed">
+            {p.failed.map((f, i) => (
+              <li key={i}>
+                <q>{f.quote}</q> {f.replacement !== undefined ? <>→ <q>{f.replacement}</q></> : null} {f.body ? <span>{f.body}</span> : null}
+                <div className="muted">{f.error}</div>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }

@@ -6,7 +6,7 @@
  */
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { ASSISTANT_INSTRUCTIONS, ASSISTANT_TOOLS, RUNNERS, WorkError, getProject, runAssistantTool, type AssistantToolApi, type Runner } from '@cadrel/kernel';
+import { ASSISTANT_INSTRUCTIONS, ASSISTANT_TOOLS, JOB_LIMITS, NOTE_SCHEMA, RUNNERS, WorkError, getProject, runAssistantTool, type AssistantToolApi, type Runner } from '@cadrel/kernel';
 import { PermissionDenied, type StudioService } from '@cadrel/service';
 import type { Studio } from '@cadrel/studio';
 import type { McpModule } from '../server.js';
@@ -30,7 +30,28 @@ const SHAPES: Record<string, z.ZodRawShape> = {
   assistant_queue: {},
   assistant_claim: { job: z.string(), runner: z.enum(RUNNERS).optional() },
   assistant_log: { job: z.string(), text: z.string().max(500) },
-  assistant_submit: { job: z.string(), summary: z.string(), files: z.array(z.object({ path: z.string(), text: z.string() })).optional() },
+  assistant_submit: {
+    job: z.string(),
+    summary: z.string(),
+    files: z.array(z.object({ path: z.string(), text: z.string() })).optional(),
+    notes: z
+      .array(
+        z.object({
+          file: z.string().describe(NOTE_SCHEMA.properties.file.description),
+          kind: z.enum(['comment', 'suggestion']).describe(NOTE_SCHEMA.properties.kind.description),
+          quote: z.string().max(JOB_LIMITS.quote).describe(NOTE_SCHEMA.properties.quote.description),
+          body: z.string().max(JOB_LIMITS.noteBody).optional().describe(NOTE_SCHEMA.properties.body.description),
+          replacement: z.string().max(JOB_LIMITS.replacement).optional().describe(NOTE_SCHEMA.properties.replacement.description),
+          category: z.string().optional(),
+          chapter: z.number().int().min(0).optional(),
+          before: z.string().optional(),
+          after: z.string().optional()
+        })
+      )
+      .max(JOB_LIMITS.notes)
+      .optional()
+      .describe('For an editing task: the notes on the manuscript, which Cadrel puts in Write’s notes panel.')
+  },
   assistant_fail: { job: z.string(), reason: z.string().max(500) }
 };
 
