@@ -252,6 +252,11 @@ export interface BookDetailsResult {
   damaged: boolean;
   /** The saved front and back matter sets the book uses (null = its own). */
   matter?: import('./matterSets').MatterLink;
+  /** The saved design set the book uses (null = its own). */
+  design?: import('./designSets').DesignLink;
+  /** The book's editions (one per output it already makes, until saved). */
+  editions?: import('./export/editions').Edition[];
+  editionsSaved?: boolean;
 }
 
 /** A manuscript of a project as the Matter page lists it. */
@@ -359,6 +364,14 @@ export interface DesktopApi {
   matterBooks?(project: string): Promise<MatterBook[]>;
   /** Points a book's front or back matter at a set (id) or back at its own (null; `copy` keeps the set's pages as the book's own). */
   linkMatter?(file: string, kind: import('./matterSets').MatterKind, id: string | null, copy?: boolean): Promise<import('./matterSets').MatterLink>;
+  /** The Studio's saved design sets (whole-book looks). */
+  listDesignSets?(): Promise<import('./designSets').DesignSet[]>;
+  saveDesignSet?(input: { id?: string; name?: string; overrides?: Record<string, unknown> }): Promise<import('./designSets').DesignSet>;
+  deleteDesignSet?(id: string): Promise<void>;
+  /** Points a book at a design set (id) or back at its own look (null; `copy` keeps the set's look as the book's own). */
+  linkDesign?(file: string, id: string | null, copy?: boolean): Promise<import('./designSets').DesignLink>;
+  /** Saves a book's editions. */
+  saveEditions?(file: string, editions: import('./export/editions').Edition[]): Promise<import('./export/editions').Edition[]>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */
   listCommunities?(): Promise<import('./community').CommunityLink[]>;
   saveCommunities?(links: { id?: string; name: string; url: string }[]): Promise<import('./community').CommunityLink[]>;

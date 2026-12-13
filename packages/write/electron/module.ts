@@ -9,7 +9,10 @@ import { sanitizeBookDetails } from '../src/shared/export/model';
 import { makeExportDeps, pdfResources, setAssetsDir } from './export/deps';
 import { omnibusBooks, planExport, planOmnibus, previewExport, runExport, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
-import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink } from './export/sidecar';
+import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
+import { DesignStore } from './designSets';
+import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
+import { sanitizeEditions } from '../src/shared/export/editions';
 import { MatterStore } from './matterSets';
 import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
 import { applyOverrides } from '../src/shared/export/layers';
@@ -135,6 +138,8 @@ let host: WriteHost;
 let dataDir = '';
 /** The Studio's saved front and back matter sets. */
 let matterStore: MatterStore | null = null;
+/** The Studio's saved design sets. */
+let designStore: DesignStore | null = null;
 const pendingFiles: string[] = [];
 /** A downloaded installer to start once the app has exited (see `update:install`). */
 let installerToRun: string | null = null;
@@ -312,7 +317,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -395,22 +400,26 @@ async function projectDirOf(file: string): Promise<string | null> {
  * What a book inherits: the app's settings, the enclosing project's laid over them (app < template < project), then the saved front and
  * back matter sets the book uses. `link` stands in for the book's saved link (to ask what it would inherit under another).
  */
-async function layersFor(file: string, link?: MatterLink): Promise<{ defaults: AppDefaults; project: string[]; set: string[] }> {
+async function layersFor(file: string, link?: MatterLink, designLink?: DesignLink): Promise<{ defaults: AppDefaults; project: string[]; set: string[]; design: string[] }> {
   const app = settings.appDefaults();
   const dir = await projectDirOf(file);
   const meta = dir ? await projects.readMeta(dir) : null;
   const base = effectiveDefaults(app, meta);
   const l = link ?? (await readMatterLink(file));
   const fromSets = l.front || l.back ? linkedOverrides(l, (await matterStore?.list()) ?? []) : {};
-  const defaults = Object.keys(fromSets).length ? { ...base, book: applyOverrides(base.book, fromSets) } : base;
-  return { defaults, project: meta ? Object.keys(meta.overrides.book) : [], set: Object.keys(fromSets) };
+  const dl = designLink ?? (await readDesignLink(file));
+  const fromDesign = dl.design ? linkedDesign(dl, (await designStore?.list()) ?? []) : {};
+  // app < project < design set < matter sets < the book
+  const withDesign = Object.keys(fromDesign).length ? { ...base, book: applyOverrides(base.book, fromDesign) } : base;
+  const defaults = Object.keys(fromSets).length ? { ...withDesign, book: applyOverrides(withDesign.book, fromSets) } : withDesign;
+  return { defaults, project: meta ? Object.keys(meta.overrides.book) : [], set: Object.keys(fromSets), design: Object.keys(fromDesign) };
 }
-const defaultsFor = async (file: string, link?: MatterLink): Promise<AppDefaults> => (await layersFor(file, link)).defaults;
+const defaultsFor = async (file: string, link?: MatterLink, designLink?: DesignLink): Promise<AppDefaults> => (await layersFor(file, link, designLink)).defaults;
 
 /** The book fields the enclosing project and the linked matter sets supply (so the book dialogs can say where each value comes from). */
-async function projectFieldsFor(file: string): Promise<{ project: string[]; set: string[] }> {
-  const { project, set } = await layersFor(file);
-  return { project, set };
+async function projectFieldsFor(file: string): Promise<{ project: string[]; set: string[]; design: string[] }> {
+  const { project, set, design } = await layersFor(file);
+  return { project, set, design };
 }
 
 const isMarkdown = (p: string) => /\.(md|markdown)$/i.test(p);
@@ -577,6 +586,24 @@ function registerIpc(): void {
     matter.save({ id: input?.id, kind: input?.kind, name: input?.name, overrides: input?.overrides })
   );
   handle('matter:delete', (_e, id: string) => matter.remove(String(id)));
+  // --- saved design sets (whole-book looks), the one a book uses, and its editions ---
+  const design = (designStore = new DesignStore(path.join(dataDir, 'design-sets.json')));
+  handle('design:list', () => design.list());
+  handle('design:save', (_e, input: { id?: unknown; name?: unknown; overrides?: unknown }) => design.save({ id: input?.id, name: input?.name, overrides: input?.overrides }));
+  handle('design:delete', (_e, id: string) => design.remove(String(id)));
+  /** Points a book at a design set (its own look fields are dropped so the set shows through), or off one (`copy` keeps the set's look as the book's own). */
+  handle('design:link', async (_e, p: string, id: unknown, copy?: unknown) => {
+    const file = mdPath(p);
+    const sets = await design.list();
+    const target = typeof id === 'string' ? sets.find((s) => s.id === id) : undefined;
+    if (typeof id === 'string' && !target) throw new Error('That design set no longer exists.');
+    const current = await readDesignLink(file);
+    const link = sanitizeDesignLink({ design: target?.id ?? null });
+    const was = current.design ? sets.find((s) => s.id === current.design) : undefined;
+    await writeDesignLink(file, link, await defaultsFor(file, undefined, link), { clear: DESIGN_PATHS, keep: !target && copy === true && was ? was.overrides : undefined });
+    return link;
+  });
+  handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {
     const dir = inBooks(project);

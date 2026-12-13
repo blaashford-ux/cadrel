@@ -16,7 +16,7 @@ export type Overrides = Record<string, unknown>;
 
 /** Where an inherited value comes from. */
 /** Where an inherited value comes from: the app's settings, the project's, or a saved front or back matter set the book uses. */
-export type Origin = 'app' | 'project' | 'set';
+export type Origin = 'app' | 'project' | 'set' | 'design';
 
 /** Identity of one book: never layered (stored beside the overrides). */
 export const IDENTITY_KEYS = ['version', 'marked', 'title', 'subtitle'] as const;
