@@ -11,6 +11,10 @@ import { omnibusBooks, planExport, planOmnibus, previewExport, runExport, runOmn
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
 import { DesignStore } from './designSets';
+import { createBookLayers, projectDirOf } from './bookLayers';
+import { ProfileStore } from './formatProfiles';
+import { applyProfile, defaultProfileFor, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
+import { STARTER_DESIGNS } from '../src/shared/formatProfiles';
 import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
 import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
@@ -146,6 +150,8 @@ let dataDir = '';
 let matterStore: MatterStore | null = null;
 /** The Studio's saved design sets. */
 let designStore: DesignStore | null = null;
+/** The Studio's saved format profiles and each Series' default. */
+let profileStore: ProfileStore | null = null;
 const pendingFiles: string[] = [];
 /** A downloaded installer to start once the app has exited (see `update:install`). */
 let installerToRun: string | null = null;
@@ -323,7 +329,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -390,37 +396,12 @@ function projectPath(p: string): string {
   return full;
 }
 
-/** The nearest folder at or above `file` that is a project (looks up to 10 levels), or null. */
-async function projectDirOf(file: string): Promise<string | null> {
-  let dir = path.dirname(path.resolve(file));
-  for (let i = 0; i < 10; i++) {
-    if (await projects.isProject(dir)) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return null;
-}
-
-/**
- * What a book inherits: the app's settings, the enclosing project's laid over them (app < template < project), then the saved front and
- * back matter sets the book uses. `link` stands in for the book's saved link (to ask what it would inherit under another).
- */
-async function layersFor(file: string, link?: MatterLink, designLink?: DesignLink): Promise<{ defaults: AppDefaults; project: string[]; set: string[]; design: string[] }> {
-  const app = settings.appDefaults();
-  const dir = await projectDirOf(file);
-  const meta = dir ? await projects.readMeta(dir) : null;
-  const base = effectiveDefaults(app, meta);
-  const l = link ?? (await readMatterLink(file));
-  const fromSets = l.front || l.back ? linkedOverrides(l, (await matterStore?.list()) ?? []) : {};
-  const dl = designLink ?? (await readDesignLink(file));
-  const fromDesign = dl.design ? linkedDesign(dl, (await designStore?.list()) ?? []) : {};
-  // app < project < design set < matter sets < the book
-  const withDesign = Object.keys(fromDesign).length ? { ...base, book: applyOverrides(base.book, fromDesign) } : base;
-  const defaults = Object.keys(fromSets).length ? { ...withDesign, book: applyOverrides(withDesign.book, fromSets) } : withDesign;
-  return { defaults, project: meta ? Object.keys(meta.overrides.book) : [], set: Object.keys(fromSets), design: Object.keys(fromDesign) };
-}
-const defaultsFor = async (file: string, link?: MatterLink, designLink?: DesignLink): Promise<AppDefaults> => (await layersFor(file, link, designLink)).defaults;
+const bookLayers = createBookLayers({
+  appDefaults: () => settings.appDefaults(),
+  matterSets: async () => (await matterStore?.list()) ?? [],
+  designSets: async () => (await designStore?.list()) ?? []
+});
+const { layersFor, defaultsFor } = bookLayers;
 
 /** The book fields the enclosing project and the linked matter sets supply (so the book dialogs can say where each value comes from). */
 async function projectFieldsFor(file: string): Promise<{ project: string[]; set: string[]; design: string[] }> {
@@ -595,7 +576,9 @@ function registerIpc(): void {
   );
   handle('matter:delete', (_e, id: string) => matter.remove(String(id)));
   // --- saved design sets (whole-book looks), the one a book uses, and its editions ---
-  const design = (designStore = new DesignStore(path.join(dataDir, 'design-sets.json')));
+  const design = (designStore = new DesignStore(path.join(dataDir, 'design-sets.json'), undefined, STARTER_DESIGNS));
+  const profiles = (profileStore = new ProfileStore(path.join(dataDir, 'format-profiles.json')));
+  const formatSources: FormatSources = { designSets: () => design.list(), matterSets: () => matter.list(), profiles: () => profiles.list(), defaultProfileFor: (p) => profiles.defaultFor(p), defaultsFor };
   handle('design:list', () => design.list());
   handle('design:save', (_e, input: { id?: unknown; name?: unknown; overrides?: unknown }) => design.save({ id: input?.id, name: input?.name, overrides: input?.overrides }));
   handle('design:delete', (_e, id: string) => design.remove(String(id)));
@@ -616,6 +599,29 @@ function registerIpc(): void {
     const any = (caps: readonly string[]) => anyCapability(caps, can);
     return { edit: await any(FORMAT_CHANNEL_CAPS['export:saveDetails']), export: await any(FORMAT_CHANNEL_CAPS['export:run']), design: await any(FORMAT_CHANNEL_CAPS['design:save']) };
   });
+  // --- format profiles: one name for a design set, matter sets and editions ---
+  handle('format:profiles', () => profiles.list());
+  handle('format:saveProfile', (_e, input: { id?: unknown; name?: unknown; design?: unknown; front?: unknown; back?: unknown; editions?: unknown }) => profiles.save(input ?? {}));
+  handle('format:deleteProfile', (_e, id: string) => profiles.remove(String(id)));
+  handle('format:defaultProfile', async (_e, p: string) => defaultProfileFor(formatSources, mdPath(p)));
+  /** Makes a profile the default of the Series the book is in (null clears it). */
+  handle('format:setDefault', async (_e, p: string, id: unknown) => {
+    const dir = await projectDirOf(mdPath(p));
+    if (!dir) throw new Error('This book is not in a project.');
+    if (typeof id === 'string') await findProfile(formatSources, id);
+    await profiles.setDefault(path.basename(dir), typeof id === 'string' ? id : null);
+  });
+  /** What a profile would change for this book, without changing anything. */
+  handle('format:plan', async (_e, p: string, id: string) => planFor(formatSources, mdPath(p), await findProfile(formatSources, String(id))));
+  handle('format:apply', async (_e, p: string, id: string, replaceOwn?: unknown) => {
+    try {
+      return await applyProfile(formatSources, mdPath(p), await findProfile(formatSources, String(id)), { replaceOwn: replaceOwn === true });
+    } catch (e) {
+      if (e instanceof NeedsConfirmation) throw new Error(e.message);
+      throw e;
+    }
+  });
+  handle('format:undo', async (_e, p: string, id: string) => undoFormat(mdPath(p), String(id)));
   handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {

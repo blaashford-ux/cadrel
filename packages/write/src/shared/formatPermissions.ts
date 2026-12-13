@@ -9,6 +9,11 @@ export const FORMAT_CHANNEL_CAPS: Readonly<Record<string, readonly string[]>> = 
   'export:run': ['format.export', 'manuscript.write'],
   'design:link': ['format.edit'],
   'editions:save': ['format.edit'],
+  'format:apply': ['format.edit'],
+  'format:undo': ['format.edit'],
+  'format:saveProfile': ['design.manage'],
+  'format:deleteProfile': ['design.manage'],
+  'format:setDefault': ['design.manage'],
   'design:save': ['design.manage'],
   'design:delete': ['design.manage']
 };
@@ -25,6 +30,11 @@ const WHAT: Record<string, string> = {
   'export:run': 'make export files',
   'design:link': 'change this book’s design',
   'editions:save': 'change this book’s editions',
+  'format:apply': 'apply a format profile to this book',
+  'format:undo': 'undo a format change',
+  'format:saveProfile': 'create or change format profiles',
+  'format:deleteProfile': 'delete format profiles',
+  'format:setDefault': 'set a Series’ default profile',
   'design:save': 'create or change design sets',
   'design:delete': 'delete design sets'
 };

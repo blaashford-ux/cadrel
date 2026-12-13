@@ -371,6 +371,17 @@ export interface DesktopApi {
   deleteDesignSet?(id: string): Promise<void>;
   /** Points a book at a design set (id) or back at its own look (null; `copy` keeps the set's look as the book's own). */
   linkDesign?(file: string, id: string | null, copy?: boolean): Promise<import('./designSets').DesignLink>;
+  /** Format profiles (a design set, matter sets and editions under one name). */
+  listFormatProfiles?(): Promise<import('./formatProfiles').FormatProfile[]>;
+  saveFormatProfile?(input: { id?: string; name?: string; design?: string | null; front?: string | null; back?: string | null; editions?: string[] }): Promise<import('./formatProfiles').FormatProfile>;
+  deleteFormatProfile?(id: string): Promise<void>;
+  /** The profile a book takes with nothing chosen: its Series' default, else Classic. */
+  defaultFormatProfile?(file: string): Promise<import('./formatProfiles').FormatProfile>;
+  setDefaultFormatProfile?(file: string, id: string | null): Promise<void>;
+  /** What applying a profile would change (nothing is changed). */
+  planFormatProfile?(file: string, id: string): Promise<import('./formatProfiles').ProfilePlan>;
+  applyFormatProfile?(file: string, id: string, replaceOwn?: boolean): Promise<{ plan: import('./formatProfiles').ProfilePlan; undo: string | null }>;
+  undoFormat?(file: string, undo: string): Promise<boolean>;
   /** What the person may do with a book's format: change it, export, manage design sets. */
   formatCaps?(): Promise<{ edit: boolean; export: boolean; design: boolean }>;
   /** Saves a book's editions. */

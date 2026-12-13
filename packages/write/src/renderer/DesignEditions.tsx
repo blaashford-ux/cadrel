@@ -4,8 +4,9 @@
  */
 import { useEffect, useState } from 'react';
 import { designFrom, type DesignSet } from '../shared/designSets';
-import { EDITION_KINDS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../shared/export/editions';
+import { EDITION_KINDS, EDITION_TEMPLATES, EDITION_TEMPLATES as TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../shared/export/editions';
 import type { BookDetails } from '../shared/export/model';
+import type { FormatProfile, ProfilePlan } from '../shared/formatProfiles';
 import { Field, Select, Toggle } from './formParts';
 import { TRIM_OPTIONS } from './exportForms';
 
@@ -263,3 +264,175 @@ export function EditionPicker({ editions, value, onChange }: { editions: Edition
 }
 
 export { EDITION_KINDS };
+
+// ---- Format as…: one picker for a profile ------------------------------------------------------
+
+
+const templateName = (id: string) => TEMPLATES.find((t) => t.id === id)?.name ?? id;
+
+/** What a profile is made of, in a line. */
+export const profileSummary = (p: FormatProfile, designs: DesignSet[]): string =>
+  [p.design ? `${designs.find((d) => d.id === p.design)?.name ?? 'a design set'} design` : 'your own design', p.editions.length ? p.editions.map(templateName).join(', ') : 'no editions'].join(' · ');
+
+/** What the Format as… panel shows; kept by the page, which redraws from scratch while it reads the Book again after an apply. */
+export interface FormatAsSession {
+  open: boolean;
+  done: { plan: ProfilePlan; undo: string | null } | null;
+}
+export const NO_SESSION: FormatAsSession = { open: false, done: null };
+
+export function FormatAs({
+  file,
+  designs,
+  saveFirst,
+  locked,
+  canManage,
+  onChanged,
+  session,
+  setSession
+}: {
+  session: FormatAsSession;
+  setSession(s: FormatAsSession): void;
+  file: string;
+  designs: DesignSet[];
+  saveFirst(): Promise<void>;
+  locked: boolean;
+  canManage: boolean;
+  onChanged(): void;
+}) {
+  const api = window.cadrelWrite;
+  const { open, done } = session;
+  const setOpen = (o: boolean) => setSession({ ...session, open: o });
+  const setDone = (d: FormatAsSession['done']) => setSession({ ...session, done: d });
+  const [profiles, setProfiles] = useState<FormatProfile[]>([]);
+  const [chosen, setChosen] = useState<string>('');
+  const [plan, setPlan] = useState<ProfilePlan | null>(null);
+  const [replace, setReplace] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !api.listFormatProfiles) return;
+    let live = true;
+    void Promise.all([api.listFormatProfiles(), api.defaultFormatProfile?.(file)]).then(([list, def]) => {
+      if (!live) return;
+      setProfiles(list);
+      setChosen((c) => c || def?.id || list[0]?.id || '');
+    }, (e) => live && setError(clean(e)));
+    return () => {
+      live = false;
+    };
+  }, [open, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setPlan(null);
+    setReplace(false);
+    if (!open || !chosen || !api.planFormatProfile) return;
+    let live = true;
+    void api.planFormatProfile(file, chosen).then((p) => live && setPlan(p), (e) => live && setError(clean(e)));
+    return () => {
+      live = false;
+    };
+  }, [open, chosen, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api.listFormatProfiles) return null;
+  const profile = profiles.find((p) => p.id === chosen);
+  const nothing = plan && plan.links.length === 0 && plan.addedEditions.length === 0;
+  const need = plan && plan.replacedFields.length > 0 && !replace;
+  const run = async (job: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+    } catch (e) {
+      setError(clean(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <button type="button" disabled={locked} aria-expanded={open} onClick={() => setSession({ open: !open, done: null })}>
+        Format as…
+      </button>
+      {open && (
+        <section className="format-as banner" aria-label="Format as">
+          <div className="inline">
+            <label>
+              Profile{' '}
+              <select aria-label="Profile" value={chosen} onChange={(e) => (setChosen(e.target.value), setDone(null))}>
+                {profiles.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {profile && <span className="muted small">{profileSummary(profile, designs)}</span>}
+            <span className="spacer" />
+            <button type="button" onClick={() => setOpen(false)}>
+              Close
+            </button>
+          </div>
+          {plan && !done && (
+            <div aria-live="polite">
+              {nothing ? (
+                <p>This Book already has everything “{plan.profile.name}” sets: nothing would change.</p>
+              ) : (
+                <ul>
+                  {plan.links.map((l) => (
+                    <li key={l.kind}>
+                      {l.kind === 'design' ? 'Look' : l.kind === 'front' ? 'Front matter' : 'Back matter'}: {l.from ? `${l.from} → ` : ''}“{l.to}”
+                    </li>
+                  ))}
+                  {plan.addedEditions.map((e) => (
+                    <li key={e.id}>Add edition: {e.name}</li>
+                  ))}
+                </ul>
+              )}
+              {plan.missing.length > 0 && <p className="muted small">Left out because it no longer exists: {plan.missing.join(', ')}.</p>}
+              {plan.replacedFields.length > 0 && (
+                <label className="toggle">
+                  <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+                  <span>
+                    Replace {plan.replacedFields.length} look setting{plan.replacedFields.length === 1 ? '' : 's'} this Book set itself ({plan.replacedFields.slice(0, 4).join(', ')}
+                    {plan.replacedFields.length > 4 ? '…' : ''})
+                  </span>
+                </label>
+              )}
+              <div className="inline">
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !!nothing || !!need}
+                  onClick={() =>
+                    void run(async () => {
+                      await saveFirst();
+                      setSession({ open: true, done: await api.applyFormatProfile!(file, chosen, replace) });
+                      onChanged();
+                    })
+                  }
+                >
+                  Apply
+                </button>
+                {canManage && profile && (
+                  <button type="button" disabled={busy} title="Books added to this Series start from this profile" onClick={() => void run(() => api.setDefaultFormatProfile!(file, chosen))}>
+                    Make it this Series’ default
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {done && (
+            <p role="status">
+              Applied “{done.plan.profile.name}”{done.plan.addedEditions.length ? `, with ${done.plan.addedEditions.length} new edition${done.plan.addedEditions.length === 1 ? '' : 's'}` : ''}.{' '}
+              {done.undo && (
+                <button type="button" disabled={busy} onClick={() => void run(async () => (await api.undoFormat!(file, done.undo!), setSession({ open: true, done: null }), onChanged()))}>
+                  Undo
+                </button>
+              )}
+            </p>
+          )}
+          {error && <div className="banner error">{error}</div>}
+        </section>
+      )}
+    </>
+  );
+}

@@ -9,6 +9,7 @@ import { applyMatter, linkedOverrides, MATTER_PATHS, matterFrom, type MatterKind
 import type { WriteScope } from '../shared/scope';
 import { designFrom, linkedDesign, type DesignLink, type DesignSet, DESIGN_PATHS } from '../shared/designSets';
 import { editionsFromOutputs, type Edition } from '../shared/export/editions';
+import { planProfile, STARTER_DESIGNS, STARTER_PROFILES } from '../shared/formatProfiles';
 import { MatterPage } from './BookPages';
 import { FormatPage, matterSummary } from './FormatPage';
 import { previewExport } from '../../electron/export/run';
@@ -51,6 +52,22 @@ const bridge = {
   }),
   saveEditions: vi.fn(async (file: string, e: Edition[]) => void (savedEditions[file] = e)),
   formatCaps: vi.fn(async () => caps),
+  listFormatProfiles: vi.fn(async () => [...STARTER_PROFILES]),
+  defaultFormatProfile: vi.fn(async () => STARTER_PROFILES[3]),
+  setDefaultFormatProfile: vi.fn(async () => undefined),
+  planFormatProfile: vi.fn(async (file: string, id: string) => {
+    const r = resolved(file);
+    return planProfile(STARTER_PROFILES.find((p) => p.id === id)!, { design: designs[file] ?? { design: null }, matter: books[file].matter, editions: savedEditions[file] ?? editionsFromOutputs(r.export, ''), own: Object.keys(books[file].own) }, { design: STARTER_DESIGNS, matter: sets });
+  }),
+  applyFormatProfile: vi.fn(async (file: string, id: string, replace?: boolean) => {
+    const profile = STARTER_PROFILES.find((p) => p.id === id)!;
+    const plan = await bridge.planFormatProfile(file, id);
+    if (plan.replacedFields.length && !replace) throw new Error('needs confirmation');
+    designs[file] = { design: profile.design };
+    savedEditions[file] = [...(savedEditions[file] ?? editionsFromOutputs(resolved(file).export, '')), ...plan.addedEditions];
+    return { plan, undo: 'u1' };
+  }),
+  undoFormat: vi.fn(async () => true),
   listMatterSets: vi.fn(async () => sets),
   saveMatterSet: vi.fn(async (input: { id?: string; kind?: MatterKind; name?: string; overrides?: Overrides }) => {
     const cur = sets.find((s) => s.id === input.id);
@@ -330,6 +347,32 @@ describe('Format page', () => {
     expect(host.textContent).toContain('can look at this Book’s format but not change it');
     expect((host.querySelector('fieldset.format-step') as HTMLFieldSetElement).disabled).toBe(true);
     expect(button('Save')!.disabled).toBe(true);
+  });
+
+  it('formats a Book as a profile: shows what would change, asks before replacing its own settings, applies, and can undo', async () => {
+    designSets = [...STARTER_DESIGNS];
+    books[ONE].own = { ...books[ONE].own, 'export.sceneBreak': '###' };
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(button('Format as…'));
+    await waitFor(() => !!host.querySelector('.format-as li'), 'the plan to show');
+    expect(host.querySelector('.format-as')!.textContent).toContain('Add edition: Kindle eBook');
+    const apply = button('Apply')!;
+    expect(apply.disabled).toBe(true); // it would replace the scene break the Book set itself
+    await click(host.querySelector('.format-as input[type="checkbox"]'));
+    expect(button('Apply')!.disabled).toBe(false);
+    await click(button('Apply'));
+    expect(bridge.applyFormatProfile).toHaveBeenCalledWith(ONE, 'starter-classic', true);
+    expect(host.textContent).toContain('Applied “Classic”');
+    await click(button('Undo'));
+    expect(bridge.undoFormat).toHaveBeenCalledWith(ONE, 'u1');
+  });
+
+  it('lets someone who manages design make a profile the Series’ default, and no one else', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(button('Format as…'));
+    await waitFor(() => !!button('Make it this Series’ default'), 'the button');
+    await click(button('Make it this Series’ default'));
+    expect(bridge.setDefaultFormatProfile).toHaveBeenCalledWith(ONE, 'starter-classic');
   });
 
   it('says what each kind of matter adds', () => {

@@ -18,7 +18,7 @@ import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { KINDS, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
-import { applyEditions, DesignSetBar, EditionList, EditionPicker, useDesignSets } from './DesignEditions';
+import { applyEditions, DesignSetBar, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
 import { Toggle } from './formParts';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
@@ -142,6 +142,7 @@ function BookFormat({
   useEffect(() => setEditionsDraft(null), [file, version]);
   const editions = editionsDraft ?? loaded?.editions ?? [];
   const editionsDirty = editionsDraft !== null && JSON.stringify(editionsDraft) !== JSON.stringify(loaded?.editions ?? []);
+  const [formatAs, setFormatAs] = useState<FormatAsSession>(NO_SESSION);
   const [previewEdition, setPreviewEdition] = useState<string | null>(null);
   const anyDirty = dirty || ed.setsDirty || editionsDirty;
   const locked = book.closed || !caps.edit;
@@ -213,6 +214,7 @@ function BookFormat({
           </span>
         </div>
         {picker}
+        <FormatAs session={formatAs} setSession={setFormatAs} file={file} designs={designSets} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
         <span className="spacer" />
         {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
         <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), setEditionsDraft(null), onChanged())}>

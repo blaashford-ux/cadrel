@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import { basename } from 'node:path';
+import path, { basename } from 'node:path';
 import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaults';
 import { applyOverrides, BOOK_ONLY, diffOverrides, LEAF_PATHS, pickOverrides, sanitizeOverrides, type Origin } from '../../src/shared/export/layers';
 import { sanitizeBookDetails, type BookDetails } from '../../src/shared/export/model';
@@ -296,4 +296,39 @@ export async function saveEditions(mdPath: string, editions: readonly Edition[],
   const clean = sanitizeEditions(editions);
   await rewrite(mdPath, { ...(await readExtras(mdPath)), editions: clean }, defaults, { keep: undefined });
   return clean;
+}
+
+// ---- undo: the settings as they were before a change made on someone's behalf ----------------------------
+
+const previousDir = (mdPath: string) => path.join(path.dirname(sidecarPathFor(mdPath)), '.cadrel', 'previous');
+
+/** Keeps a copy of the book's settings file (or the fact that there was none) and returns an id to undo with. */
+export async function snapshotSettings(mdPath: string, now: Date = new Date()): Promise<string> {
+  const id = now.toISOString().replace(/[-:.TZ]/g, '').slice(0, 17) + '-' + Math.random().toString(36).slice(2, 6);
+  const file = sidecarPathFor(mdPath);
+  let text: string | null = null;
+  try {
+    text = await fs.readFile(file, 'utf8');
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+  }
+  await fs.mkdir(previousDir(mdPath), { recursive: true });
+  await writeFileAtomic(path.join(previousDir(mdPath), `${basename(file)}.${id}.json`), JSON.stringify({ existed: text !== null, text }));
+  return id;
+}
+
+/** Puts the settings back as they were at `id`. Returns false when there is no such snapshot. */
+export async function restoreSettings(mdPath: string, id: string): Promise<boolean> {
+  if (!/^[0-9]{17}-[a-z0-9]{1,4}$/.test(id)) return false;
+  const file = sidecarPathFor(mdPath);
+  let snap: { existed: boolean; text: string | null };
+  try {
+    snap = JSON.parse(await fs.readFile(path.join(previousDir(mdPath), `${basename(file)}.${id}.json`), 'utf8'));
+  } catch {
+    return false;
+  }
+  await fs.chmod(file, 0o666).catch(() => undefined);
+  if (snap.existed && typeof snap.text === 'string') await writeFileAtomic(file, snap.text);
+  else await fs.rm(file, { force: true });
+  return true;
 }

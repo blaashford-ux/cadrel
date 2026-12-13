@@ -7,14 +7,15 @@ import { sanitizeDesignSets, upsertDesignSet, type DesignSet } from '../src/shar
 export class DesignStore {
   private sets: DesignSet[] | null = null;
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(private readonly file: string, private readonly now: () => Date = () => new Date()) {}
+  constructor(private readonly file: string, private readonly now: () => Date = () => new Date(), private readonly seed: readonly DesignSet[] = []) {}
 
   private async load(): Promise<DesignSet[]> {
     if (this.sets) return this.sets;
     try {
       this.sets = sanitizeDesignSets(JSON.parse(await fsp.readFile(this.file, 'utf8')));
-    } catch {
-      this.sets = [];
+    } catch (e) {
+      // no file yet: start from the shipped sets; a damaged one reads as empty
+      this.sets = (e as NodeJS.ErrnoException)?.code === 'ENOENT' ? sanitizeDesignSets(this.seed) : [];
     }
     return this.sets;
   }
