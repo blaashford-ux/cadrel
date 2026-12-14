@@ -46,6 +46,16 @@ The spec (7.1, 7.2) recommends HarfBuzz shaping and Knuth-Plass line breaking in
 
 **Deliberately different from the spec** (explain, don't fight): the semantic model is Markdown plus fences, not a JSON tree, so the spec's "stable ID per block" (5.2) becomes content-anchored IDs derived from chapter, paragraph and offset (the notes system already anchors this way, `kernel/anchor.ts`) and is never stored in the manuscript. Cover design (spec 14) is already the Cover Designer's job.
 
+## Rule for every step: fit the UI, be easy, preview at once
+
+Added 14 December 2026 at the owner's request. It applies to T1 to T6 and is part of each step's exit test.
+
+- **Fit the current UI.** No new pages or modes of working. A control goes where its neighbours already are: design controls in Format's Design and Editions steps and the design-set bar, print problems in the Print preview's problem list, per-chapter exceptions under *Print exceptions*, assistant results as notes in Write. New settings follow the existing layers (design set, Book, chapter, tweak), with *From design set* tags and *Make a copy for this book only*.
+- **Easy.** Plain-language names, a good default so nothing has to be touched, a picker or switch before any number field, and every problem carries the button that fixes it. Advanced typography sits behind one *Advanced* fold. Every setting is also reachable over MCP (`format_set`) through the same code.
+- **Previewed at once.** Changing a setting updates the preview (ebook, or print spreads) without a manual refresh, within the existing budget (about 300 ms for the ebook, first spreads in about 2 s for print, the rest laid out in the background). Where a setting only matters in one output, the preview switches to that output or says why nothing changed. A setting with no visible effect in either preview is not added.
+- **How it is checked.** Each step's exit test includes: the control is found in an existing panel (a renderer test), changing it changes the preview output (a test of the preview, not only the setting), and the default needs no input. A step that fails this isn't done, whatever else passes.
+- **Where it can't apply.** Features that act on the file and not on the pages (PDF boxes, metadata, byte-stable output, diagnostics for fonts) have no visual preview. They get a line in the preview's *Checks* list showing the result, so the author still sees them working.
+
 ## Steps
 
 Each step ends with automated tests, a recorded exit test in `FORMAT-EXIT-TEST.md`, and a stated list of limits, as F1 to F8 did.
