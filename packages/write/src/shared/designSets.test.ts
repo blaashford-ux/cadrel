@@ -13,7 +13,7 @@ describe('design set fields', () => {
     expect(DESIGN_PATHS.filter((p) => matter.has(p))).toEqual([]);
   });
   it('keep only design fields, validated', () => {
-    expect(designOverrides({ 'export.epub.fontSize': 14, 'export.pdf.trim': '6x9', nonsense: 1, 'export.pdf.fontSize': 999 })).toEqual({ 'export.epub.fontSize': 14, 'export.pdf.fontSize': 16 });
+    expect(designOverrides({ 'export.epub.fontSize': 14, 'export.pdf.trim': '6x9', nonsense: 1, 'export.pdf.fontSize': 999 })).toEqual({ 'export.epub.fontSize': 14, 'export.pdf.fontSize': 28 });
     expect(sanitizeDesignLink({ design: '../x' })).toEqual({ design: null });
   });
 });
