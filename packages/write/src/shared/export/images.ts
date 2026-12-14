@@ -104,7 +104,7 @@ export interface ResolvedImages {
 export async function resolveImages(chapters: ManuscriptChapter[], port: ImagePort | null | undefined, extra: { src: string; where: string }[] = []): Promise<ResolvedImages> {
   const store: ImageStore = new Map();
   const problems: ImageProblem[] = [];
-  const jobs = [...chapters.flatMap((c) => chapterImages(c).map((img) => ({ src: img.src, alt: img.alt, where: c.title || '(untitled)' }))), ...extra.map((e) => ({ src: e.src, alt: 'decorative', where: e.where }))];
+  const jobs = [...chapters.flatMap((c) => chapterImages(c).map((img) => ({ src: img.src, alt: img.alt || (img.decorative ? 'decorative' : ''), where: c.title || '(untitled)' }))), ...extra.map((e) => ({ src: e.src, alt: 'decorative', where: e.where }))];
   {
     for (const img of jobs) {
       const where = img.where;

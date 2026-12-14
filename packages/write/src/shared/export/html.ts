@@ -108,7 +108,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         break;
       case 'scene': {
         const pic = env.sceneOrnament ? env.imageSrc?.(env.sceneOrnament) : null;
-        out.push(pic ? `<p class="scenebreak"><img class="orn" src="${esc(pic)}" alt=""/></p>` : `<p class="scenebreak">${esc(sceneBreak)}</p>`);
+        out.push(pic ? `<p class="scenebreak"><img class="orn" src="${esc(pic)}" alt="" role="presentation"/></p>` : `<p class="scenebreak">${esc(sceneBreak)}</p>`);
         break;
       }
       case 'quote':
@@ -161,7 +161,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
       case 'image': {
         const src = env.imageSrc?.(b.src);
         if (!src) break; // not found: left out, and the export said so
-        out.push(`<figure class="img img-${b.mode}"><img src="${esc(src)}" alt="${esc(b.alt)}"/>${b.caption?.length ? `<figcaption>${inlinesHtml(b.caption, medium, env)}</figcaption>` : ''}</figure>`);
+        out.push(`<figure class="img img-${b.mode}"><img src="${esc(src)}" alt="${esc(b.alt)}"${b.decorative && !b.alt ? ' role="presentation"' : ''}/>${b.caption?.length ? `<figcaption>${inlinesHtml(b.caption, medium, env)}</figcaption>` : ''}</figure>`);
         break;
       }
       case 'pagebreak':
@@ -230,12 +230,12 @@ export function headingElementHtml(c: BuiltChapter, d: DesignSettings, env: Rend
   const pic = image ? env.imageSrc?.(image) : null;
   if (h.design === 'classic' && !orn && !pic) return `<h1 class="chapter"${id}>${chapterHeadingHtml(c)}</h1>`;
   const hd = c.heading;
-  const ornHtml = (pos: string) => (orn ? `<span class="hd-orn hd-orn-${pos}"><img src="${esc(orn)}" alt=""/></span>` : '');
+  const ornHtml = (pos: string) => (orn ? `<span class="hd-orn hd-orn-${pos}"><img src="${esc(orn)}" alt="" role="presentation"/></span>` : '');
   const num = hd.rest ? `<span class="hd-num">${esc(hd.prefix)}</span>` : '';
   const title = hd.rest ? esc(hd.rest) : esc(hd.prefix);
   return [
     `<h1 class="chapter hd hd-${h.design}"${id}>`,
-    pic ? `<span class="hd-img"><img src="${esc(pic)}" alt=""/></span>` : '',
+    pic ? `<span class="hd-img"><img src="${esc(pic)}" alt="" role="presentation"/></span>` : '',
     ornHtml('top'),
     '<span class="hd-rule r-top"></span>',
     num,

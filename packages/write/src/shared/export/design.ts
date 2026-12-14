@@ -234,12 +234,19 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   const e = d.elements;
   const bw = medium === 'print' && e.bwSafe;
   const fill = (c: string, fb: string) => (bw ? grey(hex(c, fb)) : hex(c, fb));
+  // text on a fill sets its own colour, so a reader's dark theme (light text on a dark page) cannot put light text on a light box
+  const ink = (c: string) => {
+    const n = parseInt(c.slice(1), 16);
+    const f = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
+    return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255) > 0.18 ? '#111' : '#fff';
+  };
+  const filled = (c: string, fb: string) => `background: ${fill(c, fb)}; color: ${ink(fill(c, fb))};`;
   out.push(`table.stats { ${borderCss(e.stats.border, '1.5pt', '3pt')} }`);
-  out.push(`table.stats caption, table.stats th.stats-title { ${e.stats.titleBar ? `background: ${fill(e.stats.fill, '#e8e8e8')};` : 'background: none;'} }`);
-  out.push(`aside.box.system { ${borderCss(e.system.border)} background: ${fill(e.system.fill, '#f0f0f0')}; }`);
-  out.push(`aside.box.notice { ${borderCss(e.notice.border, '1pt', '4pt')} background: ${fill(e.notice.fill, '#e0e0e0')}; }`);
-  out.push(`div.texts p.msg.left { background: ${fill(e.texts.left, '#e6e6e6')}; }`);
-  out.push(`div.texts p.msg.right { background: ${fill(e.texts.right, '#c4c4c4')}; }`);
+  out.push(`table.stats caption, table.stats th.stats-title { ${e.stats.titleBar ? filled(e.stats.fill, '#e8e8e8') : 'background: none;'} }`);
+  out.push(`aside.box.system { ${borderCss(e.system.border)} ${filled(e.system.fill, '#f0f0f0')} }`);
+  out.push(`aside.box.notice { ${borderCss(e.notice.border, '1pt', '4pt')} ${filled(e.notice.fill, '#e0e0e0')} }`);
+  out.push(`div.texts p.msg.left { ${filled(e.texts.left, '#e6e6e6')} }`);
+  out.push(`div.texts p.msg.right { ${filled(e.texts.right, '#c4c4c4')} }`);
   if (e.systemFont) out.push(`aside.box, aside.box p, table.stats { font-family: ${stack(e.systemFont)}; }`);
   if (e.textFont) out.push(`div.texts p.msg { font-family: ${stack(e.textFont)}; }`);
   if (e.letterFont) out.push(`div.letter, div.letter p { font-family: ${stack(e.letterFont)}; }`);

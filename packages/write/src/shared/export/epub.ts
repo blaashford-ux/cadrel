@@ -59,7 +59,10 @@ export function epubCss(opts: { design?: DesignSettings; fontSize: number; parag
 }
 h2.sub, h3.sub, h4.sub, h5.sub, h6.sub { font-family: ${headStack}; text-align: center; margin: 1.5em 0 1em 0; }
 
-body, p { font-family: ${stack}; font-size: ${opts.fontSize}pt; }
+a { color: inherit; overflow-wrap: anywhere; }
+body, p { font-family: ${stack}; }
+/* The size is a share of the reader's own text size (an 11 pt book is 91.7 % of a 12 pt reader default), so the reader's size setting still works. */
+body { font-size: ${Math.round((opts.fontSize / 12) * 1000) / 10}%; overflow-wrap: break-word; }
 
 ${para}
 p.first { margin-top: 0; }
@@ -113,7 +116,7 @@ div.space { height: 1.5em; }
 div.space.s2 { height: 3em; } div.space.s3 { height: 4.5em; } div.space.s4 { height: 6em; } div.space.s5 { height: 7.5em; } div.space.s6 { height: 9em; }
 div.space.s7 { height: 10.5em; } div.space.s8 { height: 12em; } div.space.s9 { height: 13.5em; } div.space.s10 { height: 15em; } div.space.s11 { height: 16.5em; } div.space.s12 { height: 18em; }
 table.stats { border: 2px solid #444; border-collapse: collapse; margin: 1.2em auto; min-width: 60%; page-break-inside: avoid; break-inside: avoid; }
-table.stats caption { font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 2px solid #444; border-bottom: 0; background: #e8e8e8; caption-side: top; }
+table.stats caption { color: #111; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 2px solid #444; border-bottom: 0; background: #e8e8e8; caption-side: top; }
 table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15em 0.6em; }
 table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
 table.stats td.plain { text-align: center; font-style: italic; }
@@ -123,8 +126,8 @@ aside.box.notice { border-style: double; border-width: 4px; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
 div.texts { margin: 1em 0.5em; }
 div.texts p.msg { text-indent: 0; text-align: left; margin: 0.25em 0; padding: 0.35em 0.7em; border-radius: 0.9em; max-width: 78%; font-family: sans-serif; font-size: 0.92em; }
-div.texts p.msg.left { background: #e6e6e6; margin-right: auto; }
-div.texts p.msg.right { background: #cfcfcf; margin-left: auto; text-align: left; }
+div.texts p.msg.left { background: #e6e6e6; color: #111; margin-right: auto; }
+div.texts p.msg.right { background: #cfcfcf; color: #111; margin-left: auto; text-align: left; }
 div.texts span.who { font-weight: bold; display: block; font-size: 0.8em; }
 div.letter { margin: 1.2em 1.5em; padding: 0.4em 1em; border-left: 3px solid #999; font-style: italic; }
 div.letter.hand { font-family: cursive, serif; border-left: 0; border: 1px dashed #999; }
@@ -140,7 +143,7 @@ figure.img { margin: 1.2em 0; text-align: center; page-break-inside: avoid; brea
 figure.img img { max-width: 100%; height: auto; }
 figure.img-small img { max-width: 40%; }
 figure.img-full-page, figure.img-full-bleed { page-break-before: always; page-break-after: always; break-before: page; break-after: page; margin: 0; }
-figure.img-full-page img, figure.img-full-bleed img { max-height: 95vh; }
+${opts.kindle ? '' : 'figure.img-full-page img, figure.img-full-bleed img { max-height: 95vh; }'}
 figure.img figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
 a.noteref { font-size: 0.75em; vertical-align: super; line-height: 0; text-decoration: none; }
 div.footnotes { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.6em; font-size: 0.85em; }
@@ -302,7 +305,7 @@ export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts,
 <link rel="stylesheet" type="text/css" href="stylesheet.css"/>
 </head>
 <body>
-<nav epub:type="toc" id="toc">
+<nav epub:type="toc" role="doc-toc" id="toc">
 <h1>CONTENTS</h1>
 <ol>
 ${tocLis}

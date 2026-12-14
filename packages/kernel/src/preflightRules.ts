@@ -441,7 +441,7 @@ function accessibilityRules({ epub }: ChecksInput): Finding[] {
   const noLang = x.documents.filter((d) => !d.lang).map((d) => d.path);
   if (noLang.length) out.push({ ruleId: 'access.lang', grade: 'warning', what: 'Content documents without a language (lang or xml:lang).', location: list(noLang), measured: `${noLang.length} of ${x.documents.length} documents`, expected: 'a language on every document' });
   const noAlt = x.documents.reduce((n, d) => n + d.imagesWithoutAlt, 0);
-  if (noAlt) out.push({ ruleId: 'access.alt', grade: 'warning', what: 'Pictures with no alt attribute, which a screen reader cannot describe.', location: list(x.documents.filter((d) => d.imagesWithoutAlt).map((d) => d.path)), measured: `${noAlt} picture${noAlt === 1 ? '' : 's'}`, expected: 'alt text on every picture (empty for a decorative one)' });
+  if (noAlt) out.push({ ruleId: 'access.alt', grade: 'error', what: 'Pictures with no alt text that are not marked as decoration, which a screen reader cannot describe.', location: list(x.documents.filter((d) => d.imagesWithoutAlt).map((d) => d.path)), measured: `${noAlt} picture${noAlt === 1 ? '' : 's'}`, expected: 'alt text on every picture, or role="presentation" on a decorative one' });
   if (epub.nav && epub.nav.hasToc && epub.nav.landmarks.length === 0) out.push({ ruleId: 'access.landmarks', grade: 'suggestion', what: 'The navigation document has no landmarks, so a reader cannot jump to the cover, the start of the text or the contents.', location: epub.nav.path, measured: 'no landmarks nav', expected: 'a nav with epub:type="landmarks"' });
   // reading order following the spine is the navigation rule `nav.order`, above
   return out;

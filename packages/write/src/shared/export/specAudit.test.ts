@@ -130,8 +130,9 @@ describe('T0 spec audit: EPUB (spec 8)', () => {
     expect(css.match(/[^-a-z]height:\s*[^;]+/g)!.every((h) => /auto|0|em|%/.test(h))).toBe(true);
   });
 
-  it('8.3 PARTIAL (to review in T5): the body and paragraph font size is set in points (11pt), not left to the reader; the picture rule uses vh', () => {
-    expect(css).toMatch(/body, p \{[^}]*font-size: 11pt/);
+  it('8.3 BUILT (T5): the body size is a share of the reader’s own size (11 pt is 91.7 %), not points; the picture rule uses vh, which the Kindle build replaces', () => {
+    expect(css).toMatch(/body \{ font-size: 91\.7%;/);
+    expect(css).not.toMatch(/font-size: \d+pt/);
     expect(css).toMatch(/max-height: 95vh/);
   });
 

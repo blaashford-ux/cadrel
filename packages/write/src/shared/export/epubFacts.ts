@@ -47,7 +47,7 @@ export function extractChecksInput(bytes: Uint8Array): Omit<ChecksInput, 'book'>
     const htmlTag = /<html\b([^>]*)>/i.exec(html)?.[1] ?? '';
     const imgs = [...html.matchAll(/<img\b([^>]*?)\/?>/gi)];
     const links = [...html.matchAll(/<a\b([^>]*)>/gi)].map((m) => attr(m[1]!, 'href') ?? '').filter((h) => /^https?:\/\//i.test(h));
-    documents.push({ path, lang: attr(htmlTag, 'lang') ?? attr(htmlTag, 'xml:lang'), imageCount: imgs.length, imagesWithoutAlt: imgs.filter((m) => attr(m[1]!, 'alt') === null).length, externalLinks: links });
+    documents.push({ path, lang: attr(htmlTag, 'lang') ?? attr(htmlTag, 'xml:lang'), imageCount: imgs.length, imagesWithoutAlt: imgs.filter((m) => attr(m[1]!, 'alt') === null || (attr(m[1]!, 'alt') === '' && !/^(presentation|none)$/.test(attr(m[1]!, 'role') ?? ''))).length, externalLinks: links });
   }
   const images: EpubExtra['images'] = [];
   for (const it of items) {

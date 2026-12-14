@@ -56,6 +56,7 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
   const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: false, kindle })
     // inside the preview there is no <body>: each page is a .epub-body
     .replace(/^body, p \{/m, '.epub-body, .epub-body p {')
+    .replace(/^body \{/m, '.epub-body {')
     // Kindle-only rules mean nothing here
     .replace(/@media amzn-kf8 \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '');
   return { css, pages, toc: book.toc, fonts: epubFontFamilies(s.epub, designFontFamilies(s.design)), words: book.totalWords, chapters: book.chapters.length, outline: outline(book.chapters) };

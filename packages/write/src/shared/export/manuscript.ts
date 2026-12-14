@@ -57,7 +57,7 @@ export type Block =
   | { t: 'letter'; hand: boolean; blocks: Block[]; align?: Align }
   | { t: 'verse'; stanzas: VerseLine[][]; align?: Align }
   /** `src` is `art:<assetId>` or a path in the Write folder; `alt` is empty when the author left it out. */
-  | { t: 'image'; src: string; alt: string; mode: ImageMode; caption?: Inline[] }
+  | { t: 'image'; src: string; alt: string; mode: ImageMode; caption?: Inline[]; /** Marked as decoration (`![](src "decorative")`): needs no alt text, and a screen reader skips it. */ decorative?: boolean }
   | { t: 'pagebreak' }
   | { t: 'space'; lines: number };
 
@@ -190,8 +190,9 @@ function inlinesOf(text: string, ctx: Ctx): Inline[] {
 const KEYED = /^([^:/\n]{1,60}?):[ \t]+(.*)$/;
 
 function imageBlock(n: Extract<Content, { type: 'image' }>, mode: ImageMode, ctx: Ctx, caption?: Inline[]): Block {
-  if (!n.alt?.trim()) ctx.warn(`the image “${n.url}” has no alt text`);
-  return { t: 'image', src: n.url, alt: (n.alt ?? '').trim(), mode, ...(caption && caption.length ? { caption } : {}) };
+  const decorative = !n.alt?.trim() && /^decorative$/i.test((n.title ?? '').trim());
+  if (!n.alt?.trim() && !decorative) ctx.warn(`the image “${n.url}” has no alt text (describe it, or mark it as decoration with a title of "decorative")`);
+  return { t: 'image', src: n.url, alt: (n.alt ?? '').trim(), mode, ...(decorative ? { decorative: true } : {}), ...(caption && caption.length ? { caption } : {}) };
 }
 
 /** A paragraph that is one image and nothing else. */

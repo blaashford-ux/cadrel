@@ -22,7 +22,7 @@ const RULES: { match: RegExp; fix: Fix | ((m: RegExpMatchArray) => Fix) }[] = [
   { match: /ha(s|ve) no alt text/i, fix: { label: 'Add the alt text in the manuscript', step: 'book' } },
   { match: /is not approved in Art|could not be found|is not a (readable )?JPEG or PNG/i, fix: { label: 'Review the pictures', step: 'book' } },
   { match: /footnote \[\^/i, fix: { label: 'Fix the footnote in the manuscript', step: 'book' } },
-  { match: /Pictures with no alt attribute/i, fix: { label: 'Add the alt text in the manuscript', step: 'book' } },
+  { match: /Pictures with no alt/i, fix: { label: 'Add the alt text in the manuscript', step: 'book' } },
   { match: /Content documents without a language/i, fix: { label: 'Set the book’s language', step: 'front' } },
   { match: /lacks accessibility metadata|navigation document has no landmarks/i, fix: { label: 'Export again', step: 'export' } },
   { match: /links to another store/i, fix: { label: 'Review the links in the manuscript', step: 'book' } },

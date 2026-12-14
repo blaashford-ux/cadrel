@@ -25,6 +25,7 @@ import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
 import type { Align } from '../shared/align';
 import { findApiFor, findPlugin } from './findPlugin';
 import { reviewApiFor, reviewPlugin } from './reviewPlugin';
+import { altPlugin } from './altPlugin';
 import type { SceneNav } from './sceneNav';
 
 interface Props {
@@ -129,6 +130,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     crepe.editor.use(alignPlugins); // ::: center fences
     crepe.editor.use(fencePlugins); // ::: stats, ::: verse … fences
     crepe.editor.use($prose(() => reviewPlugin)); // highlights for comments and suggestions
+    crepe.editor.use($prose(() => altPlugin)); // the picture description field, and a flag on pictures with none
     const getView = () => (crepeRef.current ? crepeRef.current.editor.action((ctx) => ctx.get(editorViewCtx)) : null);
     /**
      * Gives each top-level block its source line. While the chapter is unedited that is the file's own
