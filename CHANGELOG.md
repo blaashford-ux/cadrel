@@ -6,6 +6,8 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
+- **Typesetting spec, step T0 (tests and measurements only; no change to any output).** The spec's fixture manuscript, a reference Knuth-Plass line breaker, a benchmark of Chromium's line breaking against it in real Electron, and a test for each spec cell the plan was unsure of. Findings: hyphenation, which is off by default, is the biggest lever on loose lines (27 % of lines have spaces over twice normal width without it, 6 % with); a small negative word-spacing closes much of the rest; PDFs carry no TrimBox, BleedBox, title or author; Roman front-matter folios, language-aware quotes, OpenType feature settings, draft and proof modes and preview-to-block selection are not built. See docs/TYPESETTING-SPEC-PLAN.md and docs/FORMAT-EXIT-TEST.md (T0).
+
 - **Open a Series and work inside it.** The Studio home is now the **Series** list. Opening a Series shows a header across the top with **◀ Studio**, the Series' name, a **Series** tab and one tab per Book, and **+ Book**. A tab changes which Book every tool shows and leaves you in the tool you were in. Published Books are behind **Show published**.
 - **The rail follows what you're doing.** Inside a Series it lists the Series' tools in the order a book is made: Overview, Planner, Develop (was Canon), Write, Edit (was Editing), Cover & Art (was Art), Publish (was Preflight), Launch, then Files and Notes, and Market. Outside a Series it lists the Studio's pages: Series, My Books, Market, Finance, Extensions, People and Admin.
 - **No way to another Series from inside one.** The scope button and its menu are gone; you go back to the Series list to open another.

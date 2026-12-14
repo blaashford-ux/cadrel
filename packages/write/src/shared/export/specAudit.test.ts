@@ -1,0 +1,155 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { strFromU8, unzipSync } from 'fflate';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { assembleBook } from './assemble';
+import { buildEpub } from './epub';
+import { defaultDesign } from './design';
+import { resolveImages } from './images';
+import { parseManuscript } from './manuscript';
+import { defaultExportSettings } from './model';
+import { PROBLEM_KINDS } from './printProblems';
+import { buildPrintHtml } from './printHtml';
+import { smartenString } from './quotes';
+import { fixturePort } from './testing/elementsFixture';
+import { specFixtureDetails, specFixtureMd } from './testing/specFixture';
+import * as importDocx from '../importDocx';
+
+/**
+ * T0 of the typesetting plan: the spec audit. One test per cell of the plan's gap table that code can answer, each stating what is
+ * true today. A "NOT BUILT" or "PARTIAL" test fails the day a later step builds the feature; that step then flips the line and
+ * the matching row in FORMAT-EXIT-TEST.md. (The PDF cells are in electron/export/specAudit.integration.test.ts.)
+ */
+const srcDir = path.resolve(__dirname, '..', '..');
+function sources(dir: string): string {
+  return readdirSync(path.join(srcDir, dir), { withFileTypes: true })
+    .filter((f) => f.isFile() && /\.tsx?$/.test(f.name) && !/\.test\./.test(f.name))
+    .map((f) => readFileSync(path.join(srcDir, dir, f.name), 'utf8'))
+    .join('\n');
+}
+
+let files: Record<string, Uint8Array>;
+let css: string;
+let xhtml: string;
+let imageProblems: { kind: string; message: string }[];
+let warnings: string[];
+
+beforeAll(async () => {
+  const md = specFixtureMd({ longWords: 600 });
+  const parsed = parseManuscript(md);
+  const images = await resolveImages(parsed.chapters, fixturePort());
+  imageProblems = images.problems;
+  const r = assembleBook(md, specFixtureDetails(), { images, uuid: () => '123e4567-e89b-42d3-a456-426614174000', now: new Date('2031-01-01T00:00:00Z') });
+  warnings = r.build!.warnings;
+  files = unzipSync(buildEpub(r.build!));
+  css = Object.entries(files).filter(([n]) => n.endsWith('.css')).map(([, v]) => strFromU8(v)).join('\n');
+  xhtml = Object.entries(files).filter(([n]) => n.endsWith('.xhtml')).map(([, v]) => strFromU8(v)).join('\n');
+});
+
+describe('T0 spec audit: print design (spec 4)', () => {
+  it('4.1 BUILT: 5.5 x 8.5 default trim, justified, mirrored page margins', () => {
+    const d = defaultExportSettings().pdf;
+    expect(d.trim).toBe('5.5x8.5');
+    expect(d.bodyAlign).toBe('justify');
+    const html = buildPrintHtml(assembleBook(specFixtureMd({ longWords: 100 }), specFixtureDetails()).build!, { trimKey: '5.5x8.5', gutter: 0.625, outer: 0.5, top: 0.75, bottom: 0.75 }, { fontCss: '' });
+    expect(html).toMatch(/@page :right \{ margin: 0\.75in 0\.5in 0\.75in 0\.625in/);
+    expect(html).toMatch(/@page :left \{ margin: 0\.75in 0\.625in 0\.75in 0\.5in/);
+  });
+
+  it('4.1 DIFFERENT: the base defaults are 11 pt, no first-line indent, no hyphenation (the spec: 10.5-11 pt, 0.22 in indent, hyphenation on)', () => {
+    const d = defaultExportSettings().pdf;
+    expect(d.fontSize).toBe(11);
+    expect(d.paragraphStyle).toBe('blockNoGap');
+    expect(d.hyphenate).toBe(false);
+    // the fiction profile sets an indent (formatProfiles.ts); no profile or design set turns hyphenation on
+  });
+
+  it('4.6 PARTIAL: a drop cap has a line count (2 to 5) and nothing else (no face, size, colour, gap or initial word)', () => {
+    expect(Object.keys(defaultDesign().firstParagraph).sort()).toEqual(['dropLines', 'leadIn', 'leadInWords', 'noIndent']);
+  });
+
+  it('4.3 NOT BUILT: no OpenType feature settings (old-style or lining figures, ligatures, kerning); small caps only in headings and lead-ins', () => {
+    const html = buildPrintHtml(assembleBook(specFixtureMd({ longWords: 100 }), specFixtureDetails()).build!, { trimKey: '5.5x8.5', gutter: 0.625, outer: 0.5, top: 0.75, bottom: 0.75 }, { fontCss: '' });
+    expect(html + css).not.toMatch(/font-feature-settings|font-variant-ligatures|oldstyle-nums|onum|font-kerning/);
+  });
+
+  it('4.3 NOT BUILT: smart quotes are English-style only; there is no language-aware quotation (« » for French, „ “ for German)', () => {
+    expect(smartenString.length).toBe(1);
+    expect(smartenString('"Bonjour," dit-il.')).toBe('“Bonjour,” dit-il.');
+  });
+
+  it('7.5 PARTIAL: print problems are widow, orphan, stacked hyphens, near-empty last page, overflow, footnote overflow, low-resolution picture', () => {
+    expect([...PROBLEM_KINDS]).toEqual(['widow', 'orphan', 'stackedHyphens', 'nearEmptyLastPage', 'overflow', 'footnoteOverflow', 'lowResolution']);
+    // not found: short last line, heading or drop cap stranded at a foot, missing glyph, font substitution, unexpected blank page
+  });
+});
+
+describe('T0 spec audit: manuscript model and import (spec 5)', () => {
+  it('5.1 BUILT: structure is separate from inline formatting; scene breaks, quotes, lists, verse, pictures are blocks', () => {
+    const kinds = new Set(parseManuscript(specFixtureMd({ longWords: 200 })).chapters.flatMap((c) => c.blocks.map((b) => b.t)));
+    for (const k of ['para', 'scene', 'quote', 'list', 'verse', 'image', 'stats', 'box', 'texts', 'letter']) expect(kinds.has(k as never)).toBe(true);
+  });
+
+  it('5.2 NOT BUILT: blocks carry no ids (anchors are chapter, paragraph and offset)', () => {
+    const b = parseManuscript(specFixtureMd({ longWords: 200 })).chapters[0]!.blocks[0]!;
+    expect('id' in b).toBe(false);
+  });
+
+  it('5.3 NOT BUILT: DOCX import is one function from bytes to Markdown, with no report of what it was unsure of', () => {
+    expect(importDocx.docxToMarkdown.length).toBe(1);
+    expect(Object.keys(importDocx).filter((k) => /report|review|confidence|ambig/i.test(k))).toEqual([]);
+  });
+});
+
+describe('T0 spec audit: EPUB (spec 8)', () => {
+  it('8.1 BUILT: container, package, chapter documents, navigation document; a legacy NCX is also written', () => {
+    const names = Object.keys(files);
+    expect(names).toContain('META-INF/container.xml');
+    expect(names).toContain('OEBPS/content.opf');
+    expect(names).toContain('OEBPS/nav.xhtml');
+    expect(names).toContain('OEBPS/toc.ncx');
+    expect(names.filter((n) => n.endsWith('.xhtml')).length).toBeGreaterThan(6);
+  });
+
+  it('8.3 BUILT: no !important, no absolute or fixed positioning, heights in em, no print page boxes in the EPUB CSS', () => {
+    expect(css).not.toMatch(/!important/);
+    expect(css).not.toMatch(/position:\s*(absolute|fixed)/);
+    expect(css).not.toMatch(/@page/);
+    expect(css.match(/[^-a-z]height:\s*[^;]+/g)!.every((h) => /auto|0|em|%/.test(h))).toBe(true);
+  });
+
+  it('8.3 PARTIAL (to review in T5): the body and paragraph font size is set in points (11pt), not left to the reader; the picture rule uses vh', () => {
+    expect(css).toMatch(/body, p \{[^}]*font-size: 11pt/);
+    expect(css).toMatch(/max-height: 95vh/);
+  });
+
+  it('8.4 BUILT: contents list, landmarks, footnote and note-reference semantics, document language', () => {
+    expect(xhtml).toMatch(/epub:type="toc"/);
+    expect(xhtml).toMatch(/epub:type="landmarks"/);
+    expect(xhtml).toMatch(/epub:type="footnote"[^>]*role="doc-footnote"/);
+    expect(xhtml).toMatch(/epub:type="noteref"[^>]*role="doc-noteref"/);
+    expect(xhtml).toMatch(/<html[^>]*lang="en"/);
+  });
+
+  it('8.6 PARTIAL: a picture with no alt text exports with alt="" and is only counted in the accessibility summary, not flagged as a warning', () => {
+    expect(xhtml).toMatch(/<img[^>]+alt=""/);
+    expect(imageProblems.some((p) => p.kind === 'noAlt')).toBe(true);
+    const opf = strFromU8(files['OEBPS/content.opf']!);
+    expect(opf).toMatch(/1 of its 2 pictures have no text description/);
+    for (const p of imageProblems.filter((x) => x.kind === 'noAlt')) expect(warnings).not.toContain(p.message);
+  });
+});
+
+describe('T0 spec audit: preview and navigation (spec 9)', () => {
+  const ui = () => sources('renderer');
+  it('9.4 NOT BUILT: no draft or proof mode in the interface', () => {
+    expect(ui()).not.toMatch(/draft mode|proof mode|Proof mode|Draft mode/i);
+  });
+  it('9.3 NOT BUILT: the print preview does not map a clicked paragraph to its manuscript block', () => {
+    expect(readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8')).not.toMatch(/data-p|scrollToBlock|openBlock|onBlockClick/);
+  });
+  it('9.1 BUILT: print preview (spreads) and ebook preview with device frames exist', () => {
+    expect(readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8')).toMatch(/spread/i);
+    expect(readFileSync(path.join(srcDir, 'renderer/previewDevices.ts'), 'utf8').length).toBeGreaterThan(100);
+  });
+});

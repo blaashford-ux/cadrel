@@ -255,3 +255,67 @@ Three assistant skills, all through the queue (a Planner task given to the assis
 - The review only notes problems the layout finds in a paragraph (widows, orphans, stacked hyphens, short last pages, overflow). Low-resolution pictures and footnote overflow are listed in its summary, not placed on a passage. It reads one print edition per call.
 - Store description limits (4000 characters; Barnes & Noble 5000) are from memory, and so is the idea that each store takes plain text. Links "known" are those other Books already hold in their back matter (and a `knownLinks` hook where an app supplies Market or Launch records); nothing in Market or Launch stores per-store links yet, so none is read from there.
 - No new settings: F8 adds skills and tools, not format settings, so nothing was added to profiles or `format_set`.
+
+## T0. Typesetting spec: audit, fixture, composition benchmark
+
+Step T0 of `docs/TYPESETTING-SPEC-PLAN.md`. It changes no output: it adds the spec's fixture, a test for every cell the plan called *unverified*, and a benchmark of Chromium's line breaking against a reference Knuth-Plass breaker. The tests that record "NOT BUILT" fail the day a later step builds the feature; that step flips the line and the table below in the same commit.
+
+| Check | Where |
+|---|---|
+| **The section 13 fixture**: 4 chapters (a few lines, 14-word title, a one-word title, about 9,000 words), one-word and 400-word paragraphs, emphasis, dashes, curly quotes, ellipses, non-breaking spaces, doubled scene breaks, quote, lists, verse, two pictures (one with no alt text), two footnotes (one long), stats/system/texts/letter/handwritten, hyphenation words, accents, characters the body fonts lack (猫 ☃ ⚔), dedication, epigraph, also-by, about, links. It parses, builds an EPUB and print HTML with no errors | `src/shared/export/testing/specFixture.ts`, `specFixture.test.ts` |
+| Reference Knuth-Plass breaker (optimal fit with hyphen and ladder penalties, fitness classes, optional space shrink) and a line-quality scorer (loose lines, hyphen ladders, short last lines, badness); not used by the print pipeline | `src/shared/export/typeset/` (`typeset.test.ts`, 8 tests) |
+| **Composition benchmark** in real Electron (Chromium 152, EB Garamond 11 pt, justified, 0.25 in indent): 150 synthetic paragraphs (11,030 words) at the default 5.5 x 8.5 measure (4.5 in) and a 3.3 in mass-market measure, six browser variants and three reference variants scored the same way | `electron/export/compositionBench.ts`, `composition.integration.test.ts` (6 tests, about 3 s) |
+| **Audit of the print PDF** of the fixture, read back with pdf-lib and pdf.js | `electron/export/specAudit.integration.test.ts` (9 tests) |
+| **Audit of design, import, EPUB and UI cells** | `src/shared/export/specAudit.test.ts` (17 tests) |
+
+**Benchmark results** (default measure 4.5 in; the mass-market measure is in the test output). Per cent of full lines; "very loose" means spaces more than twice normal width; badness is TeX's `100 * |r|^3` averaged:
+
+| Line breaking | Very loose | Loose | Tight | Hyphen ladders (of 150) | Mean badness |
+|---|---|---|---|---|---|
+| Chromium, no hyphenation (**the app's default today**) | 26.7 | 55.9 | 0 | 0 | 1961 |
+| Chromium, hyphenation | 5.9 | 35.7 | 0 | 7 | 204 |
+| Chromium, hyphenation, `word-spacing: -0.03em` | 2.3 | 22.3 | 0 | 8 | 108 |
+| Chromium, hyphenation, `word-spacing: -0.05em` | 1.8 | 15.8 | 7.7 | 7 | 83 |
+| Chromium `text-wrap: pretty`, hyphenation | 7.4 | 38.4 | 0 | 6 | 253 |
+| Knuth-Plass, hyphenation, spaces never shrink | 2.8 | 33.2 | 0 | 12 | 145 |
+| Knuth-Plass, hyphenation, spaces may shrink (TeX) | 0.4 | 4.2 | 16.7 | 8 | 34 |
+
+What it says:
+- **Hyphenation is the big lever, not the breaking algorithm.** Without it, a quarter of lines have spaces over twice as wide, in Chromium and in the reference breaker alike (26.7 % and 28.1 %). With it, 5.9 %. The app's print default is hyphenation off.
+- **With hyphenation Chromium is close to the best a no-shrink breaker can do** (very loose 5.9 % against 2.8 %; badness 204 against 145; 1.4 times). The plan's gate was "very loose within 5 points and badness within twice the reference, at both measures"; both hold. **Decision A stands.** The gate numbers were set after the first run, not before; they are in the test, so a Chromium change that breaks them is caught.
+- **The rest of the gap is shrinking spaces**, which the reference does on 17 % of lines and justified CSS never does. A small negative `word-spacing` is the CSS stand-in: `-0.05em` takes mean badness from 204 to 83 and loose lines from 36 % to 16 %, at the cost of 7.7 % of lines having spaces tighter than normal. It is a setting for T1 to expose, not yet one.
+- **`text-wrap: pretty`** turns lone-word last lines from 10.7 % to 2.0 % of 3-line-plus paragraphs but raises badness (204 to 253). Worth offering, not as a default.
+- Hyphen ladders (three or more hyphenated lines in a row) occur in 7 of 150 paragraphs even with hyphenation on. F4 already flags them.
+
+**Audit results.** Cells the plan marked *unverified* are now tested:
+
+| Spec | Result |
+|---|---|
+| 4.1 defaults | **Different.** Base defaults are 11 pt, justified, **no first-line indent, no hyphenation**; the fiction profile sets an indent; nothing turns hyphenation on |
+| 4.2 mirrored margins | Built (`@page :left/:right` swap inner and outer) |
+| 4.3 OpenType features | **Not built.** No setting for old-style/lining figures, ligatures or kerning; small caps only in headings and lead-ins |
+| 4.3 language-aware quotes | **Not built.** Smart quotes are English-style only |
+| 4.6 drop caps | **Partial.** Only the number of lines (2 to 5); no face, size, colour, gap or initial word |
+| 5.2 stable block ids | **Not built** (blocks have none; notes anchor by chapter, paragraph and offset) |
+| 5.3 DOCX import review | **Not built.** `docxToMarkdown(bytes)` returns text only: no report, no confidence |
+| 7.5 diagnostics | **Partial.** Found: widow, orphan, stacked hyphens, near-empty last page, overflow, footnote overflow, low-resolution picture. Not found: short last line, heading or drop cap stranded at a foot, missing glyph, font substitution, unexpected blank page |
+| 7.6 PDF page boxes | **Not built.** Page size is right (396 x 612 pt), only a MediaBox is written; no TrimBox or BleedBox |
+| 7.6 PDF title and author | **Not built.** The PDF's info is empty |
+| 7.6 fonts embedded | Built |
+| 10.1 determinism | **Partial.** Same pages and same text each run; the bytes differ run to run (dates and ids) |
+| 4.8 folios and heads | **Not built:** Roman front-matter numbers (the front matter uses Arabic); chapter-title heads (only author and title, same on both sides) |
+| 7.5 missing glyph | **Not built.** A character the fonts lack (猫) produces no warning. Whether it draws as a box or from a system font on a given computer is not checked |
+| 8.1, 8.4 EPUB structure | Built: container, package, chapter documents, nav, landmarks, legacy NCX, `epub:type` footnotes and note references with `doc-*` roles, document language |
+| 8.3 EPUB CSS | Built: no `!important`, no absolute or fixed positioning, no `@page`, heights in em. **Partial:** body and paragraph font size is `11pt`, not left to the reader (for T5 to review) |
+| 8.6 alt text | **Partial.** A picture with no alt exports with `alt=""` and is counted in the accessibility summary only; no export warning and no error |
+| 9.1 previews | Built: print spreads and ebook preview with device frames |
+| 9.3 preview to block, 9.4 draft and proof, structure view | **Not built** |
+
+**Known limits (not built or not verified)**
+- The corpus is synthetic (word lengths and sentence patterns close to fiction's, but not real prose, and its long words are over-weighted). The size of the effects will differ on a real book; the direction (hyphenation first, space shrink second) should not. T1 reruns the benchmark on a real chapter before it changes a default.
+- One font (EB Garamond Regular), one size, justified text. Other fonts, sizes, scripts and languages are not benchmarked. Rivers and the look of spacing between neighbouring lines are not measured.
+- The reference breaker adds widths of word pieces, so it ignores kerning across a hyphenation point; the scorer measures whole lines in the browser. A small error in the reference's favour or against it is possible.
+- Chromium's own breaks are read back by putting each word piece in a span; the spans do not change where the lines break in the cases checked, but this was not compared with the same text unspanned.
+- The audit's "no draft or proof mode", "no preview-to-block" and similar cells are checked by searching the source for the feature, so a feature built under an unexpected name would not trip them.
+- The PDF audit uses a fixture of about 1,500 words in the long chapter; page counts differ from the full 9,000-word fixture.
+- The DOCX, Windows and macOS builds, real reading systems and KDP's own checks are not covered by T0.

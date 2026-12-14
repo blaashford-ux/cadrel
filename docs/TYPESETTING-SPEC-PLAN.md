@@ -1,8 +1,8 @@
 # Typesetting spec: implementation plan for Format
 
-Status: **plan, nothing built yet** (14 December 2026). The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
+Status: **T0 built** (14 December 2026; results in `FORMAT-EXIT-TEST.md`, section T0). T1 to T6 are planned, nothing in them is built. The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
 
-How the assessment was done: a read of the FORMAT-EXIT-TEST.md limits plus code searches in `packages/write` (`src/shared/export`, `electron/export`). Cells marked *unverified* come from a search and were not run. T0 turns every one of them into a tested yes or no.
+How the assessment was done: a read of the FORMAT-EXIT-TEST.md limits plus code searches in `packages/write` (`src/shared/export`, `electron/export`). Cells marked *unverified* come from a search and were not run. T0 has turned every one of them into a tested yes or no (see the audit table in FORMAT-EXIT-TEST.md, T0), and the table below is corrected where T0 found it wrong.
 
 ## The one real decision
 
@@ -16,6 +16,14 @@ The spec (7.1, 7.2) recommends HarfBuzz shaping and Knuth-Plass line breaking in
 
 **Recommendation: A, gated by measurement.** T0 builds a benchmark (a reference Knuth-Plass breaker in test code, run over fixture paragraphs at the default fiction measure) and records how Chromium's breaks compare: rivers, loose lines, hyphen ladders, short last lines. If the gap is small at the default 5.5 x 8.5 measure, A stands and the spec's requirement is met in outcome if not in algorithm. If it is large, T1 includes a bounded spike on C before anyone commits to B. This is the only decision in the plan that needs your say; the rest follows from the code.
 
+### Decided by the T0 benchmark
+
+**A stands.** Measured on 150 synthetic paragraphs in real Chromium (details and limits in FORMAT-EXIT-TEST.md, T0): with hyphenation, Chromium's lines are within 3 points of very loose lines and 1.4 times the mean badness of the best a no-shrink Knuth-Plass breaker finds. The larger gap to TeX is space shrinking, which CSS can only approximate with a small negative `word-spacing`. Three findings change T1:
+1. **Hyphenation should be on by default** for justified print text (today off everywhere). Without it 27 % of lines have spaces over twice normal width; with it 6 %.
+2. **A word-spacing setting** (about -0.03 to -0.05 em) is the cheap way to the rest: -0.05 em halves mean badness again.
+3. **`text-wrap: pretty`** fixes lone-word last lines (10.7 % to 2 %) but loosens lines a little; offer it, don't default it.
+T1 reruns the benchmark on a real chapter of the owner's before changing a default. The spec's literal "Knuth-Plass" is not built; its outcome (even word spacing, few ladders and short last lines) is what T1 is measured on.
+
 ## Where the spec already matches
 
 | Spec section | Status | Where |
@@ -23,18 +31,18 @@ The spec (7.1, 7.2) recommends HarfBuzz shaping and Knuth-Plass line breaking in
 | 2.1, 2.2, 16.1 One semantic source, two pipelines | **Built**, with a different model: the manuscript is Markdown plus `:::` fences and GFM, the single source in Write; EPUB, print and DOCX are separate writers over one parse (`manuscript.ts` `Block`) | `epub.ts`, `printHtml.ts`, `docx.ts` |
 | 2.3 Precedence: app, theme, book, element | **Built**: app defaults, design set, Book, per-chapter override and print tweak layers | `layers.ts`, `designSets.ts`, `printTweaks.ts` |
 | 4.5 Chapter openings (number, title, subtitle, epigraph, new page, recto, own picture) | **Built**, breadth *unverified* against the full list | F2, F3, F4 |
-| 4.6 Drop caps | **Partial**: built (`::first-letter` in EPUB, print rule exists). Lines, face, size, colour, gap and initial-word controls are *unverified* | `epub.ts` line 99, `printHtml.ts` |
+| 4.6 Drop caps | **Partial** (tested): built, with a line count of 2 to 5 only. Face, size, colour, gap and initial word are not settings | `epub.ts` line 99, `printHtml.ts` |
 | 4.7 Scene breaks | **Built**; ornament never stranded at a page foot | F3, F4 |
 | 4.9, 4.10 Front and back matter | **Built** (Matter sets, Also by, About) | overhaul, F6 |
 | 4.11 Special blocks | **Built**: stats, system, texts, letter, handwritten, verse, footnotes, pictures, part pages | F2 |
-| 4.3 Fonts, licence and embedding | **Partial**: Studio font library with an embedding-licence check (F3). OpenType feature controls (small caps, old-style figures, ligatures) *unverified* | `fontLibrary.ts` |
+| 4.3 Fonts, licence and embedding | **Partial**: Studio font library with an embedding-licence check (F3). OpenType feature controls (old-style figures, ligatures, kerning) tested: **not built** | `fontLibrary.ts` |
 | 4.2 Mirrored margins, facing spreads, bleed | **Built**: gutter by page count, spreads with page 1 alone on the right, bleed 0.125 in | F4 |
 | 7.3, 7.4 Widows, orphans, keep rules, stranded ornament | **Built** as settings plus detection with fixes; headings stranded at a foot *unverified* | F4 |
-| 7.5 Diagnostics | **Partial**: problem pages with fixes (F4), preflight packs (F7). Missing-glyph, font-substitution, short-last-line and image-resolution checks *unverified* | `printProblems.ts`, `kernel/preflight.ts` |
-| 7.6 PDF | **Partial**: correct size, embedded fonts, vector text, bleed. **MediaBox/TrimBox/BleedBox are not set** (no reference found in the code); document title/author metadata *unverified* | `pdf.ts`, `printChunks.ts` (pdf-lib) |
+| 7.5 Diagnostics | **Partial**: problem pages with fixes (F4), preflight packs (F7). Tested: image-resolution is a check; missing-glyph, font-substitution, short-last-line, stranded heading and unexpected-blank-page checks are **not built** | `printProblems.ts`, `kernel/preflight.ts` |
+| 7.6 PDF | **Partial**: correct size, embedded fonts, vector text, bleed. **Tested: only a MediaBox is written; no TrimBox, BleedBox, title or author** | `pdf.ts`, `printChunks.ts` (pdf-lib) |
 | 8 EPUB 3 | **Built**: valid package, chapter files, nav and landmarks, accessibility metadata, EPUBCheck 5.4.0 bundled | `epub.ts`, F5, F7 |
 | 5.3 DOCX import | **Partial**: `docxToMarkdown` exists. No review step, no confidence report | `importDocx.ts` |
-| 5.4 Native project, 10.1 determinism | **Partial**: settings and editions are saved with the Book; renderer version and settings in an export report *unverified* | `sidecar.ts` |
+| 5.4 Native project, 10.1 determinism | **Partial**: settings and editions are saved with the Book; tested: the PDF is not byte-stable and records no renderer version | `sidecar.ts` |
 | 10.2 Performance | **Built**: chunked layout, first spread 0.6 s, 400k words in 26 s | F4 |
 | 14 Non-goals | Match the Format plan's own *Out of scope* list | |
 
