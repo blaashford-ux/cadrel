@@ -230,3 +230,28 @@ The box set is the existing omnibus, grown: a project's saved recipe lists books
 - The alt-text check only sees whether an `alt` attribute is present, not whether the text is any good.
 - Print editions made from fake PDFs (in tests) can't have their fonts read, so they are reported "made with warnings".
 - A Studio upgrade is needed (schema 29, worker revision 18).
+
+## F8. The assistant (pre-format cleanup, format review, store copy)
+
+Three assistant skills, all through the queue (a Planner task given to the assistant, or MCP `assistant_claim`), built on Format's own tools. None changes the manuscript text: each leaves notes in Write's notes panel, or a proposal to accept in the task panel.
+
+| Check | Where |
+|---|---|
+| **Exit test 1:** a plain-text LitRPG manuscript gets cleanup notes (a stat sheet, system messages, text messages, a letter as suggestions; a typed scene break and a typed chapter title as comments), and **accepting the suggestions in the real editor produces the fences**, which Format then reads as the elements | `src/renderer/cleanupAccept.test.ts` (real Milkdown editor, notes placed through Write's own `addNotes`), `src/shared/export/cleanup.test.ts` |
+| The same through the queue on one computer, with real files and **no API key**: a task with the *Pre-format cleanup* skill is run by Cadrel itself, its notes are in Write's notes panel, the manuscript is untouched, and accepting closes the task | `packages/shell/test/formatCleanupJob.test.ts` |
+| **Exit test 2:** the format review flags a seeded widow as a note on that paragraph, with the page and the fixes (real Electron + Paged.js, the loose layout seeds the widows; with the default two-line rule there is none to flag) | `electron/export/pdf.integration.test.ts` ("F8 exit test") |
+| Format review also notes a stat label spelled two ways across the book's stat sheets ("STR" here, "Strength" there), and lists missing matter and editions (title, author, About the author, links, ISBN, no print edition) in its summary | `src/shared/export/formatReview.test.ts` |
+| Store copy: the stores the editions are sold in, each description limit (flagged not verified), the blurb and keywords, which back-matter titles lack which store links and which links other Books already hold, and a check of a drafted `Marketing/Store Copy.md` against the limits | `src/shared/export/storeCopy.test.ts`, `electron/formatTools.test.ts` |
+| MCP tools `format_cleanup`, `format_review`, `format_store_copy` (read-only), and the module's instructions say how to run each skill | `electron/formatTools.test.ts` (the tools), `packages/mcp/test/format.test.ts` |
+| A suggestion can carry a `fence` (the element to wrap the quoted paragraphs in); the kernel refuses a comment with one, an unknown element, or a multi-line title | `packages/kernel/test/assistant.test.ts` |
+
+**Known limits (not built or not verified)**
+- **Only the cleanup runs on this computer without a model.** *Format review* needs the app's print layout and the format tools, and *Store copy* needs a model to write the copy, so both are run by an AI app connected over MCP (Cowork, Claude Desktop, Claude Code) that calls `format_review` / `format_store_copy`. The built-in runner (Agent SDK) has no tools of its own, so it can write a plain store-copy proposal from the blurb but cannot see the layout. The three skills were not run through a real model here: the tools, the notes and the placement were tested, not an AI's use of them.
+- The cleanup is a set of pattern rules, not understanding. It looks for three or more `Label: number` lines, lines wholly in square brackets, three or more `Name: words` lines between two to four speakers, `Dear …` to a sign-off, scene breaks typed as `~`, `◆`, `• • •`, `. . .`, and chapter titles typed as `Chapter N` text. A stat sheet without numbers, a system message without brackets, or a letter without "Dear" is not found. Prose that happens to look like these will be suggested, and the author declines it.
+- A scene break typed as `***` or `#` is already a break or a heading in Markdown, so it is not reported. Typed glyph breaks and typed chapter titles are **comments**, because a suggestion rewords text and cannot make a heading or a break.
+- A suggestion over 600 characters, or whose element is over 2000, becomes a comment on its first line.
+- Accepting a suggestion wraps whole paragraphs, in the formatted editor only. If the paragraphs have been edited since, or the note is open in the source view, it can't be applied there (the panel says so).
+- `flattenMarkdown` now gives a line break inside a paragraph as the editor's placeholder (`￼`) instead of a newline, so a quote that runs over such a break finds its text. Notes left earlier across such a break may now show as moved.
+- The review only notes problems the layout finds in a paragraph (widows, orphans, stacked hyphens, short last pages, overflow). Low-resolution pictures and footnote overflow are listed in its summary, not placed on a passage. It reads one print edition per call.
+- Store description limits (4000 characters; Barnes & Noble 5000) are from memory, and so is the idea that each store takes plain text. Links "known" are those other Books already hold in their back matter (and a `knownLinks` hook where an app supplies Market or Launch records); nothing in Market or Launch stores per-store links yet, so none is read from there.
+- No new settings: F8 adds skills and tools, not format settings, so nothing was added to profiles or `format_set`.

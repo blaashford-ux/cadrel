@@ -30,6 +30,7 @@ import { applyMap, EDITED_FILE, emptyMarks, marksToMap, sanitizeMarks, type Edit
 import { chapterIds, withChapterEdited } from '../projects';
 import { classify, SHARED_WITH_ME } from '../sync/rules';
 import { countWords } from '../words';
+import { FENCE_NOTE_ELEMENTS } from '../fences';
 import { flattenMarkdownBlocks, type FlatBlock } from './flatten';
 import { NO_AI_ACCESS, type AiAccess } from './access';
 
@@ -317,6 +318,7 @@ export interface NoteView {
   quote: string;
   body: string;
   replacement?: string;
+  fence?: { name: string; arg?: string };
   replies: { author: string; body: string }[];
   createdAt: string;
 }
@@ -343,6 +345,7 @@ const view = (i: ReviewItem, reviewer: string): NoteView => ({
   quote: i.anchor.quote,
   body: i.body,
   ...(i.replacement !== undefined ? { replacement: i.replacement } : {}),
+  ...(i.fence ? { fence: i.fence } : {}),
   replies: i.replies.map((r) => ({ author: r.author, body: r.body })),
   createdAt: i.createdAt,
 });
@@ -459,6 +462,8 @@ export interface NoteInput {
   body?: string;
   /** Suggestions: the text that should replace the quote. */
   replacement?: string;
+  /** Suggestions: turn the quoted paragraphs into this book element (the quote may span paragraphs; `replacement` is its text). */
+  fence?: { name: string; arg?: string };
   category?: string;
   /** developmental, line, copy or proof. Defaults to the skill's own type when the notes come from a known skill. */
   editType?: string;
@@ -487,7 +492,7 @@ function build(ctx: AgentContext, l: Loaded, input: NoteInput, reviewer: { id: s
   if (kind !== 'comment' && kind !== 'suggestion') throw new AgentError('kind must be "comment" or "suggestion".');
   const quote = input.quote;
   if (typeof quote !== 'string' || !quote.trim()) throw new AgentError('quote is required: the exact text the note is about.');
-  const maxQuote = kind === 'suggestion' ? LIMITS.suggestionQuote : LIMITS.commentQuote;
+  const maxQuote = kind === 'suggestion' && !input.fence ? LIMITS.suggestionQuote : LIMITS.commentQuote;
   if (quote.length > maxQuote) throw new AgentError(`quote is too long (${quote.length} characters; the limit is ${maxQuote}). Quote the smallest part that identifies the spot.`);
   const body = (input.body ?? '').trim();
   if (body.length > LIMITS.body) throw new AgentError(`body is too long (limit ${LIMITS.body} characters).`);
@@ -497,8 +502,13 @@ function build(ctx: AgentContext, l: Loaded, input: NoteInput, reviewer: { id: s
     if (typeof input.replacement !== 'string') throw new AgentError('A suggestion needs a replacement (it can be empty to suggest deleting the quote).');
     replacement = input.replacement;
     if (replacement.length > LIMITS.replacement) throw new AgentError(`replacement is too long (limit ${LIMITS.replacement} characters).`);
-    if (/[\r\n]/.test(quote) || /[\r\n]/.test(replacement)) throw new AgentError('A suggestion must sit inside one paragraph: quote and replacement can’t contain line breaks. Use a comment, or one suggestion per paragraph.');
-    if (replacement === quote) throw new AgentError('The replacement is the same as the quote.');
+    if (input.fence) {
+      const f = input.fence;
+      if (!f || typeof f.name !== 'string' || !(FENCE_NOTE_ELEMENTS as readonly string[]).includes(f.name)) throw new AgentError(`fence.name is one of ${FENCE_NOTE_ELEMENTS.join(', ')}.`);
+      if (typeof f.arg === 'string' && /[\r\n]/.test(f.arg)) throw new AgentError('fence.arg is one line.');
+      if (!replacement.trim()) throw new AgentError('A book element needs its text in replacement.');
+    } else if (/[\r\n]/.test(quote) || /[\r\n]/.test(replacement)) throw new AgentError('A suggestion must sit inside one paragraph: quote and replacement can’t contain line breaks. Use a comment, or one suggestion per paragraph.');
+    if (replacement === quote && !input.fence) throw new AgentError('The replacement is the same as the quote.');
   }
 
   const pool = input.chapter === undefined ? l.chapters : [pickChapter(l, input.chapter)];
@@ -531,6 +541,7 @@ function build(ctx: AgentContext, l: Loaded, input: NoteInput, reviewer: { id: s
     anchor: makeAnchorV2(chapter.flat, chapter.blocks, start, start + quote.length, chapter.key),
     body,
     ...(replacement !== undefined ? { replacement } : {}),
+    ...(kind === 'suggestion' && input.fence ? { fence: { name: input.fence.name, ...(input.fence.arg ? { arg: input.fence.arg } : {}) } } : {}),
     status: 'open',
     ...(normalizeCategory(input.category) ? { category: normalizeCategory(input.category) } : {}),
     ...(normalizeEditType(input.editType) ? { editType: normalizeEditType(input.editType) } : {}),

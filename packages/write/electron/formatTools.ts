@@ -3,6 +3,9 @@
  * change named settings, make the files and undo. No Electron: the same layers, profiles and export code the Format page uses, so a Book
  * formatted by an assistant and by hand get the same files. The print PDF needs Chromium, so it is made only when a `buildPdf` is given.
  */
+import { scanCleanup, cleanupNotes, cleanupSummary } from '../src/shared/export/cleanup';
+import { reviewFormat } from '../src/shared/export/formatReview';
+import { checkStoreCopy, storeCopyFacts, type KnownLink } from '../src/shared/export/storeCopy';
 import type { PrintTweak } from '../src/shared/export/model';
 import type { PrintProblem } from '../src/shared/export/printProblems';
 import { promises as fsp } from 'node:fs';
@@ -44,6 +47,8 @@ export interface FormatToolsOptions {
   fontsDir: string;
   /** Makes the print PDF. Absent where Chromium is not available (the AI server on its own). */
   buildPdf?: ExportDeps['buildPdf'];
+  /** Store links for a Book's back-matter titles found in Market and Launch records (the Cadrel app has them; Write on its own does not). */
+  knownLinks?: (project: string, book: string) => Promise<KnownLink[]>;
   /** Lays the book out and returns images of chosen pages (the app's layout). Absent where the app is not reachable. */
   previewPages?: (book: BookBuild, pages: number[]) => Promise<{ images: Uint8Array[]; pages: number; problems?: PrintProblem[]; staleTweaks?: PrintTweak[] }>;
 }
@@ -475,15 +480,16 @@ export class FormatTools {
   // ---- format_preview --------------------------------------------------------------------------
 
   /** Page images of a print edition (the first print edition unless one is named), so the look can be checked. */
-  async preview(ref: string, req: { edition?: string; pages?: number[] } = {}) {
+  /** Assembles a print edition the way the preview and the review lay it out: the Book, its details, the chosen edition and the book to lay out. */
+  private async printLayout(ref: string, editionName?: string) {
     await this.ready();
     if (!this.o.previewPages) fail('Page previews need the Cadrel app, which is not available to this connection. Open Cadrel, or look at the Format page.');
     const b = await this.locate(ref);
     const defaults = await this.sources.defaultsFor(b.file);
     const loaded = await loadDetails(b.file, defaults);
     const print = loaded.editions.filter((e) => isPrint(e.kind));
-    const chosen = req.edition ? print.find((e) => lower(e.name) === lower(req.edition!) || e.id === req.edition) ?? print.find((e) => lower(e.name).startsWith(lower(req.edition!))) : print[0];
-    if (!chosen) fail(req.edition ? `“${b.title}” has no print edition “${req.edition}”. Its print editions: ${print.map((e) => `“${e.name}”`).join(', ') || 'none'}.` : `“${b.title}” has no print edition to preview. Apply a profile with a paperback or hardcover first.`);
+    const chosen = editionName ? print.find((e) => lower(e.name) === lower(editionName) || e.id === editionName) ?? print.find((e) => lower(e.name).startsWith(lower(editionName))) : print[0];
+    if (!chosen) fail(editionName ? `“${b.title}” has no print edition “${editionName}”. Its print editions: ${print.map((e) => `“${e.name}”`).join(', ') || 'none'}.` : `“${b.title}” has no print edition to preview. Apply a profile with a paperback or hardcover first.`);
     const details = structuredClone(loaded.details);
     if (!details.title.trim() || !details.author.trim()) fail('The book needs a title and an author before it can be laid out. Use format_set.');
     let captured: BookBuild | null = null;
@@ -497,8 +503,90 @@ export class FormatTools {
     };
     const r = await runExport(b.file, deps);
     if (!captured) fail(r.errors.join(' ') || 'The book could not be assembled.');
-    const out = await this.o.previewPages!(captured!, req.pages?.length ? req.pages : [1]);
-    return { book: b.title, edition: chosen!.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images, problems: (out.problems ?? []).slice(0, 100), staleTweaks: out.staleTweaks ?? [] };
+    return { b, loaded, details, chosen: chosen!, book: captured! as BookBuild, deps };
+  }
+
+  /** The heading level that starts a chapter in a manuscript, as the export reads it. */
+  private async level(file: string): Promise<number> {
+    return (await makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f)).chapterLevel?.(file)) ?? 1;
+  }
+
+  async preview(ref: string, req: { edition?: string; pages?: number[] } = {}) {
+    const { b, chosen, book } = await this.printLayout(ref, req.edition);
+    const out = await this.o.previewPages!(book, req.pages?.length ? req.pages : [1]);
+    return { book: b.title, edition: chosen.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images, problems: (out.problems ?? []).slice(0, 100), staleTweaks: out.staleTweaks ?? [] };
+  }
+
+  // ---- format_review (F8) ----------------------------------------------------------------------
+
+  /**
+   * What the assistant needs to review a Book's formatting: the laid-out print edition's problem pages, element use that is inconsistent across the
+   * book, and missing matter, with the notes ready to send (each quoting the paragraph it is about). The layout is the app's, as `format_preview`.
+   */
+  async review(ref: string, req: { edition?: string } = {}) {
+    const { b, loaded, chosen, book } = await this.printLayout(ref, req.edition);
+    const out = await this.o.previewPages!(book, [1]);
+    const markdown = await fsp.readFile(b.file, 'utf8');
+    const level = await this.level(b.file);
+    const r = reviewFormat({ file: b.rel, markdown, level, problems: out.problems ?? [], details: loaded.details, editions: loaded.editions, editionName: chosen.name });
+    return { book: b.title, edition: chosen.name, pages: out.pages, problems: (out.problems ?? []).length, notes: r.notes, unplaced: r.unplaced, missing: r.missing, summary: r.summary };
+  }
+
+  // ---- format_cleanup (F8) ---------------------------------------------------------------------
+
+  /**
+   * Finds, in the Book's manuscript, what Format could lay out as book elements and the typing habits that stop it (stat sheets, system messages,
+   * texts and letters written as plain lines, scene breaks typed as glyphs, chapter titles that are not headings), as notes ready to send. A note
+   * with a `fence` is a suggestion that wraps those paragraphs in the element when the author accepts it. Changes nothing.
+   */
+  async cleanup(ref: string) {
+    await this.ready();
+    const b = await this.locate(ref);
+    const markdown = await fsp.readFile(b.file, 'utf8');
+    const level = await this.level(b.file);
+    const found = scanCleanup(b.rel, markdown, level);
+    return { book: b.title, file: b.rel, found: found.length, notes: cleanupNotes(found), summary: cleanupSummary(found) };
+  }
+
+  /** Store links the Book's other books already hold for a title in their own back matter (a series' books list each other), as links this Book could use. */
+  private async siblingLinks(except: BookRef): Promise<KnownLink[]> {
+    const out: KnownLink[] = [];
+    for (const other of await this.books().catch(() => [] as BookRef[])) {
+      if (other.file === except.file) continue;
+      const d = (await loadDetails(other.file, await this.sources.defaultsFor(other.file)).catch(() => null))?.details;
+      if (!d) continue;
+      for (const it of [...d.back.alsoBy.items.map((i) => ({ title: i.title, stores: i.stores })), ...d.back.links.items.map((i) => ({ title: i.label, stores: i.stores }))]) {
+        for (const [store, url] of Object.entries(it.stores ?? {})) if (url?.trim() && it.title.trim()) out.push({ title: it.title, store: store as KnownLink['store'], url: url.trim(), from: `the back matter of “${other.title}”` });
+      }
+    }
+    return out;
+  }
+
+  // ---- format_store_copy (F8) ------------------------------------------------------------------
+
+  /**
+   * The facts for drafting store descriptions: the stores the Book's editions are sold in with each description limit (from memory, flagged as
+   * not verified), the Book's blurb and keywords when it has them, and which back-matter titles lack which store links, with the links that Market
+   * or Launch records can fill. With `draft` (the text of Marketing/Store Copy.md), each store's section is checked against its limit.
+   */
+  async storeCopy(ref: string, req: { draft?: string } = {}) {
+    await this.ready();
+    const b = await this.locate(ref);
+    const defaults = await this.sources.defaultsFor(b.file);
+    const loaded = await loadDetails(b.file, defaults);
+    const known = [...((await this.o.knownLinks?.(b.project, b.title).catch(() => [])) ?? []), ...(await this.siblingLinks(b))];
+    const facts = storeCopyFacts(loaded.details, loaded.editions, known);
+    const read = (name: string) => fsp.readFile(path.join(this.o.root, b.project, name), 'utf8').catch(() => null);
+    const [blurb, keywords] = await Promise.all([read('Marketing/Blurb.md'), read('Marketing/Keywords.md')]);
+    return {
+      book: b.title,
+      ...facts,
+      blurb,
+      keywords,
+      limits_note: 'The description limits are from memory, not read from the stores; confirm them in each store’s dashboard.',
+      ...(req.draft !== undefined ? { check: checkStoreCopy(req.draft) } : {}),
+      apply_with: facts.plan.length ? 'format_store_links, once the author accepts the proposal' : undefined
+    };
   }
 
   // ---- format_export ---------------------------------------------------------------------------

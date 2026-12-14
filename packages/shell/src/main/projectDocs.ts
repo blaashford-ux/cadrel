@@ -86,6 +86,29 @@ export class ProjectDocs {
     return out;
   }
 
+  /** The manuscript files as written (Markdown), with the heading level that starts a chapter, for the checks that read the source (Format's cleanup). */
+  async markdown(folder: string, designated: string[] = []): Promise<{ file: string; text: string; level: number }[]> {
+    if (/[\\/]/.test(folder) || folder.startsWith('.')) return [];
+    const md = /\.(md|markdown)$/i;
+    const files = (await listFiles(this.ctx(), folder).catch(() => [])).map((f) => f.file).filter((f) => (designated.length ? designated.includes(f) && md.test(f) : isManuscriptFile(f)));
+    const base = path.join(this.root(), folder);
+    let level = 1;
+    try {
+      const l = (JSON.parse(await fsp.readFile(path.join(base, '.cadrel', 'project.json'), 'utf8')) as { chapterLevel?: unknown }).chapterLevel;
+      if (typeof l === 'number' && l >= 1 && l <= 6) level = l;
+    } catch {
+      /* no project file: level 1 */
+    }
+    const out: { file: string; text: string; level: number }[] = [];
+    for (const f of files) {
+      const abs = path.join(base, ...f.split('/'));
+      if (path.relative(base, abs).startsWith('..')) continue;
+      const text = await fsp.readFile(abs, 'utf8').catch(() => null);
+      if (text !== null && text.trim()) out.push({ file: f, text, level });
+    }
+    return out;
+  }
+
   /** The assistant, as its notes are signed in Write's notes panel. */
   private assistantCtx(): AgentContext {
     return { fs: nodeFs, root: this.root(), agent: 'assistant', agentName: 'Assistant' };

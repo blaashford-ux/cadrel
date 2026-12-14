@@ -44,6 +44,8 @@ export interface AssistantFiles {
    * `## Chapter <n>: <title>`. Empty when the folder has none.
    */
   manuscript(folder: string): Promise<{ file: string; text: string }[]>;
+  /** The manuscript files as written (Markdown) and the heading level that starts a chapter, for the checks that read the source. Optional. */
+  markdown?(folder: string): Promise<{ file: string; text: string; level: number }[]>;
   save(folder: string, file: string, text: string): Promise<void>;
   /** Puts notes in Write's notes panel for the folder, signed for the skill. Each note is placed or comes back with why not. */
   placeNotes(folder: string, skill: string, notes: JobNote[]): Promise<({ ok: true; id: string } | { ok: false; error: string })[]>;
@@ -113,7 +115,7 @@ export interface AssistantRunnerOptions {
   files: AssistantFiles;
   settings: () => RunnerSettings;
   /** The built-in runner, or null when it cannot run here (no API key). */
-  runHere: () => RunHere | null;
+  runHere: (skill?: string) => RunHere | null;
   /** The job's brief for a runner (kernel `jobBrief`). */
   brief: (job: AssistantJob) => Promise<Record<string, unknown>>;
   /** Where placed notes are remembered; in memory by default. */
@@ -183,8 +185,8 @@ export class AssistantRunner {
       }
     }
     const s = this.o.settings();
-    if (s.autoRun && this.o.runHere()) {
-      for (const j of mine) if (!this.running.has(j.id) && unclaimed(j, s.unclaimedMinutes, this.now())) void this.run(j.id).catch(() => undefined);
+    if (s.autoRun) {
+      for (const j of mine) if (!this.running.has(j.id) && this.o.runHere(j.skill) && unclaimed(j, s.unclaimedMinutes, this.now())) void this.run(j.id).catch(() => undefined);
     }
     if (changed) this.o.changed?.();
   }
@@ -219,11 +221,11 @@ export class AssistantRunner {
   async run(jobId: string): Promise<AssistantJob> {
     const calls = this.o.calls();
     if (!calls) throw new Error('The assistant is not available for this Studio on this computer.');
-    const runHere = this.o.runHere();
-    if (!runHere) throw new Error('To run the assistant here, add an Anthropic API key on the Assistants page.');
     if (this.running.has(jobId)) throw new Error('That is already running here.');
     const before = await calls.job(jobId);
     if (!before) throw new Error('That assistant job is not there.');
+    const runHere = this.o.runHere(before.skill);
+    if (!runHere) throw new Error('To run the assistant here, add an Anthropic API key on the Assistants page.');
     if (before.status === 'queued') {
       // read the files now: they may have changed since they were added
       const inputs = await this.inputsFor(before).catch(() => []);

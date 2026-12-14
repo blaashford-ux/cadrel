@@ -560,6 +560,28 @@ describe.skipIf(!haveEnv)('print settings, problems and tweaks in the real print
     }
   }, 240_000);
 
+  it('F8 exit test: the format review flags a seeded widow as a note on its paragraph, with the page and the fixes', async () => {
+    const { reviewFormat } = await import('../../src/shared/export/formatReview');
+    const { defaultBookDetails } = await import('../../src/shared/export/model');
+    const { flattenMarkdown } = await import('../../src/shared/agent/flatten');
+    const r = await render(loose, md);
+    const found = problemsOf(r).filter((p) => p.kind === 'widow');
+    expect(found.length, 'the loose layout seeds widows').toBeGreaterThan(0);
+    const review = reviewFormat({ file: 'Book.md', markdown: md, problems: found as never, details: defaultBookDetails({ title: 'T', author: 'A' }), editions: [], editionName: 'Paperback (KDP)' });
+    expect(review.notes.length, JSON.stringify(review.unplaced)).toBeGreaterThan(0);
+    const flat = flattenMarkdown(md);
+    for (const n of review.notes) {
+      expect(flat, 'the quote is in the manuscript text').toContain(n.quote);
+      expect(n.body).toMatch(/^Widow: a single line.*\(page \d+ of the Paperback \(KDP\)\)\. In Format you can: Tighten this paragraph a little/);
+    }
+    // each note is the widow the layout found: same paragraph, same page
+    const pages = new Set(found.map((p) => p.page));
+    for (const n of review.notes) expect(pages.has(Number(/page (\d+)/.exec(n.body)![1]))).toBe(true);
+    // and with the default two-line rule there is no widow or orphan to flag
+    const clean = await render(() => undefined, md);
+    expect(reviewFormat({ file: 'Book.md', markdown: md, problems: problemsOf(clean) as never, details: defaultBookDetails({ title: 'T', author: 'A' }), editions: [] }).notes.filter((n) => /^(Widow|Orphan)/.test(n.body))).toEqual([]);
+  }, 300_000);
+
   it('by default (two lines) the layout leaves no widows, orphans or overflow for a person to fix', async () => {
     const r = await render(() => undefined, md);
     expect(problemsOf(r).filter((p) => p.kind === 'widow' || p.kind === 'orphan' || p.kind === 'overflow')).toEqual([]);

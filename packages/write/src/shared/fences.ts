@@ -26,6 +26,8 @@ export const isCloser = (line: string): boolean => /^[ \t]{0,3}:::[ \t]*$/.test(
 export const CONTAINER_ELEMENTS = ['stats', 'system', 'notice', 'texts', 'letter', 'handwritten', 'verse', 'image', 'part', 'subtitle', 'epigraph', 'no-indent'] as const;
 /** Elements that stand alone on one line. */
 export const VOID_ELEMENTS = ['page-break', 'space'] as const;
+/** The elements an assistant's suggestion may turn plain lines into (the same list as the kernel's `FENCE_NOTE_ELEMENTS`). */
+export const FENCE_NOTE_ELEMENTS = ['stats', 'system', 'notice', 'texts', 'letter', 'handwritten', 'verse'] as const;
 export const ELEMENT_NAMES = [...CONTAINER_ELEMENTS, ...VOID_ELEMENTS] as const;
 export type ElementName = (typeof ELEMENT_NAMES)[number];
 

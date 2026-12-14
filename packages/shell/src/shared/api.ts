@@ -1821,6 +1821,8 @@ export interface AssistantPageState {
   hasKey: boolean;
   /** The built-in runner can run here now. */
   canRunHere: boolean;
+  /** Skills Cadrel runs itself, with no model and no API key (Format's pre-format cleanup). */
+  localSkills: string[];
   /** The jobs running on this computer now. */
   running: string[];
   /** Claude Duet's connector address, where the Studio has a server; null otherwise. */

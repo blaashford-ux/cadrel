@@ -69,7 +69,10 @@ export const ASSISTANT_SKILLS: Record<string, AssistantSkill> = {
   'line-edit': S('line-edit', 'Line edit', 'Sentence craft, rhythm, word choice and repetition, left as notes and suggested rewordings on the manuscript in Write.', [MANUSCRIPT], [], 'cadrel-line-edit', { need: 'required', pass: 'line' }),
   'copy-edit': S('copy-edit', 'Copy edit', 'Spelling, grammar, punctuation and consistency, left as suggested corrections on the manuscript in Write.', [MANUSCRIPT], [], 'cadrel-copy-edit', { need: 'required', pass: 'copy' }),
   'continuity-check': S('continuity-check', 'Continuity check', 'Checks the manuscript against the series bible and itself (names, dates, places, who knows what) and leaves a note at each slip.', [MANUSCRIPT, 'Outline.md'], [], 'cadrel-timeline-tracker', { need: 'allowed' }),
-  'format-for-kdp': S('format-for-kdp', 'Format for KDP', 'Checks the manuscript is ready to format (headings, scene breaks, stray marks) and leaves a note at each thing to fix.', [MANUSCRIPT], [], 'format-for-kdp', { need: 'allowed', pass: 'proof' }),
+  'format-for-kdp': S('format-for-kdp', 'Format for KDP', 'Checks the manuscript is ready to format (headings, scene breaks, stray marks) and leaves a note at each thing to fix. Format’s own checks (format_cleanup) find the stat sheets, system messages, texts and letters written as plain lines.', [MANUSCRIPT], [], 'format-for-kdp', { need: 'allowed', pass: 'proof' }),
+  'format-cleanup': S('format-cleanup', 'Pre-format cleanup', 'Reads an imported or plain manuscript for what Format can lay out as book elements: stat sheets, system messages, text messages and letters written as plain lines, scene breaks typed as glyphs, and chapter titles that are not headings. Call format_cleanup (Cadrel’s format tools) to get the candidates, check each against the text, and send them as notes: a suggestion with a “fence” for an element (accepting it wraps the lines in the fence), a comment for the rest. It never changes the manuscript itself.', [MANUSCRIPT], [], 'none', { need: 'allowed' }),
+  'format-review': S('format-review', 'Format review', 'Reads how the laid-out print edition came out and leaves a note on each problem: widows and orphans, bad breaks, element styles used inconsistently (STR in one stat sheet, Strength in another), and missing matter. Call format_review (Cadrel’s format tools) for the facts, check them, and send them as notes with a summary of anything that is not tied to a passage (matter, editions).', [MANUSCRIPT], [], 'none', { need: 'allowed' }),
+  'store-copy': S('store-copy', 'Store copy', 'Drafts the book’s description for each store it is sold in, inside that store’s limit, and fills the per-store links it can find in Market and Launch. Call format_store_copy (Cadrel’s format tools) for the stores, their limits and the links known; propose the copy as Marketing/Store Copy.md. The links are listed in the proposal for the author to apply. With no format tools, write each store’s description under a “## <Store name>” heading (Amazon, Apple Books, Kobo, Google Play Books, Barnes & Noble) in at most 4000 characters (5000 for Barnes & Noble; these limits are from memory, so say so).', ['Marketing/Blurb.md', 'Marketing/Keywords.md', 'Premise.md'], ['Marketing/Store Copy.md'], 'none'),
   'format-book': S('format-book', 'Format the book', 'Formats the Book with the profile the task names (else its Series’ default) and makes its files with the format tools (format_export), then proposes a summary: each file made and anything that needs the author. It never changes the manuscript text.', [], [], 'none'),
   'preflight-review': S('preflight-review', 'Preflight review', 'Reads the manuscript, blurb and keywords as a last check before upload and lists what still needs doing.', [MANUSCRIPT, 'Marketing/Blurb.md', 'Marketing/Keywords.md'], ['Assistant/Preflight review.md'], 'preflight-review'),
   general: S('general', 'Any task', 'Does what the task’s description asks, and proposes its result as a note.', ['Outline.md', 'Premise.md'], [], 'none')
@@ -127,7 +130,14 @@ export interface JobNote {
   before?: string;
   after?: string;
   chapter?: number;
+  /**
+   * A suggestion that turns the quoted lines (which may run over several paragraphs) into a book element: when the author accepts it, Write wraps
+   * them in the `::: name arg` fence, with `replacement` as the element's text. The pre-format cleanup leaves these (FORMAT-PLAN.md, F8).
+   */
+  fence?: { name: string; arg?: string };
 }
+/** The book elements a suggestion may turn lines into (the ones with a body written as plain lines). */
+export const FENCE_NOTE_ELEMENTS = ['stats', 'system', 'notice', 'texts', 'letter', 'handwritten', 'verse'] as const;
 export interface JobResult { summary: string; files: JobFile[]; notes?: JobNote[] }
 export interface JobLogLine { at: string; text: string }
 
@@ -410,7 +420,17 @@ function cleanNotes(j: AssistantJob, raw: unknown): JobNote[] {
     if (kind === 'comment' && !body) fail('invalid', `${at} is a comment with nothing to say.`);
     const replacement = kind === 'suggestion' ? (typeof n.replacement === 'string' ? (noteText(n.replacement, JOB_LIMITS.replacement, 'the replacement', at) ?? '') : fail('invalid', `${at} is a suggestion with no replacement.`)) : undefined;
     const chapter = n.chapter === undefined || n.chapter === null ? undefined : Number.isInteger(n.chapter) && (n.chapter as number) >= 0 ? (n.chapter as number) : fail('invalid', `${at}: chapter is a chapter number.`);
+    let fence: JobNote['fence'];
+    if (n.fence !== undefined && n.fence !== null) {
+      const f = n.fence as { name?: unknown; arg?: unknown };
+      if (kind !== 'suggestion') fail('invalid', `${at}: only a suggestion can turn lines into a book element.`);
+      if (typeof f.name !== 'string' || !(FENCE_NOTE_ELEMENTS as readonly string[]).includes(f.name)) fail('invalid', `${at}: a book element is one of ${FENCE_NOTE_ELEMENTS.join(', ')}.`);
+      const arg = noteText(f.arg, 80, 'the element’s title', at);
+      if (arg && /[\r\n]/.test(arg)) fail('invalid', `${at}: the element’s title is one line.`);
+      fence = { name: f.name as string, ...(arg ? { arg } : {}) };
+    }
     const out: JobNote = { file, kind, quote };
+    if (fence) out.fence = fence;
     if (body) out.body = body;
     if (replacement !== undefined) out.replacement = replacement;
     const category = noteText(n.category, 60, 'the category', at);

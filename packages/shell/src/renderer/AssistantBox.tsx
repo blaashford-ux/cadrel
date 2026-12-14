@@ -29,6 +29,7 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
   const [job, setJob] = useState<AssistantJobView | null>(null);
   const [minutes, setMinutes] = useState(3);
   const [canRunHere, setCanRunHere] = useState(false);
+  const [localSkills, setLocalSkills] = useState<string[]>([]);
   const [running, setRunning] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -38,7 +39,7 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
 
   const load = useCallback(() => {
     void api.jobs({ taskId }).then((js) => setJob(js.find((j) => j.status !== 'accepted' && j.status !== 'cancelled') ?? null), (e) => setError(clean(e)));
-    void api.state().then((s) => (setMinutes(s.settings.unclaimedMinutes), setCanRunHere(s.canRunHere), setRunning(s.running)), () => undefined);
+    void api.state().then((s) => (setMinutes(s.settings.unclaimedMinutes), setCanRunHere(s.canRunHere), setLocalSkills(s.localSkills ?? []), setRunning(s.running)), () => undefined);
   }, [taskId]);
   useEffect(load, [load]);
   useEffect(() => api.onChanged(load), [load]);
@@ -74,7 +75,7 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
       {late && (
         <div className="banner" role="status">
           Nobody has picked this up yet.{' '}
-          {canRunHere ? <button type="button" onClick={() => void act(() => api.runHere(job.id))}>Run here</button> : <span className="small">Add an Anthropic API key on the Assistants page to run it on this computer.</span>}
+          {canRunHere || localSkills.includes(job.skill) ? <button type="button" onClick={() => void act(() => api.runHere(job.id))}>Run here</button> : <span className="small">Add an Anthropic API key on the Assistants page to run it on this computer.</span>}
         </div>
       )}
       {job.status === 'claimed' && (

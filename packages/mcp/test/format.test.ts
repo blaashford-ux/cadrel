@@ -47,7 +47,7 @@ describe('the format tools', () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_store_links', 'format_boxset', 'format_boxset_export', 'format_undo']) expect(names).toContain(n);
+    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_store_links', 'format_boxset', 'format_boxset_export', 'format_undo', 'format_cleanup', 'format_review', 'format_store_copy']) expect(names).toContain(n);
     expect(client.getInstructions()).toContain('using the LitRPG profile');
   });
   it('lists the profiles and refuses an unknown one with the real ones', async () => {
@@ -76,5 +76,22 @@ describe('the format tools', () => {
     const r = await call('format_preview', { book: 'The Lost King' });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/need the Cadrel app/);
+  });
+  it('F8: cleanup finds the plain-line elements and changes nothing; the review needs the app; store copy lists the stores and checks a draft', async () => {
+    const { call } = await connect();
+    const file = path.join(root, 'Saga Book 1', 'The Lost King.md');
+    const original = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, '# Chapter 1\n\n[Quest started: Find the key.]\n\nText.\n');
+    const c = (await call('format_cleanup', { book: 'The Lost King' })).json();
+    expect(c.found).toBe(1);
+    expect(c.notes[0]).toMatchObject({ kind: 'suggestion', fence: { name: 'system' }, replacement: 'Quest started: Find the key.' });
+    expect(fs.readFileSync(file, 'utf8')).toContain('[Quest started');
+    const r = await call('format_review', { book: 'The Lost King' });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/Cadrel app/);
+    const sc = (await call('format_store_copy', { book: 'The Lost King', draft: '## Kobo\nShort.\n\n## Bookshop\nHi\n' })).json();
+    expect(sc.limits_note).toMatch(/from memory/);
+    expect(sc.check.map((x: { verdict: string }) => x.verdict)).toEqual(['fits', 'not a store']);
+    fs.writeFileSync(file, original);
   });
 });

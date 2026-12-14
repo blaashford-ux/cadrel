@@ -10,6 +10,8 @@ const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'tableCell']);
 function inline(node: Node): string {
   switch (node.type) {
     case 'text':
+      // a line break inside a paragraph is a leaf in the editor too (the editor reads it as a hard break), so it flattens to the same placeholder
+      return (node.value ?? '').replace(/\r?\n/g, '￼');
     case 'inlineCode':
       return node.value ?? '';
     case 'break': // a hard line break is a leaf in the editor too

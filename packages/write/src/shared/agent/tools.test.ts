@@ -30,6 +30,8 @@ describe('flattenMarkdown', () => {
   it('gives the text the editor shows: marks removed, one block per line', () => {
     expect(flattenMarkdown(CH2)).toBe('Two\nThe river ran cold.\napples\npears');
     expect(flattenMarkdown('A [link](http://x.y) and `code` and \\*escaped\\*.\n\nline one  \nline two')).toBe('A link and code and *escaped*.\nline one￼line two');
+    // a line break inside a paragraph (typed without a blank line) is the editor's placeholder too, so quotes across it find their text
+    expect(flattenMarkdown('STR: 12\nDEX: 9\n\nNext')).toBe('STR: 12￼DEX: 9\nNext');
   });
 });
 

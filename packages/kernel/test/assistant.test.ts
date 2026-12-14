@@ -96,6 +96,27 @@ describe('the queue', () => {
     expect(await code(submitJob(db, at(ana), bj.id, { summary: 'x', files: [{ path: 'Marketing/Blurb.md', text: 'y' }], notes: [{ file: 'a.md', kind: 'comment', quote: 'q', body: 'b' }] }))).toBe('invalid');
   });
 
+  it('F8: the format skills leave notes (or, for store copy, a file), and a suggestion can turn lines into a book element', async () => {
+    for (const id of ['format-cleanup', 'format-review']) expect(ASSISTANT_SKILLS[id]!.notes?.need, id).toBe('allowed');
+    expect(ASSISTANT_SKILLS['store-copy']).toMatchObject({ writes: ['Marketing/Store Copy.md'] });
+    expect(ASSISTANT_SKILLS['store-copy']!.notes).toBeUndefined();
+    const t = await createTask(db, at(ana), { projectId: 'b1', title: 'Pre-format cleanup' });
+    const job = await queueJob(db, at(ana), { taskId: t.id, skill: 'format-cleanup' });
+    await claimJob(db, at(ana), job.id, 'here');
+    const stats = { file: 'Manuscript/Book.md', kind: 'suggestion', quote: 'Name: Kael\nLevel: 1\nSTR: 12', replacement: 'Name: Kael\nLevel: 1\nSTR: 12', fence: { name: 'stats', arg: 'Sheet' }, category: 'format' };
+    // only a suggestion can be an element, and only a known one; a title is one line
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ ...stats, kind: 'comment', body: 'b' }] }))).toBe('invalid');
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ ...stats, fence: { name: 'wobble' } }] }))).toBe('invalid');
+    expect(await code(submitJob(db, at(ana), job.id, { summary: 'x', notes: [{ ...stats, fence: { name: 'stats', arg: 'two\nlines' } }] }))).toBe('invalid');
+    const sent = await submitJob(db, at(ana), job.id, { summary: 'One stat sheet.', files: [], notes: [stats] });
+    expect(sent.result!.notes).toEqual([{ ...stats }]);
+    // nothing to clean up is a fine answer
+    const t2 = await createTask(db, at(ana), { projectId: 'b1', title: 'Cleanup again' });
+    const j2 = await queueJob(db, at(ana), { taskId: t2.id, skill: 'format-cleanup' });
+    await claimJob(db, at(ana), j2.id, 'here');
+    expect((await submitJob(db, at(ana), j2.id, { summary: 'Nothing to clean up.', files: [], notes: [] })).status).toBe('submitted');
+  });
+
   it('a job whose task waits on something open is not ready and cannot be claimed until it is done', async () => {
     const draft = await createTask(db, at(ana), { projectId: 'b1', title: 'Draft' });
     const dev = await createTask(db, at(ana), { projectId: 'b1', title: 'Developmental pass' });

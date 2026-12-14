@@ -36,6 +36,8 @@ export interface AssistantHostOptions {
   apiKey: { get(): Promise<string | null>; put(key: string): Promise<void>; delete(): Promise<void> };
   /** Makes the built-in runner for a key and model. */
   makeRunner: (apiKey: string, model?: string) => RunHere;
+  /** Skills that need no model, run here whether or not there is a key (by skill id). */
+  localRunners?: Record<string, RunHere>;
   /** A stand-in runner for tests, used instead of the SDK (and without a key). */
   fakeRunner?: RunHere | null;
   /** The Studio's server, where its records are on one: Claude Duet's connector is there. */
@@ -66,7 +68,7 @@ export class AssistantHost {
       me: () => this.o.me(),
       files: this.o.files,
       settings: () => this.runnerSettings(),
-      runHere: () => this.runHere(),
+      runHere: (skill) => this.runHere(skill),
       brief: (job) => this.briefOf(job),
       ...(this.o.placed ? { placed: this.o.placed } : {}),
       ...(this.o.now ? { now: this.o.now } : {}),
@@ -79,8 +81,11 @@ export class AssistantHost {
     return { autoRun: a.autoRun === true, unclaimedMinutes: a.unclaimedMinutes ?? DEFAULT_RUNNER_SETTINGS.unclaimedMinutes };
   }
 
-  private runHere(): RunHere | null {
+  /** The runner for a job here: a skill that needs no model runs whatever the key; any other needs one (or the test stand-in). */
+  private runHere(skill?: string): RunHere | null {
     if (this.o.fakeRunner) return this.o.fakeRunner;
+    const own = skill ? this.o.localRunners?.[skill] : undefined;
+    if (own) return own;
     const key = this.keyCache?.key;
     return key ? this.o.makeRunner(key, this.o.settings().model) : null;
   }
@@ -137,7 +142,7 @@ export class AssistantHost {
     const a = this.o.settings();
     const settings = { autoRun: a.autoRun === true, unclaimedMinutes: a.unclaimedMinutes ?? DEFAULT_RUNNER_SETTINGS.unclaimedMinutes, model: a.model ?? '', digest: a.digest !== false };
     const hasKey = !!(await this.loadKey());
-    const base = { me: this.o.me(), settings, hasKey, canRunHere: !!this.runHere(), running: this.runner.active, skills: Object.values(ASSISTANT_SKILLS) };
+    const base = { me: this.o.me(), settings, hasKey, canRunHere: !!this.runHere(), localSkills: Object.keys(this.o.localRunners ?? {}), running: this.runner.active, skills: Object.values(ASSISTANT_SKILLS) };
     const svc = this.o.service();
     const none = { ...base, connector: null, tokens: [], jobs: [], series: [] };
     if (!svc) return { available: false, reason: 'This computer holds no records for this Studio.', ...none };

@@ -291,3 +291,65 @@ describe('format_boxset', () => {
     expect(r.not_made.join(' ')).toContain('needs a title');
   });
 });
+
+describe('F8: format_cleanup, format_review and format_store_copy', () => {
+  it('format_cleanup reads the manuscript and returns notes, changing nothing', async () => {
+    const { LITRPG_PLAIN } = await import('../src/shared/export/testing/litrpgPlain');
+    await writeFile(file, LITRPG_PLAIN);
+    const r = await tools.cleanup('The Lost King');
+    expect(r.found).toBe(6);
+    expect(r.notes.filter((n) => n.fence).map((n) => n.fence!.name).sort()).toEqual(['letter', 'stats', 'system', 'texts']);
+    expect(r.notes.every((n) => n.file === 'The Lost King.md')).toBe(true);
+    expect(r.summary).toMatch(/4 can be applied/);
+    expect(await readFile(file, 'utf8')).toBe(LITRPG_PLAIN);
+  });
+
+  it('format_review refuses without the app, and with it returns notes on the problem paragraph, the inconsistent labels and the missing matter', async () => {
+    await expect(tools.review('The Lost King')).rejects.toThrow(/Cadrel app/);
+    await writeFile(file, '# Chapter 1\n\nThe tower rose over the plain, grey against grey, and nobody remembered.\n\n::: stats A\nSTR: 1\n:::\n\n# Chapter 2\n\n::: stats B\nStrength: 2\n:::\n\n::: stats C\nStrength: 3\n:::\n');
+    const t = new FormatTools({
+      root: path.join(dir, 'root'), dataDir: path.join(dir, 'data'), fontsDir: path.resolve(__dirname, '../assets/fonts'),
+      buildPdf: async () => ({ bytes: new Uint8Array(), pages: 3, gutter: 0.5, warnings: [] }),
+      previewPages: async () => ({ images: [], pages: 3, problems: [{ page: 2, kind: 'widow', chapter: 'Chapter 1', snippet: 'The tower rose over the plain', message: 'Widow: a single line of a paragraph alone at the top of a page', fixes: [{ label: 'Tighten this paragraph a little', tweak: { kind: 'tighten', anchor: { chapter: 'Chapter 1', quote: 'The tower rose over the plain, grey against grey', before: '', hash: 'h' } } }] }] })
+    });
+    await t.apply('The Lost King', { profile: 'LitRPG' });
+    await t.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await t.review('The Lost King');
+    expect(r.edition).toMatch(/paperback|6/i);
+    expect(r.problems).toBe(1);
+    expect(r.notes.map((n) => n.quote)).toEqual(['The tower rose over the plain, grey against grey', 'STR: 1']);
+    expect(r.notes[0]!.body).toMatch(/page 2/);
+    expect(r.missing.map((m) => m.id)).toContain('about');
+    expect(r.summary).toMatch(/1 problem/);
+  });
+
+  it('format_store_copy lists the stores, their (unverified) limits, the blurb and the links other Books already hold; and checks a draft', async () => {
+    await tools.apply('The Lost King', { profile: 'LitRPG' });
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const root = path.join(dir, 'root');
+    const other = await createProject(root, 'Saga Book 2', defaultTemplates().find((t) => t.id === 'blank')!, {});
+    const f2 = path.join(other.path, 'Two.md');
+    await writeFile(f2, '# One\n\nText.\n');
+    await updateMeta(other.path, { manuscripts: ['Two.md'] });
+    // Book 1 lists "Book Two" with no store links; Book 2 (another book in the folder) already has Kobo's and Amazon's for it in its own back matter
+    const { loadDetails, saveDetails } = await import('./export/sidecar');
+    const mk = async (f: string, items: { title: string; url: string; blurb: string; stores?: Record<string, string> }[]) => {
+      const l = await loadDetails(f);
+      const d = structuredClone(l.details);
+      d.back.alsoBy = { enabled: true, heading: 'Also by', items };
+      await saveDetails(f, d, ['back.alsoBy.items', 'back.alsoBy.enabled']);
+    };
+    await mk(file, [{ title: 'Book Two', url: '', blurb: '' }]);
+    await mk(f2, [{ title: 'Book Two', url: '', blurb: '', stores: { kobo: 'https://www.kobo.com/ebook/two', amazon: 'https://www.amazon.com/dp/B0TWO' } }]);
+    const r = await tools.storeCopy('The Lost King', { draft: `## Amazon\n${'a'.repeat(4100)}\n\n## Kobo\nok\n` });
+    expect(r.stores.map((s) => s.key)).toContain('amazon');
+    expect(r.stores.every((s) => s.limitVerified === false)).toBe(true);
+    expect(r.limits_note).toMatch(/from memory/);
+    const two = r.titles.find((t) => t.title === 'Book Two')!;
+    expect(two.missing).toContain('amazon');
+    expect(two.fill.map((f) => f.store).sort()).toEqual(['amazon']);
+    expect(two.fill[0]!.from).toMatch(/Saga Book 2|Two/);
+    expect(r.plan[0]).toMatchObject({ title: 'Book Two' });
+    expect(r.check!.map((c) => [c.heading, c.verdict])).toEqual([['Amazon', 'too long'], ['Kobo', 'fits']]);
+  });
+});

@@ -57,6 +57,7 @@ export function agentRunner(o: AgentRunnerOptions): RunHere {
                   quote: z.string().max(JOB_LIMITS.quote).describe('The exact words the note is about, copied from the manuscript text.'),
                   body: z.string().max(JOB_LIMITS.noteBody).optional().describe('The point (comments), or why (suggestions).'),
                   replacement: z.string().max(JOB_LIMITS.replacement).optional().describe('Suggestions: the text that replaces the quote.'),
+                  fence: z.object({ name: z.enum(['stats', 'system', 'notice', 'texts', 'letter', 'handwritten', 'verse']), arg: z.string().optional() }).optional().describe('A suggestion that turns the quoted paragraphs into a book element (replacement is its text).'),
                   category: z.string().optional(),
                   chapter: z.number().int().min(0).optional(),
                   before: z.string().optional(),

@@ -45,6 +45,7 @@ import { ProjectDocs } from './projectDocs';
 import { AssistantHost } from './assistantHost';
 import { jsonPlacedStore } from './assistantRunner';
 import { agentRunner, fakeRunner } from './agentRunner';
+import { localRunners } from './localRunners';
 import type { LocalSources } from './production';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
@@ -1459,6 +1460,7 @@ function registerShellIpc(): void {
       },
       read: async (folder, file) => (await projectDocs.read(folder, file))?.text ?? null,
       manuscript: async (folder) => projectDocs.manuscript(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []),
+      markdown: async (folder) => projectDocs.markdown(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []),
       save: async (folder, file, text) => void (await projectDocs.save(folder, file, text, false)),
       placeNotes: (folder, skill, notes) => projectDocs.placeNotes(folder, skill, notes),
       withdrawNotes: (folder, ids) => projectDocs.withdrawNotes(folder, ids)
@@ -1471,6 +1473,7 @@ function registerShellIpc(): void {
       s.assistant = sanitizeAssistant(a);
     }),
     apiKey: { get: () => assistantKey.get('anthropic-api-key'), put: (k) => assistantKey.put('anthropic-api-key', k), delete: () => assistantKey.delete('anthropic-api-key') },
+    localRunners: localRunners({ folders: async (projectId) => { const tree = await studio.tree(); const p = getProject(tree, projectId); return [writeLinkOf(tree, p?.id), writeLinkOf(tree, p?.parentId)].filter((x): x is string => !!x); }, markdown: async (folder) => projectDocs.markdown(folder, (await manuscriptSource.projects().catch(() => [])).find((p) => p.folder === folder)?.manuscripts ?? []) }),
     makeRunner: (apiKey, model) => agentRunner({ apiKey, ...(model ? { model } : {}), clientApp: `cadrel/${app.getVersion()}` }),
     fakeRunner: TEST && process.env.CADREL_FAKE_ASSISTANT === '1' ? fakeRunner : null,
     server: () => {
