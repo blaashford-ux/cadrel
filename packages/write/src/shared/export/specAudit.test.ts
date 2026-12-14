@@ -56,11 +56,12 @@ describe('T0 spec audit: print design (spec 4)', () => {
     expect(html).toMatch(/@page :left \{ margin: 0\.75in 0\.625in 0\.75in 0\.5in/);
   });
 
-  it('4.1 DIFFERENT: the base defaults are 11 pt, no first-line indent, no hyphenation (the spec: 10.5-11 pt, 0.22 in indent, hyphenation on)', () => {
+  it('4.1 PARTIAL (T1): hyphenation is now on by default; the base is still 11 pt with no first-line indent (the spec: 10.5-11 pt, 0.22 in indent)', () => {
     const d = defaultExportSettings().pdf;
     expect(d.fontSize).toBe(11);
     expect(d.paragraphStyle).toBe('blockNoGap');
-    expect(d.hyphenate).toBe(false);
+    expect(d.hyphenate).toBe(true);
+    expect(d.wordSpacing).toBe(-0.03);
     // the fiction profile sets an indent (formatProfiles.ts); no profile or design set turns hyphenation on
   });
 
@@ -78,9 +79,9 @@ describe('T0 spec audit: print design (spec 4)', () => {
     expect(smartenString('"Bonjour," dit-il.')).toBe('“Bonjour,” dit-il.');
   });
 
-  it('7.5 PARTIAL: print problems are widow, orphan, stacked hyphens, near-empty last page, overflow, footnote overflow, low-resolution picture', () => {
-    expect([...PROBLEM_KINDS]).toEqual(['widow', 'orphan', 'stackedHyphens', 'nearEmptyLastPage', 'overflow', 'footnoteOverflow', 'lowResolution']);
-    // not found: short last line, heading or drop cap stranded at a foot, missing glyph, font substitution, unexpected blank page
+  it('7.5 BUILT (T1): print problems add short last line, stranded heading, short drop cap, blank page and missing glyph', () => {
+    expect([...PROBLEM_KINDS]).toEqual(['widow', 'orphan', 'stackedHyphens', 'nearEmptyLastPage', 'overflow', 'footnoteOverflow', 'lowResolution', 'shortLastLine', 'strandedHeading', 'dropCapShort', 'blankPage', 'missingGlyph']);
+    // not found: font substitution
   });
 });
 

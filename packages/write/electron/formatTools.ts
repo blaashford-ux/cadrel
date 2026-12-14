@@ -32,7 +32,7 @@ import { sidecarPathFor } from '../src/shared/export/sidecar';
 import { sanitizeFileName } from '../src/shared/export/outputs';
 import { safeUrl } from '../src/shared/export/matter';
 import { hardcoverTrims, PAPERBACK_TRIMS, TRIM_SIZES } from '../src/shared/export/trim';
-import { STORE_KEYS, type StoreKey } from '../src/shared/export/model';
+import { RUNNING_HEADS, STORE_KEYS, type StoreKey } from '../src/shared/export/model';
 import { nodeFs } from './nodeFs';
 import type { BookBuild } from '../src/shared/export/assemble';
 
@@ -77,6 +77,12 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   smart_quotes: { path: 'export.smartQuotes', kind: 'choice', choices: ['auto', 'always', 'never'], note: 'Typographic quotes' },
   drop_caps: { path: 'export.epub.dropCaps', kind: 'bool', note: 'A drop cap on each chapter’s first paragraph (ebook)' },
   hyphenate: { path: 'export.pdf.hyphenate', kind: 'bool', note: 'Hyphenate long words in the print PDF (the book’s language needs hyphenation patterns)' },
+  word_spacing: { path: 'export.pdf.wordSpacing', kind: 'number', note: 'Print space between words, in em added to each space (-0.1 to 0.1; -0.03 is the default, 0 is normal; small negative values even out justified lines)' },
+  balance_last_lines: { path: 'export.pdf.balanceLastLines', kind: 'bool', note: 'Print: avoid a last line of one short word' },
+  running_head: { path: 'export.pdf.runningHead', kind: 'choice', choices: RUNNING_HEADS, note: 'The print running head: none, author, title, authorTitle (author on left pages, title on right), chapter, authorChapter, titleChapter' },
+  front_numbers: { path: 'export.pdf.frontNumbers', kind: 'choice', choices: ['none', 'roman'], note: 'Print page numbers in the front matter: none, or Roman numerals on the Contents page' },
+  start_page: { path: 'export.pdf.startPage', kind: 'number', note: 'The print page number of the first chapter’s first page (1 to 999; usually 1)' },
+  opener_folios: { path: 'export.pdf.openerFolios', kind: 'bool', note: 'Print a page number on a chapter’s first page' },
   widow_lines: { path: 'export.pdf.widows', kind: 'number', note: 'The fewest lines of a paragraph left at the top of a print page (1 to 4)' },
   orphan_lines: { path: 'export.pdf.orphans', kind: 'number', note: 'The fewest lines of a paragraph left at the foot of a print page (1 to 4)' },
   print_font_size: { path: 'export.pdf.fontSize', kind: 'number', note: 'The print type size in points (8 to 28; a large print edition starts at 16)' },

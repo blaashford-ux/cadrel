@@ -29,7 +29,7 @@ Dexterity: 8
 `;
 
 describe('format review', () => {
-  const problem = (kind: PrintProblem['kind'], quote: string): PrintProblem => ({ page: 12, kind, chapter: 'Chapter 1', snippet: quote, message: 'Widow: a single line of a paragraph alone at the top of a page', fixes: fixFor(kind, { chapter: 'Chapter 1', quote, before: '', hash: 'h' }) });
+  const problem = (kind: PrintProblem['kind'], quote: string): PrintProblem => ({ page: 12, kind, severity: 'suggestion', chapter: 'Chapter 1', snippet: quote, message: 'Widow: a single line of a paragraph alone at the top of a page', fixes: fixFor(kind, { chapter: 'Chapter 1', quote, before: '', hash: 'h' }) });
 
   it('leaves a note on the paragraph of a widow, naming the page and the fixes', () => {
     const r = reviewFormat({ file: 'Book.md', markdown: prose, problems: [problem('widow', 'The tower rose over the plain, grey against grey')], details: defaultBookDetails(), editions: [], editionName: 'Paperback (KDP)' });

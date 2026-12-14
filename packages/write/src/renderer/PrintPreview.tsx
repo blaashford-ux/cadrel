@@ -104,6 +104,7 @@ export function PrintPreview({ file, details, editions, edit, edition, onEdition
                   <button type="button" className="link" onClick={() => setSpread(spreadOf(p.page))}>
                     Page {p.page}
                   </button>{' '}
+                  <span className={`problem-sev ${p.severity}`}>{p.severity === 'fix' ? 'Fix' : 'Suggestion'}</span>{' '}
                   <span>{p.message}</span>
                   {p.chapter && <span className="muted small"> · {p.chapter}</span>}
                   {p.snippet && <span className="muted small"> · “{p.snippet}”</span>}

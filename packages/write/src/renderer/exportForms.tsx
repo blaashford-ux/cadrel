@@ -168,13 +168,41 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                             { value: 'none', label: 'None' },
                             { value: 'author', label: 'Author name on every page' },
                             { value: 'title', label: 'Book title on every page' },
-                            { value: 'authorTitle', label: 'Author on left pages, title on right' }
+                            { value: 'authorTitle', label: 'Author on left pages, title on right' },
+                            { value: 'chapter', label: 'Chapter title on every page' },
+                            { value: 'authorChapter', label: 'Author on left pages, chapter title on right' },
+                            { value: 'titleChapter', label: 'Book title on left pages, chapter title on right' }
                           ]}
                           path="export.pdf.runningHead" onChange={(v) => edit((d) => void (d.export.pdf.runningHead = v))}
                         />
                         <div>
                           <Toggle label="Chapters start on a right-hand page" checked={e.pdf.rectoStarts} path="export.pdf.rectoStarts" onChange={(v) => edit((d) => void (d.export.pdf.rectoStarts = v))} />
                           <Toggle label="Page numbers" checked={e.pdf.pageNumbers} path="export.pdf.pageNumbers" onChange={(v) => edit((d) => void (d.export.pdf.pageNumbers = v))} />
+                        </div>
+                      </div>
+                      <div className="row3">
+                        <Select
+                          label="Page numbers in the front matter"
+                          value={e.pdf.frontNumbers}
+                          options={[{ value: 'none', label: 'None' }, { value: 'roman', label: 'Roman numerals on the Contents page' }]}
+                          path="export.pdf.frontNumbers" onChange={(v) => edit((d) => void (d.export.pdf.frontNumbers = v === 'roman' ? 'roman' : 'none'))}
+                          hint="Counted from the first page of the book (the Contents on page 5 is numbered v)."
+                        />
+                        <NumberField label="First chapter’s page number" min={1} max={999} step={1} value={e.pdf.startPage} path="export.pdf.startPage" onChange={(v) => edit((d) => void (d.export.pdf.startPage = Math.max(1, Math.round(v))))} hint="Usually 1." />
+                        <div>
+                          <Toggle label="Page number on a chapter’s first page" checked={e.pdf.openerFolios} path="export.pdf.openerFolios" onChange={(v) => edit((d) => void (d.export.pdf.openerFolios = v))} />
+                        </div>
+                      </div>
+                      <div className="row2">
+                        <Select
+                          label="Space between words"
+                          value={e.pdf.wordSpacing === 0 ? 'normal' : e.pdf.wordSpacing <= -0.045 ? 'tight' : e.pdf.wordSpacing < 0 ? 'slight' : 'loose'}
+                          options={[{ value: 'normal', label: 'Normal' }, { value: 'slight', label: 'Slightly tighter (even lines)' }, { value: 'tight', label: 'Tighter (evener lines, closer words)' }, { value: 'loose', label: 'Wider' }]}
+                          path="export.pdf.wordSpacing" onChange={(v) => edit((d) => void (d.export.pdf.wordSpacing = v === 'normal' ? 0 : v === 'slight' ? -0.03 : v === 'tight' ? -0.05 : 0.03))}
+                          hint="Justified lines look more even with slightly tighter spaces. Pairs well with hyphenation."
+                        />
+                        <div>
+                          <Toggle label="Avoid a one-word last line" checked={e.pdf.balanceLastLines} path="export.pdf.balanceLastLines" onChange={(v) => edit((d) => void (d.export.pdf.balanceLastLines = v))} hint="Lets the layout rebalance the last lines of a paragraph. Can loosen a line or two." />
                         </div>
                       </div>
                       <div className="row3">

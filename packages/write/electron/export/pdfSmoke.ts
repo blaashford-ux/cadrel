@@ -50,7 +50,7 @@ app.whenReady().then(async () => {
     const log: string[] = [];
     const r = await buildPrintPdf(
       assembled.build,
-      { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') },
+      { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), appVersion: '9.9.9', fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') },
       (p) => {
         maxPass = Math.max(maxPass, p.pass ?? 0);
         if (p.stage !== 'laying-out') log.push(`${Date.now() - started}ms ${p.stage} pass ${p.pass ?? '-'}`);

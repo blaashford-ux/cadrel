@@ -17,6 +17,7 @@ const editions: Edition[] = EDITION_TEMPLATES.filter((t) => t.id === 'pb-6x9').m
 const problem: PrintProblem = {
   page: 12,
   kind: 'widow',
+  severity: 'suggestion',
   chapter: 'One',
   snippet: 'It was a dark',
   message: 'Widow: a single line of a paragraph alone at the top of a page',

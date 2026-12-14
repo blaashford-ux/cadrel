@@ -84,7 +84,11 @@ body.ws3 p { word-spacing: -0.03em; } body.ws5 p { word-spacing: -0.05em; }
 
     // the corpus: synthetic fiction-like paragraphs, 3 to 8 sentences each
     const r = rng(2031);
-    const plain = Array.from({ length: 150 }, () => paragraph(r, 3 + Math.floor(r() * 6)));
+    // CADREL_BENCH_TEXT=/path/to/chapter.md reads real paragraphs instead (plain text or Markdown; blank-line separated; headings and fences skipped)
+    const real = process.env.CADREL_BENCH_TEXT
+      ? (await import('node:fs')).readFileSync(process.env.CADREL_BENCH_TEXT, 'utf8').split(/\n\s*\n/).map((x) => x.replace(/\s+/g, ' ').replace(/[*_]/g, '').trim()).filter((x) => x.length > 80 && !/^(#|:::|```|>|-|\d+\.)/.test(x))
+      : null;
+    const plain = real && real.length ? real : Array.from({ length: 150 }, () => paragraph(r, 3 + Math.floor(r() * 6)));
     const hyphenated = plain.map((p) => hyphenateHtml(p, 'en-us'));
 
     const configs: Config[] = [

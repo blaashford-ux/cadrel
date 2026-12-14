@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { BookBuild } from '../../src/shared/export/assemble';
 import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
+import { fontCoverage, type Ranges } from '../../src/shared/export/fontCoverage';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
 import type { PrintLayout } from '../../src/shared/export/printHtml';
 import { estimatePages, HARDCOVER_TRIM_KEYS, pageLimits, trimByKey } from '../../src/shared/export/trim';
@@ -21,6 +22,8 @@ export interface PdfResources {
   pagedJsPath: string;
   /** The Studio font library's families, when there is one: set for the printing process before the fonts are read. */
   libraryFonts?: () => Promise<BundledFont[]>;
+  /** The app's version, written into the PDF's producer. */
+  appVersion?: string;
 }
 
 export interface PdfProgress {
@@ -58,6 +61,18 @@ export async function loadFontCss(fontsDir: string, family: string): Promise<str
 }
 
 /** The book's face rules, after the Studio font library is made known to this process. */
+/** The characters the book's body font can draw, read from its file (null for an installed font, whose file is not read). */
+export async function bodyFontCoverage(resources: PdfResources, family: string): Promise<Ranges | null> {
+  const b = bundledFont(family);
+  const f = b ? fontFiles(b).find((x) => x.style === 'normal') ?? fontFiles(b)[0] : undefined;
+  if (!b || !f) return null;
+  try {
+    return fontCoverage(new Uint8Array(await fs.readFile(path.join(b.library?.dir ?? path.join(resources.fontsDir, b.slug), f.file))));
+  } catch {
+    return null;
+  }
+}
+
 async function loadBookFontCssFor(resources: PdfResources, book: BookBuild): Promise<string> {
   if (resources.libraryFonts) setLibraryFonts(await resources.libraryFonts().catch(() => []));
   return loadBookFontCss(resources.fontsDir, book.settings.pdf, designFontFamilies(book.settings.design));
@@ -81,7 +96,7 @@ export async function buildPrintPdf(
   const s2 = book.settings;
   const trim = trimByKey(s.trim);
   onProgress({ stage: 'preparing' });
-  const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
+  const [fontCss, paged, coverage] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8'), bodyFontCoverage(resources, book.settings.pdf.font)]);
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
 
   const estimate = estimatePages({
@@ -103,7 +118,7 @@ export async function buildPrintPdf(
     render: async (gutter) => {
       pass++;
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
-      const r = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), onProgress: (p) => onProgress({ stage: 'laying-out', page: p.pages, pass }) });
+      const r = await buildChunkedPdf(book, layout, { fontCss, scripts, coverage, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), onProgress: (p) => onProgress({ stage: 'laying-out', page: p.pages, pass }) });
       onProgress({ stage: 'printing', pass });
       return { output: r, pages: r.pages };
     }
@@ -147,7 +162,7 @@ export async function buildPrintPreview(
   onImage?: (page: number, png: Uint8Array) => void
 ): Promise<PreviewResult> {
   const s = book.settings.pdf;
-  const [fontCss, paged] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8')]);
+  const [fontCss, paged, coverage] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8'), bodyFontCoverage(resources, book.settings.pdf.font)]);
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
   const trim = trimByKey(s.trim);
   const estimate = estimatePages({ words: book.totalWords, chapters: book.chapters.length, trim, fontSize: s.fontSize, outerMargin: s.outerMargin, topMargin: s.topMargin, bottomMargin: s.bottomMargin, frontPages: book.front.length * 2 + 2 });
@@ -162,7 +177,7 @@ export async function buildPrintPreview(
       got = new Map();
       const mine = got;
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
-      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(signal ? { signal } : {}), capture: { pages, onImage: (n, png) => { mine.set(n, png); onImage?.(n, png); } } });
+      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), capture: { pages, onImage: (n, png) => { mine.set(n, png); onImage?.(n, png); } } });
       return { output: out, pages: out.pages };
     }
   });

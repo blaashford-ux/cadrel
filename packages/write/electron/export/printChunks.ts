@@ -1,13 +1,16 @@
+import { createHash } from 'node:crypto';
 import { BrowserWindow, nativeImage } from 'electron';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PDFDocument } from 'pdf-lib';
+import { applyPrintFacts, newPrintDocument } from './pdfFacts';
 import type { BookBuild } from '../../src/shared/export/assemble';
-import { buildChunkHtml, postLayoutConfig, printSections, type PrintLayout, type PrintSection } from '../../src/shared/export/printHtml';
+import { buildChunkHtml, headsFor, numberingOf, printSections, type PrintLayout, type PrintSection } from '../../src/shared/export/printHtml';
 import { problemsFor, type PrintProblem, type RawProblem } from '../../src/shared/export/printProblems';
 import { labelsFor, placeChunks, placeNext, type ChunkCount, type PlacedChunk, type Placement } from '../../src/shared/export/printPlan';
 import { trimByKey } from '../../src/shared/export/trim';
+import { NO_GLYPH_RANGES, type Ranges } from '../../src/shared/export/fontCoverage';
 
 /**
  * The chunked print layout (FORMAT-PLAN.md, F4). Every section that opens a page (a chapter, the Contents, a title page…) is laid out by
@@ -28,6 +31,10 @@ export interface ChunkEnv {
   scripts: string;
   signal?: AbortSignal;
   onProgress?: (p: ChunkProgress) => void;
+  /** The app's version, written into the PDF's producer. */
+  appVersion?: string;
+  /** The characters the book's body font can draw; a character outside it is reported. Null when the font's file can't be read (an installed font). */
+  coverage?: Ranges | null;
   /** Windows laid out at once (default: by the number of processors, 2 to 4). */
   concurrency?: number;
   /** Preview mode: instead of printing, take pictures of these pages (1-based, of the whole book) and call `onImage` for each as soon as it is ready. */
@@ -55,7 +62,10 @@ async function layoutChunk(book: BookBuild, layout: PrintLayout, env: ChunkEnv, 
     await win.webContents.executeJavaScript('document.fonts.ready.then(() => true)');
     // a black-and-white interior has greyscale pictures: converted before layout, so the layout and the print agree
     if (book.settings.pdf.colour === 'bw' && section.html.includes('<img')) await win.webContents.executeJavaScript('window.__cadrelWriteGrey()');
-    const total: number = await win.webContents.executeJavaScript('window.PagedPolyfill.preview().then(() => window.__cadrelWriteCount())');
+    // Paged.js stamps footnote anchors with ids made from the clock and Math.random; seeding both from the section's id keeps one book's PDF the same bytes each time
+    const seed = createHash('sha1').update(section.id).digest().readUInt32LE(0);
+    await win.webContents.executeJavaScript(`window.__cadrelSeedPaged(${seed})`);
+    const total: number = await win.webContents.executeJavaScript('window.PagedPolyfill.preview().then(() => { window.__cadrelUnseedPaged(); return window.__cadrelWriteCount(); })');
     return { win, dir, pages: total - (verso ? 1 : 0) };
   } catch (e) {
     await dispose({ win, dir, pages: 0 });
@@ -155,7 +165,8 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
   const n = sections.length;
   const limit = env.concurrency ?? concurrencyDefault();
   const firstBody = book.chapters[0]?.id ?? '';
-  const heads = postLayoutConfig(book).heads;
+  const heads = headsFor(book);
+  const numbering = numberingOf(book);
   const trim = trimByKey(layout.trimKey);
   const laid: (Laid | null)[] = new Array(n).fill(null);
   const pageCount: number[] = new Array(n).fill(0);
@@ -253,7 +264,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     }
     if (env.capture) return { pdf: new Uint8Array(0), pages: all.total, placement: all, problems: sortProblems(problems) };
     // every chunk's labels were worked out as it was printed, from the pages before it, which is what `all` holds too
-    const merged = await PDFDocument.create();
+    const merged = await newPrintDocument();
     const bl = layout.bleed ?? 0;
     const blankSize: [number, number] = [(trim.width + bl) * 72, (trim.height + 2 * bl) * 72];
     for (let i = 0; i < n; i++) {
@@ -263,17 +274,18 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const take = doc.getPageIndices().slice(p.verso ? 1 : 0, (p.verso ? 1 : 0) + p.pages);
       for (const page of await merged.copyPages(doc, take)) merged.addPage(page);
     }
+    applyPrintFacts(merged, { trimWidth: trim.width, trimHeight: trim.height, bleed: bl, title: book.meta.title, author: book.meta.author, language: book.meta.language, producer: `Cadrel Write${env.appVersion ? ` ${env.appVersion}` : ''}`, ...(book.meta.subtitle ? { subject: book.meta.subtitle } : {}) });
     return { pdf: await merged.save({ useObjectStreams: true }), pages: all.total, placement: all, problems: sortProblems(problems) };
 
     /** Writes the chunk's folios, heads and Contents numbers, and prints it. `all` is the whole placement (Contents only); otherwise the prefix is enough. */
     async function printChunk(l: Laid, p: PlacedChunk, lead: number, whole: Placement | null): Promise<Uint8Array> {
       // folios need only the pages before the chunk and where the first chapter falls
       const prefix: Placement = whole ?? prefixPlacement(p);
-      const lab = labelsFor(p, prefix, heads);
+      const lab = labelsFor(p, prefix, heads, numbering);
       const idx = sections.findIndex((x) => x.id === p.id);
       if ((p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx)) {
         seenProblems.add(idx);
-        const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${JSON.stringify({ lead, last: p.kind === 'body', minLines: 2 })}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
+        const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${JSON.stringify({ lead, last: p.kind === 'body', minLines: 2, dropLines: book.settings.pdf.dropCaps ? book.settings.design.firstParagraph.dropLines : 0, ...(env.coverage ? { coverage: env.coverage, noGlyph: NO_GLYPH_RANGES } : {}) })}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
         if (!Array.isArray(raw)) throw new Error(`looking over ${p.id}: ${(raw as { error?: string }).error ?? 'no answer'}`);
         problems.push(...problemsFor(raw, p.start, sections[idx].chapterId, book));
       }

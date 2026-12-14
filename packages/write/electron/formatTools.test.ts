@@ -54,6 +54,14 @@ describe('format_set, format_apply, format_undo', () => {
     await tools.undo('The Lost King', r.undo);
   });
 
+  it('sets the T1 composition fields and refuses bad values', async () => {
+    const r = await tools.set('The Lost King', { word_spacing: -0.05, balance_last_lines: true, running_head: 'titleChapter', front_numbers: 'roman', start_page: 3, opener_folios: false });
+    expect(r.changed).toEqual(['word_spacing = -0.05', 'balance_last_lines = true', 'running_head = titleChapter', 'front_numbers = roman', 'start_page = 3', 'opener_folios = false']);
+    await expect(tools.set('The Lost King', { running_head: 'sideways' })).rejects.toThrow(/titleChapter/);
+    await expect(tools.set('The Lost King', { front_numbers: 'greek' })).rejects.toThrow(/roman/);
+    await tools.undo('The Lost King', r.undo);
+  });
+
   it('refuses unknown fields with the valid ones, and sets named fields with an undo', async () => {
     await expect(tools.set('The Lost King', { colour: 'red' })).rejects.toThrow(/no setting “colour”.*scene_break/);
     const r = await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer', scene_break: '***' });

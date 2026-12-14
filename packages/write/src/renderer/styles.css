@@ -971,5 +971,7 @@ button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var
 .problem-list li { padding: 6px 0; border-bottom: 1px solid var(--border, #ddd); }
 .problem-list li.stale { opacity: .8; }
 .problem-fixes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.problem-sev { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 3px; background: var(--bg-2, #eee); color: var(--muted, #666); }
+.problem-sev.fix { background: #fbe3e0; color: #9b2c1f; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6df4); cursor: pointer; text-decoration: underline; }
 .format-preview-wrap > .format-preview { flex: 1; min-height: 0; } .print-preview { overflow: auto; }

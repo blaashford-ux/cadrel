@@ -82,6 +82,8 @@ async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), fi
   details.subtitle = 'A Tale';
   details.dedication = { enabled: true, text: 'For everyone.' };
   details.back.about = { enabled: true, heading: '', text: 'Bio here.' };
+  // new books hyphenate (T1); these checks read words back from the PDF, so they start unhyphenated and a test turns it on when it wants it
+  details.export.pdf.hyphenate = false;
   edit(details);
   writeFileSync(path.join(dir, 'book.md'), md);
   writeFileSync(path.join(dir, 'details.json'), JSON.stringify(details));
@@ -533,7 +535,7 @@ describe.skipIf(!haveEnv)('print settings, problems and tweaks in the real print
   const longWords = 'extraordinarily unquestionably administration communication responsibility understanding magnificent unfortunately circumstances investigation consequently approximately misunderstanding professional international'.split(' ');
   const longMd = Array.from({ length: 6 }, (_, c) => `# Chapter ${c + 1}: Long\n\n` + Array.from({ length: 20 }, (_, p) => Array.from({ length: 70 }, (_, w) => longWords[(c * 7 + p * 3 + w * 5 + (w % 3)) % longWords.length]).join(' ') + '.\n').join('\n')).join('\n');
 
-  it('hyphenation breaks long words at line ends (and is off by default)', async () => {
+  it('hyphenation breaks long words at line ends (and not when it is off)', async () => {
     const md = longMd;
     const off = await render(() => undefined, md);
     const on = await render((d) => { d.export.pdf.hyphenate = true; }, md);

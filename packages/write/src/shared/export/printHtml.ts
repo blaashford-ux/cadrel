@@ -3,6 +3,7 @@ import { fontStack, headingFamily } from './fonts';
 import { designCss } from './design';
 import { blocksHtml, chapterLeadHtml, endnotesHtml, esc, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { hyphenateHtml } from './hyphenate';
+import type { HeadsFor, Numbering } from './printPlan';
 import { resolveTweaks } from './printTweaks';
 import { imageDataUrl } from './images';
 import type { ParagraphStyle } from './model';
@@ -68,6 +69,8 @@ export function pageCss(book: BookBuild, layout: PrintLayout): string {
 @page { @footnote { float: bottom; margin: 0.4em 0 0; padding-top: 0.3em; border-top: 0.5pt solid #000; font-size: 0.8em; } }`;
 }
 
+const fmtEm = (v: number) => (v === 0 ? 'normal' : `${Number(v.toFixed(3))}em`);
+
 export function printCss(book: BookBuild, layout: PrintLayout): string {
   const s = book.settings.pdf;
   const breakBefore = s.rectoStarts ? 'right' : 'page';
@@ -82,7 +85,7 @@ export function printCss(book: BookBuild, layout: PrintLayout): string {
 
 html { font-family: ${stack}; font-size: ${s.fontSize}pt; }
 body { margin: 0; font-family: ${stack}; font-size: ${s.fontSize}pt; line-height: ${s.lineHeight}; color: #000; hyphens: ${s.hyphenate ? 'manual' : 'none'}; -webkit-hyphens: ${s.hyphenate ? 'manual' : 'none'}; }
-p { text-align: ${s.bodyAlign === 'left' ? 'left' : 'justify'}; orphans: ${s.orphans}; widows: ${s.widows}; }
+p { ${s.balanceLastLines ? 'text-wrap: pretty; ' : ''}word-spacing: ${fmtEm(s.wordSpacing)}; text-align: ${s.bodyAlign === 'left' ? 'left' : 'justify'}; orphans: ${s.orphans}; widows: ${s.widows}; }
 p.tw-tighten { letter-spacing: -0.012em; word-spacing: -0.06em; }
 p.tw-loosen { letter-spacing: 0.012em; word-spacing: 0.06em; }
 p.tw-keepNext { break-after: avoid; }
@@ -287,15 +290,32 @@ export function printBody(book: BookBuild): string {
   return printSections(book).map((s) => s.html).join('\n');
 }
 
+/** The running heads of each chunk: the author, the book's title or the chapter's title on each side, by the setting. Null when the book has none. */
+export function headsFor(book: BookBuild): HeadsFor | null {
+  const rh = book.settings.pdf.runningHead;
+  if (rh === 'none') return null;
+  const m = book.meta;
+  const chapterOf = (id: string): string => book.chapters.find((c) => c.id === id)?.title ?? book.back.find((p) => `back-${p.id}` === id)?.heading ?? m.title;
+  return (id) => {
+    const ch = chapterOf(id);
+    switch (rh) {
+      case 'author': return { recto: m.author, verso: m.author };
+      case 'title': return { recto: m.title, verso: m.title };
+      case 'authorTitle': return { recto: m.title, verso: m.author };
+      case 'chapter': return { recto: ch, verso: ch };
+      case 'authorChapter': return { recto: ch, verso: m.author };
+      case 'titleChapter': return { recto: ch, verso: m.title };
+    }
+  };
+}
+
+/** The page-number settings of a book. */
+export const numberingOf = (book: BookBuild): Numbering => ({ startPage: book.settings.pdf.startPage, frontNumbers: book.settings.pdf.frontNumbers, openerFolios: book.settings.pdf.openerFolios });
+
 /** Arguments for window.__cadrelWritePostLayout: running-head text per side, and the sections that open a page group. */
 export function postLayoutConfig(book: BookBuild): { heads: { recto: string; verso: string } | null; openers: string[] } {
-  const rh = book.settings.pdf.runningHead;
-  const m = book.meta;
-  const heads =
-    rh === 'author' ? { recto: m.author, verso: m.author }
-    : rh === 'title' ? { recto: m.title, verso: m.title }
-    : rh === 'authorTitle' ? { recto: m.title, verso: m.author }
-    : null;
+  const f = headsFor(book);
+  const heads = f ? f(book.chapters[0]?.id ?? '') : null;
   return { heads, openers: [...book.chapters.map((c) => c.id), ...book.back.map((p) => `back-${p.id}`)] };
 }
 
@@ -380,6 +400,20 @@ window.__cadrelWriteApplyChunk = function (cfg) {
   });
   return pages.length;
 };
+// Paged.js makes footnote ids from the clock and Math.random. Seeded for the layout pass, those ids (and so the PDF's bytes) repeat from run to run.
+window.__cadrelSeedPaged = function (seed) {
+  var keep = window.__cadrelClock || (window.__cadrelClock = { r: Math.random, g: Date.prototype.getTime, n: performance.now.bind(performance) });
+  var a = seed >>> 0;
+  Math.random = function () { a = (a + 0x6d2b79f5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  Date.prototype.getTime = function () { return 0; };
+  performance.now = function () { return 0; };
+  return keep && true;
+};
+window.__cadrelUnseedPaged = function () {
+  var k = window.__cadrelClock;
+  if (!k) return;
+  Math.random = k.r; Date.prototype.getTime = k.g; performance.now = k.n;
+};
 // Looks over each page of the chunk for what a person would fix by hand. \`cfg.lead\` pages are padding; \`cfg.last\` says the last page is a chapter's end.
 window.__cadrelWriteProblems = function (cfg) {
   var out = [];
@@ -406,6 +440,18 @@ window.__cadrelWriteProblems = function (cfg) {
       var lines = Math.round(r.height / lh);
       if (p.hasAttribute('data-split-from') && lines < minLines) out.push({ page: i, kind: 'widow', para: paraOf(p), snippet: snip(p) });
       if (p.hasAttribute('data-split-to') && lines < minLines) out.push({ page: i, kind: 'orphan', para: paraOf(p), snippet: snip(p) });
+      // a very short last line: a paragraph of three or more whole lines whose last line is shorter than its indent (or two and a half ems)
+      if (lines >= 3 && !p.hasAttribute('data-split-from') && !p.hasAttribute('data-split-to') && cs.textAlign !== 'center' && cs.textAlign !== 'right') {
+        var rg0 = document.createRange(); rg0.selectNodeContents(p);
+        var rs = Array.prototype.slice.call(rg0.getClientRects()).filter(function (x) { return x.width > 0.5 && x.height > 0; });
+        if (rs.length) {
+          var bot = Math.max.apply(null, rs.map(function (x) { return x.bottom; }));
+          var lastW = rs.filter(function (x) { return x.bottom > bot - lh * 0.5; }).reduce(function (a, x) { return a + x.width; }, 0);
+          var fs0 = parseFloat(cs.fontSize) || 14;
+          if (lastW < Math.max(parseFloat(cs.textIndent) || 0, fs0 * 2.5)) out.push({ page: i, kind: 'shortLastLine', para: paraOf(p), snippet: snip(p) });
+        }
+      }
+      if (cfg.dropLines && p.classList.contains('opener') && !p.closest('.nodrop') && !p.hasAttribute('data-split-to') && lines < cfg.dropLines) out.push({ page: i, kind: 'dropCapShort', para: paraOf(p), snippet: snip(p) });
       if ((p.textContent || '').indexOf('\u00AD') < 0) return;
       // a soft hyphen that has been used to break a line has a width; three such lines in a row stack
       var tops = [];
@@ -428,6 +474,41 @@ window.__cadrelWriteProblems = function (cfg) {
       }
       if (worst >= 3) out.push({ page: i, kind: 'stackedHyphens', para: paraOf(p), snippet: snip(p) });
     });
+    content.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach(function (h) {
+      if (h.closest('.pagedjs_footnote_area')) return;
+      var hr = h.getBoundingClientRect();
+      if (!hr.height || !(h.textContent || '').trim()) return;
+      var after = false;
+      content.querySelectorAll('p, figure, table, aside, li, blockquote, pre').forEach(function (el) {
+        if (el.closest('.pagedjs_footnote_area')) return;
+        var er = el.getBoundingClientRect();
+        if (er.height > 0 && er.top >= hr.bottom - 1) after = true;
+      });
+      var line = (parseFloat(getComputedStyle(h).fontSize) || 14) * 1.25;
+      if (!after && hr.bottom > cr.bottom - line * 2.5) out.push({ page: i, kind: 'strandedHeading', para: -1, snippet: snip(h) });
+    });
+    if (used === 0 && !content.querySelector('img, svg, figure, table, h1, h2, h3, aside')) out.push({ page: i, kind: 'blankPage', para: -1, snippet: '' });
+    if (cfg.coverage) {
+      var seen = {};
+      var tw = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
+      var tn;
+      while ((tn = tw.nextNode())) {
+        if (tn.parentNode && tn.parentNode.closest && tn.parentNode.closest('.pagedjs_footnote_area')) { /* notes are looked at too */ }
+        var txt = tn.nodeValue;
+        for (var ci = 0; ci < txt.length; ci++) {
+          var cp = txt.codePointAt(ci);
+          if (cp > 0xffff) ci++;
+          if (cp < 0x80 || seen[cp]) continue;
+          if (cfg.noGlyph.some(function (r) { return cp >= r[0] && cp <= r[1]; })) continue;
+          var lo = 0, hi = cfg.coverage.length - 1, hit = false;
+          while (lo <= hi) { var mid = (lo + hi) >> 1; var rg1 = cfg.coverage[mid]; if (cp < rg1[0]) hi = mid - 1; else if (cp > rg1[1]) lo = mid + 1; else { hit = true; break; } }
+          if (hit) continue;
+          seen[cp] = true;
+          var host = tn.parentNode && tn.parentNode.closest ? tn.parentNode.closest('p[data-p]') : null;
+          out.push({ page: i, kind: 'missingGlyph', para: host ? paraOf(host) : -1, snippet: String.fromCodePoint(cp) + ' (U+' + cp.toString(16).toUpperCase().padStart(4, '0') + ') in “' + (tn.nodeValue || '').trim().slice(0, 40) + '”' });
+        }
+      }
+    }
     content.querySelectorAll('figure.img img, p.bookcover img').forEach(function (img) {
       var w = img.getBoundingClientRect().width;
       if (!w || !img.naturalWidth) return;

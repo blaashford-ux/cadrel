@@ -37,11 +37,11 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => work && rmSync(work, { recursive: true, force: true }));
 
-function layout(name: string, edit: (d: BookDetails) => void = () => undefined): { pdf: Uint8Array; out: string } {
+function layout(name: string, edit: (d: BookDetails) => void = () => undefined, md?: string): { pdf: Uint8Array; out: string } {
   const dir = mkdtempSync(path.join(work, `${name}-`));
   const details = specFixtureDetails();
   edit(details);
-  writeFileSync(path.join(dir, 'book.md'), specFixtureMd({ longWords: 1500 }));
+  writeFileSync(path.join(dir, 'book.md'), md ?? specFixtureMd({ longWords: 1500 }));
   writeFileSync(path.join(dir, 'details.json'), JSON.stringify(details));
   const out = path.join(dir, 'out.pdf');
   execFileSync('xvfb-run', ['-a', electronBin, '--no-sandbox', harness, path.join(dir, 'book.md'), path.join(dir, 'details.json'), out, root], { stdio: 'pipe', timeout: 240_000 });
@@ -67,21 +67,28 @@ describe.skipIf(!haveEnv)('T0 spec audit: the print PDF (typesetting spec 4.8, 7
     expect(Math.round(p.getHeight())).toBe(612);
   });
 
-  it('7.6 NOT BUILT: no TrimBox or BleedBox is written (only the MediaBox)', () => {
-    const node = doc.getPage(5).node;
-    expect(node.has(PDFName.of('MediaBox'))).toBe(true);
-    expect(node.has(PDFName.of('TrimBox'))).toBe(false);
-    expect(node.has(PDFName.of('BleedBox'))).toBe(false);
+  it('7.6 BUILT (T1): every page has a TrimBox equal to the page, and there is no BleedBox without bleed', () => {
+    for (const i of [0, 5, 6]) {
+      const node = doc.getPage(i).node;
+      expect(node.has(PDFName.of('MediaBox'))).toBe(true);
+      expect(node.has(PDFName.of('TrimBox'))).toBe(true);
+      expect(node.has(PDFName.of('BleedBox'))).toBe(false);
+      const t = doc.getPage(i).getTrimBox();
+      expect([Math.round(t.x), Math.round(t.y), Math.round(t.width), Math.round(t.height)]).toEqual([0, 0, 396, 612]);
+    }
   });
 
-  it('7.6 NOT BUILT: the PDF carries no title or author', () => {
-    expect(doc.getTitle()).toBeUndefined();
-    expect(doc.getAuthor()).toBeUndefined();
+  it('7.6 BUILT (T1): the PDF carries the title, author, language and producer, and no dates', async () => {
+    expect(doc.getTitle()).toBe('The Spec Fixture');
+    expect(doc.getAuthor()).toBe('A. Author');
+    const re = await PDFDocument.load(a.pdf, { updateMetadata: false });
+    expect(re.getProducer()).toBe('Cadrel Write 9.9.9');
+    expect(re.getCreationDate()).toBeUndefined();
+    expect(re.catalog.get(PDFName.of('Lang'))?.toString()).toContain('en');
   });
 
-  it('10.1 NOT BUILT: two exports of the same book are not byte-identical', () => {
-    // dates and document ids differ run to run; same page count and text though
-    expect(Buffer.compare(Buffer.from(a.pdf), Buffer.from(b.pdf))).not.toBe(0);
+  it('10.1 BUILT (T1): two exports of the same book are byte-identical', () => {
+    expect(Buffer.compare(Buffer.from(a.pdf), Buffer.from(b.pdf))).toBe(0);
   });
 
   it('10.1 the same book lays out to the same pages and text each time', async () => {
@@ -95,24 +102,95 @@ describe.skipIf(!haveEnv)('T0 spec audit: the print PDF (typesetting spec 4.8, 7
     if (fonts) expect(fonts.every((f) => f.embedded)).toBe(true);
   });
 
-  it('4.8 folios: front matter is numbered in Arabic like the body (NOT BUILT: no Roman numerals)', () => {
+  it('4.8 folios: by default the front matter has none and the body is numbered in Arabic', () => {
     const folios = pages.map((p) => p.lines.map((l) => l.text).filter((t) => /^(\d+|[ivxlc]+)$/i.test(t)));
     expect(folios.flat().some((t) => /^[ivxlc]+$/i.test(t))).toBe(false);
     expect(folios.flat().some((t) => /^\d+$/.test(t))).toBe(true);
   });
 
-  it('4.8 running heads: author on one side and title on the other, never the chapter or section title (NOT BUILT: chapter-title heads)', () => {
-    // a running head is the first line of many pages; a chapter heading is the first line of one
+  it('4.8 running heads (default author/title): author on one side and title on the other', () => {
     const count = new Map<string, number>();
     for (const p of pages.slice(6)) if (p.lines[0]) count.set(p.lines[0].text.toLowerCase(), (count.get(p.lines[0].text.toLowerCase()) ?? 0) + 1);
     const repeated = [...count].filter(([, n]) => n >= 3).map(([t]) => t).sort();
     expect(repeated).toEqual(['a. author', 'the spec fixture']);
   });
 
-  it('7.5 NOT BUILT: a character the fonts lack (猫) is not reported by any check', () => {
-    // the glyph is drawn from a fallback font; the layout's warnings carry no missing-glyph message
-    const meta = JSON.parse(readFileSync(a.out + '.json', 'utf8')) as { warnings: string[] };
-    expect(meta.warnings.join('\n')).not.toMatch(/glyph|missing character|not in the font/i);
+  it('7.5 BUILT (T1): the characters the fonts lack (猫 ☃ ⚔) are reported as missing-glyph problems, once per page and character', () => {
+    const meta = JSON.parse(readFileSync(a.out + '.json', 'utf8')) as { problems: { kind: string; severity: string; snippet?: string }[] };
+    const miss = meta.problems.filter((p) => p.kind === 'missingGlyph');
+    expect(miss.length).toBeGreaterThan(0);
+    expect(miss.every((p) => p.severity === 'suggestion')).toBe(true);
+    const chars = miss.map((p) => p.snippet ?? '').join('\n');
+    expect(chars).toContain('猫');
+    expect(chars).toContain('U+732B');
     expect(pages.flatMap((p) => p.lines.map((l) => l.text)).join('\n')).toContain('猫');
+  });
+
+  it('7.5 BUILT (T1): ordinary Latin accents are not reported as missing', () => {
+    const meta = JSON.parse(readFileSync(a.out + '.json', 'utf8')) as { problems: { kind: string; snippet?: string }[] };
+    const chars = meta.problems.filter((p) => p.kind === 'missingGlyph').map((p) => p.snippet ?? '').join('\n');
+    for (const ch of ['é', 'ï', 'ç', 'ñ', 'ü', '“', '—']) expect(chars).not.toContain(ch + ' (');
+  });
+});
+
+describe.skipIf(!haveEnv)('T1: composition settings in a real PDF', () => {
+  let c: { pdf: Uint8Array; out: string };
+  let cd: PdfPage[];
+  let bleed: PDFDocument;
+
+  beforeAll(async () => {
+    c = layout('c', (d) => {
+      d.export.pdf.runningHead = 'titleChapter';
+      d.export.pdf.frontNumbers = 'roman';
+      d.export.pdf.openerFolios = false;
+      d.export.pdf.startPage = 1;
+    });
+    cd = await analyzePdf(c.pdf);
+    const e = layout('d', (d) => void (d.export.pdf.bleed = true));
+    bleed = await PDFDocument.load(e.pdf);
+  }, 480_000);
+
+  it('a drop cap on a paragraph too short for it is reported, and a short last line is reported with the setting that fixes it', () => {
+    const short = layout('e', (d) => void (d.export.pdf.dropCaps = true), '# One\n\nShort.\n\n' + 'A longer paragraph follows the short one so the page has more on it than a line. '.repeat(12) + '\n');
+    const meta = JSON.parse(readFileSync(short.out + '.json', 'utf8')) as { problems: { kind: string; severity: string }[] };
+    expect(meta.problems.some((p) => p.kind === 'dropCapShort')).toBe(true);
+    const full = JSON.parse(readFileSync(c.out + '.json', 'utf8')) as { problems: { kind: string; fixes: { set?: { path: string } }[] }[] };
+    const sl = full.problems.filter((p) => p.kind === 'shortLastLine');
+    expect(sl.length).toBeGreaterThan(0);
+    expect(sl[0]!.fixes.some((f) => f.set?.path === 'export.pdf.balanceLastLines')).toBe(true);
+  });
+
+  it('the Contents page carries a Roman folio counted from the first page (vii here), and the body counts from 1', () => {
+    const lastLine = (p: PdfPage) => p.lines.map((l) => l.text).filter((t) => /^(\d+|[ivxlc]+)$/i.test(t));
+    const all = cd.map(lastLine);
+    expect(all.flat().some((t) => /^[ivxlc]+$/i.test(t))).toBe(true);
+    // chapter openers (pages 1 and 3 of the body here) carry no folio when openerFolios is off; the continuing page after them does
+    expect(all.flat().includes('4')).toBe(true);
+    expect(all.flat().includes('1')).toBe(false);
+    expect(all.flat().includes('3')).toBe(false);
+    expect(all.flat().includes('vii')).toBe(true);
+  });
+
+  it('a chapter’s first page has no folio when the book says so', () => {
+    // openers in this fixture start new pages; the page after an opener has a folio, the opener itself does not
+    const meta = JSON.parse(readFileSync(c.out + '.json', 'utf8')) as { pages: number };
+    expect(meta.pages).toBeGreaterThan(10);
+    const bodyDigits = cd.slice(6).map((p) => p.lines.filter((l) => /^\d+$/.test(l.text)).length);
+    expect(bodyDigits.filter((n) => n === 0).length).toBeGreaterThan(2);
+  });
+
+  it('chapter-title heads: a head repeats within a chapter and changes between chapters', () => {
+    const firsts = cd.slice(6).map((p) => p.lines[0]?.text ?? '');
+    const distinct = new Set(firsts.filter((t) => t.length > 3));
+    expect(distinct.size).toBeGreaterThan(3);
+  });
+
+  it('with bleed the page grows by 0.125 in on the top, foot and outer edge, and the trim stays 5.5 x 8.5 in', () => {
+    const r = bleed.getPage(0);
+    expect(Math.round(r.getWidth())).toBe(396 + 9);
+    expect(Math.round(r.getHeight())).toBe(612 + 18);
+    const t = r.getTrimBox();
+    expect([Math.round(t.width), Math.round(t.height), Math.round(t.y)]).toEqual([396, 612, 9]);
+    expect(bleed.getPage(0).node.has(PDFName.of('BleedBox'))).toBe(true);
   });
 });

@@ -319,3 +319,32 @@ What it says:
 - The audit's "no draft or proof mode", "no preview-to-block" and similar cells are checked by searching the source for the feature, so a feature built under an unexpected name would not trip them.
 - The PDF audit uses a fixture of about 1,500 words in the long chapter; page counts differ from the full 9,000-word fixture.
 - The DOCX, Windows and macOS builds, real reading systems and KDP's own checks are not covered by T0.
+
+## T1. Print composition and PDF (boxes, metadata, numbering, heads, diagnostics)
+
+Step T1 of `docs/TYPESETTING-SPEC-PLAN.md`. Built and checked in real Electron (Chromium 152) on the section 13 fixture. The T0 cells it flipped are marked *BUILT (T1)* in `specAudit.test.ts` and `specAudit.integration.test.ts`.
+
+| Check | Result |
+|---|---|
+| **PDF boxes** | Every page has a MediaBox and a TrimBox; a book with bleed also has a BleedBox. The trim sits on the outer-edge side (recto at x=0, verso at x=bleed). Read back with pdf-lib in a real PDF, with and without bleed (0.125 in on top, foot and outer edge; trim stays 396 x 612 pt) |
+| **PDF facts** | Title, author, language (`/Lang`), producer ("Cadrel Write <version>"), subject; DisplayDocTitle. No creation or modification date |
+| **Byte-stable exports** | Two exports of the fixture are byte-identical (compared with `Buffer.compare`). The cause of the difference was Paged.js's footnote anchor ids (clock and `Math.random`); the clock and random source are now seeded from the section's id during layout only |
+| **Numbering** | New settings *Page numbers in the front matter* (none or Roman on the Contents page, counted from the first page of the book), *First chapter's page number*, *Page number on a chapter's first page*. Checked in the PDF: Contents shows `vii`, chapter openers show no number, the pages after them do |
+| **Running heads** | Added chapter, author-and-chapter and title-and-chapter (chapter title read from the manuscript, or the back-page heading). Checked in the PDF: the head changes between chapters |
+| **Composition** | *Space between words* (Normal, -0.03 em, -0.05 em, +0.03 em) and *Avoid a one-word last line* (`text-wrap: pretty`). **New books default to hyphenation on and word spacing -0.03 em**; saved books keep what they chose |
+| **Diagnostics** | Short last line, stranded heading, drop cap too short for its lines, blank page, missing glyph. Each is tagged **Fix** (overflow, footnote overflow, blank page, low-resolution picture) or **Suggestion**; the print preview shows the tag; MCP `format_preview` returns it. A short last line offers the one-word-last-line setting; the others give advice |
+| **Missing glyph** | Reads the font's cmap (formats 4 and 12) and checks every character of the page; reports 猫, ☃ and ⚔ in the fixture, once per page and character, with the code point. No false reports for the fixture's accents, curly quotes and dashes |
+| **Settings reach** | Every new setting is in `format_set` (MCP), the layers and design sets (`wordSpacing` and `balanceLastLines` are looks; page-number and start-page settings are not) |
+| **Controls** | Rendered in jsdom: each changes the Book's setting (`PrintComposition.test.tsx`) |
+| **Benchmark on real prose** | `CADREL_BENCH_TEXT=/path/to/chapter.md` makes `compositionBench.ts` use the owner's paragraphs |
+
+**Progress bars (the 300 ms rule).** T1 adds no slow work: the font-coverage read is done once per print run, alongside loading the fonts, and the diagnostics run in the existing per-chapter layout. Both already report progress through the existing print progress events.
+
+**Known limits (not built or not verified)**
+- **The default changes were made without the planned rerun on a real chapter.** The repo has no real prose; the decision rests on the synthetic benchmark of T0. Run `CADREL_BENCH_TEXT` on a chapter before relying on the numbers.
+- **Stranded heading and blank page are built but did not fire on any layout I could build**: Chromium keeps a heading with its next paragraph, and the layout inserts blank pages only where planned. Their detectors are checked only by reading them, not by a seeded fault. Short last line, drop cap too short and missing glyph were seen firing in real layouts.
+- **Not built from the plan's T1 list:** a font report (embedded or not, licence flag) in the output, a measure check (characters per line), font substitution detection, crop marks, a link from every diagnostic to its manuscript block (only the existing anchors for widow, orphan and short last line are used).
+- Missing-glyph detection uses the bundled fonts' cmaps; a font from the font library or a system font is not checked (no report, no false alarm). Only the body font's regular face is checked, not italic or bold.
+- Roman numerals run on the Contents page only; other front matter (title, copyright, dedication) is unnumbered by convention. Back matter keeps the Arabic count.
+- The byte-stability check is on one machine and one Chromium build. Different Chromium or font versions will give different bytes.
+- Part pages and padding blank pages carry no number, as before.

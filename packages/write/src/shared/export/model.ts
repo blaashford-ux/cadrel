@@ -11,7 +11,9 @@ export type ParagraphStyle = 'blockGap' | 'blockNoGap' | 'indent';
 export type BodyAlign = 'justify' | 'left';
 export type ChapterHeadingStyle = 'verbatim' | 'numberWord' | 'numeral' | 'roman';
 export const HEADING_STYLES = ['verbatim', 'numberWord', 'numeral', 'roman'] as const;
-export type RunningHead = 'none' | 'author' | 'title' | 'authorTitle';
+export type RunningHead = 'none' | 'author' | 'title' | 'authorTitle' | 'chapter' | 'authorChapter' | 'titleChapter';
+/** Page numbers on the front matter: none, or lower-case Roman numerals on the Contents page(s), counted from the first page of the book. */
+export type FrontNumbers = 'none' | 'roman';
 export type SmartQuotes = 'auto' | 'always' | 'never';
 
 export const FICTION_TEXT =
@@ -157,6 +159,16 @@ export interface ExportSettings {
     bleed: boolean;
     /** Line spacing as a multiple of the type size (1.25 is the default; large print runs looser). */
     lineHeight: number;
+    /** Added to the width of each word space, in em (negative = tighter). A small negative value evens out justified lines, as a typesetter's space shrink does. */
+    wordSpacing: number;
+    /** Ask the layout to avoid a last line of one short word (`text-wrap: pretty`). */
+    balanceLastLines: boolean;
+    /** Roman page numbers on the Contents page, counted from the first page of the book. */
+    frontNumbers: FrontNumbers;
+    /** The number of the first page of the first chapter. */
+    startPage: number;
+    /** A page number on the page a chapter opens on. */
+    openerFolios: boolean;
   };
   docx: {
     trim: string;
@@ -188,6 +200,7 @@ export interface BookDetails {
   export: ExportSettings;
 }
 
+export const RUNNING_HEADS = ['none', 'author', 'title', 'authorTitle', 'chapter', 'authorChapter', 'titleChapter'] as const;
 export const DEFAULT_TRIM = '5.5x8.5';
 
 export function defaultExportSettings(): ExportSettings {
@@ -220,13 +233,18 @@ export function defaultExportSettings(): ExportSettings {
       font: DEFAULT_FONT,
       headingFont: '',
       dropCaps: false,
-      hyphenate: false,
+      hyphenate: true,
       widows: 2,
       orphans: 2,
       footnotes: 'page',
       colour: 'bw',
       bleed: false,
-      lineHeight: 1.25
+      lineHeight: 1.25,
+      wordSpacing: -0.03,
+      balanceLastLines: false,
+      frontNumbers: 'none',
+      startPage: 1,
+      openerFolios: true
     },
     docx: { trim: DEFAULT_TRIM, paragraphStyle: 'blockGap', bodyAlign: 'justify', fontSize: 11 }
   };
@@ -402,7 +420,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         rectoStarts: bool(pd.rectoStarts, e.pdf.rectoStarts),
         chapterSink: num(pd.chapterSink, e.pdf.chapterSink, 0, 3),
         pageNumbers: bool(pd.pageNumbers, e.pdf.pageNumbers),
-        runningHead: oneOf(pd.runningHead, ['none', 'author', 'title', 'authorTitle'] as const, e.pdf.runningHead),
+        runningHead: oneOf(pd.runningHead, RUNNING_HEADS, e.pdf.runningHead),
         fontSize: num(pd.fontSize, e.pdf.fontSize, 8, 28),
         paragraphStyle: oneOf(pd.paragraphStyle, PSTYLES, e.pdf.paragraphStyle),
         bodyAlign: oneOf(pd.bodyAlign, BODY_ALIGNS, e.pdf.bodyAlign),
@@ -415,7 +433,12 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         footnotes: oneOf(pd.footnotes, ['page', 'endnotes'] as const, e.pdf.footnotes),
         colour: oneOf(pd.colour, ['bw', 'colour'] as const, e.pdf.colour),
         bleed: bool(pd.bleed, e.pdf.bleed),
-        lineHeight: num(pd.lineHeight, e.pdf.lineHeight, 1, 2.2)
+        lineHeight: num(pd.lineHeight, e.pdf.lineHeight, 1, 2.2),
+        wordSpacing: num(pd.wordSpacing, e.pdf.wordSpacing, -0.1, 0.1),
+        balanceLastLines: bool(pd.balanceLastLines, e.pdf.balanceLastLines),
+        frontNumbers: oneOf(pd.frontNumbers, ['none', 'roman'] as const, e.pdf.frontNumbers),
+        startPage: Math.round(num(pd.startPage, e.pdf.startPage, 1, 999)),
+        openerFolios: bool(pd.openerFolios, e.pdf.openerFolios)
       },
       docx: {
         trim: str(dx.trim, e.docx.trim, 20) || e.docx.trim,

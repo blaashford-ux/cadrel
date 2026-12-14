@@ -38,7 +38,8 @@ export function pdfResources(): PdfResources {
   return {
     fontsDir: path.join(assetsDir(), 'fonts'),
     pagedJsPath: path.join(assetsDir(), 'vendor', 'paged.polyfill.js'),
-    libraryFonts: libraryFontsNow
+    libraryFonts: libraryFontsNow,
+    appVersion: app.getVersion()
   };
 }
 

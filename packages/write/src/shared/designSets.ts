@@ -11,7 +11,7 @@ const NOT_LOOK = new Set([
   'export.outputDir', 'export.outputs.epub', 'export.outputs.pdf', 'export.outputs.docx', 'export.excludedChapters', 'export.chapterOverrides', 'export.printTweaks', 'export.contentsNested', 'export.validate', 'export.pdf.bleed', 'export.pdf.colour', 'export.smartQuotes',
   'export.epub.language', 'export.epub.description', 'export.epub.coverImage',
   'export.pdf.trim', 'export.pdf.gutter', 'export.pdf.outerMargin', 'export.pdf.topMargin', 'export.pdf.bottomMargin', 'export.pdf.rectoStarts',
-  'export.pdf.pageNumbers', 'export.pdf.runningHead', 'export.docx.trim'
+  'export.pdf.pageNumbers', 'export.pdf.runningHead', 'export.pdf.frontNumbers', 'export.pdf.startPage', 'export.pdf.openerFolios', 'export.docx.trim'
 ]);
 
 /** The fields a design set carries. */
