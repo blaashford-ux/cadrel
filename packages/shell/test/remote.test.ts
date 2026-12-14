@@ -3,7 +3,7 @@ import { mkdtemp, readFile, writeFile, rm, readdir, chmod } from 'node:fs/promis
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { generateKeyPair, type KeyPair } from '@cadrel/kernel';
+import { STUDIO_SCHEMA_VERSION, generateKeyPair, type KeyPair } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import { LocalVault, DirBlobs } from '@cadrel/store';
 import { ACCOUNT, TOKEN, fakeCloudflare } from './fakeCloudflare';
@@ -304,7 +304,7 @@ describe('backing up and restoring a server Studio’s records', () => {
     const made = await backupServerRecords({ client: s.owner, file, studio: { id: 'sabc123def4', name: 'Acme' } });
     expect(made.rows).toBeGreaterThan(20);
     const saved = JSON.parse(await readFile(file, 'utf8'));
-    expect(saved).toMatchObject({ format: 'cadrel-server-records', studio: { name: 'Acme' }, schema: 25 });
+    expect(saved).toMatchObject({ format: 'cadrel-server-records', studio: { name: 'Acme' }, schema: STUDIO_SCHEMA_VERSION });
     expect(saved.tables.book).toHaveLength(1);
     expect(JSON.stringify(saved)).not.toContain('public_key'); // who may sign in is not in it
 

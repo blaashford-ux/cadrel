@@ -1,3 +1,4 @@
+import type { ImportItem, ImportNote } from './importDocx';
 import type { AppDefaults } from './appDefaults';
 import type { Origin } from './export/layers';
 import type { BookDetails } from './export/model';
@@ -79,12 +80,38 @@ export interface ExportProgress {
 
 export interface ExportOutput {
   kind: ExportKind;
+  /** The edition this file is (when the book has editions). */
+  edition?: string;
+  editionId?: string;
   path: string;
   bytes: number;
   /** Print PDF only. */
   pages?: number;
   gutter?: number;
+  /** Print PDF only: what this edition laid out as, which the Studio keeps for the Cover Designer (see `EditionSpec` in the kernel). */
+  spec?: { title: string; kind: 'paperback' | 'hardcover' | 'largePrint'; channel: string; trim: string; paper: string; bleed: boolean; isbn: string };
   warnings: string[];
+  /** What the validators found in this file (EPUBCheck, the store's rules, accessibility; for print, the print preflight). */
+  validation?: ExportValidation;
+}
+
+/** One thing a validator found. `chapter` is the chapter title when the problem is in one, so the page can open it. */
+export interface ValidationProblem {
+  source: 'epubcheck' | 'accessibility' | 'store' | 'print';
+  ruleId: string;
+  grade: 'error' | 'warning' | 'suggestion';
+  what: string;
+  location: string;
+  measured?: string;
+  expected?: string;
+  chapter?: string;
+}
+export interface ExportValidation {
+  /** EPUBCheck: 'ran' (with its version), or 'not run' with the reason. Never read "not run" as passed. */
+  epubcheck: { status: 'ran'; version: string; errors: number; warnings: number } | { status: 'not run'; reason: string } | { status: 'not applicable' };
+  /** The rule pack the store and accessibility rules came from, and when its limits were last read from the store ('' when never). */
+  pack?: { id: string; title: string; verified: string };
+  problems: ValidationProblem[];
 }
 
 export interface ExportResult {
@@ -98,7 +125,7 @@ export interface ExportResult {
 /** What an export would write, and where, before running it. */
 export interface ExportPlan {
   dir: string;
-  outputs: { kind: ExportKind; path: string; exists: boolean }[];
+  outputs: { kind: ExportKind; edition?: string; path: string; exists: boolean }[];
 }
 
 /** One entry of the application menu, as drawn by the in-window menu bar. */
@@ -240,6 +267,9 @@ export interface CoreApi {
   confirmMarkEdited(chapterTitle: string): Promise<boolean>;
 }
 
+/** What Cadrel shows in Write's view: the editor, a Beta Reader's side, the front and back matter, or a Book's formatting. */
+export type WriteMode = 'write' | 'read' | 'matter' | 'format';
+
 export interface BookDetailsResult {
   details: BookDetails;
   inherited: BookDetails;
@@ -247,6 +277,22 @@ export interface BookDetailsResult {
   overrides: string[];
   exists: boolean;
   damaged: boolean;
+  /** The saved front and back matter sets the book uses (null = its own). */
+  matter?: import('./matterSets').MatterLink;
+  /** The saved design set the book uses (null = its own). */
+  design?: import('./designSets').DesignLink;
+  /** The book's editions (one per output it already makes, until saved). */
+  editions?: import('./export/editions').Edition[];
+  editionsSaved?: boolean;
+}
+
+/** A manuscript of a project as the Matter page lists it. */
+export interface MatterBook {
+  file: string;
+  rel: string;
+  title: string;
+  matter: import('./matterSets').MatterLink;
+  design?: import('./designSets').DesignLink;
 }
 
 /** Export for KDP (EPUB, print PDF, DOCX) and the book details it needs. Desktop only. */
@@ -257,6 +303,12 @@ export interface ExportApi {
    * the project or the app, and `overrides` lists the fields the book sets itself.
    */
   getBookDetails(file: string): Promise<BookDetailsResult>;
+  /** A manuscript's text for the export, from any project in the Root Folder (the editor's own reads are kept to the open project). */
+  readBookText?(file: string): Promise<string>;
+  /** The EPUB as `details` (unsaved) would make it, page by page, for Cadrel's Format page. */
+  /** The print layout (the PDF's own): pictures of the pages asked for arrive through `onImage` as each is ready; the result says how many pages there are and what is wrong on them. */
+  printPreview?(file: string, details: BookDetails, pages: number[], edition: string, onImage: (page: number, dataUrl: string, blocks: import('./export/structure').PageBlock[]) => void, mode?: 'draft' | 'proof'): Promise<{ pages: number; where?: Record<string, number>; problems: import('./export/printProblems').PrintProblem[]; staleTweaks: import('./export/model').PrintTweak[]; errors: string[]; mode?: 'draft' | 'proof'; outline?: import('./export/structure').OutlineChapter[] }>;
+  previewExport?(file: string, details: BookDetails, edition?: import('./export/editions').Edition): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;
   /** Marks/unmarks a file for export (creates or updates its export-settings file). */
@@ -267,6 +319,13 @@ export interface ExportApi {
   listInstalledFonts(): Promise<string[]>;
   /** The regular face of a bundled font as a data: URL, so the form can preview it. */
   bundledFontPreview(family: string): Promise<string | null>;
+  /** The Studio font library's faces on this computer. */
+  fontLibrary(): Promise<import('./export/fontLibrary').LibraryFace[]>;
+  /** Adds uploaded .ttf/.otf files; a font whose licence forbids embedding is refused with the reason. */
+  addFonts(items: { name: string; bytes: Uint8Array }[]): Promise<FontUploadResult>;
+  removeFont(id: string): Promise<void>;
+  /** Brings the library level with the Studio's vault. `unavailable` when this app has no Studio vault. */
+  syncFonts(): Promise<{ pushed: string[]; pulled: string[]; refused: { family: string; reason: string }[]; errors: string[]; unavailable?: boolean }>;
   /** Native image picker for the EPUB cover. */
   pickCoverImage(): Promise<string | null>;
 
@@ -277,7 +336,7 @@ export interface ExportApi {
   /** Builds the omnibus: the manuscripts in the recipe as one book, with the omnibus's own details. */
   runOmnibus?(project: string, recipe: import('./export/omnibus').OmnibusRecipe): Promise<ExportResult>;
   /** Where an export would write. Pass the dialog's current (unsaved) details to preview them. */
-  planExport(file: string, details?: BookDetails): Promise<ExportPlan>;
+  planExport(file: string, details?: BookDetails, editions?: import('./export/editions').Edition[]): Promise<ExportPlan>;
   /** Builds the enabled outputs from the book's saved details and the manuscript as saved on disk. */
   runExport(file: string): Promise<ExportResult>;
   cancelExport(): void;
@@ -298,6 +357,40 @@ export interface ImportDocxResult {
   created: string[];
   /** One message per document that could not be imported. */
   failed: string[];
+  /** Paths of the import reports written beside them. */
+  reports?: string[];
+  /** One line per document: what was found (for the notice). */
+  summaries?: string[];
+}
+
+/** What the importer found in one Word file, before anything is written. */
+export interface DocxReview {
+  /** The file as picked (sent back with the decisions). */
+  file: string;
+  name: string;
+  chapters: number;
+  sceneBreaks: number;
+  /** Chapters and breaks it is sure of (a heading style, a clear typed form). */
+  sure: number;
+  /** Everything that needs the author's say: doubtful chapters and breaks, and headings that look misused. */
+  ask: ImportItem[];
+  words: { source: number; imported: number; match: boolean };
+  carried: ImportNote[];
+  skipped: ImportNote[];
+}
+
+export interface DocxReviewResult {
+  files: DocxReview[];
+  failed: string[];
+}
+
+/** Progress of reading Word files (0 to 1 for the file named). */
+export interface ImportProgress {
+  name: string;
+  /** 1-based position among the files picked, and how many there are. */
+  index: number;
+  total: number;
+  fraction: number;
 }
 
 /**
@@ -334,6 +427,37 @@ export interface DesktopApi {
   listTextBlocks?(): Promise<import('./textBlocks').TextBlock[]>;
   saveTextBlock?(input: { kind: import('./textBlocks').BlockKind; name: string; text: string }): Promise<import('./textBlocks').TextBlock>;
   deleteTextBlock?(id: string): Promise<void>;
+  /** The Studio's saved front and back matter sets, which books use in place of their own pages. */
+  listMatterSets?(): Promise<import('./matterSets').MatterSet[]>;
+  saveMatterSet?(input: { id?: string; kind?: import('./matterSets').MatterKind; name?: string; overrides?: Record<string, unknown> }): Promise<import('./matterSets').MatterSet>;
+  deleteMatterSet?(id: string): Promise<void>;
+  /** A project's manuscripts with the sets each uses. */
+  matterBooks?(project: string): Promise<MatterBook[]>;
+  /** Points a book's front or back matter at a set (id) or back at its own (null; `copy` keeps the set's pages as the book's own). */
+  linkMatter?(file: string, kind: import('./matterSets').MatterKind, id: string | null, copy?: boolean): Promise<import('./matterSets').MatterLink>;
+  /** The Studio's saved design sets (whole-book looks). */
+  listDesignSets?(): Promise<import('./designSets').DesignSet[]>;
+  saveDesignSet?(input: { id?: string; name?: string; overrides?: Record<string, unknown> }): Promise<import('./designSets').DesignSet>;
+  deleteDesignSet?(id: string): Promise<void>;
+  /** Points a book at a design set (id) or back at its own look (null; `copy` keeps the set's look as the book's own). */
+  linkDesign?(file: string, id: string | null, copy?: boolean): Promise<import('./designSets').DesignLink>;
+  /** Format profiles (a design set, matter sets and editions under one name). */
+  listFormatProfiles?(): Promise<import('./formatProfiles').FormatProfile[]>;
+  saveFormatProfile?(input: { id?: string; name?: string; design?: string | null; front?: string | null; back?: string | null; editions?: string[] }): Promise<import('./formatProfiles').FormatProfile>;
+  deleteFormatProfile?(id: string): Promise<void>;
+  /** The profile a book takes with nothing chosen: its Series' default, else Classic. */
+  defaultFormatProfile?(file: string): Promise<import('./formatProfiles').FormatProfile>;
+  setDefaultFormatProfile?(file: string, id: string | null): Promise<void>;
+  /** What applying a profile would change (nothing is changed). */
+  planFormatProfile?(file: string, id: string): Promise<import('./formatProfiles').ProfilePlan>;
+  /** Zero setup: a book with no settings takes its Series' default profile. Null when it already has settings. */
+  firstFormatVisit?(path: string): Promise<{ profile: string; undo: string | null } | null>;
+  applyFormatProfile?(file: string, id: string, replaceOwn?: boolean): Promise<{ plan: import('./formatProfiles').ProfilePlan; undo: string | null }>;
+  undoFormat?(file: string, undo: string): Promise<boolean>;
+  /** What the person may do with a book's format: change it, export, manage design sets. */
+  formatCaps?(): Promise<{ edit: boolean; export: boolean; design: boolean }>;
+  /** Saves a book's editions. */
+  saveEditions?(file: string, editions: import('./export/editions').Edition[]): Promise<import('./export/editions').Edition[]>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */
   listCommunities?(): Promise<import('./community').CommunityLink[]>;
   saveCommunities?(links: { id?: string; name: string; url: string }[]): Promise<import('./community').CommunityLink[]>;
@@ -350,6 +474,12 @@ export interface DesktopApi {
    * (headings, bold / italic and so on kept). Null when the picker is cancelled.
    */
   importDocx(dir: string): Promise<ImportDocxResult | null>;
+  /** Picks Word files and reads them without writing anything: what chapters and scene breaks they hold, and which of those need a decision. Null when the picker is cancelled. */
+  importDocxReview(dir: string): Promise<DocxReviewResult | null>;
+  /** Imports the files `importDocxReview` picked, using the decisions (file → item id → use it or not), and saves an import report beside each. */
+  importDocxApply(dir: string, decisions: Record<string, Record<string, boolean>>): Promise<ImportDocxResult>;
+  /** Progress while Word files are read (only reported for reads that take a moment). */
+  onImportProgress(cb: (p: ImportProgress) => void): () => void;
   /** How an AI app starts Cadrel Write's MCP server; null when this build doesn't include it. */
   getAiServer(): Promise<AiServerInfo | null>;
   /** Writes the AI Kit (Claude extension, skills, server, settings) into Downloads, shows it, and returns the folder. */
@@ -465,8 +595,12 @@ export interface ReviewSharingApi {
    * Cadrel Reader: an invitation link the app was opened with (a `cadrel-reader:` link clicked in a message), or null. Taking it clears it.
    */
   /** Cadrel's Read tab shows Write's window as a Beta Reader's: which one it is showing now, and when it changes. Only the Cadrel app has them. */
-  getMode?(): Promise<'write' | 'read'>;
-  onMode?(cb: (mode: 'write' | 'read') => void): () => void;
+  getMode?(): Promise<WriteMode>;
+  onMode?(cb: (mode: WriteMode) => void): () => void;
+  /** Inside Cadrel a Book's front and back matter, title page and export are set on the Format page: Write asks the shell to go there. */
+  goToFormat?(): Promise<void>;
+  /** Shows Write (from Format), where the request left in `writeRequest` is taken up. */
+  goToWrite?(): Promise<void>;
   takeInviteLink?(): Promise<string | null>;
   /** Cadrel Reader: called when an invitation link arrives while the app is already open. */
   onInviteLink?(cb: () => void): () => void;
@@ -506,6 +640,14 @@ export interface Capabilities {
    * and switched between, and the project list is the Studio's (nothing here creates, renames or deletes a project).
    */
   studio?: boolean;
+}
+
+export interface FontUploadResult {
+  added: { family: string; note: string; use: 'all' | 'print' }[];
+  refused: { name: string; reason: string }[];
+  /** Whether the new fonts reached the Studio's vault (null when there is no Studio vault, so they stay on this computer). */
+  shared: boolean | null;
+  errors: string[];
 }
 
 export const DESKTOP_CAPABILITIES: Capabilities = { export: true, windowChrome: true, folderPicker: true, launchFiles: true, fonts: true, importDocx: true, sync: true, review: true, update: true, ai: true, manageProjects: false };
@@ -587,7 +729,7 @@ export interface StudioApi {
  * (the close guard, launch files, the folder picker, Explorer, export markers). On the phone they are simply absent.
  */
 export type WorkspaceApi = CoreApi &
-  Partial<Pick<DesktopApi, 'setDirtyFiles' | 'takeLaunchFiles' | 'pickFolder' | 'reveal' | 'importDocx'>> &
+  Partial<Pick<DesktopApi, 'setDirtyFiles' | 'takeLaunchFiles' | 'pickFolder' | 'reveal' | 'importDocx' | 'importDocxReview' | 'importDocxApply' | 'onImportProgress'>> &
   Partial<Pick<ExportApi, 'setMarked' | 'relinkSidecar'>>;
 
 /**

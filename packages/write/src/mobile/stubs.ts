@@ -15,6 +15,10 @@ export const desktopOnlyStubs: ExportApi & DesktopApi = {
   relinkSidecar: unavailable('Export'),
   listInstalledFonts: async () => [],
   bundledFontPreview: async () => null,
+  fontLibrary: async () => [],
+  addFonts: async () => ({ added: [], refused: [], shared: null, errors: [] }),
+  removeFont: async () => undefined,
+  syncFonts: async () => ({ pushed: [], pulled: [], refused: [], errors: [], unavailable: true }),
   pickCoverImage: async () => null,
   planExport: unavailable('Export'),
   runExport: unavailable('Export'),
@@ -27,6 +31,9 @@ export const desktopOnlyStubs: ExportApi & DesktopApi = {
   pickFolder: async () => null,
   reveal: noop,
   importDocx: async () => null,
+  importDocxReview: async () => null,
+  importDocxApply: async () => ({ created: [], failed: [] }),
+  onImportProgress: () => () => undefined,
   getAiServer: async () => null,
   exportAiKit: async () => {
     throw new Error('Not available on the phone.');

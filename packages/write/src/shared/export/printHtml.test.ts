@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assembleBook, type BookBuild } from './assemble';
 import { defaultBookDetails, type BookDetails } from './model';
-import { buildPrintHtml, pageCss, POST_LAYOUT_SCRIPT, postLayoutConfig, printBody, printCss } from './printHtml';
+import { headsFor, numberingOf, buildPrintHtml, pageCss, POST_LAYOUT_SCRIPT, postLayoutConfig, printBody, printCss } from './printHtml';
 
 const SRC = '# Chapter 1: A\n\nOne "quoted" & <b>.\n\n* * *\n\nTwo.\n\n# Chapter 2: B\n\nThree.\n';
 const book = (edit: (d: BookDetails) => void = () => undefined): BookBuild => {
@@ -83,11 +83,38 @@ describe('printCss options', () => {
     expect(css).not.toContain('EB Garamond');
   });
   it('Garamond at the chosen size, justified, unhyphenated', () => {
-    const css = printCss(book((d) => (d.export.pdf.fontSize = 10.5)), layout());
+    const css = printCss(book((d) => ((d.export.pdf.fontSize = 10.5), (d.export.pdf.hyphenate = false))), layout());
     expect(css).toContain('font-size: 10.5pt');
     expect(css).toContain('"EB Garamond", Garamond, serif');
     expect(css).toContain('text-align: justify');
     expect(css).toContain('hyphens: none');
+  });
+});
+
+describe('T1 composition settings', () => {
+  it('hyphenates and tightens word spacing by default, and offers text-wrap: pretty only when asked', () => {
+    const css = printCss(book(), layout());
+    expect(css).toContain('hyphens: manual');
+    expect(css).toContain('word-spacing: -0.03em');
+    expect(css).not.toContain('text-wrap: pretty');
+    const on = printCss(book((d) => ((d.export.pdf.balanceLastLines = true), (d.export.pdf.wordSpacing = 0))), layout());
+    expect(on).toContain('text-wrap: pretty');
+    expect(on).toContain('word-spacing: normal');
+  });
+});
+
+describe('T1 running heads and numbering', () => {
+  const heads = (rh: string) => headsFor(book((d) => void ((d.export.pdf as { runningHead: string }).runningHead = rh)));
+  it('none gives no heads; the chapter variants follow the chapter title', () => {
+    expect(heads('none')).toBeNull();
+    const id = book().chapters[1]!.id;
+    expect(heads('chapter')!(id)).toEqual({ recto: 'Chapter 2: B', verso: 'Chapter 2: B' });
+    expect(heads('authorChapter')!(id)).toEqual({ recto: 'Chapter 2: B', verso: 'Au' });
+    expect(heads('titleChapter')!(id)).toEqual({ recto: 'Chapter 2: B', verso: 'T & "Q"' });
+    expect(heads('authorTitle')!(id)).toEqual({ recto: 'T & "Q"', verso: 'Au' });
+  });
+  it('reads the page-number settings off the book', () => {
+    expect(numberingOf(book((d) => ((d.export.pdf.frontNumbers = 'roman'), (d.export.pdf.startPage = 7), (d.export.pdf.openerFolios = false))))).toEqual({ startPage: 7, frontNumbers: 'roman', openerFolios: false });
   });
 });
 
@@ -114,7 +141,7 @@ describe('printBody', () => {
     expect(html).not.toMatch(/<a href="https?:/);
   });
   it('uses the scene-break glyph', () => {
-    expect(printBody(book((d) => (d.export.sceneBreak = '~ ~ ~')))).toContain('<p class="scenebreak">~ ~ ~</p>');
+    expect(printBody(book((d) => (d.export.sceneBreak = '~ ~ ~')))).toMatch(/<p (data-b="\d+" data-k="\w+" )?class="scenebreak">~ ~ ~<\/p>/);
   });
 });
 
@@ -153,8 +180,8 @@ describe('alignment in the print PDF', () => {
     expect(printCss(aligned(), layout())).toContain('.al-center { text-align: center; }');
   });
   it('justifies body text unless the book says left', () => {
-    expect(printCss(aligned(), layout())).toContain('p { text-align: justify;');
-    expect(printCss(aligned((d) => void (d.export.pdf.bodyAlign = 'left')), layout())).toContain('p { text-align: left;');
+    expect(printCss(aligned(), layout())).toContain('text-align: justify;');
+    expect(printCss(aligned((d) => void (d.export.pdf.bodyAlign = 'left')), layout())).toContain('text-align: left;');
   });
 });
 

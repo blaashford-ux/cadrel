@@ -1,25 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
+import { planStudioTier, STUDIO_TIER_HELP, STUDIO_TIER_NAMES, STUDIO_TIERS, studioTierOf, type StudioTier } from './studioRoles';
 
 const api = window.cadrel.people;
 type Ready = Extract<PeopleState, { available: true }>;
-type Tab = 'people' | 'teams' | 'roles';
+export type PeopleRolesTab = 'people' | 'teams' | 'roles' | 'access';
+type Tab = PeopleRolesTab;
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const AREA_CAPS = AREAS.map((a) => ({ id: a.id, label: a.label, caps: [...new Set((['R', 'C', 'W', 'A', 'M'] as const).flatMap((l) => a.caps[l] ?? []))] })).filter((a) => a.caps.length);
 const ALL_AREA_CAPS = AREA_CAPS.flatMap((a) => a.caps);
 
 /** People, teams, roles and who holds what: the studio's access, edited here and enforced everywhere by the same permission check. */
-export function PeopleRoles({ statuses }: { statuses?: Record<string, string> } = {}) {
+/**
+ * `tab` given: People & access chooses the tab (Members, Roles, Teams, Access by series) and this shows that one alone, with no tabs of its own.
+ */
+export function PeopleRoles({ statuses, tab: fixed }: { statuses?: Record<string, string>; tab?: Tab } = {}) {
   const [s, setS] = useState<PeopleState | null>(null);
-  const [tab, setTab] = useState<Tab>('people');
+  const [own, setTab] = useState<Tab>('people');
+  const tab = fixed ?? own;
   const [error, setError] = useState<string | null>(null);
-  const [projects, setProjects] = useState<{ id: string; name: string }[]>([]);
+  const [projects, setProjects] = useState<Common['projects']>([]);
 
   const load = useCallback(() => api.state().then(setS, (e) => setError(clean(e))), []);
   useEffect(() => {
     void load();
-    void window.cadrel.studio.state().then((st) => setProjects(st.tree.projects.map((p) => ({ id: p.id, name: p.name }))), () => undefined);
+    void window.cadrel.studio.state().then((st) => setProjects(st.tree.projects.filter((p) => p.status !== 'archived').map((p) => ({ id: p.id, name: p.name, parentId: p.parentId ?? null }))), () => undefined);
   }, [load]);
 
   /** Runs a change, reloads, and shows a refusal in words instead of failing silently. */
@@ -45,9 +51,15 @@ export function PeopleRoles({ statuses }: { statuses?: Record<string, string> } 
 
   return (
     <section className="card people-roles" aria-labelledby="pr-title">
-      <div className="card-head"><h3 id="pr-title">People and roles</h3></div>
+      {!fixed && <div className="card-head"><h3 id="pr-title">People and roles</h3></div>}
       <p className="muted small">
-        Roles only ever grant. A person has no role until you give them one, and it can apply to the whole studio or to one project (and everything under it). The same check runs on every request, so what you set here is what is enforced.
+        {tab === 'access'
+          ? 'Who has which role on each series. A role on a series covers its books; a role on one book covers that book only. People see only the series they hold a role on.'
+          : tab === 'roles'
+            ? 'A role is a set of things a person may do. Roles only ever grant; change what a role holds here, and it changes for everyone who holds it.'
+            : tab === 'teams'
+              ? 'Give a team a role once, and everyone in it has it.'
+              : 'Everyone in the Studio. Their Studio role says what they are to the Studio as a whole; what they do in each series is the roles they are given there.'}
       </p>
       {s.review.length > 0 && (
         <div className="banner info" role="status">
@@ -55,19 +67,20 @@ export function PeopleRoles({ statuses }: { statuses?: Record<string, string> } 
           <button type="button" className="link" onClick={() => void act(() => api.acknowledgeCapabilities(s.review))}>Mark as reviewed</button>
         </div>
       )}
-      <div className="subtabs" role="tablist" aria-label="People and roles">
+      {!fixed && <div className="subtabs" role="tablist" aria-label="People and roles">
         {(['people', 'teams', 'roles'] as const).map((t) => <button key={t} type="button" role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'people' ? 'People' : t === 'teams' ? 'Teams' : 'Roles'}</button>)}
-      </div>
+      </div>}
       {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
       {tab === 'people' && <PeopleTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} statuses={statuses} />}
       {tab === 'teams' && <TeamsTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} />}
       {tab === 'roles' && <RolesTab s={s} act={act} where={where} nameOf={nameOf} until={until} />}
+      {tab === 'access' && <AccessTab s={s} act={act} projects={projects} roleName={roleName} until={until} />}
     </section>
   );
 }
 
 type Act = <T>(job: () => Promise<T>) => Promise<T | undefined>;
-interface Common { statuses?: Record<string, string>; s: Ready; act: Act; where: (a: { kind: string; id: string }) => string; until: (a: AssignmentRecord) => string; roleName: (id: string) => string; projects: { id: string; name: string }[] }
+interface Common { statuses?: Record<string, string>; s: Ready; act: Act; where: (a: { kind: string; id: string }) => string; until: (a: AssignmentRecord) => string; roleName: (id: string) => string; projects: { id: string; name: string; parentId: string | null }[] }
 
 /** "Give a role" for a person or a team: which role, where it applies, and until when. */
 function GiveRole({ s, act, projects, subject }: { s: Ready; act: Act; projects: Common['projects']; subject: { kind: 'person' | 'team'; id: string } }) {
@@ -123,7 +136,7 @@ function PeopleTab({ s, act, projects, where, roleName, until, statuses }: Commo
             <li key={p.id}>
               <button type="button" className={`link grow-text${p.id === pick ? ' on' : ''}`} aria-pressed={p.id === pick} onClick={() => setPick(p.id)}>{p.name}{p.id === s.me ? ' (you)' : ''}</button>
               {statuses?.[p.id] && <span className="chip">{statuses[p.id]}</span>}
-              <span className="chip">{p.kind}</span>
+              <span className="chip" title="Studio role">{STUDIO_TIER_NAMES[studioTierOf(p, s.assignments, s.roles)]}</span>
             </li>
           ))}
         </ul>
@@ -166,6 +179,9 @@ function PersonDetail({ person, s, act, projects, where, roleName, until }: Comm
         {s.may.people && <button type="button" disabled={!dirty} onClick={() => void act(() => api.updatePerson(person.id, { name: edit.name, email: edit.email || null, kind: edit.kind }))}>Save</button>}
         {s.may.people && !mine.some((a) => lastOwner(s, a)) && <button type="button" onClick={() => void act(() => api.setPersonActive(person.id, false))}>Deactivate</button>}
       </div>
+
+      <h5>Studio role</h5>
+      <StudioRole person={person} s={s} act={act} />
 
       <h5>Roles</h5>
       <Assignments list={mine} s={s} act={act} where={where} until={until} label={(a) => roleName(a.roleId)} />
@@ -369,6 +385,104 @@ function RoleEditor({ role, s, act, onPick, where, until, nameOf }: { role: Role
       )}
       <h5>Who holds it</h5>
       <Assignments list={holders} s={s} act={act} where={where} until={until} label={nameOf} />
+    </div>
+  );
+}
+
+/**
+ * The person's Studio role, changed in one step (see studioRoles.ts). The role is given before the old ones are taken away, so moving the only
+ * Owner to Admin is refused by the server's last-Owner rule rather than leaving the Studio without one.
+ */
+function StudioRole({ person, s, act }: { person: Person; s: Ready; act: Act }) {
+  const tier = studioTierOf(person, s.assignments, s.roles);
+  const may = s.may.roles;
+  const change = (to: StudioTier) => {
+    const plan = planStudioTier(person, to, s.assignments, s.roles);
+    void act(async () => {
+      if (plan.grant) await api.grant({ subject: { kind: 'person', id: person.id }, roleId: plan.grant, scope: { kind: 'studio', id: s.studioId } });
+      for (const id of plan.revoke) await api.revoke(id);
+      if (plan.kind) await api.updatePerson(person.id, { kind: plan.kind });
+    });
+  };
+  return (
+    <div className="row">
+      <select aria-label="Studio role" value={tier} disabled={!may} onChange={(e) => change(e.target.value as StudioTier)}>
+        {STUDIO_TIERS.map((t) => <option key={t} value={t}>{STUDIO_TIER_NAMES[t]}</option>)}
+      </select>
+      <span className="muted small">{STUDIO_TIER_HELP[tier]}</span>
+    </div>
+  );
+}
+
+/**
+ * Access by series (docs/OVERHAUL-PLAN.md section 8): each person and team down the side, each series across the top, and in each cell the roles they
+ * hold on that series or on one of its books. A role is given on the series from the cell; a role on one book is given from the person (Members).
+ */
+function AccessTab({ s, act, projects, roleName, until }: Pick<Common, 's' | 'act' | 'projects' | 'roleName' | 'until'>) {
+  const series = projects.filter((p) => !p.parentId);
+  const booksOf = (id: string) => projects.filter((p) => p.parentId === id);
+  const under = (seriesId: string) => {
+    const ids = new Map<string, string | null>([[seriesId, null]]);
+    // Everything below the series counts, each labelled by the Book it sits in.
+    const walk = (id: string, book: string | null) => {
+      for (const c of projects.filter((p) => p.parentId === id)) {
+        const label = book ?? c.name;
+        ids.set(c.id, label);
+        walk(c.id, label);
+      }
+    };
+    walk(seriesId, null);
+    return ids;
+  };
+  const rows: { kind: 'person' | 'team'; id: string; name: string }[] = [
+    ...s.people.map((p) => ({ kind: 'person' as const, id: p.id, name: p.id === s.me ? `${p.name} (you)` : p.name })),
+    ...s.teams.map((t) => ({ kind: 'team' as const, id: t.id, name: `${t.name} (team)` }))
+  ];
+  // Beta Readers too: a role on a series is how a reader is given it. Owner is never given on a series.
+  const offer = s.roles.filter((r) => !r.all);
+  if (series.length === 0) return <p className="muted">No series yet. Start one from the Series page, then give people roles on it here.</p>;
+  return (
+    <div className="access-grid-wrap">
+      <table className="access-grid">
+        <thead>
+          <tr>
+            <th scope="col">Person or team</th>
+            {series.map((p) => <th key={p.id} scope="col">{p.name}{booksOf(p.id).length ? <span className="muted small"> · {booksOf(p.id).length} book{booksOf(p.id).length === 1 ? '' : 's'}</span> : null}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.kind}:${row.id}`}>
+              <th scope="row">{row.name}</th>
+              {series.map((p) => {
+                const inside = under(p.id);
+                const held = s.assignments.filter((a) => a.subject.kind === row.kind && a.subject.id === row.id && a.scope.kind === 'project' && inside.has(a.scope.id));
+                const studioWide = s.assignments.some((a) => a.subject.kind === row.kind && a.subject.id === row.id && a.scope.kind === 'studio' && s.roles.find((r) => r.id === a.roleId)?.all);
+                return (
+                  <td key={p.id}>
+                    {studioWide && <span className="chip" title="An Owner has every power on every series">Owner: everything</span>}
+                    {held.map((a) => {
+                      const book = inside.get(a.scope.id);
+                      return (
+                        <span key={a.id} className="chip access-chip" title={until(a) || 'No end date'}>
+                          {book ? `${book}: ` : ''}{roleName(a.roleId)}{a.expiresAt ? ` · ${until(a)}` : ''}
+                          {s.may.roles && <button type="button" className="link" aria-label={`Remove ${roleName(a.roleId)} on ${book ?? p.name} from ${row.name}`} onClick={() => void act(() => api.revoke(a.id))}>×</button>}
+                        </span>
+                      );
+                    })}
+                    {s.may.roles && !studioWide && (
+                      <select className="access-add" aria-label={`Give ${row.name} a role on ${p.name}`} value="" onChange={(e) => { const roleId = e.target.value; if (roleId) void act(() => api.grant({ subject: { kind: row.kind, id: row.id }, roleId, scope: { kind: 'project', id: p.id } })); }}>
+                        <option value="">+</option>
+                        {offer.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                      </select>
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

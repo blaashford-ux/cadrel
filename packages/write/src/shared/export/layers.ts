@@ -15,12 +15,13 @@ import { defaultBookDetails, sanitizeBookDetails, type BookDetails } from './mod
 export type Overrides = Record<string, unknown>;
 
 /** Where an inherited value comes from. */
-export type Origin = 'app' | 'project';
+/** Where an inherited value comes from: the app's settings, the project's, or a saved front or back matter set the book uses. */
+export type Origin = 'app' | 'project' | 'set' | 'design';
 
 /** Identity of one book: never layered (stored beside the overrides). */
 export const IDENTITY_KEYS = ['version', 'marked', 'title', 'subtitle'] as const;
 /** Fields that belong to one book alone: a project or the app never supplies them. */
-export const BOOK_ONLY = new Set(['export.excludedChapters', 'export.epub.coverImage']);
+export const BOOK_ONLY = new Set(['export.excludedChapters', 'export.chapterOverrides', 'export.printTweaks', 'export.contentsNested', 'export.epub.coverImage', 'export.pdf.bleed', 'export.pdf.colour']);
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -53,7 +54,7 @@ export function getPath(obj: unknown, path: string): unknown {
   return cur;
 }
 
-function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
+export function setPath(obj: Record<string, unknown>, path: string, value: unknown): void {
   const keys = path.split('.');
   let cur = obj;
   for (const k of keys.slice(0, -1)) {

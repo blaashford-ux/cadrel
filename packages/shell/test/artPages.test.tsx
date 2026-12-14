@@ -233,7 +233,7 @@ const pack = (o: object = {}) => ({ id: 'kdp-ebook', title: 'Amazon KDP, Kindle 
 const run = (o: object = {}) => ({ id: 'r1', projectId: 'b4', editionId: 'e1', fileId: 'epub', fileVersion: 2, fileHash: 'h', coverAssetId: 'a1', coverVersion: 2, metadataHash: '', packId: 'kdp-ebook', packVersion: '1', packVerified: '2026-11-19', runBy: 'ann', at: T, errors: 1, warnings: 0, suggestions: 0, notChecked: ['Print interiors'], ready: false, ...o });
 const result = (o: object = {}) => ({ seq: 1, ruleId: 'cover.size', grade: 'error', what: 'The cover is too small to be accepted.', location: 'OEBPS/cover.jpg', measured: '400 × 450 pixels', expected: 'at least 500 pixels on the longest side', state: 'open', waivedBy: null, waivedReason: null, waivedAt: null, carried: false, ...o });
 const runView = (o: object = {}, r: object = {}): PreflightRunView => ({ available: true, run: run(o) as never, results: [result(r)] as never, path: 'Book Four/Exports/book.epub', editionLabel: 'Dragon Rider, ebook', pack: pack() as never, may: { run: true }, byName: 'you', coverPath: 'Cover', epubcheck: 'not installed' });
-const pstate = (o: object = {}): PreflightState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: { read: true, run: true }, files: [{ fileId: 'epub', path: 'Book Four/Exports/book.epub', version: 2, latest: null }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', bookTitle: 'Dragon Rider', projectId: 'b4' }], pack: pack() as never, epubcheck: false, ...o }) as never;
+const pstate = (o: object = {}): PreflightState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: { read: true, run: true }, files: [{ fileId: 'epub', path: 'Book Four/Exports/book.epub', version: 2, latest: null }], editions: [{ id: 'e1', label: 'Dragon Rider, ebook', bookTitle: 'Dragon Rider', projectId: 'b4' }], pack: pack() as never, packs: [(o as { pack?: unknown }).pack ?? pack()], epubcheck: false, ...o }) as never;
 const drawPre = async (s: PreflightState) => {
   bridge.preflight.state.mockResolvedValue(s);
   await act(async () => root.render(<PreflightPage studio={null} />));
@@ -247,7 +247,7 @@ describe('the Preflight page', () => {
     expect(bridge.preflight.state).toHaveBeenLastCalledWith('s');
     expect(host.querySelector('select')).toBeNull();
     await click(byText('Run Preflight'));
-    expect(bridge.preflight.run).toHaveBeenCalledWith('epub', 'e1');
+    expect(bridge.preflight.run).toHaveBeenCalledWith('epub', 'e1', 'kdp-ebook');
     const t = host.textContent!;
     expect(t).toContain('Not ready: 1 error');
     expect(t).toContain('The cover is too small to be accepted.');
@@ -255,6 +255,31 @@ describe('the Preflight page', () => {
     expect(t).toContain('Expected: at least 500 pixels on the longest side.');
     expect(t).toContain('OEBPS/cover.jpg');
     expect(t).toContain('Errors');
+  });
+
+  it('offers the store’s rules, says a store’s limits were never read from its pages, and runs against the one chosen (F7)', async () => {
+    bridge.preflight.run.mockResolvedValue(runView());
+    const apple = pack({ id: 'apple-ebook', title: 'Apple Books', verified: '', ageMonths: null, sources: [{ rule: 'cover', url: '', read: '', note: 'not read' }] });
+    await drawPre(pstate({ packs: [pack(), apple] }));
+    const sel = host.querySelector('select[aria-label="Store rules"]') as HTMLSelectElement;
+    expect([...sel.options].map((o) => o.textContent)).toEqual(['Amazon KDP, Kindle eBook', 'Apple Books (limits not verified)']);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, 'apple-ebook');
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(host.textContent).toContain('Apple Books');
+    expect(host.textContent).toContain('The limits have not been read from the retailer’s pages.');
+    await click(byText('Run Preflight'));
+    expect(bridge.preflight.run).toHaveBeenCalledWith('epub', 'e1', 'apple-ebook');
+  });
+
+  it('says when EPUBCheck did not run, and what that is not (F7)', async () => {
+    bridge.preflight.run.mockResolvedValue(runView({}, { ruleId: 'epubcheck.notrun', grade: 'warning', what: 'EPUBCheck did not run, so the EPUB has not been checked by the standard validator.', measured: 'EPUBCheck is not bundled with this build' }));
+    await drawPre(pstate());
+    await click(byText('Run Preflight'));
+    const t = host.textContent!;
+    expect(t).toContain('EPUBCheck did not run, so its checks are not in this result');
+    expect(t).toContain('which is not the same as it passing');
   });
 
   it('a waiver needs a reason and sends it; a waived result shows its reason, and where it was carried from', async () => {

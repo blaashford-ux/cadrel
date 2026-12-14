@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assembleBook } from './assemble';
-import { composeOmnibus, defaultOmnibusRecipe, describeBook, moveItem, sanitizeOmnibusRecipe, suggestOmnibusTitle, type OmnibusBook } from './omnibus';
+import { boxSetFix, composeOmnibus, defaultOmnibusRecipe, describeBook, moveItem, sanitizeOmnibusRecipe, suggestOmnibusTitle, type OmnibusBook } from './omnibus';
 import { defaultBookDetails } from './model';
 
 const details = (o: { title: string; subtitle?: string; author?: string; dedication?: string; epigraph?: [string, string]; excluded?: string[] }) => {
@@ -117,5 +117,72 @@ describe('the recipe', () => {
   it('describes a manuscript for the dialog from its Book Details, or from its file name when it has none', () => {
     expect(describeBook('M/One.md', ONE.source, ONE.details, 1)).toMatchObject({ title: 'Dragon Rider', subtitle: 'Book One of the Ember Wars', author: 'Ash Wilder', chapters: 3, hasDetails: true });
     expect(describeBook('M/Draft Two.md', '# A\n\nx y z\n', null, 1)).toMatchObject({ title: 'Draft Two', author: '', chapters: 1, words: expect.any(Number), hasDetails: false });
+  });
+});
+
+describe('a box set: contents, numbering, matter and pictures', () => {
+  const THREE = book('Manuscripts/Three.md', '# Chapter 1: Ash\n\nAsh.\n\n# Chapter 2: Ember\n\nEmber.\n\n# Newsletter\n\nJoin.\n', details({ title: 'Dragon Reign' }));
+  const build = (c: ReturnType<typeof composeOmnibus>) => assembleBook(c.source, c.details, { now: new Date('2026-11-27T00:00:00Z'), uuid: () => '123e4567-e89b-12d3-a456-426614174000', chapterLevel: c.chapterLevel }).build!;
+
+  it('lists each book with its chapters nested under it when asked, and only the books when asked for one line per book', () => {
+    const nested = composeOmnibus(recipe({ contents: 'nested', files: [ONE.path, TWO.path, THREE.path] }), [ONE, TWO, THREE]);
+    expect(nested.errors).toEqual([]);
+    expect(nested.source).toContain('::: part\n# Book One: Dragon Rider');
+    const b = build(nested);
+    expect(b.chapters.filter((c) => c.kind === 'part').map((c) => c.title)).toEqual(['Book One: Dragon Rider', 'Book Two: Dragon Rebel', 'Book Three: Dragon Reign']);
+    expect(b.toc.map((t) => [t.level, t.label])).toEqual([
+      [1, 'Book One: Dragon Rider'], [2, 'Chapter 1: Waking'], [2, 'Chapter 2: Rising'],
+      [1, 'Book Two: Dragon Rebel'], [2, 'Chapter 1: Burning'],
+      [1, 'Book Three: Dragon Reign'], [2, 'Chapter 1: Ash'], [2, 'Chapter 2: Ember'], [2, 'Newsletter']
+    ]);
+  });
+  it('one line per book keeps the chapters out of the Contents but in the book', () => {
+    const c = composeOmnibus(recipe({ contents: 'books' }), [ONE, TWO]);
+    const b = build(c);
+    expect(b.toc.filter((t) => !t.id.startsWith('back-')).map((t) => t.label)).toEqual(['Book One: Dragon Rider', 'Book Two: Dragon Rebel']);
+    expect(b.chapters.map((x) => x.title)).toContain('Chapter 2: Rising');
+  });
+  it('the flat list is unchanged and has no levels', () => {
+    const b = build(composeOmnibus(recipe(), [ONE, TWO]));
+    expect(b.toc.every((t) => t.level === undefined)).toBe(true);
+    expect(composeOmnibus(recipe(), [ONE, TWO]).source).toContain('::: center');
+  });
+  it('runs chapter numbers on through the books, or restarts them', () => {
+    const run = composeOmnibus(recipe({ numbering: 'runOn' }), [ONE, TWO]);
+    expect(run.source.split('\n').filter((l) => /^# Chapter/.test(l))).toEqual(['# Chapter 1: Waking', '# Chapter 2: Rising', '# Chapter 3: Burning']);
+    const restart = composeOmnibus(recipe({ numbering: 'restart' }), [ONE, TWO]);
+    expect(restart.source.split('\n').filter((l) => /^# Chapter/.test(l))).toEqual(['# Chapter 1: Waking', '# Chapter 2: Rising', '# Chapter 1: Burning']);
+  });
+  it('says so when a chapter has no digit number to run on', () => {
+    const named = book('n.md', '# The Door\n\nx\n\n# Chapter 1: A\n\ny\n', details({ title: 'Named' }));
+    const c = composeOmnibus(recipe({ numbering: 'runOn', files: [ONE.path, 'n.md'] }), [ONE, named]);
+    expect(c.warnings.join(' ')).toMatch(/no number written in the heading.*restart/);
+  });
+  it('takes the layout-adjacent matter from the chosen book, and a picture above a book’s title page', () => {
+    const first = structuredClone(ONE);
+    const mid = structuredClone(TWO);
+    mid.details.back.about = { enabled: true, heading: 'About', text: 'From the middle.' };
+    const c = composeOmnibus(recipe({ matterFrom: TWO.path, bookImages: { [ONE.path]: 'art:abc' } }), [first, mid]);
+    expect(c.details.back.about.text).toBe('From the middle.');
+    expect(c.details.export.chapterOverrides).toContainEqual({ title: 'Book One: Dragon Rider', image: 'art:abc' });
+    expect(c.source).not.toContain('# About the Author'); // book one is not the matter book, so its back matter stays out
+    expect(c.source).toContain('# Acknowledgements');
+  });
+  it('reads the new options back safely', () => {
+    const r = sanitizeOmnibusRecipe({ title: 'T', files: ['a.md', 'b.md'], contents: 'nested', numbering: 'runOn', matterFrom: 'a.md', bookImages: { 'a.md': ' art:1 ', 'zzz.md': 'art:2', 'b.md': 5 } })!;
+    expect(r).toMatchObject({ contents: 'nested', numbering: 'runOn', matterFrom: 'a.md', bookImages: { 'a.md': 'art:1' } });
+    const bad = sanitizeOmnibusRecipe({ title: 'T', files: ['a.md'], contents: 'sideways', numbering: 'x', matterFrom: 'nope.md' })!;
+    expect(bad).toMatchObject({ contents: 'flat', numbering: 'restart', matterFrom: '', bookImages: {} });
+  });
+});
+
+describe('fixing a box set’s problems', () => {
+  it('offers the one change that resolves a problem, and none for a decision that is the person’s', () => {
+    expect(boxSetFix('The omnibus needs a title.', 'Saga', [])).toEqual({ label: 'Call it “Saga Omnibus”', patch: { title: 'Saga Omnibus' } });
+    expect(boxSetFix('The omnibus needs an author or pen name.', 'Saga', ['Ash Wilder'])?.patch).toEqual({ author: 'Ash Wilder' });
+    expect(boxSetFix('The omnibus needs an author or pen name.', 'Saga', [])).toBeNull();
+    const warn = composeOmnibus(defaultOmnibusRecipe({ title: 'T', numbering: 'runOn', files: ['n.md', ONE.path] }), [book('n.md', '# The Door\n\nx\n', details({ title: 'N' })), ONE]).warnings.join(' ');
+    expect(boxSetFix(warn, 'Saga', [])?.patch).toEqual({ numbering: 'restart' });
+    expect(boxSetFix('These manuscripts start their chapters at different heading levels, so they cannot be joined.', 'Saga', [])).toBeNull();
   });
 });

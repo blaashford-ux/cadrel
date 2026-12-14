@@ -1,4 +1,4 @@
-/** Small, pure formatters for the Home and Dashboard pages. */
+/** Small, pure formatters for the shell's own pages. */
 
 export const formatWords = (n: number): string => n.toLocaleString('en-US');
 

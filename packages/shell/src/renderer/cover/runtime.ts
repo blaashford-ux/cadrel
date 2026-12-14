@@ -2,6 +2,7 @@
  * What the Cover Designer needs from the browser: measuring text, the fonts, the pictures, and drawing the design into a PNG. Kept out of the
  * component so it can be tested apart. In a place with no canvas (a test) measuring falls back to a fixed width per letter.
  */
+import { frontStart } from '../../shared/cover/editionSize';
 import type { CoverImageData } from '../../shared/api';
 import { type Design, type VaultRef } from '../../shared/cover/doc';
 import { fontStack, STARTER_FONTS, SYSTEM_CANDIDATES } from '../../shared/cover/fonts';
@@ -202,8 +203,9 @@ export async function renderPictures(d: Design, pics: Pictures, fonts: FontBook,
   const full = await drawDesign(d, pics, fonts, measure, 1);
   const image = await canvasPng(full);
   let front: Uint8Array | null = null;
-  if (d.kind === 'paperback' && d.template && d.template.front !== null) {
-    const x0 = Math.round(d.template.front * full.width);
+  const frontAt = d.kind === 'paperback' ? frontStart(d) : null;
+  if (frontAt !== null) {
+    const x0 = Math.round(frontAt * full.width);
     const crop = document.createElement('canvas');
     crop.width = Math.max(1, full.width - x0);
     crop.height = full.height;

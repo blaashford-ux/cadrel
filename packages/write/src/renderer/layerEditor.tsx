@@ -68,7 +68,7 @@ export function layerEditor(opts: {
 const LayerContext = createContext<LayerEditor | null>(null);
 export const LayerProvider = LayerContext.Provider;
 
-const ORIGIN_LABEL: Record<Origin, string> = { app: 'app settings', project: 'project settings' };
+const ORIGIN_LABEL: Record<Origin, string> = { app: 'app settings', project: 'project settings', set: 'matter set', design: 'design set' };
 
 /** "From the app" / "Set for this book · Reset" beside a field. Nothing when the form isn't layered or the field is book-only. */
 export function LayerTag({ path }: { path?: string }): ReactNode {
@@ -112,7 +112,7 @@ export function SettingsReview({ layer }: { layer: LayerEditor }) {
             <li key={r.path}>
               <span className="review-name">{pathLabel(r.path)}</span>
               <span className="layer-review-value">{valueLabel(getPath(layer.details, r.path))}</span>
-              <span className={'layer-tag' + (r.own ? ' own' : '')}>{r.own ? 'This book' : 'Project'}</span>
+              <span className={'layer-tag' + (r.own ? ' own' : '')}>{r.own ? 'This book' : r.origin === 'set' ? 'Matter set' : r.origin === 'design' ? 'Design set' : 'Project'}</span>
               {r.own ? (
                 <button type="button" className="layer-reset" title={`Go back to the ${ORIGIN_LABEL[r.origin]}: ${valueLabel(layer.inheritedValue(r.path))}`} onClick={() => layer.reset(r.path)}>
                   Reset

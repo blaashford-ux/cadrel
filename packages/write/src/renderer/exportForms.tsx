@@ -1,6 +1,6 @@
 import type { BodyAlign, BookDetails, ParagraphStyle } from '../shared/export/model';
 import { OUTPUT_LABELS, type OutputKind } from '../shared/export/outputs';
-import { TRIM_SIZES } from '../shared/export/trim';
+import { PAPERBACK_TRIMS, trimsFor, type Binding } from '../shared/export/trim';
 import { FontSelect } from './FontSelect';
 import { Field, NumberField, Select, TextArea, Toggle } from './formParts';
 
@@ -13,8 +13,18 @@ export const BODY_ALIGN: { value: BodyAlign; label: string }[] = [
   { value: 'justify', label: 'Justified (flush both sides)' },
   { value: 'left', label: 'Left (ragged right)' }
 ];
-export const TRIM_OPTIONS = TRIM_SIZES.map((t) => ({ value: t.key, label: `${t.label}${t.key === '5.5x8.5' ? ' (default)' : ''}` }));
+export const TRIM_OPTIONS = PAPERBACK_TRIMS.map((t) => ({ value: t.key, label: `${t.label}${t.key === '5.5x8.5' ? ' (default)' : ''}` }));
 export const KINDS: OutputKind[] = ['epub', 'pdf', 'docx'];
+
+/** The rest of a step's settings, folded away: a profile sets them, so most Books never open this. */
+export function More({ children, label = 'More' }: { children: React.ReactNode; label?: string }) {
+  return (
+    <details className="more">
+      <summary>{label}</summary>
+      {children}
+    </details>
+  );
+}
 
 export interface ExportFormProps {
   details: BookDetails;
@@ -23,22 +33,32 @@ export interface ExportFormProps {
   template?: boolean;
 }
 
+export interface OutputsFormProps extends ExportFormProps {
+  /** Only these outputs (Format splits the ebook from print and Word). */
+  only?: OutputKind[];
+  /** The section's heading (default "Outputs"). */
+  heading?: string;
+  /** The cover is chosen elsewhere on the page. */
+  noCover?: boolean;
+  /** No on/off box per output: the Book's editions decide which are made (Format). */
+  noToggle?: boolean;
+}
+
 /** The output checkboxes, each with its own variables. */
-export function OutputsForm({ details, edit, template }: ExportFormProps) {
+export function OutputsForm({ details, edit, template, only, heading, noCover, noToggle }: OutputsFormProps) {
   const e = details.export;
   const toggleOutput = (k: OutputKind, on: boolean) => edit((d) => void (d.export.outputs[k] = on));
   return (
             <section>
-              <h4>Outputs</h4>
-              {KINDS.map((k) => (
+              <h4>{heading ?? 'Outputs'}</h4>
+              {KINDS.filter((k) => !only || only.includes(k)).map((k) => (
                 <div key={k} className="output-block">
-                  <Toggle label={OUTPUT_LABELS[k]} path={`export.outputs.${k}`} checked={e.outputs[k]} onChange={(v) => toggleOutput(k, v)} />
+                  {!noToggle && <Toggle label={OUTPUT_LABELS[k]} path={`export.outputs.${k}`} checked={e.outputs[k]} onChange={(v) => toggleOutput(k, v)} />}
                   {e.outputs[k] && k === 'epub' && (
                     <div className="output-panel">
                       <div className="row2">
                         <Field label="Language code" value={e.epub.language} width={160} path="export.epub.language" onChange={(v) => edit((d) => void (d.export.epub.language = v))} hint="e.g. en, en-GB, fr" />
                         <Select label="Paragraphs" value={e.epub.paragraphStyle} options={PSTYLE} path="export.epub.paragraphStyle" onChange={(v) => edit((d) => void (d.export.epub.paragraphStyle = v))} />
-                        <Select label="Text alignment" value={e.epub.bodyAlign} options={BODY_ALIGN} path="export.epub.bodyAlign" onChange={(v) => edit((d) => void (d.export.epub.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
                       </div>
                       <FontSelect
                         label="Body font"
@@ -47,6 +67,11 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                         path="export.epub.font" onChange={(v) => edit((d) => void (d.export.epub.font = v))}
                         hint="The included fonts are embedded in the ebook (with their licences) so every reader shows them. A font installed on your computer is only named — e-readers use it only if they have it."
                       />
+                      <div className="row2">
+                        <Toggle label="Drop cap on the first paragraph of each chapter" checked={e.epub.dropCaps} path="export.epub.dropCaps" onChange={(v) => edit((d) => void (d.export.epub.dropCaps = v))} />
+                      </div>
+                      <More>
+                      <Select label="Text alignment" value={e.epub.bodyAlign} options={BODY_ALIGN} path="export.epub.bodyAlign" onChange={(v) => edit((d) => void (d.export.epub.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
                       <FontSelect
                         label="Chapter heading font"
                         role="heading"
@@ -62,9 +87,9 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                       </div>
                       <div className="row2">
                         <NumberField label="Font size" unit="pt" min={8} max={20} step={0.5} value={e.epub.fontSize} path="export.epub.fontSize" onChange={(v) => edit((d) => void (d.export.epub.fontSize = v))} />
-                        <Toggle label="Drop cap on the first paragraph of each chapter" checked={e.epub.dropCaps} path="export.epub.dropCaps" onChange={(v) => edit((d) => void (d.export.epub.dropCaps = v))} />
                       </div>
-                      {!template && (
+                      </More>
+                      {!template && !noCover && (
                       <div className="field">
                         <span className="field-label">Cover image (optional, JPEG or PNG)</span>
                         <div className="inline">
@@ -97,7 +122,6 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                       <div className="row2">
                         <Select label="Trim size" value={e.pdf.trim} options={TRIM_OPTIONS} path="export.pdf.trim" onChange={(v) => edit((d) => void (d.export.pdf.trim = v))} hint="KDP paperback sizes, from 5 × 8 in." />
                         <Select label="Paragraphs" value={e.pdf.paragraphStyle} options={PSTYLE} path="export.pdf.paragraphStyle" onChange={(v) => edit((d) => void (d.export.pdf.paragraphStyle = v))} />
-                        <Select label="Text alignment" value={e.pdf.bodyAlign} options={BODY_ALIGN} path="export.pdf.bodyAlign" onChange={(v) => edit((d) => void (d.export.pdf.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
                       </div>
                       <FontSelect
                         label="Body font"
@@ -106,6 +130,8 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                         path="export.pdf.font" onChange={(v) => edit((d) => void (d.export.pdf.font = v))}
                         hint="Any font is embedded in the PDF. Check that your licence allows commercial printing."
                       />
+                      <More>
+                      <Select label="Text alignment" value={e.pdf.bodyAlign} options={BODY_ALIGN} path="export.pdf.bodyAlign" onChange={(v) => edit((d) => void (d.export.pdf.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
                       <FontSelect
                         label="Chapter heading font"
                         role="heading"
@@ -142,7 +168,10 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                             { value: 'none', label: 'None' },
                             { value: 'author', label: 'Author name on every page' },
                             { value: 'title', label: 'Book title on every page' },
-                            { value: 'authorTitle', label: 'Author on left pages, title on right' }
+                            { value: 'authorTitle', label: 'Author on left pages, title on right' },
+                            { value: 'chapter', label: 'Chapter title on every page' },
+                            { value: 'authorChapter', label: 'Author on left pages, chapter title on right' },
+                            { value: 'titleChapter', label: 'Book title on left pages, chapter title on right' }
                           ]}
                           path="export.pdf.runningHead" onChange={(v) => edit((d) => void (d.export.pdf.runningHead = v))}
                         />
@@ -151,6 +180,50 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                           <Toggle label="Page numbers" checked={e.pdf.pageNumbers} path="export.pdf.pageNumbers" onChange={(v) => edit((d) => void (d.export.pdf.pageNumbers = v))} />
                         </div>
                       </div>
+                      <div className="row3">
+                        <Select
+                          label="Page numbers in the front matter"
+                          value={e.pdf.frontNumbers}
+                          options={[{ value: 'none', label: 'None' }, { value: 'roman', label: 'Roman numerals on the Contents page' }]}
+                          path="export.pdf.frontNumbers" onChange={(v) => edit((d) => void (d.export.pdf.frontNumbers = v === 'roman' ? 'roman' : 'none'))}
+                          hint="Counted from the first page of the book (the Contents on page 5 is numbered v)."
+                        />
+                        <NumberField label="First chapter’s page number" min={1} max={999} step={1} value={e.pdf.startPage} path="export.pdf.startPage" onChange={(v) => edit((d) => void (d.export.pdf.startPage = Math.max(1, Math.round(v))))} hint="Usually 1." />
+                        <div>
+                          <Toggle label="Page number on a chapter’s first page" checked={e.pdf.openerFolios} path="export.pdf.openerFolios" onChange={(v) => edit((d) => void (d.export.pdf.openerFolios = v))} />
+                        </div>
+                      </div>
+                      <div className="row2">
+                        <Select
+                          label="Space between words"
+                          value={e.pdf.wordSpacing === 0 ? 'normal' : e.pdf.wordSpacing <= -0.045 ? 'tight' : e.pdf.wordSpacing < 0 ? 'slight' : 'loose'}
+                          options={[{ value: 'normal', label: 'Normal' }, { value: 'slight', label: 'Slightly tighter (even lines)' }, { value: 'tight', label: 'Tighter (evener lines, closer words)' }, { value: 'loose', label: 'Wider' }]}
+                          path="export.pdf.wordSpacing" onChange={(v) => edit((d) => void (d.export.pdf.wordSpacing = v === 'normal' ? 0 : v === 'slight' ? -0.03 : v === 'tight' ? -0.05 : 0.03))}
+                          hint="Justified lines look more even with slightly tighter spaces. Pairs well with hyphenation."
+                        />
+                        <div>
+                          <Toggle label="Avoid a one-word last line" checked={e.pdf.balanceLastLines} path="export.pdf.balanceLastLines" onChange={(v) => edit((d) => void (d.export.pdf.balanceLastLines = v))} hint="Lets the layout rebalance the last lines of a paragraph. Can loosen a line or two." />
+                        </div>
+                      </div>
+                      <div className="row3">
+                        <div>
+                          <Toggle label="Hyphenate long words" checked={e.pdf.hyphenate} path="export.pdf.hyphenate" onChange={(v) => edit((d) => void (d.export.pdf.hyphenate = v))} hint="Breaks long words at the line end, by the patterns for the book’s language (English, German, French, Spanish, Italian, Portuguese, Dutch, Swedish)." />
+                        </div>
+                        <NumberField label="Widow lines" min={1} max={4} step={1} value={e.pdf.widows} path="export.pdf.widows" onChange={(v) => edit((d) => void (d.export.pdf.widows = v))} hint="The fewest lines of a paragraph left at the top of a page." />
+                        <NumberField label="Orphan lines" min={1} max={4} step={1} value={e.pdf.orphans} path="export.pdf.orphans" onChange={(v) => edit((d) => void (d.export.pdf.orphans = v))} hint="The fewest lines of a paragraph left at the foot of a page." />
+                      </div>
+                      <Select
+                        label="Print footnotes as"
+                        value={e.pdf.footnotes}
+                        options={[
+                          { value: 'page', label: 'Notes at the foot of the page' },
+                          { value: 'endnotes', label: 'Endnotes at the end of each chapter' }
+                        ]}
+                        path="export.pdf.footnotes"
+                        onChange={(v) => edit((d) => void (d.export.pdf.footnotes = v))}
+                        hint="Use endnotes for a book with long or many footnotes: a note too long for its page would otherwise be cut off."
+                      />
+                      </More>
                     </div>
                   )}
                   {e.outputs[k] && k === 'docx' && (
@@ -158,9 +231,13 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
                       <div className="row3">
                         <Select label="Page size" value={e.docx.trim} options={TRIM_OPTIONS} path="export.docx.trim" onChange={(v) => edit((d) => void (d.export.docx.trim = v))} />
                         <Select label="Paragraphs" value={e.docx.paragraphStyle} options={PSTYLE} path="export.docx.paragraphStyle" onChange={(v) => edit((d) => void (d.export.docx.paragraphStyle = v))} />
-                        <Select label="Text alignment" value={e.docx.bodyAlign} options={BODY_ALIGN} path="export.docx.bodyAlign" onChange={(v) => edit((d) => void (d.export.docx.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
-                        <NumberField label="Font size" unit="pt" min={8} max={20} step={0.5} value={e.docx.fontSize} path="export.docx.fontSize" onChange={(v) => edit((d) => void (d.export.docx.fontSize = v))} />
                       </div>
+                      <More>
+                        <div className="row3">
+                          <Select label="Text alignment" value={e.docx.bodyAlign} options={BODY_ALIGN} path="export.docx.bodyAlign" onChange={(v) => edit((d) => void (d.export.docx.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
+                          <NumberField label="Font size" unit="pt" min={8} max={20} step={0.5} value={e.docx.fontSize} path="export.docx.fontSize" onChange={(v) => edit((d) => void (d.export.docx.fontSize = v))} />
+                        </div>
+                      </More>
                       <p className="muted small">The contents list is linked but has no page numbers (pages can’t be measured without Word). Blank lines use non-breaking spaces so importers keep them.</p>
                     </div>
                   )}
@@ -171,22 +248,26 @@ export function OutputsForm({ details, edit, template }: ExportFormProps) {
 }
 
 /** Chapter-heading style, quotes and scene-break symbol. */
-export function TextForm({ details, edit }: ExportFormProps) {
+export function TextForm({ details, edit, quotesOnly }: ExportFormProps & { /** Only the quotes choice: the Design step has its own controls for headings and scene breaks. */ quotesOnly?: boolean }) {
   const e = details.export;
   return (
             <section>
               <h4>Text</h4>
+              {!quotesOnly && <Field label="Scene-break symbol" value={e.sceneBreak} width={220} path="export.sceneBreak" onChange={(v) => edit((d) => void (d.export.sceneBreak = v))} hint="Shown centred where your file has * * * or ---" />}
+              <More>
               <div className="row2">
-                <Select
+                {!quotesOnly && <Select
                   label="Chapter headings"
                   value={e.chapterHeading}
                   options={[
                     { value: 'verbatim', label: 'Exactly as I wrote them' },
-                    { value: 'numberWord', label: 'Number words (Chapter Twelve: Title)' }
+                    { value: 'numberWord', label: 'Number words (Chapter Twelve: Title)' },
+                    { value: 'numeral', label: 'Numerals (Chapter 12: Title)' },
+                    { value: 'roman', label: 'Roman numerals (Chapter XII: Title)' }
                   ]}
                   path="export.chapterHeading" onChange={(v) => edit((d) => void (d.export.chapterHeading = v))}
                   hint="“Chapter 12: Title” becomes “Chapter Twelve:” plus an italic title."
-                />
+                />}
                 <Select
                   label="Typographic (curly) quotes"
                   value={e.smartQuotes}
@@ -199,7 +280,9 @@ export function TextForm({ details, edit }: ExportFormProps) {
                   hint="Automatic converts only if your text has straight quotes."
                 />
               </div>
-              <Field label="Scene-break symbol" value={e.sceneBreak} width={220} path="export.sceneBreak" onChange={(v) => edit((d) => void (d.export.sceneBreak = v))} hint="Shown centred where your file has * * * or ---" />
+              </More>
             </section>
   );
 }
+/** The trims on offer for one binding, in the same shape. */
+export const trimOptionsFor = (b: Binding) => trimsFor(b).map((t) => ({ value: t.key, label: t.label }));

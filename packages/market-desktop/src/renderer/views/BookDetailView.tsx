@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { BookDetail, OwnBookRow } from '../../shared/api.js';
 import { TextCard } from './TextCard.js';
 import { NotesButton } from '../NotesButton.js';
+import { SaveToSeries } from '../SaveToSeries.js';
 
 const api = window.cadrelMarket;
 
@@ -85,6 +86,7 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
         {!d.pageOnly && <button onClick={() => api.revealBook(asin)}>Show files</button>}
         <button onClick={() => void toggleOwn(!own)} title={own ? 'This is one of your books' : 'Add it to My Books'}>{own ? '★ Remove from My Books' : '☆ This is my book'}</button>
         <NotesButton kind="book" id={asin} label={String(L.title ?? asin)} />
+        <SaveToSeries module="comp" id={asin} />
       </div>
       {err && <div className="err" role="alert">{err}</div>}
       {d.pageOnly && (

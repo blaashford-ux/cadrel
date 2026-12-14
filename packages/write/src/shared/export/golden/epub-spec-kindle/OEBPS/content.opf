@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+<dc:identifier id="bookid">urn:uuid:123e4567-e89b-42d3-a456-426614174000</dc:identifier>
+<dc:title id="dc-title">The Spec Fixture</dc:title>
+<dc:title id="dc-subtitle">A book that uses everything</dc:title>
+<meta refines="#dc-title" property="title-type">main</meta>
+<meta refines="#dc-subtitle" property="title-type">subtitle</meta>
+<meta refines="#dc-subtitle" property="display-seq">2</meta>
+<dc:creator id="dc-creator">A. Author</dc:creator>
+<meta refines="#dc-creator" property="role" scheme="marc:relators">aut</meta>
+<dc:language>en</dc:language>
+<dc:rights>Copyright © 2031 by A. Author</dc:rights>
+<meta property="dcterms:modified">2031-01-01T00:00:00Z</meta>
+<meta property="schema:accessMode">textual</meta>
+<meta property="schema:accessMode">visual</meta>
+<meta property="schema:accessModeSufficient">textual</meta>
+<meta property="schema:accessibilityFeature">displayTransformability</meta>
+<meta property="schema:accessibilityFeature">readingOrder</meta>
+<meta property="schema:accessibilityFeature">structuralNavigation</meta>
+<meta property="schema:accessibilityFeature">tableOfContents</meta>
+<meta property="schema:accessibilityHazard">none</meta>
+<meta property="schema:accessibilitySummary">This book is reflowable text: readers can change the type size, font and colours. It has a linked table of contents and landmarks, and its reading order follows the order of the pages. 1 of its 2 pictures have no text description. It has no audio, video, flashing or motion.</meta>
+</metadata>
+<manifest>
+<item id="title" href="text/title.xhtml" media-type="application/xhtml+xml"/>
+<item id="copyright" href="text/copyright.xhtml" media-type="application/xhtml+xml"/>
+<item id="dedication" href="text/dedication.xhtml" media-type="application/xhtml+xml"/>
+<item id="epigraph" href="text/epigraph.xhtml" media-type="application/xhtml+xml"/>
+<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+<item id="chapter1" href="text/chapter1.xhtml" media-type="application/xhtml+xml"/>
+<item id="chapter2" href="text/chapter2.xhtml" media-type="application/xhtml+xml"/>
+<item id="chapter3" href="text/chapter3.xhtml" media-type="application/xhtml+xml"/>
+<item id="chapter4" href="text/chapter4.xhtml" media-type="application/xhtml+xml"/>
+<item id="back-links" href="text/back-links.xhtml" media-type="application/xhtml+xml"/>
+<item id="back-alsoBy" href="text/back-alsoBy.xhtml" media-type="application/xhtml+xml"/>
+<item id="back-about" href="text/back-about.xhtml" media-type="application/xhtml+xml"/>
+<item id="css" href="stylesheet.css" media-type="text/css"/>
+<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+<item id="img-images-img1-png" href="images/img1.png" media-type="image/png"/>
+<item id="img-images-img2-png" href="images/img2.png" media-type="image/png"/>
+</manifest>
+<spine toc="ncx">
+<itemref idref="title"/>
+<itemref idref="copyright"/>
+<itemref idref="dedication"/>
+<itemref idref="epigraph"/>
+<itemref idref="nav"/>
+<itemref idref="chapter1"/>
+<itemref idref="chapter2"/>
+<itemref idref="chapter3"/>
+<itemref idref="chapter4"/>
+<itemref idref="back-links"/>
+<itemref idref="back-alsoBy"/>
+<itemref idref="back-about"/>
+</spine>
+</package>

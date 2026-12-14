@@ -1,4 +1,5 @@
 import type { Align } from '../shared/align';
+import type { ElementName } from '../shared/fences';
 import type { FindOptions, FindStatus } from '../shared/find';
 import type { ReviewApi } from './reviewPlugin';
 
@@ -37,6 +38,8 @@ export interface FormatApi {
   redo(): void;
   /** Aligns the selected blocks (`null`, or the alignment they already have, removes it). */
   align(align: Align | null): void;
+  /** Puts a book element (stat sheet, verse, page break…) after the current block. */
+  insertElement(name: ElementName): void;
 }
 
 /** What an editor hands its parent: scene-break jumps and find & replace. */

@@ -493,3 +493,43 @@ describe('unsaved work survives the designer being redrawn', () => {
     expect(localStorage.getItem('cadrel.cover.draft.p1.Art/Book Four/F.cadrel-cover.json')).toBeNull();
   });
 });
+
+describe('sizing a paperback wrap from the book (F7)', () => {
+  const spec = (o: Record<string, unknown> = {}) => ({ bookKey: 'Saga/One.md', editionId: 'pb', title: 'One', name: 'Paperback', kind: 'paperback', channel: 'kdp', trim: '6x9', paper: 'cream', bleed: true, pages: 312, isbn: '', madeAt: '2026-12-14T00:00:00Z', ...o });
+  const opened = (edition: Record<string, unknown> | null) => JSON.stringify({ format: 1, kind: 'paperback', canvas: { w: 3900, h: 2775 }, layers: [], ...(edition ? { edition } : {}) });
+  const open = async (text: string, editions: ReturnType<typeof spec>[]) => {
+    cover.open.mockResolvedValue({ text, path: 'Art/Book Four/Wrap.cadrel-cover.json', fileId: 'f', version: 1, assetId: 'a1', pictures: [] });
+    await mount({ kind: 'paperback', openPath: 'Art/Book Four/Wrap.cadrel-cover.json', editions: editions as never });
+    await click([...host.querySelectorAll('[role=tab], button')].find((b) => b.textContent === 'Wrap'));
+  };
+  const section = () => byLabel('Print edition')!;
+
+  it('says why it has no size to offer until Write has exported a print edition, and what to do meanwhile', async () => {
+    await open(opened(null), []);
+    expect(section().textContent).toContain('Export a paperback or hardcover from Write');
+    expect(section().textContent).toContain('import the KDP template');
+  });
+  it('lists the published editions, and sizes the canvas to the wrap with a guide on each edge of the spine', async () => {
+    await open(opened(null), [spec()]);
+    expect(section().textContent).toContain('312 pages, 6x9, cream');
+    await click(button('Size the wrap for One, Paperback'));
+    expect(section().textContent).toContain('Sized for Paperback: 312 pages, 6x9, cream.');
+    // 6 + 6 + a 0.78 in spine + 0.25 in of bleed, wide; 9.25 in tall, at 300 dpi
+    expect(host.textContent).toContain('3909 × 2775 px');
+    expect(host.textContent).toContain('13.03 × 9.25 in');
+  });
+  it('flags a wrap made for another size, with the reason, and sizes it again with one click', async () => {
+    const was = { bookKey: 'Saga/One.md', editionId: 'pb', name: 'Paperback', pages: 312, trim: '5.5x8.5', paper: 'cream', bleed: true };
+    await open(opened(was), [spec()]);
+    const banner = byLabel('This cover no longer fits the book')!;
+    expect(banner).toBeTruthy();
+    expect(banner.textContent).toMatch(/5\.5x8\.5.*6x9/);
+    await click(button('Size the wrap for 312 pages'));
+    expect(byLabel('This cover no longer fits the book')).toBeNull();
+    expect(section().textContent).toContain('Sized for Paperback: 312 pages, 6x9, cream.');
+  });
+  it('is quiet about a wrap that still fits, and about one made by hand', async () => {
+    await open(opened({ bookKey: 'Saga/One.md', editionId: 'pb', name: 'Paperback', pages: 312, trim: '6x9', paper: 'cream', bleed: true }), [spec({ pages: 316 })]);
+    expect(byLabel('This cover no longer fits the book')).toBeNull();
+  });
+});

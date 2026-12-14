@@ -8,3 +8,7 @@ release/
 **/assets/vendor/
 *.log
 packages/*/android/
+
+# EPUBCheck and its trimmed Java runtime: build outputs of `npm run build:epubcheck` in packages/write
+packages/write/assets/epubcheck/
+packages/write/assets/jre/

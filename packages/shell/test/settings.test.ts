@@ -52,9 +52,9 @@ describe('SettingsStore', () => {
     await s.load();
     expect(s.get()).toEqual({ page: 'home' });
     s.update((x) => {
-      x.page = 'dashboard';
+      x.page = 'planner';
     });
     await s.flush();
-    expect(JSON.parse(readFileSync(file, 'utf8')).page).toBe('dashboard');
+    expect(JSON.parse(readFileSync(file, 'utf8')).page).toBe('planner');
   });
 });

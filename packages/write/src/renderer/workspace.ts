@@ -1,4 +1,4 @@
-import type { DirNode, DraftRecord, EditorMode, FileStamp, Session, WorkspaceApi } from '../shared/api';
+import type { DirNode, DocxReviewResult, DraftRecord, EditorMode, FileStamp, ImportDocxResult, ImportProgress, Session, WorkspaceApi } from '../shared/api';
 import { applyThemeCustom } from './applyTheme';
 import {
   chapterBody,
@@ -46,7 +46,11 @@ export interface Tab {
   markDeclined: boolean;
 }
 
+/** Where a Word import has got to: reading (with progress when it is slow) or waiting for the author's decisions. */
+export type ImportUi = { stage: 'busy'; verb: string; progress: ImportProgress | null } | { stage: 'review'; dir: string; review: DocxReviewResult };
+
 export interface WorkspaceState {
+  importing: ImportUi | null;
   root: DirNode | null;
   expanded: Set<string>;
   docs: Map<string, MarkdownDoc>;
@@ -112,6 +116,7 @@ export class Workspace {
     activeId: null,
     error: null,
     notice: null,
+    importing: null,
     refreshing: false,
     sidebarWidth: SIDEBAR_DEFAULT,
     chapterLevel: 1,
@@ -1139,11 +1144,54 @@ export class Workspace {
     }
   }
 
-  /** Imports Word documents into `dir` as Markdown files and opens the first one. Returns false if nothing was imported. */
+  /**
+   * Imports Word documents into `dir` as Markdown files and opens the first one. The files are read first: when something in them is
+   * doubtful (a chapter or scene break the importer isn't sure of) the author is asked, otherwise the import just happens. An import
+   * report is saved beside each file. Returns false if nothing was imported (or the author has yet to decide).
+   */
   async importDocx(dir: string): Promise<boolean> {
     if (!this.api.importDocx) return false;
+    if (!this.api.importDocxReview || !this.api.importDocxApply) return this.runImport(dir, () => this.api.importDocx!(dir));
+    const off = this.api.onImportProgress?.((p) => this.state.importing?.stage === 'busy' && this.set({ importing: { stage: 'busy', verb: 'Reading', progress: p } }));
+    this.set({ importing: { stage: 'busy', verb: 'Reading', progress: null } });
     try {
-      const res = await this.api.importDocx(dir);
+      const review = await this.api.importDocxReview(dir);
+      if (!review) return false;
+      if (review.failed.length) this.set({ error: `Could not import:\n${review.failed.join('\n')}` });
+      if (!review.files.length) return false;
+      if (review.files.some((f) => f.ask.length)) {
+        this.set({ importing: { stage: 'review', dir, review } });
+        return false;
+      }
+      return await this.applyImport(dir, {});
+    } catch (e) {
+      this.set({ error: String(e instanceof Error ? e.message : e) });
+      return false;
+    } finally {
+      off?.();
+      if (this.state.importing?.stage === 'busy') this.set({ importing: null });
+    }
+  }
+
+  /** The author's decisions are in: write the files. `decisions` is file → item id → use it. */
+  async applyImport(dir: string, decisions: Record<string, Record<string, boolean>>): Promise<boolean> {
+    const off = this.api.onImportProgress?.((p) => this.set({ importing: { stage: 'busy', verb: 'Importing', progress: p } }));
+    try {
+      return await this.runImport(dir, () => this.api.importDocxApply!(dir, decisions));
+    } finally {
+      off?.();
+    }
+  }
+
+  cancelImport(): void {
+    this.set({ importing: null });
+  }
+
+  private async runImport(dir: string, run: () => Promise<ImportDocxResult | null>): Promise<boolean> {
+    void dir;
+    try {
+      this.set({ importing: { stage: 'busy', verb: 'Importing', progress: null } });
+      const res = await run();
       if (!res) return false;
       if (res.created.length) {
         await this.refresh();
@@ -1151,11 +1199,17 @@ export class Workspace {
         await this.openChapter(res.created[0], 0);
       }
       if (res.failed.length) this.set({ error: `Could not import:\n${res.failed.join('\n')}` });
-      else this.set({ notice: `Imported ${res.created.length === 1 ? basename(res.created[0]) : res.created.length + ' documents'}.` });
+      else {
+        const first = res.created.length === 1 ? basename(res.created[0]) : res.created.length + ' documents';
+        const lost = (res.summaries ?? []).filter((x) => /word counts differ/.test(x));
+        this.set({ notice: `Imported ${first}.${res.reports?.length ? ` The import report is ${res.reports.length === 1 ? basename(res.reports[0]) : 'beside each file'}.` : ''}${lost.length ? ` Check: ${lost.join('; ')}.` : ''}` });
+      }
       return res.created.length > 0;
     } catch (e) {
       this.set({ error: String(e instanceof Error ? e.message : e) });
       return false;
+    } finally {
+      if (this.state.importing?.stage === 'busy') this.set({ importing: null });
     }
   }
 

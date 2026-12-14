@@ -67,6 +67,11 @@ export interface ReviewItem {
   body: string
   /** Suggestions only: the text that should replace the quote. */
   replacement?: string
+  /**
+   * A suggestion that turns the quoted paragraphs into a book element instead of rewording them: accepting it wraps them in the `::: name arg`
+   * fence, with `replacement` as the element's text (which may run over several lines). Left by the pre-format cleanup.
+   */
+  fence?: { name: string; arg?: string }
   status: ItemStatus
   /** What kind of point it makes (e.g. "pacing", "spelling"); set by AI reviewers, shown as a chip. Optional. */
   category?: string
@@ -145,7 +150,8 @@ export function applySuggestion(text: string, item: ReviewItem): string | null {
   if (item.kind !== 'suggestion' || item.replacement === undefined) return null
   const at = locateAnchor(text, item.anchor)
   if (!at) return null
-  return text.slice(0, at.start) + item.replacement + text.slice(at.end)
+  const put = item.fence ? `::: ${item.fence.name}${item.fence.arg ? ` ${item.fence.arg}` : ''}\n${item.replacement}\n:::` : item.replacement
+  return text.slice(0, at.start) + put + text.slice(at.end)
 }
 
 export function newReviewFile(project: string, reviewer: { id: string; name: string }): ReviewFile {

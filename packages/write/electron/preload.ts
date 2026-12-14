@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { UpdateProgress } from '../src/shared/update';
 import type { ThemeCustom } from '../src/shared/theme';
-import { DESKTOP_CAPABILITIES, READER_CAPABILITIES, type ExportProgress, type WriteApi, type MenuAction, type SyncStatus, type WindowInfo } from '../src/shared/api';
+import { DESKTOP_CAPABILITIES, READER_CAPABILITIES, type ExportProgress, type WriteApi, type WriteMode, type MenuAction, type SyncStatus, type WindowInfo } from '../src/shared/api';
 
 const api: WriteApi = {
   // Cadrel Reader's window is opened with this argument (see packages/reader); everything else is the full app.
@@ -10,11 +10,13 @@ const api: WriteApi = {
   ...(process.argv.includes('--cadrel-shell')
     ? {
         getMode: () => ipcRenderer.invoke('shell:writeMode'),
-        onMode: (cb: (mode: 'write' | 'read') => void) => {
-          const listener = (_e: unknown, mode: 'write' | 'read') => cb(mode);
+        onMode: (cb: (mode: WriteMode) => void) => {
+          const listener = (_e: unknown, mode: WriteMode) => cb(mode);
           ipcRenderer.on('shell:writeMode', listener);
           return () => ipcRenderer.removeListener('shell:writeMode', listener);
-        }
+        },
+        goToFormat: () => ipcRenderer.invoke('shell:writeGoToFormat'),
+        goToWrite: () => ipcRenderer.invoke('shell:writeGoToWrite')
       }
     : {}),
   takeInviteLink: () => ipcRenderer.invoke('review:takeInviteLink'),
@@ -73,21 +75,62 @@ const api: WriteApi = {
   trashNode: (p) => ipcRenderer.invoke('fs:trashNode', p),
   reveal: (p) => ipcRenderer.send('shell:reveal', p),
   importDocx: (dir) => ipcRenderer.invoke('fs:importDocx', dir),
+  importDocxReview: (dir) => ipcRenderer.invoke('fs:importDocxReview', dir),
+  importDocxApply: (dir, decisions) => ipcRenderer.invoke('fs:importDocxApply', dir, decisions),
+  onImportProgress: (cb) => {
+    const handler = (_e: unknown, p: Parameters<typeof cb>[0]) => cb(p);
+    ipcRenderer.on('import:progress', handler);
+    return () => ipcRenderer.removeListener('import:progress', handler);
+  },
   listTextBlocks: () => ipcRenderer.invoke('blocks:list'),
   saveTextBlock: (input) => ipcRenderer.invoke('blocks:save', input),
   deleteTextBlock: (id) => ipcRenderer.invoke('blocks:delete', id),
+  listMatterSets: () => ipcRenderer.invoke('matter:list'),
+  saveMatterSet: (input) => ipcRenderer.invoke('matter:save', input),
+  deleteMatterSet: (id) => ipcRenderer.invoke('matter:delete', id),
+  listDesignSets: () => ipcRenderer.invoke('design:list'),
+  saveDesignSet: (input) => ipcRenderer.invoke('design:save', input),
+  deleteDesignSet: (id) => ipcRenderer.invoke('design:delete', id),
+  linkDesign: (file, id, copy) => ipcRenderer.invoke('design:link', file, id, copy === true),
+  listFormatProfiles: () => ipcRenderer.invoke('format:profiles'),
+  saveFormatProfile: (input) => ipcRenderer.invoke('format:saveProfile', input),
+  deleteFormatProfile: (id) => ipcRenderer.invoke('format:deleteProfile', id),
+  defaultFormatProfile: (file) => ipcRenderer.invoke('format:defaultProfile', file),
+  setDefaultFormatProfile: (file, id) => ipcRenderer.invoke('format:setDefault', file, id),
+  planFormatProfile: (file, id) => ipcRenderer.invoke('format:plan', file, id),
+  firstFormatVisit: (p) => ipcRenderer.invoke('format:firstVisit', p),
+  applyFormatProfile: (file, id, replaceOwn) => ipcRenderer.invoke('format:apply', file, id, replaceOwn === true),
+  undoFormat: (file, undo) => ipcRenderer.invoke('format:undo', file, undo),
+  formatCaps: () => ipcRenderer.invoke('format:caps'),
+  saveEditions: (file, editions) => ipcRenderer.invoke('editions:save', file, editions),
+  matterBooks: (project) => ipcRenderer.invoke('matter:books', project),
+  linkMatter: (file, kind, id, copy) => ipcRenderer.invoke('matter:link', file, kind, id, copy === true),
   listCommunities: () => ipcRenderer.invoke('community:list'),
   saveCommunities: (links) => ipcRenderer.invoke('community:save', links),
   authorKit: () => ipcRenderer.invoke('author:kit'),
   bookCard: (asin: string) => ipcRenderer.invoke('author:bookCard', asin),
   getBookDetails: (file) => ipcRenderer.invoke('export:getDetails', file),
+  readBookText: (file) => ipcRenderer.invoke('export:readBook', file),
+  previewExport: (file, details, edition) => ipcRenderer.invoke('export:preview', file, details, edition),
+  printPreview: (file, details, pages, edition, onImage, mode) => {
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const handler = (_e: unknown, m: { requestId: string; page: number; png: string; blocks?: never[] }) => {
+      if (m.requestId === requestId) onImage(m.page, `data:image/png;base64,${m.png}`, m.blocks ?? []);
+    };
+    ipcRenderer.on('export:printPreviewImage', handler);
+    return ipcRenderer.invoke('export:printPreview', file, details, pages, edition, requestId, mode).finally(() => ipcRenderer.removeListener('export:printPreviewImage', handler));
+  },
   saveBookDetails: (file, details, overrides) => ipcRenderer.invoke('export:saveDetails', file, details, overrides),
   setMarked: (file, marked) => ipcRenderer.invoke('export:setMarked', file, marked),
   relinkSidecar: (sidecar, md) => ipcRenderer.invoke('export:relink', sidecar, md),
   listInstalledFonts: () => ipcRenderer.invoke('fonts:installed'),
   bundledFontPreview: (family) => ipcRenderer.invoke('fonts:preview', family),
+  fontLibrary: () => ipcRenderer.invoke('fonts:library'),
+  addFonts: (items) => ipcRenderer.invoke('fonts:add', items),
+  removeFont: (id) => ipcRenderer.invoke('fonts:remove', id),
+  syncFonts: () => ipcRenderer.invoke('fonts:sync'),
   pickCoverImage: () => ipcRenderer.invoke('export:pickCover'),
-  planExport: (file, unsaved) => ipcRenderer.invoke('export:plan', file, unsaved),
+  planExport: (file, unsaved, editions) => ipcRenderer.invoke('export:plan', file, unsaved, editions),
   runExport: (file) => ipcRenderer.invoke('export:run', file),
   omnibusBooks: (project, files) => ipcRenderer.invoke('omnibus:books', project, files),
   planOmnibus: (project, recipe) => ipcRenderer.invoke('omnibus:plan', project, recipe),

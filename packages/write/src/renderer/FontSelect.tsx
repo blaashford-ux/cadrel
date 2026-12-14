@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { LayerTag } from './layerEditor';
 import { fontService } from './fontService';
-import { BUNDLED_FONTS, bundledFont, bundledFontsFor, fontStack, type FontRole } from '../shared/export/fonts';
+import { BUNDLED_FONTS, bundledFont, bundledFontsFor, fontsOfKind, getLibraryFonts, fontStack, type FontRole } from '../shared/export/fonts';
+import { useFontLibrary } from './fontLibraryClient';
 
 let installedPromise: Promise<string[]> | null = null;
 /** The installed font list is fetched once per session (it can take a moment on Windows). */
@@ -33,12 +34,16 @@ interface Props {
   path?: string;
   /** Which list of included fonts to offer; all of them when absent. */
   role?: FontRole;
+  /** Offer only fonts of these kinds (sans, mono, handwriting, display) in the included list; the book's own text faces when absent. */
+  kinds?: ('serif' | 'sans' | 'mono' | 'hand' | 'display')[];
   /** For an optional font: the choice that means "use this other font" (shown first, value ''), and what it stands for. */
   sameAs?: { label: string; family: string };
 }
 
 /** A font picker: the bundled families first, then everything installed on this computer. */
-export function FontSelect({ label, value, onChange, hint, path, role, sameAs }: Props) {
+export function FontSelect({ label, value, onChange, hint, path, role, sameAs, kinds }: Props) {
+  useFontLibrary();
+  const studio = getLibraryFonts();
   const [installed, setInstalled] = useState<string[] | null>(null);
   const [previewFamily, setPreviewFamily] = useState(fontStack(value || sameAs?.family || ''));
 
@@ -58,9 +63,9 @@ export function FontSelect({ label, value, onChange, hint, path, role, sameAs }:
     };
   }, [value, sameAs?.family]);
 
-  const bundledNames = new Set(BUNDLED_FONTS.map((b) => b.family.toLowerCase()));
+  const bundledNames = new Set([...BUNDLED_FONTS, ...studio].map((b) => b.family.toLowerCase()));
   const others = (installed ?? []).filter((f) => !bundledNames.has(f.toLowerCase()));
-  const offered = role ? bundledFontsFor(role) : BUNDLED_FONTS;
+  const offered = kinds ? kinds.flatMap((k) => fontsOfKind(k).filter((b) => !b.library)) : role ? bundledFontsFor(role) : BUNDLED_FONTS;
   const inList = offered.some((b) => b.family.toLowerCase() === value.toLowerCase());
   const known = !value || bundledNames.has(value.toLowerCase()) || others.some((f) => f.toLowerCase() === value.toLowerCase());
   const note = bundledFont(value || sameAs?.family || '')?.note;
@@ -83,6 +88,16 @@ export function FontSelect({ label, value, onChange, hint, path, role, sameAs }:
               </option>
             ))}
           </optgroup>
+          {studio.length > 0 && (
+            <optgroup label="Uploaded to the Studio">
+              {studio.map((b) => (
+                <option key={b.slug} value={b.family}>
+                  {b.family}
+                  {b.library?.use === 'print' ? ' (print only)' : ''}
+                </option>
+              ))}
+            </optgroup>
+          )}
           <optgroup label={installed === null ? 'Installed on this computer — loading…' : `Installed on this computer (${others.length})`}>
             {!known && installed !== null && (
               <option value={value}>{value} (not installed here)</option>

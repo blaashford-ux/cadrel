@@ -322,7 +322,7 @@ export function ReviewPanel({ state, me, role, onRename, onClose, onAi, onGoTo, 
             )}
             {i.kind === 'suggestion' && (
               <div className="review-diff">
-                <del>{excerpt(i.anchor.quote, 120)}</del> <ins>{excerpt(i.replacement ?? '', 120)}</ins>
+                <del>{excerpt(i.anchor.quote, 120)}</del> <ins>{i.fence ? `Make this ${i.fence.name}${i.fence.arg ? ` “${i.fence.arg}”` : ''}: ` : ''}{excerpt(i.replacement ?? '', 120)}</ins>
               </div>
             )}
             {i.body && <p className="review-body">{i.body}</p>}

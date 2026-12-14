@@ -28,7 +28,7 @@ const rel = (p) => path.relative(pkgs, p);
 fs.rmSync(dist, { recursive: true, force: true });
 fs.mkdirSync(dist, { recursive: true });
 
-const NATIVE = ['electron', 'sqlite-vec', '@huggingface/transformers', 'onnxruntime-node', 'sharp', 'tesseract.js', '@tesseract.js-data/eng', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs'];
+const NATIVE = ['electron', '@anthropic-ai/claude-agent-sdk', 'sqlite-vec', '@huggingface/transformers', 'onnxruntime-node', 'sharp', 'tesseract.js', '@tesseract.js-data/eng', 'pdfjs-dist', 'pdfjs-dist/legacy/build/pdf.mjs'];
 const esmBanner = { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" };
 const page = (dir, out) => vite({ root: dir, base: './', plugins: [react()], build: { outDir: out, emptyOutDir: true }, logLevel: 'warn' });
 const preloadCjs = (entry, out) => esbuild({ entryPoints: [entry], outfile: out, bundle: true, platform: 'node', format: 'cjs', target: 'node22', external: ['electron'], logLevel: 'warning' });
@@ -40,7 +40,15 @@ const modulePreload = (entry, out) =>
 // ---- assets Write's print pipeline reads at run time ----
 const polyfill = path.join(path.dirname(createRequire(path.join(write, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js');
 // Write's whole assets folder: fonts, help, branding, icon (vendor/ is generated, so the polyfill is copied from the package itself).
-fs.cpSync(path.join(write, 'assets'), path.join(dist, 'assets'), { recursive: true, filter: (src) => !src.includes(`${path.sep}vendor`) });
+fs.cpSync(path.join(write, 'assets'), path.join(dist, 'assets'), { recursive: true, filter: (src) => !src.includes(`${path.sep}vendor`) && !src.includes(`${path.sep}epubcheck`) && !src.includes(`${path.sep}jre`) });
+// EPUBCheck and its trimmed Java runtime (built by `npm run build:epubcheck` in packages/write) are programs to run, so they go outside the asar, in resources/.
+// A build without them still works: Write then reports "EPUBCheck could not run" and says why, and Preflight marks the check as not run.
+for (const part of ['epubcheck', 'jre']) {
+  const from = path.join(write, 'assets', part);
+  const to = path.join(dist, 'resources', part);
+  fs.mkdirSync(to, { recursive: true });
+  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true });
+}
 // ...but the window and installer carry Cadrel's icon, not Write's.
 fs.copyFileSync(path.join(root, 'build', 'icon.png'), path.join(dist, 'assets', 'icon.png'));
 // the Cover Designer's starter fonts (docs/COVER-DESIGNER-PLAN.md), each family with its licence

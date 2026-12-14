@@ -1,10 +1,12 @@
 # cadrel
 
 - Plan and milestones: [docs/PLAN.md](docs/PLAN.md)
+- Format, from export tool to full formatting tool: [docs/FORMAT-PLAN.md](docs/FORMAT-PLAN.md)
 - Roles and permissions: [docs/PERMISSIONS.md](docs/PERMISSIONS.md)
 - Architecture: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Versions: [docs/VERSIONING.md](docs/VERSIONING.md) (current: see [`VERSION`](VERSION))
 - Branches, builds and releases: [docs/RELEASING.md](docs/RELEASING.md)
 - Changes: [CHANGELOG.md](CHANGELOG.md)
 - How the UI scopes work to a Project and its Books (design, with a clickable mock): [docs/UI-MODEL.md](docs/UI-MODEL.md)
+- The overhaul plan (Series workspace, production pipeline, Planner, People & access): [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md)
 - Cadrel Reader, the beta readers' app (released apart from Cadrel): [packages/reader/README.md](packages/reader/README.md)

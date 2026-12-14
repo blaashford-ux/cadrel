@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="en">
+<head>
+<meta name="dtb:uid" content="urn:uuid:123e4567-e89b-42d3-a456-426614174000"/>
+<meta name="dtb:depth" content="1"/>
+<meta name="dtb:totalPageCount" content="0"/>
+<meta name="dtb:maxPageNumber" content="0"/>
+</head>
+<docTitle><text>The Spec Fixture</text></docTitle>
+<navMap>
+<navPoint id="np1" playOrder="1"><navLabel><text>One</text></navLabel><content src="text/chapter1.xhtml"/>
+</navPoint>
+<navPoint id="np2" playOrder="2"><navLabel><text>Two: The Chapter With a Title That Runs On And On Through Fourteen Words Before It Finally Stops</text></navLabel><content src="text/chapter2.xhtml"/>
+</navPoint>
+<navPoint id="np3" playOrder="3"><navLabel><text>Three</text></navLabel><content src="text/chapter3.xhtml"/>
+</navPoint>
+<navPoint id="np4" playOrder="4"><navLabel><text>Four</text></navLabel><content src="text/chapter4.xhtml"/>
+</navPoint>
+<navPoint id="np5" playOrder="5"><navLabel><text>CONTINUE THE STORY</text></navLabel><content src="text/back-links.xhtml"/>
+</navPoint>
+<navPoint id="np6" playOrder="6"><navLabel><text>Also by A. Author</text></navLabel><content src="text/back-alsoBy.xhtml"/>
+</navPoint>
+<navPoint id="np7" playOrder="7"><navLabel><text>About the author</text></navLabel><content src="text/back-about.xhtml"/>
+</navPoint>
+</navMap>
+</ncx>

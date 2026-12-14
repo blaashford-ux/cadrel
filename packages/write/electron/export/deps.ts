@@ -1,14 +1,13 @@
 import type { AuthorLinks } from '../../src/shared/export/matter';
 import { app } from 'electron';
-import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { bundledFont, fontFiles, LICENCE_FILE } from '../../src/shared/export/fonts';
-import { writeBytesAtomic } from '../files';
-import { listInstalledFonts } from '../fonts';
-import { buildPrintPdf, type PdfResources } from './pdf';
+import { buildPrintPdf, buildPrintPreview, type PdfResources } from './pdf';
 import type { ExportDeps } from './run';
 import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaults';
-import { loadDetails } from './sidecar';
+import { makeNodeExportDeps } from './nodeDeps';
+import { FontLibrary } from '../fontLibrary';
+import type { BundledFont } from '../../src/shared/export/fonts';
+import { locateEpubCheck, runEpubCheck, type EpubCheckOutcome } from './epubcheck';
 
 let assetsRoot: string | null = null;
 /** Where the bundled `fonts/` and `vendor/` folders are, when that is not the app's own `assets` folder (a host app ships them). */
@@ -18,12 +17,40 @@ export function setAssetsDir(dir: string | null): void {
 /** The folder holding the bundled assets (`fonts/`, `vendor/`, `help/`, `icon.png`). */
 export const assetsDir = () => assetsRoot ?? path.join(app.getAppPath(), 'assets');
 
+let libraryDir: string | null = null;
+/** Where the Studio font library is kept (a folder in Write's data folder), once the app knows its data folder. */
+export function setFontLibraryDir(dir: string | null): void {
+  libraryDir = dir;
+}
+let librarySync: (() => Promise<unknown>) | null = null;
+/** What brings the library level with the Studio before an export reads it (so a member exports with fonts someone else uploaded). */
+export function setFontLibrarySync(fn: (() => Promise<unknown>) | null): void {
+  librarySync = fn;
+}
+export const libraryFontsNow = async (): Promise<BundledFont[]> => {
+  if (!libraryDir) return [];
+  await librarySync?.().catch(() => undefined);
+  return new FontLibrary(libraryDir).families();
+};
+
 /** Bundled files the print pipeline needs (inside the asar when packaged). */
 export function pdfResources(): PdfResources {
   return {
     fontsDir: path.join(assetsDir(), 'fonts'),
-    pagedJsPath: path.join(assetsDir(), 'vendor', 'paged.polyfill.js')
+    pagedJsPath: path.join(assetsDir(), 'vendor', 'paged.polyfill.js'),
+    libraryFonts: libraryFontsNow,
+    appVersion: app.getVersion()
   };
+}
+
+/**
+ * The bundled EPUBCheck: in the installer under the app's resources (`epubcheck/` and `jre/`), in a development checkout under `assets/`.
+ * Located on each run, so a missing runtime is reported with its reason instead of failing the export.
+ */
+export async function bundledEpubCheck(bytes: Uint8Array): Promise<EpubCheckOutcome> {
+  const roots = [...(app.isPackaged ? [process.resourcesPath] : []), assetsDir()];
+  const at = locateEpubCheck(roots);
+  return 'found' in at ? runEpubCheck(bytes, at.found) : { status: 'not run', reason: at.reason };
 }
 
 /** The real-file-system implementation of everything the export orchestrator needs. */
@@ -33,28 +60,9 @@ export function makeExportDeps(
   author?: () => Promise<AuthorLinks | null>
 ): ExportDeps {
   return {
-    ...(author ? { author } : {}),
-    chapterLevel: async (file) => (await getDefaults(file)).chapterLevel,
-    readText: (p) => fsp.readFile(p, 'utf8'),
-    readBytes: async (p, max) => {
-      const st = await fsp.stat(p);
-      if (st.size > max) throw new Error('file too large');
-      return new Uint8Array(await fsp.readFile(p));
-    },
-    writeBytes: writeBytesAtomic,
-    loadBundledFont: async (family) => {
-      const b = bundledFont(family);
-      if (!b) return null;
-      const out: Record<string, Uint8Array> = {};
-      for (const f of fontFiles(b)) out[f.file] = new Uint8Array(await fsp.readFile(path.join(resources.fontsDir, b.slug, f.file)));
-      // The licence travels with the font: it is read here and must be present, or the font is not embedded.
-      out[LICENCE_FILE] = new Uint8Array(await fsp.readFile(path.join(resources.fontsDir, b.slug, LICENCE_FILE)));
-      return out;
-    },
-    installedFonts: listInstalledFonts,
-    mkdirp: (d) => fsp.mkdir(d, { recursive: true }).then(() => undefined),
-    exists: (p) => fsp.lstat(p).then(() => true, () => false),
-    loadDetails: async (p) => (await loadDetails(p, await getDefaults(p))).details,
+    ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
+    epubcheck: bundledEpubCheck,
+    buildPreview: (book, pages, onImage, mode) => buildPrintPreview(book, resources, pages, undefined, onImage, mode),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(
         book,

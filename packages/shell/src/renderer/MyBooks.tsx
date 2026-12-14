@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inViewScope, type ProjectTree } from '@cadrel/kernel';
 import { NotesPanel } from '@cadrel/ui';
-import { ScopeToggle, usePageScope } from './PageScope';
+import { usePageScope } from './PageScope';
 import type { BookPage, BookSaveResult, CatalogueBookRow, CatalogueDetail, CatalogueList, MyBookRow, MyBooksList, StudioState } from '../shared/api';
 
 const api = window.cadrel.myBooks;
@@ -429,7 +429,6 @@ function CatalogueListView({ list, reload, onOpen, tree }: { list: CatalogueList
       {err && <div className="banner error" role="alert">{err}</div>}
       {note && <div className="banner info" role="status">{note}</div>}
       <div className="row">
-        <ScopeToggle s={ps} what="All books" />
         <input aria-label="Search books" placeholder="Search title, pen name, series, ASIN or ISBN" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select aria-label="Series" value={seriesF} onChange={(e) => setSeriesF(e.target.value)}>
           <option value="">All series</option><option value="__none">Standalone</option>

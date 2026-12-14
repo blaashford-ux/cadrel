@@ -1,0 +1,283 @@
+/**
+ * What every tool shows of the production plan (docs/OVERHAUL-PLAN.md step 5), so a phase can be finished without leaving its tool: the
+ * planned tasks of the tool's phases (ticked by hand, or closed by the work itself), the documents the phase is made of (premise, outline,
+ * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
+ */
+import { useCallback, useEffect, useState } from 'react';
+import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
+import type { ProductionState, ScopeView, StudioState } from '../shared/api';
+import { openTask } from './Planner';
+import { PRODUCTION_CHANGED } from './plannerModel';
+
+const api = window.cadrel;
+const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
+const words = (t: string) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
+
+/** Which tasks a tool lists: by phase key and/or track, at the Book or the Series level. */
+export interface PhasePick {
+  phases?: string[];
+  tracks?: string[];
+}
+
+/** The production state of a project, kept fresh when any page changes the plan. */
+export function useProduction(projectId: string | null): { s: ProductionState | null; error: string | null; reload: (force?: boolean) => void } {
+  const [s, setS] = useState<ProductionState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const [force, setForce] = useState(false);
+  useEffect(() => {
+    if (!projectId || !api.work?.productionState) return void setS(null);
+    let live = true;
+    api.work.productionState(projectId, force).then((x) => live && (setS(x), setError(null)), (e) => live && setError(message(e)));
+    const again = () => setTick((n) => n + 1);
+    window.addEventListener(PRODUCTION_CHANGED, again);
+    return () => {
+      live = false;
+      window.removeEventListener(PRODUCTION_CHANGED, again);
+    };
+  }, [projectId, tick, force]);
+  const reload = useCallback((f = false) => (setForce(f), setTick((n) => n + 1)), []);
+  return { s, error, reload };
+}
+
+export const pickTasks = (tasks: TaskRecord[], pick: PhasePick): TaskRecord[] =>
+  tasks.filter((t) => (!pick.phases || (t.phase !== null && pick.phases.includes(t.phase))) && (!pick.tracks || (t.track !== null && pick.tracks.includes(t.track))));
+
+/**
+ * A tool's checklist: the planned tasks of its phases, in date order. A task whose rule the work meets closes by itself (Check now asks at
+ * once); one ticked by hand is a manual step. Opening a task's title goes to it in the Planner.
+ */
+export function PhaseChecklist({ projectId, pick, heading, intro }: { projectId: string; pick: PhasePick; heading: string; intro?: string }) {
+  const { s, error, reload } = useProduction(projectId);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  if (!s) return error ? <div className="banner error" role="alert">{error}</div> : null;
+  const tasks = pickTasks(s.tasks, pick).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title));
+  const done = tasks.filter((t) => t.state === 'done').length;
+  const tick = async (t: TaskRecord) => {
+    setBusy(t.id);
+    setErr(null);
+    try {
+      await api.work.setState(t.id, t.state === 'done' ? 'open' : 'done');
+      changed();
+    } catch (e) {
+      setErr(message(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="card phase-checklist" aria-label={heading}>
+      <div className="row">
+        <h3 style={{ margin: 0 }}>{heading}</h3>
+        {tasks.length > 0 && <span className={`chip${done === tasks.length ? ' ok' : ''}`}>{done} of {tasks.length} done</span>}
+        <span className="grow" />
+        {tasks.length > 0 && <button type="button" className="quiet" onClick={() => reload(true)} title="Close what the work has finished now, without waiting">Check now</button>}
+      </div>
+      {intro && <p className="muted small">{intro}</p>}
+      {err && <div className="banner error" role="alert">{err}</div>}
+      {!s.plan && !tasks.length ? (
+        <p className="muted small">This {s.level === 'series' ? 'series' : 'book'} has no production plan yet. Plan it from the Overview and its steps appear here.</p>
+      ) : !tasks.length ? (
+        <p className="muted small">Nothing planned for this part.</p>
+      ) : (
+        <ul className="plain checklist-rows">
+          {tasks.map((t) => {
+            const auto = !!t.rule && (t.rule as Rule).kind !== 'manual';
+            const late = t.state === 'open' && !!t.due && t.due < s.today;
+            return (
+              <li key={t.id} className={t.state === 'done' ? 'done' : ''}>
+                <input type="checkbox" aria-label={t.title} checked={t.state === 'done'} disabled={busy === t.id} onChange={() => void tick(t)} />
+                <button type="button" className="link" onClick={() => openTask(t.id)}>{t.title}</button>
+                {t.due && <span className={`chip${late ? ' warn' : ''}`}>{late ? 'late · ' : ''}{day(t.due)}</span>}
+                <span className="muted small"> {t.state === 'done' ? (t.doneReason ?? 'Done') : auto ? describeRule(t.rule) : ''}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** The Book (when one is chosen) or the Series a tool works on, and the level its checklist is at. */
+export function toolTarget(scope: ScopeView | null): { id: string; level: 'book' | 'series'; name: string } | null {
+  if (!scope?.project) return null;
+  return scope.book ? { id: scope.book, level: 'book', name: scope.bookName ?? scope.bookNames?.[scope.book] ?? 'this book' } : { id: scope.project, level: 'series', name: scope.projectName ?? 'this series' };
+}
+
+/** The checklist for the Book in view, or the Series' when it has its own phases for this tool; otherwise a pointer to choose a Book. */
+export function ToolChecklist({ scope, book, series, heading, intro }: { scope: ScopeView | null; book: PhasePick; series?: PhasePick; heading: string; intro?: string }) {
+  const t = toolTarget(scope);
+  if (!t) return null;
+  if (t.level === 'series' && !series) {
+    return <section className="card phase-checklist" aria-label={heading}><h3>{heading}</h3><p className="muted small">Choose a Book in the header to see its checklist.</p></section>;
+  }
+  return <PhaseChecklist key={t.id} projectId={t.id} pick={t.level === 'book' ? book : series!} heading={heading} intro={intro} />;
+}
+
+// ---- documents ---------------------------------------------------------------------------------------------------------------------
+
+type DocsList = Awaited<ReturnType<typeof api.docs.list>>;
+
+/** A project's documents in its Write folder; `null` while loading. */
+export function useDocs(projectId: string | null): { list: DocsList | null; error: string | null; reload: () => void } {
+  const [list, setList] = useState<DocsList | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!projectId || !api.docs?.list) return void setList(null);
+    let live = true;
+    api.docs.list(projectId).then((l) => live && (setList(l), setError(null)), (e) => live && setError(message(e)));
+    return () => void (live = false);
+  }, [projectId, tick]);
+  return { list, error, reload: useCallback(() => setTick((n) => n + 1), []) };
+}
+
+/** Shown where a document needs a Write folder the project does not have yet: makes one, the way the Overview does. */
+export function FolderNeeded({ projectId, level, onMade }: { projectId: string; level: 'book' | 'series'; onMade: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const make = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.manage.addManuscript(projectId, level === 'series' ? 'series' : 'novel');
+      onMade();
+    } catch (e) {
+      setErr(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="folder-needed">
+      <p className="muted small">The {level === 'series' ? 'series' : 'book'} has no Write folder yet. Its documents are kept there, next to the manuscript.</p>
+      <button type="button" disabled={busy} onClick={() => void make()}>Make its Write folder</button>
+      {err && <div className="banner error" role="alert">{err}</div>}
+    </div>
+  );
+}
+
+/**
+ * One document, edited in place: read from the Write folder, saved back (the old copy is kept in the folder's history). Saving tells the plan,
+ * so a task the document closes (Blurb, Keywords) closes at once.
+ */
+export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const [saved, setSaved] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setText(null);
+    setNote(null);
+    api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? '')), (e) => live && (setText(''), setErr(message(e))));
+    return () => void (live = false);
+  }, [projectId, file]);
+  if (text === null) return <p className="muted small">Loading {label.toLowerCase()}…</p>;
+  const n = words(text);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await api.docs.save(projectId, file, text);
+      setSaved(text);
+      setNote('Saved.');
+      await api.work.syncProduction(projectId).catch(() => null);
+      changed();
+      onSaved?.();
+    } catch (e) {
+      setErr(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const id = `doc-${file.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
+  return (
+    <div className="doc-editor">
+      <div className="row">
+        <label htmlFor={id}><strong>{label}</strong></label>
+        <span className={`chip${minWords && n >= minWords ? ' ok' : ''}`}>{n.toLocaleString()} words{minWords && n < minWords ? ` · ${minWords} to count` : ''}</span>
+        <span className="muted small">{file}</span>
+      </div>
+      {hint && <p className="muted small">{hint}</p>}
+      <textarea id={id} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} />
+      <div className="row">
+        <button type="button" disabled={busy || text === saved} onClick={() => void save()}>Save</button>
+        {note && <span className="muted small" role="status">{note}</span>}
+        {err && <span className="banner error" role="alert">{err}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** A document of the Book or Series in view, or the way to give it a Write folder first. */
+export function ProjectDoc({ projectId, level, file, label, hint, minWords, rows, placeholder }: { projectId: string; level: 'book' | 'series'; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string }) {
+  const { list, error, reload } = useDocs(projectId);
+  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (!list) return null;
+  if (!list.folder) return <FolderNeeded projectId={projectId} level={level} onMade={reload} />;
+  return <DocEditor projectId={projectId} file={file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
+}
+
+// ---- market research ----------------------------------------------------------------------------------------------------------------
+
+/**
+ * The Market research kept with the Series (and the Book in view): categories and comparable titles saved from Market's *Save to series*,
+ * which the Categories and Comps tasks count. Removing one here unlinks it from this project only.
+ */
+export function MarketResearch({ scope, studio }: { scope: ScopeView; studio: StudioState | null }) {
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.overview?.().then((o) => live && setNames(Object.fromEntries(o.market.categories.map((c) => [c.key, c.name]))), () => undefined);
+    return () => void (live = false);
+  }, []);
+  const tree = studio?.tree;
+  if (!tree || !scope.project) return null;
+  const ids = [scope.project, ...(scope.book ? [scope.book] : [])];
+  const rows = (module: string) => ids.flatMap((id) => linksOf(tree, id, module).map((l) => ({ ...l, on: getProject(tree, id)?.name ?? '' })));
+  const cats = rows('market');
+  const comps = rows('comp');
+  const remove = async (module: string, ref: string, projectId: string) => {
+    setErr(null);
+    try {
+      await api.studio.unlink(module, ref, projectId);
+      changed();
+    } catch (e) {
+      setErr(message(e));
+    }
+  };
+  const item = (l: { module: string; ref: string; projectId: string; on: string }, label: string) => (
+    <li key={`${l.module}:${l.projectId}:${l.ref}`}>
+      {label} {ids.length > 1 && <span className="muted small">· {l.on}</span>}{' '}
+      <button type="button" className="quiet" onClick={() => void remove(l.module, l.ref, l.projectId)}>Remove</button>
+    </li>
+  );
+  return (
+    <section className="card market-research" aria-label="Market research">
+      <div className="row">
+        <h3 style={{ margin: 0 }}>Market research</h3>
+        <span className="grow" />
+        <button type="button" onClick={() => void api.navigate('market')}>Open Market</button>
+      </div>
+      <p className="muted small">In Market, a category's page and a book's page each have <strong>Save to {scope.projectName ?? 'the series'}</strong>. What you save is kept here for every book in the series.</p>
+      {err && <div className="banner error" role="alert">{err}</div>}
+      <div className="grid2">
+        <div>
+          <h4>Categories ({cats.length})</h4>
+          {cats.length ? <ul className="plain">{cats.map((l) => item(l, names[l.ref] ?? l.ref))}</ul> : <p className="muted small">None saved yet.</p>}
+        </div>
+        <div>
+          <h4>Comps ({comps.length})</h4>
+          {comps.length ? <ul className="plain">{comps.map((l) => item(l, l.ref))}</ul> : <p className="muted small">None saved yet.</p>}
+        </div>
+      </div>
+    </section>
+  );
+}

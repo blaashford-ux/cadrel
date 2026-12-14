@@ -1,12 +1,35 @@
 import { useMemo } from 'react';
 import { buildFrontMatter, safeUrl } from '../shared/export/matter';
-import type { BookDetails } from '../shared/export/model';
+import { STORE_KEYS, type BookDetails, type LinkItem, type StoreUrls } from '../shared/export/model';
+import { STORE_NAMES, storeOfUrl } from '../shared/export/stores';
 import { Field, ListEditor, TextArea, Toggle } from './formParts';
 import { BookToolsProvider } from './bookTools';
 import { AlsoByPicker, CoverField, BioFromProfile, BlockTools, CommunitySection, PatreonSection, PenNamePicker } from './bookKitForms';
 
 const urlHint = (url: string) =>
   url.trim() && !safeUrl(url) ? <span className="bad">Only http(s) and mailto links are used — this one will be left out.</span> : null;
+
+/** A link for each store: an edition made for a store uses its own link, else the one above. */
+function StoreLinks({ stores, onChange }: { stores?: StoreUrls; onChange(next: StoreUrls): void }) {
+  const have = STORE_KEYS.filter((k) => stores?.[k]?.trim()).length;
+  return (
+    <details className="store-links">
+      <summary>Links for each store{have ? ` (${have})` : ''}</summary>
+      <p className="muted small">A Kindle edition uses the Amazon link, an Apple Books edition the Apple one, and so on; any store left blank uses the link above. A store’s edition never carries another store’s link.</p>
+      {STORE_KEYS.map((k) => {
+        const v = stores?.[k] ?? '';
+        const owner = v.trim() ? storeOfUrl(v) : null;
+        return (
+          <div className="inline" key={k}>
+            <input aria-label={`${STORE_NAMES[k]} link`} placeholder={`${STORE_NAMES[k]} link`} value={v} onChange={(e) => onChange({ ...(stores ?? {}), [k]: e.target.value })} />
+            {urlHint(v)}
+            {owner && owner !== k && <span className="bad">This address belongs to {STORE_NAMES[owner]}; it won’t be used for {STORE_NAMES[k]}.</span>}
+          </div>
+        );
+      })}
+    </details>
+  );
+}
 
 export interface BookFormProps {
   details: BookDetails;
@@ -122,13 +145,14 @@ export function BackMatterForm(props: BookFormProps) {
                     <ListEditor
                       items={details.back.links.items}
                       path="back.links.items" onChange={(items) => setBack('links', { items })}
-                      blank={() => ({ label: '', url: '' })}
+                      blank={() => ({ label: '', url: '' }) as LinkItem}
                       addLabel="Add a link"
                       row={(it, update) => (
                         <>
                           <input aria-label="Link label" placeholder="Label (e.g. Join my mailing list)" value={it.label} onChange={(e) => update({ ...it, label: e.target.value })} />
                           <input aria-label="Link address" placeholder="https://…" value={it.url} onChange={(e) => update({ ...it, url: e.target.value })} />
                           {urlHint(it.url)}
+                          <StoreLinks stores={it.stores} onChange={(stores) => update({ ...it, stores })} />
                         </>
                       )}
                     />
@@ -152,6 +176,7 @@ export function BackMatterForm(props: BookFormProps) {
                           <input aria-label="Book title" placeholder="Book title" value={it.title} onChange={(e) => update({ ...it, title: e.target.value })} />
                           <input aria-label="Book link" placeholder="https://… (optional)" value={it.url} onChange={(e) => update({ ...it, url: e.target.value })} />
                           {urlHint(it.url)}
+                          <StoreLinks stores={it.stores} onChange={(stores) => update({ ...it, stores })} />
                           <CoverField cover={it.cover ?? ''} onChange={(cover) => update({ ...it, cover })} />
                           <textarea aria-label="Book blurb" placeholder="Blurb (optional)" rows={4} value={it.blurb} onChange={(e) => update({ ...it, blurb: e.target.value })} />
                           <BlockTools kind="back" value={it.blurb} onChange={(blurb) => update({ ...it, blurb })} />

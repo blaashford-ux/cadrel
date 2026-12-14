@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
+import { ToolChecklist } from './PhaseTools';
 import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
 import { clearDraft, draftsOf } from './cover/draft';
@@ -65,6 +66,7 @@ export function ArtPage({ studio }: Props) {
         startPicture={designer.startPicture ?? null}
         fields={designer.ctx.fields}
         pictures={designer.ctx.pictures}
+        editions={designer.ctx.editions}
         may={designer.ctx.may}
         onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
       />
@@ -97,6 +99,7 @@ export function ArtPage({ studio }: Props) {
       </div>
       <p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p>
       {error && <div className="banner error" role="alert">{error}</div>}
+      {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
         <div key={key} className="banner info" role="status">
           Unsaved cover work from {new Date(draft.at).toLocaleString()}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
@@ -160,6 +163,7 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
                 <button type="button" title={`Save version ${a.latestVersion} as a file wherever you choose`} onClick={() => void act(() => art.exportVersion(a.fileId, a.latestVersion))}>Export…</button>
                 {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
+                {designFor(a.path)?.stale?.length ? <span className="chip warn" title={designFor(a.path)!.stale!.join(' ')}>Cover is stale: the book changed</span> : null}
                 {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
                 <span className="muted small"> {a.projectName !== '' ? `· ${a.projectName}` : ''} · {a.path}</span>
               </li>

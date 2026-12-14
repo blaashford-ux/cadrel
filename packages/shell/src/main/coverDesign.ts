@@ -13,6 +13,8 @@ import { encodePng, imageInfo, psdComposite, subtreeIds } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import type { CoverContext, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
+import { coverVerdict } from '../shared/cover/editionSize';
+import { readPrintEditions } from './editionSpecs';
 import { STARTER_FONTS, starterOf } from '../shared/cover/fonts';
 import type { PeopleHost } from './people';
 import type { StudioService } from './studio';
@@ -74,10 +76,21 @@ export class CoverDesign {
       .filter((f) => f.path.endsWith(DESIGN_SUFFIX))
       .map((f) => ({ fileId: f.fileId, path: f.path, imagePath: imageOf(f.path), version: f.version, name: path.posix.basename(f.path).slice(0, -DESIGN_SUFFIX.length) }))
       .sort((a, b) => a.name.localeCompare(b.name));
+    // the print editions Write published, and which designs were sized for one that has since changed
+    const editions = await readPrintEditions(this.people.service, this.people.me);
+    for (const d of designs) {
+      if (editions.length === 0) break;
+      try {
+        const v = coverVerdict(parse(new TextDecoder().decode(await this.files().bytesOf(d.fileId, d.version))), editions);
+        if (v?.stale) (d as { stale?: string[] }).stale = v.reasons;
+      } catch {
+        // a design that cannot be read is reported when it is opened
+      }
+    }
     const pictures = mine.filter((f) => PICTURE.test(f.path) && !f.path.endsWith('.cadrel-cover.png')).map((f) => ({ fileId: f.fileId, path: f.path, version: f.version })).sort((a, b) => a.path.localeCompare(b.path));
     // a book's title is its project's name, its series the project above it
     const parent = project.parentId ? tree.projects.find((p) => p.id === project.parentId) : null;
-    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, fields: { title: parent ? project.name : '', series: parent ? parent.name : project.name, author: '' } };
+    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, fields: { title: parent ? project.name : '', series: parent ? parent.name : project.name, author: '' } };
   }
 
   // ---- reading -----------------------------------------------------------------------------------------------------------------

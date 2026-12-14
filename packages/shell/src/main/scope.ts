@@ -41,7 +41,7 @@ export class ScopeHost {
   async get(): Promise<ScopeView> {
     const tree = await this.o.tree();
     const r = resolveViewScope(tree, this.want, await this.o.closed());
-    return { ...r, projectName: r.project ? getProject(tree, r.project)?.name ?? null : null, bookName: r.book && !r.bookImplied ? getProject(tree, r.book)?.name ?? null : null, links: viewScopeLinks(tree, r), hidden: (await this.o.hidden?.()) ?? [] };
+    return { ...r, projectName: r.project ? getProject(tree, r.project)?.name ?? null : null, bookName: r.book && !r.bookImplied ? getProject(tree, r.book)?.name ?? null : null, bookNames: Object.fromEntries([...new Set([...r.books, ...r.closed])].map((b) => [b, getProject(tree, b)?.name ?? ''])), links: viewScopeLinks(tree, r), hidden: (await this.o.hidden?.()) ?? [] };
   }
 
   /**
@@ -72,7 +72,7 @@ export class ScopeHost {
     const chosen = { project: r.project, book: r.bookImplied ? null : r.book, showClosed: r.showClosed };
     this.want = chosen;
     this.o.remember(chosen);
-    if (!this.shown || !sameViewScope(this.shown, r) || this.shown.books.join() !== r.books.join() || this.shown.closed.join() !== r.closed.join() || this.shown.projectName !== r.projectName || this.shown.bookName !== r.bookName || JSON.stringify(this.shown.links) !== JSON.stringify(r.links) || JSON.stringify(this.shown.hidden) !== JSON.stringify(r.hidden)) {
+    if (!this.shown || !sameViewScope(this.shown, r) || this.shown.books.join() !== r.books.join() || this.shown.closed.join() !== r.closed.join() || this.shown.projectName !== r.projectName || this.shown.bookName !== r.bookName || JSON.stringify(this.shown.bookNames) !== JSON.stringify(r.bookNames) || JSON.stringify(this.shown.links) !== JSON.stringify(r.links) || JSON.stringify(this.shown.hidden) !== JSON.stringify(r.hidden)) {
       this.shown = r;
       this.o.announce(r);
     }

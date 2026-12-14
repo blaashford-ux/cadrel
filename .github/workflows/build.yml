@@ -3,6 +3,7 @@ name: build
 # Runs on every pull request into dev or main and is reused by release.yml.
 #   test     typecheck, the whole test suite (unit, real Electron end-to-end, real PDF layout, epubcheck, DOCX), and a
 #            smoke test of the packaged Linux app
+#   headless-export  the AI server's print path (the app started with --format-export) on Linux, Windows and macOS
 #   windows  builds the Windows installers (Cadrel, and Cadrel Reader which is released apart from it), smoke-tests the installed
 #            layout, and attaches the installers to the run for one day (not on pull requests, to stay within the storage quota): Actions tab -> the run
 #            -> Artifacts -> Cadrel-windows-installer and CadrelReader-windows-installer
@@ -48,12 +49,14 @@ jobs:
         # libreoffice-writer: opens the generated DOCX
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb poppler-utils default-jre-headless libreoffice-writer
+          sudo apt-get install -y --no-install-recommends xvfb poppler-utils default-jdk-headless libreoffice-writer
           pip install epubcheck
       - run: npm ci
       - run: npx playwright install --with-deps chromium # the browser the capture-extension tests drive
       - run: npm run typecheck
       - run: npm run build:electron -w @cadrel/write
+      # EPUBCheck and its trimmed Java runtime, which the packaged app runs (needs the JDK's jlink)
+      - run: npm run build:epubcheck -w @cadrel/write
       - name: Tests
         # CI=true makes the Electron and PDF tests fail, instead of skip, when their environment is missing.
         run: xvfb-run -a npm test
@@ -78,6 +81,28 @@ jobs:
           cat "$RUNNER_TEMP/reader-smoke.json" || echo "The Reader smoke test wrote no result file."
           exit "${code:-0}"
 
+  # The AI server has no browser of its own: it asks the Cadrel app to lay out print PDFs and page images, running the app with no window
+  # (`--format-export <request.json>`). This runs that path for real on each platform the app ships on.
+  headless-export:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
+      - name: xvfb (Linux runs Electron headless)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb
+      - run: npm ci
+      - name: Headless export
+        # CI=true makes the test fail, instead of skip, when Electron is missing.
+        run: npx vitest run electron/export/headless.integration.test.ts
+        working-directory: packages/write
+        env: { CI: 'true' }
+
   windows:
     needs: test
     runs-on: windows-latest
@@ -86,6 +111,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
       - run: npm ci
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      # EPUBCheck and a jlink-trimmed Java runtime for Windows, shipped beside the app
+      - run: npm run build:epubcheck -w @cadrel/write
       - name: Build the installer
         shell: pwsh
         env:

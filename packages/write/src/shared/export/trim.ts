@@ -15,6 +15,9 @@ const t = (width: number, height: number): TrimSize => ({
   height
 });
 
+export const KDP_MIN_PAGES = 24;
+export const KDP_MAX_PAGES = 828;
+
 export const TRIM_SIZES: TrimSize[] = [
   t(5, 8),
   t(5.06, 7.81),
@@ -27,18 +30,37 @@ export const TRIM_SIZES: TrimSize[] = [
   t(7.44, 9.69),
   t(7.5, 9.25),
   t(8, 10),
-  t(8.5, 11)
+  t(8.5, 11),
+  t(8.25, 11)
 ];
+
+/** What KDP binds a print edition as. Large print is bound as a paperback. */
+export type Binding = 'paperback' | 'hardcover';
+
+/**
+ * Trims KDP offers for a case-laminate hardcover (a shorter list than paperback). 8.25 × 11 is hardcover-only, so the paperback list leaves it out.
+ * These are KDP's published sizes as last checked by hand; KDP changes them, so the layout warns rather than refuses a size outside the list.
+ */
+export const HARDCOVER_TRIM_KEYS = ['5.5x8.5', '6x9', '6.14x9.21', '7x10', '8.25x11'];
+export const PAPERBACK_TRIMS: TrimSize[] = TRIM_SIZES.filter((s) => s.key !== '8.25x11');
+export const hardcoverTrims = (): TrimSize[] => TRIM_SIZES.filter((s) => HARDCOVER_TRIM_KEYS.includes(s.key));
+export const trimsFor = (b: Binding): TrimSize[] => (b === 'hardcover' ? hardcoverTrims() : PAPERBACK_TRIMS);
+
+export const KDP_HARDCOVER_MIN_PAGES = 75;
+export const KDP_HARDCOVER_MAX_PAGES = 550;
+/** Page limits by binding. */
+export const pageLimits = (b: Binding): { min: number; max: number } => (b === 'hardcover' ? { min: KDP_HARDCOVER_MIN_PAGES, max: KDP_HARDCOVER_MAX_PAGES } : { min: KDP_MIN_PAGES, max: KDP_MAX_PAGES });
 
 export function trimByKey(key: string): TrimSize {
   return TRIM_SIZES.find((s) => s.key === key) ?? TRIM_SIZES.find((s) => s.key === DEFAULT_TRIM)!;
 }
 
-export const KDP_MIN_PAGES = 24;
-export const KDP_MAX_PAGES = 828;
 
-/** KDP's inside (gutter) margin by total page count. */
-export function gutterForPages(pages: number): number {
+/**
+ * KDP's inside (gutter) margin by total page count. A hardcover uses the same table as a paperback, which it never leaves
+ * (the hardcover maximum, 550, sits inside the 501-700 band).
+ */
+export function gutterForPages(pages: number, _binding: Binding = 'paperback'): number {
   if (pages <= 150) return 0.375;
   if (pages <= 300) return 0.5;
   if (pages <= 500) return 0.625;
