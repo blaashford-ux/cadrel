@@ -995,3 +995,32 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .print-page .block-hit { position: absolute; border: 2px solid rgba(42,109,244,.9); background: rgba(42,109,244,.12); pointer-events: none; }
 .print-page img { cursor: pointer; }
 .epub-sel { outline: 2px solid rgba(42,109,244,.9); outline-offset: 2px; }
+
+/* T4: Word import review and progress */
+.modal.import-review { width: 720px; max-height: 80vh; display: flex; flex-direction: column; }
+.import-lead { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+.import-files { overflow: auto; flex: 1; min-height: 0; }
+.import-file h4 { margin: 8px 0 2px; font-size: 14px; }
+.import-counts { margin: 0; font-weight: 600; }
+.import-sure { font-weight: 400; color: var(--muted); }
+.import-words { margin: 2px 0 8px; font-size: 12px; }
+.import-words.ok { color: var(--success); }
+.import-words.bad { color: var(--danger); }
+.import-group { margin: 10px 0; }
+.import-group-head { display: flex; align-items: center; gap: 8px; }
+.import-group-head .link { background: none; padding: 0 4px; color: var(--accent); font-size: 12px; }
+.import-group ul { list-style: none; margin: 4px 0; padding: 0; }
+.import-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 6px 8px; border-radius: 8px; background: var(--raised); margin-bottom: 4px; }
+.import-item-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.import-quote { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-evidence, .import-context { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-choice { display: flex; flex: none; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px var(--hover); }
+.import-choice button { border-radius: 0; padding: 4px 10px; background: transparent; font-size: 12px; }
+.import-choice button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.import-notes { margin: 8px 0; font-size: 12px; }
+.import-notes ul { margin: 4px 0; padding-left: 18px; }
+.modal.import-busy { width: 360px; }
+.import-bar { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; margin: 6px 0; }
+.import-bar span { display: block; height: 100%; background: var(--accent); transition: width 0.15s; }
+.import-bar.indeterminate span { width: 40% !important; animation: import-slide 1.1s ease-in-out infinite; }
+@keyframes import-slide { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }

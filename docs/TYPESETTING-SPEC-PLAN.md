@@ -1,6 +1,6 @@
 # Typesetting spec: implementation plan for Format
 
-Status: **T0 to T3 built** (14 December 2026; results and limits in `FORMAT-EXIT-TEST.md`, sections T0 to T3; T1 leaves a font report, a measure check and font-substitution detection unbuilt). T4 to T6 are planned, nothing in them is built. The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
+Status: **T0 to T4 built** (14 December 2026; results and limits in `FORMAT-EXIT-TEST.md`, sections T0 to T4; T1 leaves a font report, a measure check and font-substitution detection unbuilt). T5 and T6 are planned, nothing in them is built. The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
 
 How the assessment was done: a read of the FORMAT-EXIT-TEST.md limits plus code searches in `packages/write` (`src/shared/export`, `electron/export`). Cells marked *unverified* come from a search and were not run. T0 has turned every one of them into a tested yes or no (see the audit table in FORMAT-EXIT-TEST.md, T0), and the table below is corrected where T0 found it wrong.
 
@@ -41,7 +41,7 @@ T1 reruns the benchmark on a real chapter of the owner's before changing a defau
 | 7.5 Diagnostics | **Partial**: problem pages with fixes (F4), preflight packs (F7). Tested: image-resolution is a check; missing-glyph, font-substitution, short-last-line, stranded heading and unexpected-blank-page checks are **not built** | `printProblems.ts`, `kernel/preflight.ts` |
 | 7.6 PDF | **Partial**: correct size, embedded fonts, vector text, bleed. **Tested: only a MediaBox is written; no TrimBox, BleedBox, title or author** | `pdf.ts`, `printChunks.ts` (pdf-lib) |
 | 8 EPUB 3 | **Built**: valid package, chapter files, nav and landmarks, accessibility metadata, EPUBCheck 5.4.0 bundled | `epub.ts`, F5, F7 |
-| 5.3 DOCX import | **Partial**: `docxToMarkdown` exists. No review step, no confidence report | `importDocx.ts` |
+| 5.3 DOCX import | **Built (T4)**: review step, confidence and evidence, report, word check | `importDocx.ts`, `importReport.ts`, `ImportReviewDialog.tsx` |
 | 5.4 Native project, 10.1 determinism | **Partial**: settings and editions are saved with the Book; tested: the PDF is not byte-stable and records no renderer version | `sidecar.ts` |
 | 10.2 Performance | **Built**: chunked layout, first spread 0.6 s, 400k words in 26 s | F4 |
 | 14 Non-goals | Match the Format plan's own *Out of scope* list | |

@@ -4,7 +4,7 @@
  * Contents, and follows each change. The EPUB, print PDF and DOCX are made from the last step.
  */
 import { describeElements, summarizeElements, type ElementSummary } from '../shared/fences';
-import { BlockBar, pick, StructurePanel, type Picked } from './previewNav';
+import { BlockBar, pick, reselect, StructurePanel, type Picked } from './previewNav';
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
 import { DEVICES, themeCss, THEMES, type PreviewDevice, type PreviewTheme } from './previewDevices';
 import { DesignControls } from './DesignStep';
@@ -725,6 +725,10 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
   const [sel, setSel] = useState<Picked | null>(null);
   const [structure, setStructure] = useState(false);
   const [scale, setScale] = useState(1);
+  // the manuscript changed: the selected block is the one with the same words, wherever it now is (or nothing, if its words changed)
+  useEffect(() => {
+    setSel((cur) => (cur && p?.outline ? reselect(p.outline, cur) : cur));
+  }, [p?.outline]); // eslint-disable-line react-hooks/exhaustive-deps
   const onPick = useCallback(
     (chapterId: string, b: number, fromClick: boolean) => {
       setSel(pick(p?.outline, chapterId, b));

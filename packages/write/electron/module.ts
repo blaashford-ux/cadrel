@@ -24,7 +24,7 @@ import { MatterStore } from './matterSets';
 import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
 import { applyOverrides } from '../src/shared/export/layers';
 import { createFile, createFolder, renameNode } from './fsops';
-import { importDocxFiles } from './importDocx';
+import { importDocxFiles, reviewDocxFiles } from './importDocx';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
 import { appendFileSync, promises as fsp } from 'node:fs';
 import { installMenu } from './menu';
@@ -338,7 +338,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -510,13 +510,39 @@ function registerIpc(): void {
   handle('fs:createFile', (_e, dir: string, name: string, content?: string) =>
     createFile(inRoot(dir, { allowRoot: true }), name, content)
   );
-  handle('fs:importDocx', async (e, dir: string) => {
-    const target = inRoot(dir, { allowRoot: true });
+  // Word files picked for an import, so Apply can only name files the person chose
+  const pickedDocx = new Set<string>();
+  const pickDocx = async (e: Electron.IpcMainInvokeEvent): Promise<string[] | null> => {
     const win = winOf(e);
     const opts = { title: 'Import Word documents', properties: ['openFile' as const, 'multiSelections' as const], filters: [{ name: 'Word documents', extensions: ['docx'] }] };
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || res.filePaths.length === 0) return null;
-    return importDocxFiles(target, res.filePaths);
+    return res.filePaths;
+  };
+  handle('fs:importDocx', async (e, dir: string) => {
+    const target = inRoot(dir, { allowRoot: true });
+    const files = await pickDocx(e);
+    if (!files) return null;
+    return importDocxFiles(target, files, {}, (p) => e.sender.send('import:progress', p));
+  });
+  handle('fs:importDocxReview', async (e, dir: string) => {
+    inRoot(dir, { allowRoot: true });
+    const files = await pickDocx(e);
+    if (!files) return null;
+    pickedDocx.clear();
+    for (const f of files) pickedDocx.add(f);
+    return reviewDocxFiles(files, (p) => e.sender.send('import:progress', p));
+  });
+  handle('fs:importDocxApply', async (e, dir: string, decisions: Record<string, Record<string, boolean>>) => {
+    const target = inRoot(dir, { allowRoot: true });
+    const safe: Record<string, Record<string, boolean>> = {};
+    for (const [file, d] of Object.entries(decisions && typeof decisions === 'object' ? decisions : {})) {
+      if (!pickedDocx.has(file)) continue;
+      safe[file] = Object.fromEntries(Object.entries(d ?? {}).filter(([, v]) => typeof v === 'boolean'));
+    }
+    const sources = [...pickedDocx];
+    pickedDocx.clear();
+    return importDocxFiles(target, sources, safe, (p) => e.sender.send('import:progress', p));
   });
   handle('fs:createFolder', (_e, dir: string, name: string) =>
     createFolder(inRoot(dir, { allowRoot: true }), name)

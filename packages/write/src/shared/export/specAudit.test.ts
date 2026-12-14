@@ -14,6 +14,8 @@ import { smartenString } from './quotes';
 import { fixturePort } from './testing/elementsFixture';
 import { specFixtureDetails, specFixtureMd } from './testing/specFixture';
 import * as importDocx from '../importDocx';
+import { messyDocx } from '../importMessy';
+import { blockIds } from './blockId';
 
 /**
  * T0 of the typesetting plan: the spec audit. One test per cell of the plan's gap table that code can answer, each stating what is
@@ -94,14 +96,20 @@ describe('T0 spec audit: manuscript model and import (spec 5)', () => {
     for (const k of ['para', 'scene', 'quote', 'list', 'verse', 'image', 'stats', 'box', 'texts', 'letter']) expect(kinds.has(k as never)).toBe(true);
   });
 
-  it('5.2 NOT BUILT: blocks carry no ids (anchors are chapter, paragraph and offset)', () => {
-    const b = parseManuscript(specFixtureMd({ longWords: 200 })).chapters[0]!.blocks[0]!;
-    expect('id' in b).toBe(false);
+  it('5.2 BUILT (T4): blocks carry no ids in the model, but content-anchored ids are derived on demand', () => {
+    const blocks = parseManuscript(specFixtureMd({ longWords: 200 })).chapters[0]!.blocks;
+    expect('id' in blocks[0]!).toBe(false); // nothing is stored in the manuscript or the parse
+    const ids = blockIds(blocks);
+    expect(ids).toHaveLength(blocks.length);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('5.3 NOT BUILT: DOCX import is one function from bytes to Markdown, with no report of what it was unsure of', () => {
-    expect(importDocx.docxToMarkdown.length).toBe(1);
-    expect(Object.keys(importDocx).filter((k) => /report|review|confidence|ambig/i.test(k))).toEqual([]);
+  it('5.3 BUILT (T4): DOCX import reads bytes into Markdown and a report of every chapter and scene break it found, with confidence and evidence', () => {
+    expect(typeof importDocx.importDocx).toBe('function');
+    const r = importDocx.importDocx(messyDocx());
+    expect(r.report.items.length).toBeGreaterThan(5);
+    expect(r.report.items.every((i) => i.confidence && i.evidence)).toBe(true);
+    expect(r.report.words.match).toBe(true);
   });
 });
 

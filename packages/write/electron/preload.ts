@@ -75,6 +75,13 @@ const api: WriteApi = {
   trashNode: (p) => ipcRenderer.invoke('fs:trashNode', p),
   reveal: (p) => ipcRenderer.send('shell:reveal', p),
   importDocx: (dir) => ipcRenderer.invoke('fs:importDocx', dir),
+  importDocxReview: (dir) => ipcRenderer.invoke('fs:importDocxReview', dir),
+  importDocxApply: (dir, decisions) => ipcRenderer.invoke('fs:importDocxApply', dir, decisions),
+  onImportProgress: (cb) => {
+    const handler = (_e: unknown, p: Parameters<typeof cb>[0]) => cb(p);
+    ipcRenderer.on('import:progress', handler);
+    return () => ipcRenderer.removeListener('import:progress', handler);
+  },
   listTextBlocks: () => ipcRenderer.invoke('blocks:list'),
   saveTextBlock: (input) => ipcRenderer.invoke('blocks:save', input),
   deleteTextBlock: (id) => ipcRenderer.invoke('blocks:delete', id),

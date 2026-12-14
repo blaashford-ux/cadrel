@@ -8,6 +8,8 @@ export interface Picked {
   chapterTitle: string;
   chapterIndex: number;
   b: number;
+  /** The block's content-anchored id: how a selection finds its block again after the manuscript changes. */
+  id: string;
   kind: OutlineBlock['kind'];
   label: string;
   text: string;
@@ -17,12 +19,19 @@ export function pick(outline: readonly OutlineChapter[] | undefined, chapterId: 
   const ci = outline?.findIndex((c) => c.id === chapterId) ?? -1;
   const c = outline?.[ci];
   const blk = c?.blocks.find((x) => x.index === b);
-  return c && blk ? { chapterId, chapterTitle: c.title, chapterIndex: ci, b, kind: blk.kind, label: blk.label, text: blk.text } : null;
+  return c && blk ? { chapterId, chapterTitle: c.title, chapterIndex: ci, b, id: blk.id, kind: blk.kind, label: blk.label, text: blk.text } : null;
+}
+
+/** The same selection in a newer outline: the block with the same id, wherever it has moved to; null when its words have changed or it is gone. */
+export function reselect(outline: readonly OutlineChapter[] | undefined, p: Picked): Picked | null {
+  const c = outline?.find((x) => x.id === p.chapterId);
+  const blk = c?.blocks.find((x) => x.id === p.id);
+  return blk ? pick(outline, p.chapterId, blk.index) : null;
 }
 
 /** Leaves the block for Write and asks the shell to show Write. */
 export async function editInWrite(file: string, p: Picked): Promise<void> {
-  requestWrite({ file, chapterId: p.chapterId, chapterTitle: p.chapterTitle, chapterIndex: p.chapterIndex, block: p.b, kind: p.kind, quote: p.text });
+  requestWrite({ file, chapterId: p.chapterId, chapterTitle: p.chapterTitle, chapterIndex: p.chapterIndex, block: p.b, blockId: p.id, kind: p.kind, quote: p.text });
   await window.cadrelWrite.goToWrite?.();
 }
 

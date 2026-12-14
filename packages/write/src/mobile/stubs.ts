@@ -31,6 +31,9 @@ export const desktopOnlyStubs: ExportApi & DesktopApi = {
   pickFolder: async () => null,
   reveal: noop,
   importDocx: async () => null,
+  importDocxReview: async () => null,
+  importDocxApply: async () => ({ created: [], failed: [] }),
+  onImportProgress: () => () => undefined,
   getAiServer: async () => null,
   exportAiKit: async () => {
     throw new Error('Not available on the phone.');

@@ -1,3 +1,4 @@
+import type { ImportItem, ImportNote } from './importDocx';
 import type { AppDefaults } from './appDefaults';
 import type { Origin } from './export/layers';
 import type { BookDetails } from './export/model';
@@ -356,6 +357,40 @@ export interface ImportDocxResult {
   created: string[];
   /** One message per document that could not be imported. */
   failed: string[];
+  /** Paths of the import reports written beside them. */
+  reports?: string[];
+  /** One line per document: what was found (for the notice). */
+  summaries?: string[];
+}
+
+/** What the importer found in one Word file, before anything is written. */
+export interface DocxReview {
+  /** The file as picked (sent back with the decisions). */
+  file: string;
+  name: string;
+  chapters: number;
+  sceneBreaks: number;
+  /** Chapters and breaks it is sure of (a heading style, a clear typed form). */
+  sure: number;
+  /** Everything that needs the author's say: doubtful chapters and breaks, and headings that look misused. */
+  ask: ImportItem[];
+  words: { source: number; imported: number; match: boolean };
+  carried: ImportNote[];
+  skipped: ImportNote[];
+}
+
+export interface DocxReviewResult {
+  files: DocxReview[];
+  failed: string[];
+}
+
+/** Progress of reading Word files (0 to 1 for the file named). */
+export interface ImportProgress {
+  name: string;
+  /** 1-based position among the files picked, and how many there are. */
+  index: number;
+  total: number;
+  fraction: number;
 }
 
 /**
@@ -439,6 +474,12 @@ export interface DesktopApi {
    * (headings, bold / italic and so on kept). Null when the picker is cancelled.
    */
   importDocx(dir: string): Promise<ImportDocxResult | null>;
+  /** Picks Word files and reads them without writing anything: what chapters and scene breaks they hold, and which of those need a decision. Null when the picker is cancelled. */
+  importDocxReview(dir: string): Promise<DocxReviewResult | null>;
+  /** Imports the files `importDocxReview` picked, using the decisions (file → item id → use it or not), and saves an import report beside each. */
+  importDocxApply(dir: string, decisions: Record<string, Record<string, boolean>>): Promise<ImportDocxResult>;
+  /** Progress while Word files are read (only reported for reads that take a moment). */
+  onImportProgress(cb: (p: ImportProgress) => void): () => void;
   /** How an AI app starts Cadrel Write's MCP server; null when this build doesn't include it. */
   getAiServer(): Promise<AiServerInfo | null>;
   /** Writes the AI Kit (Claude extension, skills, server, settings) into Downloads, shows it, and returns the folder. */
@@ -688,7 +729,7 @@ export interface StudioApi {
  * (the close guard, launch files, the folder picker, Explorer, export markers). On the phone they are simply absent.
  */
 export type WorkspaceApi = CoreApi &
-  Partial<Pick<DesktopApi, 'setDirtyFiles' | 'takeLaunchFiles' | 'pickFolder' | 'reveal' | 'importDocx'>> &
+  Partial<Pick<DesktopApi, 'setDirtyFiles' | 'takeLaunchFiles' | 'pickFolder' | 'reveal' | 'importDocx' | 'importDocxReview' | 'importDocxApply' | 'onImportProgress'>> &
   Partial<Pick<ExportApi, 'setMarked' | 'relinkSidecar'>>;
 
 /**

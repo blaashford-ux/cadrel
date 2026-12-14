@@ -21,6 +21,7 @@ import { ProjectsHome } from './ProjectsHome';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProgressDialog } from './ProgressDialog';
+import { ImportBusy, ImportReviewDialog } from './ImportReviewDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { ReferenceWindow } from './ReferenceWindow';
 import { WelcomeDialog } from './WelcomeDialog';
@@ -1760,6 +1761,17 @@ export function App() {
           void openProject(sp.dir);
         }}
         onClose={() => (setShowJoin(false), setInviteLink(''))}
+      />
+    )}
+    {s.importing?.stage === 'busy' && <ImportBusy verb={s.importing.verb} progress={s.importing.progress} />}
+    {s.importing?.stage === 'review' && (
+      <ImportReviewDialog
+        review={s.importing.review}
+        onCancel={() => ws.cancelImport()}
+        onApply={(d) => {
+          const dir = (s.importing as { dir: string }).dir;
+          void ws.applyImport(dir, d);
+        }}
       />
     )}
     {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}

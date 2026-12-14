@@ -7,7 +7,7 @@ import { applyProblemFix, removeTweak } from '../shared/export/printFixes';
 import { TWEAK_LABEL } from '../shared/export/printTweaks';
 import type { PrintProblem } from '../shared/export/printProblems';
 import type { OutlineChapter, PageBlock } from '../shared/export/structure';
-import { BlockBar, editInWrite, pick, StructurePanel, type Picked } from './previewNav';
+import { BlockBar, editInWrite, pick, reselect, StructurePanel, type Picked } from './previewNav';
 
 type Result = { pages: number; problems: PrintProblem[]; staleTweaks: PrintTweak[]; errors: string[]; mode?: 'draft' | 'proof'; where?: Record<string, number>; outline?: OutlineChapter[] };
 
@@ -86,6 +86,10 @@ export function PrintPreview({ file, details, editions, edit, edition, onEdition
   const shown = spreadPages(spread);
   const tweaksFor = forPrint.export.printTweaks.filter((t) => !t.edition || t.edition === chosen.id);
   const outline = result?.outline;
+  // the manuscript changed: the selected block is the one with the same words, wherever it now is (or nothing, if its words changed)
+  useEffect(() => {
+    setSel((cur) => (cur && outline ? reselect(outline, cur) : cur));
+  }, [outline]);
   /** Selects a block and shows its page (the first one it is on). */
   const select = (chapterId: string, b: number) => {
     const picked = pick(outline, chapterId, b);
