@@ -7,7 +7,8 @@ export type Block =
   | { t: 'h'; level: 1 | 2 | 3 | 4 | 5 | 6; v: Inline[] }
   | { t: 'p'; v: Inline[] }
   | { t: 'quote'; v: Inline[] }
-  | { t: 'ul' | 'ol'; items: Inline[][] }
+  | { t: 'ul'; items: Inline[][] }
+  | { t: 'ol'; items: Inline[][] }
   | { t: 'hr' };
 
 export function parseInline(s: string): Inline[] {

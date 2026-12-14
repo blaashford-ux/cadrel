@@ -129,6 +129,8 @@ describe('a document edited in place', () => {
     texts['Marketing/Blurb.md'] = 'Too short.';
     await draw(<Tools.ProjectDoc projectId="b1" level="book" file="Marketing/Blurb.md" label="Blurb" minWords={30} />);
     expect(host.textContent).toContain('2 words · 30 to count');
+    expect(host.querySelector('textarea')).toBeNull(); // a document with something in it opens formatted
+    await click(byText('Edit'));
     await type(host.querySelector('textarea'), Array.from({ length: 31 }, (_, i) => `w${i}`).join(' '));
     await click(byText('Save'));
     expect(bridge.docs.save).toHaveBeenCalledWith('b1', 'Marketing/Blurb.md', expect.stringMatching(/^w0 w1/));
@@ -153,6 +155,9 @@ describe('the Outline tool', () => {
     expect(host.textContent).toContain('No outline in Embers yet');
     await click(byText('New outline'));
     expect(bridge.docs.newOutline).toHaveBeenCalledWith('b1', 'Embers');
+    expect(host.querySelector('.md-view')?.textContent).toContain('chapter outline'); // read formatted, not as raw Markdown
+    expect(host.querySelector('.md-view')?.textContent).not.toContain('## ');
+    await click(byText('Edit'));
     expect((host.querySelector('textarea') as HTMLTextAreaElement).value).toContain('chapter outline');
     await type(host.querySelector('select[aria-label="Who approves"]'), 'bo');
     await click(byText('Ask for sign-off'));

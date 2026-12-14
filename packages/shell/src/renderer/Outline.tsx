@@ -8,6 +8,7 @@ import type { StudioState, WorkState } from '../shared/api';
 import { useScope } from './useScope';
 import { DocEditor, FolderNeeded, PhaseChecklist, ProjectDoc, toolTarget, useDocs } from './PhaseTools';
 import { PRODUCTION_CHANGED } from './plannerModel';
+import { ChosenDoc, fileSources } from './SeriesFiles';
 
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -25,6 +26,7 @@ export function OutlinePage({ studio }: { studio: StudioState | null }) {
         <>
           <PhaseChecklist key={`c-${t.id}`} projectId={t.id} pick={{ phases: ['outline'] }} heading="Outline checklist" intro="The chapter outline closes when it is saved with something in it; the sign-off closes when it is approved." />
           <BookOutlines key={t.id} bookId={t.id} bookName={t.name} studio={studio} />
+          <ChosenDoc key={`o-${t.id}`} projectId={t.id} role="outline" sources={fileSources(scope, t.id)} />
         </>
       ) : (
         <>

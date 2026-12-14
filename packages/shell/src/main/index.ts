@@ -1441,10 +1441,32 @@ function registerShellIpc(): void {
     return linksOf(tree, String(projectId), 'write')[0]?.ref ?? null;
   };
   const needFolder = async (projectId: string) => (await docsFolder(projectId)) ?? (() => { throw new Error('This has no Write folder yet. Give it a manuscript folder first.'); })();
-  manageLike('docs:list', async (projectId: string) => projectDocs.list(await docsFolder(projectId)));
+  manageLike('docs:list', async (projectId: string) => {
+    const l = await projectDocs.list(await docsFolder(projectId));
+    // a chosen file is named by the project whose folder holds it, so the page can read it through that project
+    const tree = await studio.tree();
+    const owner = (folder: string) => tree.links.find((k) => k.module === 'write' && k.ref === folder)?.projectId ?? null;
+    const designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> = {};
+    for (const [role, ref] of Object.entries(l.designated) as ['bible' | 'outline', { folder: string; file: string }][]) {
+      const id = owner(ref.folder);
+      if (id) designated[role] = { projectId: id, file: ref.file };
+    }
+    return { ...l, designated };
+  });
   manageLike('docs:read', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
   manageLike('docs:save', async (projectId: string, file: string, text: string, create?: boolean) => projectDocs.save(await needFolder(projectId), String(file), String(text), create === true));
   manageLike('docs:newOutline', async (projectId: string, title: string) => projectDocs.newOutline(await needFolder(projectId), String(title || 'Untitled')));
+  manageLike('docs:rename', async (projectId: string, from: string, to: string) => projectDocs.rename(await needFolder(projectId), String(from), String(to)));
+  manageLike('docs:remove', async (projectId: string, file: string) => projectDocs.remove(await needFolder(projectId), String(file)));
+  manageLike('docs:readFrom', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
+  manageLike('docs:designate', async (projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null) => {
+    const own = await needFolder(projectId);
+    const tree = await studio.tree();
+    // only a file in this project's own folder or in its Books' folders can be chosen
+    const target = ref ? await needFolder(ref.projectId) : null;
+    if (ref && ref.projectId !== projectId && getProject(tree, ref.projectId)?.parentId !== projectId) throw new Error('Choose a file from this series or one of its books.');
+    await projectDocs.designate(own, role, ref && target ? { folder: target, file: ref.file } : null);
+  });
   manageLike('work:call', async (name: string, ...args: unknown[]) => new ProjectWork(studio, peopleHost, stages, localSources).call(String(name), args));
   /**
    * The assistant as a team member (docs/OVERHAUL-PLAN.md step 6): adds the files to the jobs this person gave, offers and runs the built-in runner,
@@ -1650,6 +1672,7 @@ function registerShellIpc(): void {
   manageOp('templates', async () => admin.templates().map((t) => ({ id: t.id, name: t.name, description: t.description })));
   manageOp('create', (o: Parameters<ProjectManager['create']>[0]) => manager.create(o));
   manageOp('addManuscript', (id: string, template: string) => manager.addManuscript(id, template));
+  manageOp('giveSeriesFolder', (id: string) => manager.giveSeriesFolder(String(id)));
   manageOp('addFirstBook', (id: string, name?: string) => manager.addFirstBook(String(id), typeof name === 'string' ? name : undefined));
   manageOp('rename', (id: string, name: string) => manager.rename(id, name));
   manageOp('archive', (id: string, archived: boolean) => manager.archive(id, archived === true));

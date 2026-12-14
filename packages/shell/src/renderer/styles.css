@@ -600,6 +600,11 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .checklist-rows li.done > .link { text-decoration: line-through; color: var(--muted); }
 .doc-editor { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .doc-editor textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: 8px 10px; resize: vertical; }
+.file-tree { margin: 0; padding-left: 0; min-width: 190px; }
+.file-tree .file-tree { padding-left: 14px; }
+.file-tree summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+.file-tree li { list-style: none; }
+.file-tree .chip { margin-left: 6px; }
 .md-view { line-height: 1.55; padding: 4px 2px; max-height: 60vh; overflow: auto; }
 .md-view h3, .md-view h4, .md-view h5, .md-view h6 { margin: 14px 0 4px; }
 .md-view p, .md-view ul, .md-view ol { margin: 6px 0; }

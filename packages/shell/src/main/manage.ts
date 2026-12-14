@@ -6,6 +6,7 @@
  *
  * Nothing here touches Electron: Write is reached through `WriteFolders`, so this is tested with a fake.
  */
+import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { childrenOf, descendantsOf, getProject, linksOf, viewLevel } from '@cadrel/kernel';
 import { projectNameError, uniqueName } from '@cadrel/write/src/shared/projects';
@@ -30,6 +31,43 @@ export interface WriteFolders {
 }
 
 export class ManageError extends Error {}
+
+/**
+ * What belongs to the series rather than to one book, by its name at the top of a folder: the bible, the cast, the world and its rules, the
+ * style sheet and the arc. A project that was one folder before it had books keeps all of this beside its first book's manuscript.
+ */
+export const SERIES_LEVEL_ENTRY = /^(series[ _-]?bible(\.md)?|characters?|world[ _-]?building|world|locations?|places|magic([ _-]?systems?)?|factions?|creatures|lore|glossary(\.md)?|style([ _-]?sheet)?(\.md)?|series[ _-]?arc\.md|series[ _-]?premise\.md)$/i;
+
+/** What moving the series material out of a book did. */
+export interface SeriesFolderResult {
+  /** The series' new folder. */
+  folder: string;
+  /** Where it came from (the Book whose folder held it), or null when nothing was found to move. */
+  from: { bookId: string; bookName: string; folder: string } | null;
+  /** What was moved, as paths in the new folder. */
+  moved: string[];
+  /** What was left in the Book because the new folder already had something of that name. */
+  kept: string[];
+}
+
+/** Moves `src` to `dst`; a folder that is already there is merged item by item, and an item that is already there stays where it was. */
+async function mergeMove(src: string, dst: string, rel: string, moved: string[], kept: string[]): Promise<void> {
+  const st = await fsp.stat(src).catch(() => null);
+  if (!st) return;
+  const there = await fsp.stat(dst).catch(() => null);
+  if (!there) {
+    await fsp.mkdir(path.dirname(dst), { recursive: true });
+    await fsp.rename(src, dst);
+    moved.push(rel);
+    return;
+  }
+  if (st.isDirectory() && there.isDirectory()) {
+    for (const e of await fsp.readdir(src)) await mergeMove(path.join(src, e), path.join(dst, e), `${rel}/${e}`, moved, kept);
+    await fsp.rmdir(src).catch(() => undefined); // only when nothing was left in it
+    return;
+  }
+  kept.push(rel);
+}
 const fail = (m: string): never => {
   throw new ManageError(m);
 };
@@ -110,6 +148,38 @@ export class ProjectManager {
       await this.studio.clearWorkflow(projectId);
     }
     return book;
+  }
+
+  /**
+   * Gives a Series a folder of its own and moves the series-level material (series bible, characters, worldbuilding, style sheet, arc) into it
+   * from the Book that holds it: the folder that was the project's before "Add first book" moved it to the Book. Nothing is copied, nothing is
+   * overwritten (a name the new folder already has stays in the Book, and is reported), and the Book keeps its manuscript, outline and the rest.
+   */
+  async giveSeriesFolder(projectId: string): Promise<SeriesFolderResult> {
+    const tree = await this.studio.tree();
+    const p = getProject(tree, projectId) ?? fail('There is no such project.');
+    if (viewLevel(tree, projectId) !== 'project') fail('Only a series can be given a series folder.');
+    if (await this.folderOf(projectId)) fail('This series already has a folder.');
+    // The Book that holds the series material: the first, in order, whose folder has any of it.
+    let from: SeriesFolderResult['from'] = null;
+    let names: string[] = [];
+    for (const b of childrenOf(tree, projectId)) {
+      const ref = linksOf(tree, b.id, 'write')[0]?.ref;
+      if (!ref) continue;
+      const found = (await fsp.readdir(path.join(this.write.projectsRoot(), ref)).catch(() => [] as string[])).filter((n) => SERIES_LEVEL_ENTRY.test(n));
+      if (found.length) {
+        from = { bookId: b.id, bookName: b.name, folder: ref };
+        names = found;
+        break;
+      }
+    }
+    const made = await this.write.createProject(await this.freeFolderName(`${p.name} - Series`), 'series');
+    const folder = path.basename(made.path);
+    await this.studio.link(projectId, 'write', folder);
+    const moved: string[] = [];
+    const kept: string[] = [];
+    if (from) for (const n of names) await mergeMove(path.join(this.write.projectsRoot(), from.folder, n), path.join(made.path, n), n, moved, kept);
+    return { folder, from, moved, kept };
   }
 
   /** Gives an existing project a manuscript folder. */

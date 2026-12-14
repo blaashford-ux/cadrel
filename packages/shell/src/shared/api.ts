@@ -98,6 +98,8 @@ export interface ManageApi {
   addManuscript(projectId: string, template: string): Promise<string>;
   /** Gives a Project with no Books its first: the Project's manuscript folder becomes the Book's, and the Book starts in the Project's stage. */
   addFirstBook(projectId: string, name?: string): Promise<{ id: string }>;
+  /** Gives a Series a folder of its own and moves its bible, characters, worldbuilding, style sheet and arc into it from the Book that holds them. */
+  giveSeriesFolder(projectId: string): Promise<{ folder: string; from: { bookId: string; bookName: string; folder: string } | null; moved: string[]; kept: string[] }>;
   rename(projectId: string, name: string): Promise<void>;
   archive(projectId: string, archived: boolean): Promise<void>;
   /** Deletes the project, its subprojects and notes, and moves their manuscript folders to the recycle bin. */
@@ -1248,12 +1250,20 @@ export interface ProductionState {
 
 /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
 export interface DocsApi {
-  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[] }>;
+  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> }>;
   read(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Saves a document, keeping the old copy; `create` refuses to overwrite one that is there. */
   save(projectId: string, file: string, text: string, create?: boolean): Promise<{ file: string; created: boolean }>;
   /** Starts a chapter outline from the three-act skeleton. */
   newOutline(projectId: string, title: string): Promise<{ file: string }>;
+  /** Renames or moves a file in the folder; nothing is overwritten. */
+  rename(projectId: string, from: string, to: string): Promise<{ file: string }>;
+  /** Deletes a file, keeping a copy in the folder's .cadrel/trash. */
+  remove(projectId: string, file: string): Promise<void>;
+  /** Reads a file of another project (the Series' or one of its Books'), as the Series' picker offers it. */
+  readFrom(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
+  /** Chooses (or with null, clears) an existing file as this project's series bible or outline. The file may be in the Series' or any of its Books' folders. */
+  designate(projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null): Promise<void>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */

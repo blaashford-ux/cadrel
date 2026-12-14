@@ -106,7 +106,11 @@ const api: CadrelApi = {
     list: (projectId) => studioCall('shell:docs:list', projectId),
     read: (projectId, file) => studioCall('shell:docs:read', projectId, file),
     save: (projectId, file, text, create) => studioCall('shell:docs:save', projectId, file, text, create),
-    newOutline: (projectId, title) => studioCall('shell:docs:newOutline', projectId, title)
+    newOutline: (projectId, title) => studioCall('shell:docs:newOutline', projectId, title),
+    rename: (projectId, from, to) => studioCall('shell:docs:rename', projectId, from, to),
+    remove: (projectId, file) => studioCall('shell:docs:remove', projectId, file),
+    readFrom: (projectId, file) => studioCall('shell:docs:readFrom', projectId, file),
+    designate: (projectId, role, ref) => studioCall('shell:docs:designate', projectId, role, ref)
   },
   work: {
     state: (projectId) => studioCall('shell:work:state', projectId),
@@ -268,6 +272,7 @@ const api: CadrelApi = {
     create: (o) => studioCall('shell:manage:create', o),
     addManuscript: (id, template) => studioCall('shell:manage:addManuscript', id, template),
     addFirstBook: (id, name) => studioCall('shell:manage:addFirstBook', id, name),
+    giveSeriesFolder: (id) => studioCall('shell:manage:giveSeriesFolder', id),
     rename: (id, name) => studioCall('shell:manage:rename', id, name),
     archive: (id, archived) => studioCall('shell:manage:archive', id, archived),
     remove: (id) => studioCall('shell:manage:remove', id),

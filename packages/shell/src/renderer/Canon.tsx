@@ -3,6 +3,7 @@ import { subtreeIds } from '@cadrel/kernel';
 import { useScope } from './useScope';
 import { MarketResearch, ProjectDoc, ToolChecklist, toolTarget } from './PhaseTools';
 import { BriefCard } from './BriefCard';
+import { ChosenDoc, SeriesFiles, fileSources } from './SeriesFiles';
 import type { CanonEntryRow, CanonFactRow, CanonProposalRow, CanonState, ContinuityCheckRow, ContinuityCheckView, ContinuityState, FindingView, StudioState } from '../shared/api';
 
 const canon = window.cadrel.canon;
@@ -32,7 +33,7 @@ export function CanonPage({ studio, onProject }: Props) {
   const project = scope?.project ?? undefined;
   const view = scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<CanonState | null>(null);
-  const [tab, setTab] = useState<'develop' | 'canon' | 'proposals' | 'continuity'>('develop');
+  const [tab, setTab] = useState<'develop' | 'files' | 'canon' | 'proposals' | 'continuity'>('develop');
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(() => canon.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project]);
   useEffect(() => {
@@ -67,15 +68,26 @@ export function CanonPage({ studio, onProject }: Props) {
         {scope.bookName && <span className="chip" title="The book in view">{scope.bookName}</span>}
         {state.waitingOnMe > 0 && <span className="chip warn" title="Proposals you may approve, in every series">{state.waitingOnMe} waiting on you</span>}
       </div>
-      <p className="muted small">The series' premise, its market and its bible: what the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
+      <p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
       <div className="tabs" role="tablist" aria-label="Canon">
-        {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
+        {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
         ))}
       </div>
       {error && <div className="banner error" role="alert">{error}</div>}
       {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
-      {tab === 'canon' && <CanonTab s={state} act={act} book={scope.book} />}
+      {tab === 'files' && scope.project && (
+        <>
+          <SeriesFiles seriesId={scope.project} scope={scope} onFolder={() => void reload()} />
+          <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />
+        </>
+      )}
+      {tab === 'canon' && (
+        <>
+          {scope.project && <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />}
+          <CanonTab s={state} act={act} book={scope.book} />
+        </>
+      )}
       {tab === 'proposals' && <ProposalsTab s={state} act={act} />}
       {tab === 'continuity' && <ContinuityTab view={view} book={scope.book} onProject={onProject} onCanon={reload} studio={studio} />}
     </div>

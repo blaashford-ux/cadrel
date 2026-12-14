@@ -175,8 +175,10 @@ export function MarkdownView({ text }: { text: string }) {
           const H = `h${Math.min(6, b.level + 2)}` as 'h3';
           return <H key={i}>{inline(b.v)}</H>;
         }
-        if (b.t === 'ul') return <ul key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>;
-        if (b.t === 'ol') return <ol key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ol>;
+        if (b.t === 'ul' || b.t === 'ol') {
+          const L = b.t;
+          return <L key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</L>;
+        }
         if (b.t === 'hr') return <hr key={i} />;
         if (b.t === 'quote') return <blockquote key={i}>{inline(b.v)}</blockquote>;
         return <p key={i}>{inline(b.v)}</p>;
@@ -202,12 +204,12 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
     setText(null);
     setMode(null);
     setNote(null);
-    api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? '')), (e) => live && (setText(''), setErr(message(e))));
+    api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && (setText(''), setErr(message(e))));
     return () => void (live = false);
   }, [projectId, file]);
   if (text === null) return <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
-  const view = mode ?? (saved.trim() ? 'read' : 'edit');
+  const view = mode ?? 'edit';
   const save = async () => {
     setBusy(true);
     setErr(null);

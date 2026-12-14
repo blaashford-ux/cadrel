@@ -23,7 +23,7 @@ const lorem = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).joi
 
 describe('project documents', () => {
   it('a project with no Write folder has nothing; one with a folder lists its files and exports', async () => {
-    expect(await docs.list(null)).toEqual({ folder: null, files: [], exports: [] });
+    expect(await docs.list(null)).toEqual({ folder: null, files: [], exports: [], designated: {} });
     await fsp.writeFile(path.join(root, 'Embers', 'Exports', 'Embers.epub'), 'x');
     await fsp.writeFile(path.join(root, 'Embers', 'Exports', 'notes.txt'), 'x');
     const l = await docs.list('Embers');
