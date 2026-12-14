@@ -687,10 +687,10 @@ function registerIpc(): void {
   handle('author:kit', async () => (host.author ? await host.author().catch(() => null) : null));
   let exportAbort: AbortController | null = null;
   const exportedFiles = new Set<string>(); // only files produced by an export may be revealed/opened
-  handle('export:plan', (_e, p: string, unsaved?: unknown) =>
-    planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined)
+  handle('export:plan', (_e, p: string, unsaved?: unknown, editions?: unknown) =>
+    planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined, Array.isArray(editions) ? sanitizeEditions(editions) : undefined)
   );
-  handle('export:preview', (_e, p: string, unsaved: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved)));
+  handle('export:preview', (_e, p: string, unsaved: unknown, edition?: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved), sanitizeEditions([edition])[0]));
   handle('export:printPreview', async (e, p: string, unsaved: unknown, pages: unknown, edition: unknown, requestId: unknown) => {
     const want = Array.isArray(pages) ? pages.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 12) : [1];
     return printPreviewExport(

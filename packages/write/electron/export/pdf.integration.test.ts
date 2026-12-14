@@ -692,3 +692,49 @@ describe.skipIf(!haveEnv)('pictures, colour, bleed and footnotes in the real pri
     expect(problemsOf(fixed).filter((p) => p.kind === 'footnoteOverflow')).toEqual([]);
   }, 240_000);
 });
+
+describe.skipIf(!haveEnv)('hardcover and large print in the real print layout', () => {
+  const gaps = (p: PdfPage) => {
+    const ys = p.lines.map((l) => l.y).sort((a, b) => a - b);
+    const d = ys.slice(1).map((y, i) => y - ys[i]!).filter((g) => g > 5).sort((a, b) => a - b);
+    return d[Math.floor(d.length / 2)]!;
+  };
+  const bodyPage = (r: Run) => r.pages.filter((p) => p.lines.length > 15)[3]!;
+
+  it('a hardcover is laid out at its trim, and a book under KDP’s 75-page minimum is told so with the trim fix', async () => {
+    const text = manuscript(6, 10);
+    const hc = await render(() => undefined, text, {}, { EDITION_TEMPLATE: 'hc-6x9' });
+    expect(Math.round(hc.pages[0]!.width)).toBe(432); // 6 in
+    expect(Math.round(hc.pages[0]!.height)).toBe(648); // 9 in
+    expect(hc.meta.pages).toBeLessThan(75);
+    expect(hc.meta.warnings.join(' ')).toMatch(/KDP hardcovers need at least 75/);
+    const pb = await render((d) => { d.export.pdf.trim = '6x9'; }, text);
+    expect(pb.meta.warnings.join(' ')).not.toMatch(/hardcover/);
+  }, 240_000);
+
+  it('a large print edition sets 16 pt type with looser lines, its own trim, and labels the title and copyright pages', async () => {
+    const text = manuscript(6, 12);
+    const pb = await render((d) => { d.export.pdf.trim = '6x9'; }, text);
+    const lp = await render(() => undefined, text, {}, { EDITION_TEMPLATE: 'lp-6x9' });
+    expect(Math.round(lp.pages[0]!.width)).toBe(432);
+    // line pitch = type size × leading: 11 × 1.25 = 13.75 pt for the paperback, 16 × 1.5 = 24 pt for large print
+    expect(gaps(bodyPage(pb))).toBeGreaterThan(13);
+    expect(gaps(bodyPage(pb))).toBeLessThan(15);
+    expect(gaps(bodyPage(lp))).toBeGreaterThan(23);
+    expect(gaps(bodyPage(lp))).toBeLessThan(25.5);
+    expect(lp.meta.pages).toBeGreaterThan(pb.meta.pages * 1.6);
+    const text0 = lp.pages.slice(0, 4).map((p) => p.lines.map((l) => l.text).join(' ')).join(' ');
+    expect((text0.match(/Large Print Edition/g) ?? []).length).toBe(2);
+    expect(pb.pages.slice(0, 4).map((p) => p.lines.map((l) => l.text).join(' ')).join(' ')).not.toMatch(/Large Print/);
+    expect(problemsOf(lp).filter((p) => p.kind === 'footnoteOverflow')).toEqual([]);
+  }, 300_000);
+
+  it('boxes, text messages and pictures rescale with the type in a large print edition and stay inside the margins', async () => {
+    const lp = await render(() => undefined, ELEMENTS_MD, { 'pics/dot.png': Buffer.from(PNG_BASE64, 'base64') }, { EDITION_TEMPLATE: 'lp-6x9' });
+    expect(lp.meta.pages).toBeGreaterThan(5);
+    for (const p of lp.pages) for (const l of p.lines) {
+      expect(l.x0, l.text).toBeGreaterThan(20);
+      expect(l.x1, l.text).toBeLessThan(p.width - 20);
+    }
+  }, 300_000);
+});

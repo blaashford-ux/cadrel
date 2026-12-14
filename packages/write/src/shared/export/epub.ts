@@ -543,7 +543,7 @@ export function verifyEpub(bytes: Uint8Array): string[] {
     const doc = text(base + it.href) ?? '';
     const expected = it.href.startsWith('text/') ? '../stylesheet.css' : 'stylesheet.css';
     if (!doc.includes(`href="${expected}"`)) problems.push(`${it.href} must link the stylesheet as ${expected}`);
-    if (!/<html[^>]*\blang="[^"]+"/.test(doc)) problems.push(`${it.href} has no lang attribute`);
+    if (!/<html[^>]*\slang="[^"]+"/.test(doc)) problems.push(`${it.href} has no lang attribute`);
   }
   return problems;
 }

@@ -9,6 +9,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { assembleBook } from '../../src/shared/export/assemble';
 import { sanitizeBookDetails } from '../../src/shared/export/model';
+import { detailsForEdition, targetOf } from '../../src/shared/export/editionDetails';
+import { editionFromTemplate, EDITION_TEMPLATES } from '../../src/shared/export/editions';
 import { resolveImages } from '../../src/shared/export/images';
 import { parseManuscript } from '../../src/shared/export/manuscript';
 import { fileImagePort } from './imagePort';
@@ -21,10 +23,14 @@ app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
   const [md, detailsFile, out, root] = process.argv.slice(-4);
   try {
-    const details = sanitizeBookDetails(JSON.parse(await fs.readFile(detailsFile, 'utf8')));
+    let details = sanitizeBookDetails(JSON.parse(await fs.readFile(detailsFile, 'utf8')));
+    // EDITION_TEMPLATE: lay the book out as that edition (hardcover, large print…) the way an export does
+    const tpl = process.env.EDITION_TEMPLATE ? EDITION_TEMPLATES.find((t) => t.id === process.env.EDITION_TEMPLATE) : undefined;
+    const edition = tpl ? editionFromTemplate(tpl, []) : undefined;
+    if (edition) details = detailsForEdition(details, edition);
     const text = await fs.readFile(md, 'utf8');
     const images = await resolveImages(parseManuscript(text).chapters, fileImagePort(md, { readBytes: async (f) => new Uint8Array(await fs.readFile(f)), readText: (f) => fs.readFile(f, 'utf8') }), [...(details.export.design.heading.image ? [{ src: details.export.design.heading.image, where: 'heading' }] : []), ...details.export.chapterOverrides.filter((o) => o.image).map((o) => ({ src: o.image!, where: o.title }))]);
-    const assembled = assembleBook(text, details, { images, ...(process.env.EDITION ? { edition: process.env.EDITION } : {}) });
+    const assembled = assembleBook(text, details, { images, ...(edition ? { target: targetOf(edition), edition: edition.id } : process.env.EDITION ? { edition: process.env.EDITION } : {}) });
     if (!assembled.build) throw new Error(assembled.errors.join('; '));
     const started = Date.now();
     const resources = { ...(process.env.CADREL_FONT_LIBRARY ? { libraryFonts: () => new FontLibrary(process.env.CADREL_FONT_LIBRARY!).families() } : {}), fontsDir: path.join(root, 'assets', 'fonts'), pagedJsPath: path.join(path.dirname(createRequire(path.join(root, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js') };

@@ -352,6 +352,62 @@ describe('Format page', () => {
     expect(bridge.saveEditions).toHaveBeenCalledWith(ONE, expect.arrayContaining([expect.objectContaining({ id: 'hc-6x9', kind: 'hardcover', trim: '6x9' })]));
   });
 
+  it('F5: an ebook edition picks its store, a hardcover offers only KDP’s hardcover sizes, and large print can be added', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(tab('Editions'));
+    const ebook = host.querySelector('.edition[aria-label="Edition eBook"]')!;
+    const store = [...ebook.querySelectorAll('select')].find((x) => x.getAttribute('aria-label') === 'Store' || x.closest('label')?.textContent?.startsWith('Store')) as HTMLSelectElement;
+    expect(store, 'a store choice on the ebook').toBeTruthy();
+    expect([...store.options].map((o) => o.value)).toEqual(['kdp', 'apple', 'kobo', 'google', 'bn', 'd2d', 'universal']);
+    await choose('Edition to add', 'hc-6x9');
+    await click(button('Add edition'));
+    await choose('Edition to add', 'lp-6x9');
+    await click(button('Add edition'));
+    const hard = [...host.querySelectorAll('.edition')].find((e) => e.getAttribute('aria-label')?.startsWith('Edition Hardcover'))!;
+    const trims = [...hard.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === '6x9'))!;
+    expect([...trims.options].map((o) => o.value)).toEqual(['5.5x8.5', '6x9', '6.14x9.21', '7x10', '8.25x11']);
+    const paper = [...host.querySelectorAll('.edition')].find((e) => e.getAttribute('aria-label')?.startsWith('Edition Paperback'))!;
+    expect([...[...paper.querySelectorAll('select')].find((x) => [...x.options].some((o) => o.value === '6x9'))!.options].some((o) => o.value === '8.25x11')).toBe(false);
+    expect(host.textContent).toContain('75 to 550 pages');
+    expect(host.textContent).toContain('16 pt type, looser lines');
+    expect(host.textContent).toContain('IngramSpark');
+  });
+
+  it('F5: the eBook preview has Kindle, Kobo, iPhone and tablet frames and light, sepia and dark themes', async () => {
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await waitFor(() => !!shadow()?.querySelector('section.epub-page'), 'the preview to draw');
+    expect([...host.querySelectorAll('.device-tabs button')].map((b) => b.textContent)).toEqual(['Kindle Paperwhite', 'Kobo', 'Apple Books (iPhone)', 'Tablet']);
+    expect([...host.querySelectorAll('.theme-tabs button')].map((b) => b.textContent)).toEqual(['Light', 'Sepia', 'Dark']);
+    expect(host.querySelector('.device-frame')?.className).toContain('device-kindle');
+    await click([...host.querySelectorAll('.device-tabs button')].find((b) => b.textContent === 'Apple Books (iPhone)'));
+    expect(host.querySelector('.device-frame')?.className).toContain('device-iphone');
+    await click([...host.querySelectorAll('.theme-tabs button')].find((b) => b.textContent === 'Dark'));
+    expect(host.querySelector('.device-frame')?.getAttribute('data-theme')).toBe('dark');
+    expect(host.querySelector('.theme-tabs button.active')?.textContent).toBe('Dark');
+    expect(shadow()!.querySelector('style')!.textContent).toContain('background: #16161a');
+  });
+
+  it('F5: the Export step lists a file for every edition, and says Cadrel makes no IngramSpark print files', async () => {
+    bridge.planExport.mockResolvedValue({
+      dir: '/out',
+      outputs: [
+        { kind: 'epub', edition: 'Kindle eBook', path: '/out/Kindle eBook.epub', exists: false },
+        { kind: 'pdf', edition: 'Hardcover 6 × 9 (KDP)', path: '/out/Hardcover.pdf', exists: true },
+        { kind: 'pdf', edition: 'Large print 6 × 9 (KDP)', path: '/out/Large print.pdf', exists: false }
+      ]
+    } as never);
+    await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
+    await click(tab('Export'));
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    const items = [...host.querySelectorAll('ul.plan li')].map((li) => li.textContent);
+    expect(items).toHaveLength(3);
+    expect(items[0]).toContain('Kindle eBook: ');
+    expect(items[1]).toContain('Hardcover 6 × 9 (KDP): ');
+    expect(items[1]).toContain('replaces the existing file');
+    expect(host.querySelector('.ingram-note')?.textContent).toContain('Cadrel doesn’t make IngramSpark print files');
+    bridge.planExport.mockResolvedValue({ dir: '/out', outputs: [], errors: [], warnings: [] } as never);
+  });
+
   it('shows an edition picker beside the preview once there is more than one edition', async () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     expect(host.querySelector('select[aria-label="Edition"]')).toBeTruthy();

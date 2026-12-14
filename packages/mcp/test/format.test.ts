@@ -44,7 +44,7 @@ describe('the format tools', () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_undo']) expect(names).toContain(n);
+    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_store_links', 'format_undo']) expect(names).toContain(n);
     expect(client.getInstructions()).toContain('using the LitRPG profile');
   });
   it('lists the profiles and refuses an unknown one with the real ones', async () => {

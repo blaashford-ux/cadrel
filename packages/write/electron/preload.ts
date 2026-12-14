@@ -103,7 +103,7 @@ const api: WriteApi = {
   bookCard: (asin: string) => ipcRenderer.invoke('author:bookCard', asin),
   getBookDetails: (file) => ipcRenderer.invoke('export:getDetails', file),
   readBookText: (file) => ipcRenderer.invoke('export:readBook', file),
-  previewExport: (file, details) => ipcRenderer.invoke('export:preview', file, details),
+  previewExport: (file, details, edition) => ipcRenderer.invoke('export:preview', file, details, edition),
   printPreview: (file, details, pages, edition, onImage) => {
     const requestId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const handler = (_e: unknown, m: { requestId: string; page: number; png: string }) => {
@@ -122,7 +122,7 @@ const api: WriteApi = {
   removeFont: (id) => ipcRenderer.invoke('fonts:remove', id),
   syncFonts: () => ipcRenderer.invoke('fonts:sync'),
   pickCoverImage: () => ipcRenderer.invoke('export:pickCover'),
-  planExport: (file, unsaved) => ipcRenderer.invoke('export:plan', file, unsaved),
+  planExport: (file, unsaved, editions) => ipcRenderer.invoke('export:plan', file, unsaved, editions),
   runExport: (file) => ipcRenderer.invoke('export:run', file),
   omnibusBooks: (project, files) => ipcRenderer.invoke('omnibus:books', project, files),
   planOmnibus: (project, recipe) => ipcRenderer.invoke('omnibus:plan', project, recipe),

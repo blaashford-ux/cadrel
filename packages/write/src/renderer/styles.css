@@ -912,7 +912,11 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 .format-cover .inline { align-items: flex-start; gap: 14px; }
 .format-preview { display: flex; flex-direction: column; min-height: 0; background: var(--shell); }
 .preview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 18px; flex: none; }
-.preview-bar .device-tabs { margin: 0; }
+.preview-bar .device-tabs, .preview-bar .theme-tabs { margin: 0; }
+.device-frame { margin: 0 auto; box-sizing: content-box; padding: var(--bezel, 12px); background: var(--bezel-colour, #111); border-radius: calc(var(--bezel-radius, 20px) + var(--bezel, 12px) / 2); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+.device-frame .preview-pages { border-radius: var(--bezel-radius, 20px); overflow: hidden; }
+.device-frame.device-iphone::before { content: ''; display: block; width: 90px; height: 6px; margin: -2px auto 6px; border-radius: 3px; background: #2a2a2d; }
+.device-frame.device-kindle, .device-frame.device-kobo { padding-bottom: calc(var(--bezel, 12px) + 8px); }
 .preview-notes { padding: 0 18px 8px; flex: none; }
 .preview-scroll { flex: 1; min-height: 0; overflow: auto; padding: 8px 18px 40px; }
 .preview-empty { text-align: center; margin-top: 20%; }

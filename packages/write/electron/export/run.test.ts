@@ -2,6 +2,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import type { ExportProgress } from '../../src/shared/api';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
+import { editionFromTemplate, EDITION_TEMPLATES, type Edition } from '../../src/shared/export/editions';
+import { storeOfUrl } from '../../src/shared/export/stores';
 import { omnibusBooks, planExport, planOmnibus, runExport, runOmnibus, type ExportDeps } from './run';
 
 const MD = '/proj/Novels/book.md';
@@ -391,5 +393,82 @@ describe('an omnibus', () => {
     const epub = unzipSync(files.get(r.outputs[0]!.path) as Uint8Array);
     expect(Object.keys(epub).some((n) => /cover\.(png|jpg)$/i.test(n))).toBe(true);
     expect(written.every((p) => !p.includes('.omnibus.md'))).toBe(true);
+  });
+});
+
+
+describe('one run, every edition', () => {
+  const tpl = (id: string, isbn = '') => ({ ...editionFromTemplate(EDITION_TEMPLATES.find((t) => t.id === id)!, []), isbn });
+  const FIVE = () => [tpl('kindle'), tpl('wide'), tpl('pb-6x9'), tpl('hc-6x9'), tpl('lp-6x9')];
+  const links = (d: BookDetails) => {
+    d.back.links = { enabled: true, heading: '', intro: '', items: [{ label: 'The Lost King', url: 'https://books2read.com/lost', stores: { amazon: 'https://www.amazon.com/dp/B000', kobo: 'https://www.kobo.com/ebook/x' } }] };
+    d.back.alsoBy = { enabled: true, heading: '', items: [{ title: 'Book Two', url: 'https://books2read.com/two', blurb: '', stores: { apple: 'https://books.apple.com/us/book/two/id2' } }] };
+  };
+
+  it('makes Kindle, Wide, Paperback, Hardcover and Large print, each its own file, each with its own layout', async () => {
+    const { deps, files } = setup(links);
+    deps.loadEditions = async () => FIVE();
+    const laid: { title: string; target?: string; trim: string; size: number; line: number; hard?: boolean; label: string }[] = [];
+    deps.buildPdf = async (book) => {
+      laid.push({ title: book.meta.title, target: book.target?.kind, trim: book.settings.pdf.trim, size: book.settings.pdf.fontSize, line: book.settings.pdf.lineHeight, hard: book.target?.hardcover, label: JSON.stringify(book.front) });
+      return { bytes: new Uint8Array([37, 80, 68, 70]), pages: 120, gutter: 0.375, warnings: [] };
+    };
+    const r = await runExport(MD, deps);
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(r.outputs.map((o) => [o.edition, o.path.split('/').pop()])).toEqual([
+      ['Kindle eBook', 'The Lost King - Kindle eBook.epub'],
+      ['Wide eBook', 'The Lost King - Wide eBook.epub'],
+      ['Paperback 6 × 9 (KDP)', 'The Lost King - Paperback 6 × 9 (KDP).pdf'],
+      ['Hardcover 6 × 9 (KDP)', 'The Lost King - Hardcover 6 × 9 (KDP).pdf'],
+      ['Large print 6 × 9 (KDP)', 'The Lost King - Large print 6 × 9 (KDP).pdf']
+    ]);
+    for (const o of r.outputs) expect(files.has(o.path)).toBe(true);
+    expect(laid.map((l) => [l.target, l.size, l.line, l.hard === true])).toEqual([['paperback', 11, 1.25, false], ['hardcover', 11, 1.25, true], ['largePrint', 16, 1.5, false]]);
+    expect(laid[2]!.label).toContain('Large Print Edition');
+    expect(laid[0]!.label).not.toContain('Large Print');
+
+    // the Kindle EPUB carries no other store's links; the Wide one keeps the universal links
+    const hrefsOf = (p: string) => Object.entries(unzipSync(files.get(p) as Uint8Array)).filter(([n]) => n.endsWith('.xhtml')).flatMap(([, b]) => [...strFromU8(b).matchAll(/href="(https?:[^"]+)"/g)].map((m) => m[1]!));
+    const kindle = hrefsOf('/proj/Novels/Exports/The Lost King - Kindle eBook.epub');
+    expect(kindle).toContain('https://www.amazon.com/dp/B000');
+    expect(kindle.map((h) => storeOfUrl(h)).filter((s) => s && s !== 'amazon')).toEqual([]);
+    const wide = hrefsOf('/proj/Novels/Exports/The Lost King - Wide eBook.epub');
+    expect(wide).toContain('https://books2read.com/lost');
+    expect(wide.join(' ')).not.toMatch(/amazon\.com|kobo\.com/);
+  });
+
+  it('warns when two print editions share an ISBN, and says which', async () => {
+    const { deps } = setup();
+    deps.loadEditions = async () => [tpl('pb-6x9', '978-1-4028-9462-6'), tpl('hc-6x9', '9781402894626'), tpl('lp-6x9', '978-0-306-40615-7')];
+    const r = await runExport(MD, deps);
+    expect(r.warnings.filter((w) => /same ISBN/.test(w))).toEqual(['“Hardcover 6 × 9 (KDP)” and “Paperback 6 × 9 (KDP)” have the same ISBN. KDP needs a different ISBN for each format.']);
+  });
+
+  it('plans the same files it makes, with the edition each is', async () => {
+    const { deps, files } = setup();
+    deps.loadEditions = async () => FIVE();
+    const plan = await planExport(MD, deps);
+    expect(plan.outputs.map((o) => o.edition)).toEqual(FIVE().map((e) => e.name));
+    const r = await runExport(MD, deps);
+    expect(plan.outputs.map((o) => o.path)).toEqual(r.outputs.map((o) => o.path));
+    expect((await planExport(MD, deps)).outputs.every((o) => o.exists)).toBe(true);
+    void files;
+    const none = await planExport(MD, deps, undefined, [FIVE()[0]!]);
+    expect(none.outputs.map((o) => o.path.split('/').pop())).toEqual(['The Lost King - Ebook.epub']);
+  });
+
+  it('names a failing edition, and still makes the rest', async () => {
+    const { deps } = setup();
+    deps.loadEditions = async () => FIVE();
+    let n = 0;
+    deps.buildPdf = async () => {
+      if (++n === 2) throw new Error('layout window crashed');
+      return { bytes: new Uint8Array([37]), pages: 100, gutter: 0.375, warnings: [] };
+    };
+    const r = await runExport(MD, deps);
+    expect(r.ok).toBe(false);
+    expect(r.errors).toEqual(['Hardcover 6 × 9 (KDP): layout window crashed']);
+    expect(r.outputs.length).toBe(4);
   });
 });

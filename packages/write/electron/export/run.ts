@@ -73,11 +73,11 @@ export function exportJobs(d: BookDetails, editions?: readonly Edition[]): Expor
 }
 
 /** Where an export would write. `unsaved` (the dialog's current edits) is used instead of the saved details if given. */
-export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists' | 'loadEditions'>, unsaved?: BookDetails): Promise<ExportPlan> {
+export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists' | 'loadEditions'>, unsaved?: BookDetails, unsavedEditions?: Edition[]): Promise<ExportPlan> {
   const d = unsaved ?? (await deps.loadDetails(file));
   const dir = resolveOutputDir(file, d.export.outputDir);
   const outputs = [];
-  for (const job of exportJobs(d, await deps.loadEditions?.(file))) {
+  for (const job of exportJobs(d, unsavedEditions ?? (await deps.loadEditions?.(file)))) {
     const p = joinPath(dir, job.fileName);
     outputs.push({ kind: job.kind, path: p, exists: await deps.exists(p), ...(job.edition ? { edition: job.edition.name } : {}) });
   }
@@ -124,16 +124,17 @@ async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: 
 /** Parsed chapters of each book being previewed, so a keystroke re-parses only the chapter it changed. */
 const previewCaches = new Map<string, ParseCache>();
 
-export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts'>, details: BookDetails): Promise<PreviewResult> {
+export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts'>, details: BookDetails, edition?: Edition): Promise<PreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title.');
   if (!details.author.trim()) errors.push('The book needs an author or pen name.');
-  const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  const named = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  const shown = edition && edition.kind === 'ebook' ? detailsForEdition(named, edition) : named;
   const text = await deps.readText(file);
   const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
   const images = await picturesFor(file, text, deps, shown, cache);
-  const assembled = assembleBook(text, shown, { now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
+  const assembled = assembleBook(text, shown, { ...(edition && edition.kind === 'ebook' ? { target: targetOf(edition) } : {}), now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
   const coverPath = details.export.epub.coverImage.trim();
@@ -371,6 +372,8 @@ function omnibusDeps(deps: ExportDeps, file: string, composed: { source: string;
     ...deps,
     readText: (p) => (p === file ? Promise.resolve(composed.source) : deps.readText(p)),
     loadDetails: (p) => (p === file ? Promise.resolve(composed.details) : deps.loadDetails(p)),
+    // an omnibus has no editions of its own: it makes the outputs its recipe switches on
+    loadEditions: (p) => (p === file ? Promise.resolve([]) : (deps.loadEditions?.(p) ?? Promise.resolve([]))),
     chapterLevel: (p) => (p === file ? composed.chapterLevel : deps.chapterLevel?.(p) ?? 1)
   };
 }

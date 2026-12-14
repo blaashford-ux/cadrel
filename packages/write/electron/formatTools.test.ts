@@ -87,6 +87,44 @@ describe('format_set, format_apply, format_undo', () => {
   });
 });
 
+describe('F5 settings: store, hardcover trims, line height, store links', () => {
+  it('gives an ebook edition a store, and holds a hardcover to KDP’s hardcover sizes', async () => {
+    await tools.apply('The Lost King', { editions: ['kindle', 'hc-6x9', 'pb-6x9'] });
+    expect((await tools.options()).settable_edition_fields).toContain('store');
+    await expect(tools.set('The Lost King', { store: 'nowhere' }, 'Kindle eBook')).rejects.toThrow(/store must be one of/);
+    await expect(tools.set('The Lost King', { store: 'kobo' }, 'Hardcover 6 × 9 (KDP)')).rejects.toThrow(/Only an ebook edition has a store/);
+    await expect(tools.set('The Lost King', { trim: '5x8' }, 'Hardcover 6 × 9 (KDP)')).rejects.toThrow(/trim must be one of 5.5x8.5, 6x9, 6.14x9.21, 7x10, 8.25x11 for a hardcover/);
+    await expect(tools.set('The Lost King', { trim: '8.25x11' }, 'Paperback 6 × 9 (KDP)')).rejects.toThrow(/trim must be one of/);
+    await tools.set('The Lost King', { trim: '8.25x11' }, 'Hardcover 6 × 9 (KDP)');
+    await tools.set('The Lost King', { store: 'kobo' }, 'Kindle eBook');
+    const eds = (await tools.status('The Lost King')).editions;
+    expect(eds.find((e) => e.kind === 'hardcover')!.trim).toBe('8.25x11');
+    expect(eds.find((e) => e.kind === 'ebook')!.channel).toBe('kobo');
+  });
+  it('sets print type size and line height', async () => {
+    const r = await tools.set('The Lost King', { print_font_size: 18, line_height: 1.6 });
+    expect(r.changed).toEqual(['print_font_size = 18', 'line_height = 1.6']);
+    expect(Object.keys((await tools.options()).settable_fields)).toEqual(expect.arrayContaining(['print_font_size', 'line_height']));
+  });
+  it('sets a title’s link for each store, refuses a bad store, address or title, and undoes', async () => {
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const det = path.join(path.dirname(file), 'The Lost King.export.json');
+    const saved = JSON.parse(await readFile(det, 'utf8'));
+    saved.overrides = { ...(saved.overrides ?? {}), 'back.alsoBy.items': [{ title: 'Book Two', url: 'https://books2read.com/two', blurb: '' }], 'back.alsoBy.enabled': true };
+    await writeFile(det, JSON.stringify(saved));
+    await expect(tools.storeLinks('The Lost King', 'Book Two', { nowhere: 'https://x.test' })).rejects.toThrow(/No store “nowhere”/);
+    await expect(tools.storeLinks('The Lost King', 'Book Two', { kobo: 'javascript:alert(1)' })).rejects.toThrow(/isn’t a web address/);
+    await expect(tools.storeLinks('The Lost King', 'Book Nine', { kobo: 'https://www.kobo.com/x' })).rejects.toThrow(/no title or link called “Book Nine”/);
+    const r = await tools.storeLinks('The Lost King', 'book two', { kobo: 'https://www.kobo.com/ebook/two', apple: 'https://books.apple.com/us/book/two/id2' });
+    expect(r.changed).toHaveLength(2);
+    expect(JSON.stringify(JSON.parse(await readFile(det, 'utf8')))).toContain('kobo.com/ebook/two');
+    await tools.storeLinks('The Lost King', 'Book Two', { apple: '' });
+    expect(await readFile(det, 'utf8')).not.toContain('books.apple.com');
+    await tools.undo('The Lost King', r.undo);
+    expect(await readFile(det, 'utf8')).not.toContain('kobo.com/ebook/two');
+  });
+});
+
 describe('format_export', () => {
   it('makes the EPUB and Word file, and says the print PDF is not made here, in one call that also applies a profile', async () => {
     await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
@@ -164,6 +202,16 @@ describe('print through the app’s layout', () => {
     expect(new Set(all.results.map((x) => x.file)).size).toBe(all.results.length);
     expect(all.results.find((x) => x.edition === 'Kindle eBook')?.file).toMatch(/Kindle eBook\.epub$/);
     expect(all.results.find((x) => x.edition === 'Wide eBook')?.file).toMatch(/Wide eBook\.epub$/);
+  });
+  it('makes Kindle, Wide, Paperback, Hardcover and Large print in one call, each its own file, and says each was made', async () => {
+    const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));
+    await t.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    await t.apply('The Lost King', { editions: ['kindle', 'wide', 'pb-6x9', 'hc-6x9', 'lp-6x9'] });
+    const r = await t.export('The Lost King');
+    expect(r.results.map((x) => [x.edition, x.status])).toEqual([['Kindle eBook', 'made'], ['Wide eBook', 'made'], ['Paperback 6 × 9 (KDP)', 'made'], ['Hardcover 6 × 9 (KDP)', 'made'], ['Large print 6 × 9 (KDP)', 'made']]);
+    expect(new Set(r.results.map((x) => x.file)).size).toBe(5);
+    expect(r.results.every((x) => !x.note && !/for now/.test(JSON.stringify(x)))).toBe(true);
+    expect(r.results.filter((x) => x.pages).map((x) => x.pages)).toEqual([120, 120, 120]);
   });
   it('previews pages of a print edition, and refuses when there is none', async () => {
     const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));

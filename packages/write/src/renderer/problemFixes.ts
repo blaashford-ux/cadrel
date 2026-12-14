@@ -14,7 +14,7 @@ const RULES: { match: RegExp; fix: Fix | ((m: RegExpMatchArray) => Fix) }[] = [
   { match: /no chapters to export|Every chapter needs a Heading/i, fix: { label: 'Check the chapter heading level', step: 'book' } },
   { match: /Text before the first Heading/i, fix: { label: 'Review the manuscript', step: 'book' } },
   { match: /chapters? (was|were) excluded/i, fix: { label: 'Review the chapters', step: 'book' } },
-  { match: /has no alt text/i, fix: { label: 'Add the alt text in the manuscript', step: 'book' } },
+  { match: /ha(s|ve) no alt text/i, fix: { label: 'Add the alt text in the manuscript', step: 'book' } },
   { match: /is not approved in Art|could not be found|is not a (readable )?JPEG or PNG/i, fix: { label: 'Review the pictures', step: 'book' } },
   { match: /footnote \[\^/i, fix: { label: 'Fix the footnote in the manuscript', step: 'book' } },
   { match: /cover image/i, fix: { label: 'Choose a cover', step: 'book' } },
@@ -23,6 +23,10 @@ const RULES: { match: RegExp; fix: Fix | ((m: RegExpMatchArray) => Fix) }[] = [
   { match: /heading font “[^”]+” isn’t installed/i, fix: { label: 'Use the body font for headings', edit: (d) => void (d.export.pdf.headingFont = '') } },
   { match: /The font “[^”]+” isn’t installed/i, fix: { label: `Use ${DEFAULT_FONT}`, edit: (d) => void (d.export.pdf.font = DEFAULT_FONT) } },
   { match: /font files for “[^”]+” couldn’t be read/i, fix: { label: 'Choose a font', step: 'design' } },
+  { match: /left out of the .+ edition \(a store's edition can't link to another store\)/i, fix: { label: 'Add a link for this store', step: 'back' } },
+  { match: /The text links to .+, which an? .+ edition can't carry/i, fix: { label: 'Review the links in the manuscript', step: 'book' } },
+  { match: /have the same ISBN/i, fix: { label: 'Give each format its own ISBN', step: 'editions' } },
+  { match: /KDP hardcovers need at least|KDP's maximum for hardcovers|doesn't offer a .+ hardcover|offers 8\.25 × 11 in only as a hardcover/i, fix: { label: 'Check the trim size', step: 'editions' } },
   { match: /print tweak on/i, fix: { label: 'Review the print tweaks', step: 'editions' } },
   { match: /output folder/i, fix: { label: 'Change the output folder', step: 'export' } }
 ];

@@ -5,6 +5,7 @@
  */
 import { describeElements, summarizeElements, type ElementSummary } from '../shared/fences';
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
+import { DEVICES, themeCss, THEMES, type PreviewDevice, type PreviewTheme } from './previewDevices';
 import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
@@ -23,7 +24,7 @@ import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
-import { applyEditions, DesignSetBar, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
+import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
 import { Field, Select, Toggle } from './formParts';
 import { setChapterOverride } from '../shared/export/printFixes';
@@ -174,18 +175,22 @@ function BookFormat({
   const [previewBusy, setPreviewBusy] = useState(false);
   const seq = useRef(0);
   const viewKey = view ? JSON.stringify(view) : '';
+  // an eBook edition is previewed as it will be made (the Kindle edition with its plain-border stylesheet and no other store's links)
+  const previewEd = editions.find((e) => e.id === previewEdition) ?? editions[0];
+  const ebookEd = previewEd?.kind === 'ebook' ? previewEd : undefined;
+  const ebookKey = ebookEd ? JSON.stringify(ebookEd) : '';
   useEffect(() => {
     if (!view || !window.cadrelWrite.previewExport) return;
     const n = ++seq.current;
     setPreviewBusy(true);
     const t = setTimeout(() => {
-      window.cadrelWrite.previewExport!(file, view).then(
+      window.cadrelWrite.previewExport!(file, view, ebookEd).then(
         (r) => n === seq.current && (setPreview(r), setPreviewBusy(false)),
         (e) => n === seq.current && (setPreview({ preview: null, errors: [clean(e)], warnings: [] }), setPreviewBusy(false))
       );
     }, 300);
     return () => clearTimeout(t);
-  }, [file, viewKey, manuscriptDirty]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [file, viewKey, manuscriptDirty, ebookKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [focus, setFocus] = useState<{ id: string | null; n: number }>({ id: null, n: 0 });
   const goTo = (id: string | null) => setFocus((f) => ({ id, n: f.n + 1 }));
   const pick = (s: Step) => {
@@ -324,7 +329,7 @@ function BookFormat({
                   </>
                 )}
                 {step === 'export' && (
-                  <ExportStep file={file} details={view} layer={layer} saveAll={saveAll} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} previewErrors={preview?.errors ?? []} onDone={onSaved} onFix={runFix} />
+                  <ExportStep file={file} details={view} editions={editions} layer={layer} saveAll={saveAll} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} previewErrors={preview?.errors ?? []} onDone={onSaved} onFix={runFix} />
                 )}
               </LayerProvider>
             </BookToolsProvider>
@@ -499,7 +504,7 @@ function ChapterOverrideEditor({ title, details, edit }: { title: string; detail
 
 // ---- last step: check, then make the files ---------------------------------------------------------
 
-function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManuscript, previewErrors, onDone, onFix }: { file: string; details: BookDetails; layer: Parameters<typeof SettingsReview>[0]['layer']; saveAll(): Promise<void>; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; previewErrors: string[]; onDone(): void; onFix(f: Fix): void }) {
+function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, saveManuscript, previewErrors, onDone, onFix }: { file: string; details: BookDetails; editions: Edition[]; layer: Parameters<typeof SettingsReview>[0]['layer']; saveAll(): Promise<void>; manuscriptDirty: boolean; saveManuscript(): Promise<boolean>; previewErrors: string[]; onDone(): void; onFix(f: Fix): void }) {
   const [confirmed, setConfirmed] = useState(false);
   const [plan, setPlan] = useState<ExportPlan | null>(null);
   const [phase, setPhase] = useState<'form' | 'running' | 'done'>('form');
@@ -508,14 +513,14 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
   const [askDirty, setAskDirty] = useState(false);
   const edit = layer.edit;
   useEffect(() => {
-    const t = setTimeout(() => void window.cadrelWrite.planExport(file, details).then(setPlan, () => setPlan(null)), 250);
+    const t = setTimeout(() => void window.cadrelWrite.planExport(file, details, editions).then(setPlan, () => setPlan(null)), 250);
     return () => clearTimeout(t);
-  }, [file, details.title, details.export.outputDir, details.export.outputs.epub, details.export.outputs.pdf, details.export.outputs.docx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [file, details.title, details.export.outputDir, details.export.outputs.epub, details.export.outputs.pdf, details.export.outputs.docx, JSON.stringify(editions.map((e) => [e.id, e.name, e.kind]))]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => window.cadrelWrite.onExportProgress?.((p) => setProgress((prev) => [...prev, p])), []);
   useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
 
   const problems = [...previewErrors];
-  if (!KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
+  if (plan ? plan.outputs.length === 0 : !KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
 
   const start = async (saveFirst: boolean) => {
     setAskDirty(false);
@@ -594,12 +599,14 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
         {plan && plan.outputs.length > 0 && (
           <ul className="plan" aria-label="Files that will be written">
             {plan.outputs.map((o) => (
-              <li key={o.kind}>
+              <li key={o.path}>
+                {o.edition && <strong>{o.edition}: </strong>}
                 <code className="path">{o.path}</code> {o.exists && <span className="warn-text">(replaces the existing file)</span>}
               </li>
             ))}
           </ul>
         )}
+        {plan?.outputs.some((o) => o.kind === 'pdf') && <p className="muted small ingram-note">{INGRAM_NOTE}</p>}
       </section>
       <SettingsReview layer={layer} />
       {problems.length > 0 && (
@@ -626,7 +633,7 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
         </div>
       ) : (
         <button type="button" className="primary" disabled={problems.length > 0 || !confirmed} title={!confirmed ? 'Confirm the title, subtitle and author first' : undefined} onClick={() => (manuscriptDirty ? setAskDirty(true) : void start(false))}>
-          Export {KINDS.filter((k) => details.export.outputs[k]).map((k) => k.toUpperCase()).join(', ')}
+          Export {plan && plan.outputs.length ? (plan.outputs.length === 1 ? (plan.outputs[0].edition ?? plan.outputs[0].kind.toUpperCase()) : `${plan.outputs.length} editions`) : KINDS.filter((k) => details.export.outputs[k]).map((k) => k.toUpperCase()).join(', ')}
         </button>
       )}
     </>
@@ -635,13 +642,7 @@ function ExportStep({ file, details, layer, saveAll, manuscriptDirty, saveManusc
 
 // ---- the preview ------------------------------------------------------------------------------
 
-const DEVICES = [
-  { id: 'phone', label: 'Phone', width: 340 },
-  { id: 'ereader', label: 'E-reader', width: 460 },
-  { id: 'tablet', label: 'Tablet', width: 620 }
-] as const;
-
-function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview; width: number; focus: { id: string | null; n: number }; onFocus(id: string): void }) {
+function PreviewFrame({ preview, device, theme, focus, onFocus }: { preview: EpubPreview; device: PreviewDevice; theme: PreviewTheme; focus: { id: string | null; n: number }; onFocus(id: string): void }) {
   const host = useRef<HTMLDivElement>(null);
   useEpubFonts(preview.fonts);
   useEffect(() => {
@@ -649,11 +650,11 @@ function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
     root.innerHTML =
-      `<style>${FRAME_CSS}\n${preview.css}</style>` +
+      `<style>${FRAME_CSS}\n${preview.css}\n${themeCss(theme, device)}</style>` +
       preview.pages
         .map((p) => `<div class="page-tag">${p.label.replace(/[<>&]/g, '')}</div><section class="epub-page${p.kind === 'chapter' || p.kind === 'cover' ? '' : ' short'}" data-kind="${p.kind}" id="page-${p.id}" aria-label="${p.label.replace(/[<>&"]/g, '')}"><div class="epub-body">${p.html}</div></section>`)
         .join('');
-  }, [preview]);
+  }, [preview, theme, device]);
   // links in the Contents page move the preview, not the window
   useEffect(() => {
     const root = host.current?.shadowRoot;
@@ -677,7 +678,11 @@ function PreviewFrame({ preview, width, focus, onFocus }: { preview: EpubPreview
     target.classList.add('focus');
     (target.previousElementSibling ?? target).scrollIntoView?.({ block: 'start', behavior: 'smooth' });
   }, [focus, preview]);
-  return <div ref={host} className="preview-pages" style={{ ['--page-w' as string]: `${width}px` }} />;
+  return (
+    <div className={`device-frame device-${device.id}`} data-theme={theme.id} style={{ ['--bezel' as string]: `${device.bezel}px`, ['--bezel-colour' as string]: device.bezelColour, ['--bezel-radius' as string]: `${device.radius}px`, width: device.width + device.bezel * 2 }}>
+      <div ref={host} className="preview-pages" style={{ ['--page-w' as string]: `${device.width}px` }} />
+    </div>
+  );
 }
 
 /** The button that resolves a problem, when its sentence is one Format knows how to fix. */
@@ -691,8 +696,10 @@ function FixButton({ message, onFix }: { message: string; onFix(f: Fix): void })
 }
 
 function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: Fix): void; extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
-  const [device, setDevice] = useState<(typeof DEVICES)[number]['id']>('ereader');
-  const width = DEVICES.find((d) => d.id === device)!.width;
+  const [deviceId, setDevice] = useState<PreviewDevice['id']>('kindle');
+  const [themeId, setTheme] = useState<PreviewTheme['id']>('light');
+  const device = DEVICES.find((d) => d.id === deviceId)!;
+  const theme = THEMES.find((t) => t.id === themeId)!;
   const p = result?.preview ?? null;
   const onFocus = useCallback((id: string) => onJump(id), [onJump]);
   const contents = useMemo(() => p?.pages ?? [], [p]);
@@ -718,8 +725,15 @@ function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: F
         </select>
         <div className="subtabs device-tabs" role="tablist" aria-label="Screen">
           {DEVICES.map((d) => (
-            <button key={d.id} type="button" role="tab" aria-selected={device === d.id} className={device === d.id ? 'active' : ''} onClick={() => setDevice(d.id)}>
+            <button key={d.id} type="button" role="tab" aria-selected={deviceId === d.id} className={deviceId === d.id ? 'active' : ''} onClick={() => setDevice(d.id)}>
               {d.label}
+            </button>
+          ))}
+        </div>
+        <div className="subtabs theme-tabs" role="radiogroup" aria-label="Reading theme">
+          {THEMES.map((t) => (
+            <button key={t.id} type="button" role="radio" aria-checked={themeId === t.id} className={themeId === t.id ? 'active' : ''} onClick={() => setTheme(t.id)}>
+              {t.label}
             </button>
           ))}
         </div>
@@ -739,7 +753,7 @@ function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: F
         </div>
       )}
       <div className="preview-scroll">
-        {p ? <PreviewFrame preview={p} width={width} focus={focus} onFocus={onFocus} /> : <p className="muted preview-empty">{result ? 'Nothing to show yet.' : 'Putting the book together…'}</p>}
+        {p ? <PreviewFrame preview={p} device={device} theme={theme} focus={focus} onFocus={onFocus} /> : <p className="muted preview-empty">{result ? 'Nothing to show yet.' : 'Putting the book together…'}</p>}
       </div>
     </section>
   );

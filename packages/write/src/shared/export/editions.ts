@@ -47,8 +47,11 @@ export const EDITION_TEMPLATES: readonly EditionTemplate[] = [
   { id: 'pb-5x8', name: 'Paperback 5 × 8 (KDP)', kind: 'paperback', channel: 'kdp', trim: '5x8', paper: 'cream', bleed: false, overrides: {} },
   { id: 'pb-5-5x8-5', name: 'Paperback 5.5 × 8.5 (KDP)', kind: 'paperback', channel: 'kdp', trim: '5.5x8.5', paper: 'cream', bleed: false, overrides: {} },
   { id: 'pb-6x9', name: 'Paperback 6 × 9 (KDP)', kind: 'paperback', channel: 'kdp', trim: '6x9', paper: 'cream', bleed: false, overrides: {} },
+  { id: 'hc-5-5x8-5', name: 'Hardcover 5.5 × 8.5 (KDP)', kind: 'hardcover', channel: 'kdp', trim: '5.5x8.5', paper: 'cream', bleed: false, overrides: {} },
   { id: 'hc-6x9', name: 'Hardcover 6 × 9 (KDP)', kind: 'hardcover', channel: 'kdp', trim: '6x9', paper: 'cream', bleed: false, overrides: {} },
+  { id: 'lp-5-5x8-5', name: 'Large print 5.5 × 8.5 (KDP)', kind: 'largePrint', channel: 'kdp', trim: '5.5x8.5', paper: 'white', bleed: false, overrides: {} },
   { id: 'lp-6x9', name: 'Large print 6 × 9 (KDP)', kind: 'largePrint', channel: 'kdp', trim: '6x9', paper: 'white', bleed: false, overrides: {} },
+  { id: 'lp-7x10', name: 'Large print 7 × 10 (KDP)', kind: 'largePrint', channel: 'kdp', trim: '7x10', paper: 'white', bleed: false, overrides: {} },
   { id: 'docx', name: 'Word (DOCX)', kind: 'word', channel: 'universal', trim: '', paper: 'white', bleed: false, overrides: {} }
 ];
 

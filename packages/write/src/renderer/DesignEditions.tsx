@@ -4,12 +4,12 @@
  */
 import { useEffect, useState } from 'react';
 import { designFrom, type DesignSet } from '../shared/designSets';
-import { EDITION_KINDS, EDITION_TEMPLATES, EDITION_TEMPLATES as TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../shared/export/editions';
+import { CHANNELS, EDITION_KINDS, EDITION_TEMPLATES, EDITION_TEMPLATES as TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../shared/export/editions';
 import type { BookDetails } from '../shared/export/model';
 import { profileInputFromBook, type FormatProfile, type ProfilePlan } from '../shared/formatProfiles';
 import { ProfileThumb } from './ProfileThumb';
 import { Field, Select, Toggle } from './formParts';
-import { TRIM_OPTIONS } from './exportForms';
+import { TRIM_OPTIONS, trimOptionsFor } from './exportForms';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -186,6 +186,7 @@ export function DesignSetBar({
 
 const KIND_LABEL: Record<EditionKind, string> = { ebook: 'eBook', paperback: 'Paperback', hardcover: 'Hardcover', largePrint: 'Large print', word: 'Word' };
 const PAPER_LABEL: Record<(typeof PAPERS)[number], string> = { white: 'White', cream: 'Cream', colourStandard: 'Colour (standard)', colourPremium: 'Colour (premium)' };
+const CHANNEL_LABEL: Record<(typeof CHANNELS)[number], string> = { kdp: 'Amazon KDP', apple: 'Apple Books', kobo: 'Kobo', google: 'Google Play Books', bn: 'Barnes & Noble Press', d2d: 'Draft2Digital', universal: 'Any store (wide)' };
 export const INGRAM_NOTE = 'Cadrel doesn’t make IngramSpark print files (they need PDF/X). Use a KDP paperback or hardcover edition, or convert the PDF with another tool.';
 
 export { applyEditions } from '../shared/export/applyEditions';
@@ -213,10 +214,14 @@ export function EditionList({ editions, onChange, locked }: { editions: Edition[
           </div>
           <div className="row3">
             <Field label="ISBN" value={e.isbn} onChange={(v) => patch(e.id, { isbn: v })} hint={isPrint(e.kind) && !e.isbn ? 'Optional: KDP assigns its own.' : undefined} />
-            {(isPrint(e.kind) || e.kind === 'word') && <Select label={e.kind === 'word' ? 'Page size' : 'Trim size'} value={e.trim || '5.5x8.5'} options={TRIM_OPTIONS} onChange={(v) => patch(e.id, { trim: v })} />}
+            {e.kind === 'ebook' && <Select label="Store" value={e.channel} options={CHANNELS.map((c) => ({ value: c, label: CHANNEL_LABEL[c] }))} onChange={(v) => patch(e.id, { channel: v as Edition['channel'] })} />}
+            {(isPrint(e.kind) || e.kind === 'word') && <Select label={e.kind === 'word' ? 'Page size' : 'Trim size'} value={e.trim || '5.5x8.5'} options={e.kind === 'hardcover' ? trimOptionsFor('hardcover') : TRIM_OPTIONS} onChange={(v) => patch(e.id, { trim: v })} />}
             {isPrint(e.kind) && <Select label="Paper" value={e.paper} options={PAPERS.map((p) => ({ value: p, label: PAPER_LABEL[p] }))} onChange={(v) => patch(e.id, { paper: v })} />}
           </div>
           {isPrint(e.kind) && <Toggle label="Images run to the page edge (bleed)" checked={e.bleed} onChange={(v) => patch(e.id, { bleed: v })} />}
+          {e.kind === 'ebook' && e.channel === 'kdp' && <p className="muted small">Made for Kindle: a plain-border stylesheet, no links to other stores.</p>}
+          {e.kind === 'hardcover' && <p className="muted small">KDP case-laminate hardcover: 75 to 550 pages, in KDP’s hardcover sizes.</p>}
+          {e.kind === 'largePrint' && <p className="muted small">Large print: 16 pt type, looser lines, and “Large Print Edition” on the title and copyright pages.</p>}
         </div>
       ))}
       <div className="inline">

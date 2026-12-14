@@ -18,13 +18,15 @@ import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
 import { runExport, type ExportDeps } from './export/run';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
-import { EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
+import { CHANNELS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
 import { STARTER_DESIGNS, findByName, starterMatter, type FormatProfile } from '../src/shared/formatProfiles';
 import { makeProjects } from '../src/shared/backend/projects';
 import { sanitizeSettings } from '../src/shared/backend/settings';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
 import { sanitizeFileName } from '../src/shared/export/outputs';
-import { TRIM_SIZES } from '../src/shared/export/trim';
+import { safeUrl } from '../src/shared/export/matter';
+import { hardcoverTrims, PAPERBACK_TRIMS, TRIM_SIZES } from '../src/shared/export/trim';
+import { STORE_KEYS, type StoreKey } from '../src/shared/export/model';
 import { nodeFs } from './nodeFs';
 import type { BookBuild } from '../src/shared/export/assemble';
 
@@ -67,10 +69,12 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   hyphenate: { path: 'export.pdf.hyphenate', kind: 'bool', note: 'Hyphenate long words in the print PDF (the book’s language needs hyphenation patterns)' },
   widow_lines: { path: 'export.pdf.widows', kind: 'number', note: 'The fewest lines of a paragraph left at the top of a print page (1 to 4)' },
   orphan_lines: { path: 'export.pdf.orphans', kind: 'number', note: 'The fewest lines of a paragraph left at the foot of a print page (1 to 4)' },
+  print_font_size: { path: 'export.pdf.fontSize', kind: 'number', note: 'The print type size in points (8 to 28; a large print edition starts at 16)' },
+  line_height: { path: 'export.pdf.lineHeight', kind: 'number', note: 'Print line spacing as a multiple of the type size (1 to 2.2; 1.25 is the default, large print uses 1.5)' },
   print_footnotes: { path: 'export.pdf.footnotes', kind: 'choice', choices: ['page', 'endnotes'], note: 'Print footnotes at the foot of the page, or as endnotes at the end of each chapter' },
   output_folder: { path: 'export.outputDir', kind: 'text', note: 'Where the files go, relative to the manuscript’s folder' }
 };
-const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed'] as const;
+const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed', 'store'] as const;
 
 const lower = (s: string) => s.trim().toLowerCase();
 const fail = (m: string): never => {
@@ -273,8 +277,13 @@ export class FormatTools {
         else if (k === 'paper') {
           if (!(PAPERS as readonly string[]).includes(String(v))) fail(`paper must be one of ${PAPERS.join(', ')}.`);
           e.paper = v as Edition['paper'];
+        } else if (k === 'store') {
+          if (e.kind !== 'ebook') fail('Only an ebook edition has a store.');
+          if (!(CHANNELS as readonly string[]).includes(String(v))) fail(`store must be one of ${CHANNELS.join(', ')}.`);
+          e.channel = v as Edition['channel'];
         } else if (k === 'trim') {
-          if (!TRIM_SIZES.some((t) => t.key === String(v))) fail(`trim must be one of ${TRIM_SIZES.map((t) => t.key).join(', ')}.`);
+          const allowed = e.kind === 'hardcover' ? hardcoverTrims() : e.kind === 'paperback' || e.kind === 'largePrint' ? PAPERBACK_TRIMS : TRIM_SIZES;
+          if (!allowed.some((t) => t.key === String(v))) fail(`trim must be one of ${allowed.map((t) => t.key).join(', ')}${e.kind === 'hardcover' ? ' for a hardcover' : ''}.`);
           e.trim = String(v);
         } else (e as unknown as Record<string, unknown>)[k] = String(v);
         changed.push(`${e.name}: ${k} = ${String(v)}`);
@@ -309,6 +318,47 @@ export class FormatTools {
     return { book: b.title, changed, undo };
   }
 
+  // ---- format_store_links ----------------------------------------------------------------------
+
+  /**
+   * Sets a title's link for each store on a book's back matter (a title on its Also-by page, or a link on its Continue-the-story page). A store's edition
+   * uses its own link, else the title's universal link. An empty address clears that store's link.
+   */
+  async storeLinks(ref: string, title: string, links: Record<string, string>) {
+    await this.ready();
+    const b = await this.locate(ref);
+    const defaults = await this.sources.defaultsFor(b.file);
+    const loaded = await loadDetails(b.file, defaults);
+    const bad = Object.keys(links).filter((k) => !(STORE_KEYS as readonly string[]).includes(k));
+    if (bad.length) fail(`No store “${bad.join('”, “')}”. The stores are ${STORE_KEYS.join(', ')}.`);
+    if (Object.keys(links).length === 0) fail('Nothing to set.');
+    for (const [k, v] of Object.entries(links)) if (v.trim() && !safeUrl(v)) fail(`The ${k} link isn’t a web address (http or https).`);
+    const details = structuredClone(loaded.details);
+    const want = lower(title);
+    const hits: { stores?: Partial<Record<StoreKey, string>> }[] = [
+      ...details.back.alsoBy.items.filter((it) => lower(it.title) === want),
+      ...details.back.links.items.filter((it) => lower(it.label) === want)
+    ];
+    if (hits.length === 0) fail(`“${b.title}” has no title or link called “${title}” in its back matter. Add it first, or use the exact title.`);
+    const undo = await snapshotSettings(b.file);
+    const changed: string[] = [];
+    for (const it of hits) {
+      const stores = { ...(it.stores ?? {}) };
+      for (const [k, v] of Object.entries(links)) {
+        if (v.trim()) stores[k as StoreKey] = v.trim();
+        else delete stores[k as StoreKey];
+        changed.push(`${title}: ${k} = ${v.trim() || '(cleared)'}`);
+      }
+      if (Object.keys(stores).length) it.stores = stores;
+      else delete it.stores;
+    }
+    const own = new Set(loaded.overrides);
+    own.add('back.alsoBy.items');
+    own.add('back.links.items');
+    await saveDetails(b.file, details, [...own], defaults);
+    return { book: b.title, changed, undo };
+  }
+
   // ---- format_undo -----------------------------------------------------------------------------
 
   async undo(ref: string, id: string) {
@@ -331,12 +381,11 @@ export class FormatTools {
     if (!chosen) fail(req.edition ? `“${b.title}” has no print edition “${req.edition}”. Its print editions: ${print.map((e) => `“${e.name}”`).join(', ') || 'none'}.` : `“${b.title}” has no print edition to preview. Apply a profile with a paperback or hardcover first.`);
     const details = structuredClone(loaded.details);
     if (!details.title.trim() || !details.author.trim()) fail('The book needs a title and an author before it can be laid out. Use format_set.');
-    applyEditions(details, [chosen!]);
-    details.export.outputs = { epub: false, pdf: true, docx: false };
     let captured: BookBuild | null = null;
     const deps: ExportDeps = {
       ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
       loadDetails: async () => details,
+      loadEditions: async () => [chosen!],
       writeBytes: async () => undefined,
       mkdirp: async () => undefined,
       buildPdf: async (book) => ((captured = book), { bytes: new Uint8Array(), pages: 0, gutter: 0, warnings: [] })

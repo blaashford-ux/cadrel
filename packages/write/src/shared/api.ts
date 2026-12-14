@@ -284,7 +284,7 @@ export interface ExportApi {
   /** The EPUB as `details` (unsaved) would make it, page by page, for Cadrel's Format page. */
   /** The print layout (the PDF's own): pictures of the pages asked for arrive through `onImage` as each is ready; the result says how many pages there are and what is wrong on them. */
   printPreview?(file: string, details: BookDetails, pages: number[], edition: string, onImage: (page: number, dataUrl: string) => void): Promise<{ pages: number; problems: import('./export/printProblems').PrintProblem[]; staleTweaks: import('./export/model').PrintTweak[]; errors: string[] }>;
-  previewExport?(file: string, details: BookDetails): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
+  previewExport?(file: string, details: BookDetails, edition?: import('./export/editions').Edition): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;
   /** Marks/unmarks a file for export (creates or updates its export-settings file). */
@@ -312,7 +312,7 @@ export interface ExportApi {
   /** Builds the omnibus: the manuscripts in the recipe as one book, with the omnibus's own details. */
   runOmnibus?(project: string, recipe: import('./export/omnibus').OmnibusRecipe): Promise<ExportResult>;
   /** Where an export would write. Pass the dialog's current (unsaved) details to preview them. */
-  planExport(file: string, details?: BookDetails): Promise<ExportPlan>;
+  planExport(file: string, details?: BookDetails, editions?: import('./export/editions').Edition[]): Promise<ExportPlan>;
   /** Builds the enabled outputs from the book's saved details and the manuscript as saved on disk. */
   runExport(file: string): Promise<ExportResult>;
   cancelExport(): void;
