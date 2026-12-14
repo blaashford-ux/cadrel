@@ -1,0 +1,135 @@
+h1 {
+  font-family: "EB Garamond", Garamond, serif;
+  font-size: 1.6em;
+  margin-top: 1em;
+  margin-bottom: 2em;
+  text-align: center;
+}
+h2.sub, h3.sub, h4.sub, h5.sub, h6.sub { font-family: "EB Garamond", Garamond, serif; text-align: center; margin: 1.5em 0 1em 0; }
+
+a { color: inherit; overflow-wrap: anywhere; }
+body, p { font-family: "EB Garamond", Garamond, serif; }
+/* The size is a share of the reader's own text size (an 11 pt book is 91.7 % of a 12 pt reader default), so the reader's size setting still works. */
+body { font-size: 91.7%; overflow-wrap: break-word; }
+
+p { text-align: justify; text-indent: 0; margin: 0 0 1em 0; }
+p.first { margin-top: 0; }
+
+p.scenebreak {
+  text-align: center;
+  margin: 1.2em 0;
+  text-indent: 0;
+}
+
+blockquote { margin: 1em 2em; }
+pre { white-space: pre-wrap; font-size: 0.9em; }
+
+.titlepage { text-align: center; margin-top: 25%; }
+p.booktitle { text-align: center; font-family: "EB Garamond", Garamond, serif; font-size: 2.4em; font-weight: bold; margin: 0 0 0.4em 0; text-indent: 0; }
+p.booksubtitle { text-align: center; font-style: italic; font-size: 1.3em; margin: 0 0 2em 0; text-indent: 0; }
+p.bookauthor { text-align: center; font-weight: bold; font-size: 1.3em; margin: 2em 0 0 0; text-indent: 0; }
+
+.copyright p.crline { text-align: left; margin: 0 0 0.6em 0; }
+.copyright p.crpara { text-align: left; margin: 0 0 0.9em 0; font-size: 0.9em; }
+.centered-page { margin-top: 20%; }
+p.center { text-align: center; }
+p.right { text-align: right; }
+.al-left { text-align: left; }
+.al-center { text-align: center; }
+.al-right { text-align: right; }
+.al-justify { text-align: justify; }
+p.al-center, p.al-right { text-indent: 0; }
+p.linkline { text-align: left; margin: 0 0 0.6em 0; }
+.backpage h1.matter { margin-top: 1em; }
+.backpage h2.bookhead ~ h2.bookhead { page-break-before: always; break-before: page; }
+p.cover { text-align: center; margin: 0; }
+img.cover { max-width: 100%; height: auto; }
+
+/* Drop cap on the opening paragraph of each chapter. ::first-letter, not a wrapping span, for accessibility: a span makes screen readers pronounce the letter apart from the word. */
+
+
+/* Book elements (stat sheets, system messages, text messages, letters, verse, pictures, footnotes) */
+h1.part { font-size: 2em; margin-top: 30%; margin-bottom: 0.5em; letter-spacing: 0.05em; }
+p.chsub { text-align: center; font-style: italic; margin: -1.4em 0 2em 0; text-indent: 0; }
+blockquote.epigraph { margin: 0 2.5em 2em 2.5em; font-style: italic; text-align: center; }
+blockquote.epigraph p { text-indent: 0; }
+blockquote.epigraph p.by { font-style: normal; text-align: right; margin-top: 0.4em; }
+p.noindent { text-indent: 0; }
+div.pagebreak { page-break-after: always; break-after: page; height: 0; }
+div.space { height: 1.5em; }
+div.space.s2 { height: 3em; } div.space.s3 { height: 4.5em; } div.space.s4 { height: 6em; } div.space.s5 { height: 7.5em; } div.space.s6 { height: 9em; }
+div.space.s7 { height: 10.5em; } div.space.s8 { height: 12em; } div.space.s9 { height: 13.5em; } div.space.s10 { height: 15em; } div.space.s11 { height: 16.5em; } div.space.s12 { height: 18em; }
+table.stats { border: 2px solid #444; border-collapse: collapse; margin: 1.2em auto; min-width: 60%; page-break-inside: avoid; break-inside: avoid; }
+table.stats caption { color: #111; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 2px solid #444; border-bottom: 0; background: #e8e8e8; caption-side: top; }
+table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15em 0.6em; }
+table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
+table.stats td.plain { text-align: center; font-style: italic; }
+table.stats tbody + tbody { border-top: 1px solid #444; }
+aside.box { border: 1.5px solid #444; margin: 1.2em 1.5em; padding: 0.5em 0.9em; font-family: monospace; page-break-inside: avoid; break-inside: avoid; }
+aside.box.notice { border-style: double; border-width: 4px; }
+aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
+div.texts { margin: 1em 0.5em; }
+div.texts p.msg { text-indent: 0; text-align: left; margin: 0.25em 0; padding: 0.35em 0.7em; border-radius: 0.9em; max-width: 78%; font-family: sans-serif; font-size: 0.92em; }
+div.texts p.msg.left { background: #e6e6e6; color: #111; margin-right: auto; }
+div.texts p.msg.right { background: #cfcfcf; color: #111; margin-left: auto; text-align: left; }
+div.texts span.who { font-weight: bold; display: block; font-size: 0.8em; }
+div.letter { margin: 1.2em 1.5em; padding: 0.4em 1em; border-left: 3px solid #999; font-style: italic; }
+div.letter.hand { font-family: cursive, serif; border-left: 0; border: 1px dashed #999; }
+div.letter p { text-indent: 0; text-align: left; margin: 0 0 0.7em 0; }
+div.verse { margin: 1.2em 1.5em; }
+div.verse div.stanza { margin: 0 0 1em 0; }
+div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
+div.verse p.vl.i1 { padding-left: 3.5em; } div.verse p.vl.i2 { padding-left: 5em; } div.verse p.vl.i3 { padding-left: 6.5em; }
+div.verse p.vl.i4 { padding-left: 8em; } div.verse p.vl.i5 { padding-left: 9.5em; } div.verse p.vl.i6 { padding-left: 11em; }
+div.verse.al-center p.vl, div.letter.al-center p { text-align: center; text-indent: 0; padding-left: 0; }
+div.verse.al-right p.vl, div.letter.al-right p { text-align: right; text-indent: 0; padding-left: 0; }
+figure.img { margin: 1.2em 0; text-align: center; page-break-inside: avoid; break-inside: avoid; }
+figure.img img { max-width: 100%; height: auto; }
+figure.img-small img { max-width: 40%; }
+figure.img-full-page, figure.img-full-bleed { page-break-before: always; page-break-after: always; break-before: page; break-after: page; margin: 0; }
+
+figure.img figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
+a.noteref { font-size: 0.75em; vertical-align: super; line-height: 0; text-decoration: none; }
+div.footnotes { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.6em; font-size: 0.85em; }
+aside.footnote { text-indent: 0; margin: 0 0 0.4em 0; }
+aside.footnote p { display: inline; text-indent: 0; }
+h1.chapter { font-size: 1.6em; text-align: center;   }
+p.opener { text-indent: 0; }
+p.opener::first-letter { float: left; font-size: 3.21em; line-height: 0.8; padding-right: 0.08em; padding-top: 0.05em; font-weight: 700; }
+h1.chapter + p.first, p.opener.first { text-indent: 0; }
+table.stats { border: 1.5pt solid #000; }
+table.stats caption, table.stats th.stats-title { background: #e8e8e8; color: #111; }
+aside.box.system { border: 1pt solid #000; background: #f0f0f0; color: #111; }
+aside.box.notice { border: 4pt double #000; background: #e0e0e0; color: #111; }
+div.texts p.msg.left { background: #e6e6e6; color: #111; }
+div.texts p.msg.right { background: #c4c4c4; color: #111; }
+div.verse p.vl.i1 { padding-left: 3.50em; }
+div.verse p.vl.i2 { padding-left: 5.00em; }
+div.verse p.vl.i3 { padding-left: 6.50em; }
+div.verse p.vl.i4 { padding-left: 8.00em; }
+div.verse p.vl.i5 { padding-left: 9.50em; }
+div.verse p.vl.i6 { padding-left: 11.00em; }
+@media amzn-kf8 {
+  p.opener::first-letter { line-height: 1em; }
+}
+#toc ol { list-style-type: none; padding-left: 0; }
+#toc li { margin-bottom: 0.75em; line-height: 1.4; }
+#toc li ol { margin-top: 0.5em; padding-left: 1.5em; }
+#toc li li { margin-bottom: 0.35em; }
+#toc a { text-decoration: none; }
+
+/* Kindle-safe overrides */
+div.texts { margin: 1em 0; }
+div.texts p.msg { border-radius: 0; max-width: none; background: none; border: 0; border-left: 3px solid #999; margin: 0.4em 0; padding: 0.2em 0 0.2em 0.7em; font-family: inherit; font-size: 1em; text-indent: 0; }
+div.texts p.msg.right { margin-left: 2em; border-left-color: #444; }
+div.texts span.who { display: inline; font-size: 1em; font-weight: bold; }
+div.texts span.who:after { content: ": "; }
+table.box { border: 1.5px solid #444; border-collapse: collapse; margin: 1.2em auto; width: 90%; font-family: monospace; }
+table.box.notice { border-style: double; border-width: 4px; }
+table.box td { padding: 0.5em 0.9em; }
+table.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
+figure.img-full-page img, figure.img-full-bleed img { max-height: 100%; }
+@media amzn-kf8 {
+  table.box { width: 90%; }
+  div.texts p.msg { margin-top: 0.5em; }
+}

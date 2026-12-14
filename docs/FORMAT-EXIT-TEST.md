@@ -452,3 +452,25 @@ Step T5 of `docs/TYPESETTING-SPEC-PLAN.md`. Nothing new on the page: the descrip
 - **The description field** works for `::: image` elements and for a picture selected inside a paragraph. It was driven in a jsdom editor, not clicked in the real app; the Crepe image block is switched off in Write, so a picture in a paragraph appears only as the editor draws it. A read-only (review) editor shows the flag but no field. Cover and Also By pictures have their own fields and are not covered. DOCX and print keep their earlier alt handling (DOCX reads the description; print needs none).
 - **The matrix covers the fixture book**, which has every element kind but not every design option (a custom font, a user's own ornaments).
 
+
+## T6. Hardening and documentation (golden files, repeatable output, no lost words, odd scripts, long manuscripts)
+
+Built 14 December 2026. The checks are `src/shared/export/t6.exit.test.ts` (no Electron) and the "T6 hardening on a real PDF" block of `electron/export/pdf.integration.test.ts` (real Electron). The document is `docs/SUPPORTED-INPUT-OUTPUT.md` (new), which also gathers the known limits of every step.
+
+**What was checked**
+- **Golden files.** The fixture book's EPUB is compared file by file with committed copies under `src/shared/export/golden/epub-spec/` (every xhtml, css, opf, nav and ncx as text; the pictures by hash in `binary-files.json`), once for the generic edition and once for the Kindle edition. The print HTML is compared with `golden/print-spec/print.html`. For the PDF, `golden/pdf-spec/pages.json` holds the page count and the text of every page (real layout in Electron), not a screenshot. After a change you meant, rewrite them with `UPDATE_GOLDEN=1` and read the diff.
+- **Repeated exports.** The EPUB twice is byte-identical, and a fresh assembly of the same manuscript gives the same EPUB. The print HTML twice is identical. The PDF twice is byte-identical (real Electron). The Word file twice matches once its random parts are set aside (document properties, bookmark and picture numbers, the picture relationship ids the library draws at random); it is not byte-identical, and the check says so.
+- **No content lost.** Every word of a plain manuscript (as a count of each word) is found in the EPUB, the print HTML and the Word file; the spec fixture's words (four letters or more) are found in the EPUB; a 6-chapter generated book's words are all found in the PDF text.
+- **Odd scripts.** Greek, Cyrillic, Chinese/Japanese, Korean, Arabic, Hebrew, Devanagari, Thai and emoji lines pass through the EPUB, the print HTML and the Word file unchanged. In the PDF: Greek, Cyrillic and Chinese/Japanese text is found in the PDF text; Arabic was not found; Hebrew and Devanagari only in part (pdf.js's reading of the PDF may be part of the cause; the PDF was not inspected by eye). No missing-glyph or direction warning was raised for any of them.
+- **Long manuscript.** 200 chapters, 673,000 words: assembled in 2.8 s, EPUB packaged in about 80 ms, Word in about 0.55 s, EPUB valid, last chapter present in the Word file. (The 400,000-word print layout of F4, about 26 s, was not repeated.)
+
+**Found and fixed while building it:** Word's picture numbers (`docPr id`) count up across calls like the bookmark numbers, so the repeat check numbers them alike. The print layout puts soft hyphens inside words; the word comparison removes them first (the F4 limit: copy and search of the PDF can show them).
+
+**Known limits (not built or not verified)**
+- **Right-to-left and complex scripts are unsupported**, as the plan said they would be: kept as text in EPUB, print HTML and Word, not laid out or flagged. The PDF check shows they are not reliably in the PDF text either. Nothing warns the author.
+- **Golden PDF files are tied to this machine's Chromium and fonts.** The EPUB and print HTML goldens are plain text and do not depend on the machine. A new Chromium or font version will change the PDF goldens.
+- **Golden PDF compares text, not the look.** Page text and page count are compared; ink positions are not (the existing ink-grid tests do some of that).
+- **Not compared byte-for-byte across machines**, and the Word file is not byte-stable.
+- **The word check is a count of each word.** It would not notice words moved to a different place, only lost or duplicated ones. The fixture check only counts words of four or more letters and leaves out the picture and fence lines.
+- **No Windows or macOS run**, and no real reading system, as in earlier steps.
+- **The long run is generated filler** of one repeated sentence in 200 equal chapters; a real book with many pictures, footnotes and boxes will take longer. The long print layout and the long import were run in F4 and T4 and not repeated here.

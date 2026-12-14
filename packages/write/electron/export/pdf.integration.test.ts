@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
 import { composeOmnibus, defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { ELEMENTS_MD, PNG_BASE64 } from '../../src/shared/export/testing/elementsFixture';
+import { specFixtureDetails, specFixtureMd } from '../../src/shared/export/testing/specFixture';
 import { analyzePdf, pdfFonts, type PdfPage } from './pdfAnalyze';
 import { scanPdfFonts } from '../../src/shared/export/printChecks';
 
@@ -859,5 +860,61 @@ describe.skipIf(!haveEnv)('a three-book box set in the real print layout', () =>
     const book = tocPage.lines.find((l) => l.text.startsWith('Book Two'))!;
     const chap = tocPage.lines.find((l) => l.text.startsWith('Chapter 4:'))!;
     expect(chap.x0).toBeGreaterThan(book.x0 + 8); // nested: the chapter sits to the right of its book
+  }, 280_000);
+});
+
+/** T6: golden pages, repeatable output, no words lost, odd scripts. */
+describe.skipIf(!haveEnv)('T6 hardening on a real PDF', () => {
+  const golden = path.join(root, 'src/shared/export/golden/pdf-spec/pages.json');
+  const fixtureMd = () => specFixtureMd({ longWords: 60 }).replace(/^!\[.*\]\(art:.*$/gm, '');
+  const fixtureEdit = (d: BookDetails) => {
+    const f = specFixtureDetails();
+    Object.assign(d, { ...f, export: { ...f.export, pdf: { ...f.export.pdf, hyphenate: false } } });
+  };
+  const wordsOf = (t: string) => t.replace(/\u00ad/g, '').normalize('NFC').toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+
+  it('the fixture book lays out into the same pages as its golden file (page count and the text of every page), twice over byte-for-byte', async () => {
+    const a = await render(fixtureEdit, fixtureMd());
+    const b = await render(fixtureEdit, fixtureMd());
+    expect(Buffer.from(a.pdf).equals(Buffer.from(b.pdf)), 'the same book twice gives the same PDF bytes').toBe(true);
+    const now = { pages: a.pages.length, text: a.pages.map((p) => p.lines.map((l) => l.text)) };
+    if (process.env.UPDATE_GOLDEN) {
+      mkdirSync(path.dirname(golden), { recursive: true });
+      writeFileSync(golden, JSON.stringify(now, null, 1) + '\n');
+    }
+    const want = JSON.parse(readFileSync(golden, 'utf8')) as typeof now;
+    expect(now.pages).toBe(want.pages);
+    for (let i = 0; i < want.text.length; i++) expect(now.text[i], `page ${i + 1}`).toEqual(want.text[i]);
+  }, 280_000);
+
+  it('no word of a book is lost between the manuscript and the PDF text', async () => {
+    const md = manuscript(6, 10);
+    const r = await render(() => undefined, md);
+    const got = new Map<string, number>();
+    for (const p of r.pages) for (const l of p.lines) for (const w of wordsOf(l.text)) got.set(w, (got.get(w) ?? 0) + 1);
+    const want = new Map<string, number>();
+    for (const w of wordsOf(md.replace(/^#.*$/gm, ' '))) want.set(w, (want.get(w) ?? 0) + 1);
+    const lost = [...want].filter(([w, n]) => (got.get(w) ?? 0) < n).map(([w, n]) => `${w} ${got.get(w) ?? 0}<${n}`);
+    expect(lost).toEqual([]);
+  }, 280_000);
+
+  // Greek and Cyrillic are in the bundled font; the other scripts are recorded, not promised (see docs/SUPPORTED-INPUT-OUTPUT.md)
+  it('Greek and Cyrillic come through the PDF as text; other scripts are run and what happens is recorded', async () => {
+    const lines: Record<string, string> = {
+      greek: 'Ο γρήγορος καφέ αλεπού πηδά πάνω από το τεμπέλικο σκυλί',
+      cyrillic: 'Съешь же ещё этих мягких французских булок да выпей чаю',
+      cjk: '吾輩は猫である。名前はまだ無い。',
+      arabic: 'سمعت صوتا غريبا في الليل وخرجت لأرى ما الأمر',
+      hebrew: 'דג סקרן שט בים מאוכזב ולפתע מצא לו חברה',
+      devanagari: 'ऋषियों को सताने वाले दुष्ट राक्षसों के राजा रावण'
+    };
+    const md = '# Chapter 1: Scripts\n\n' + Object.entries(lines).map(([k, v]) => `${k}: ${v}\n`).join('\n');
+    const r = await render(() => undefined, md);
+    const text = r.pages.flatMap((p) => p.lines.map((l) => l.text)).join('\n').replace(/\u00ad/g, '');
+    const report: Record<string, string> = {};
+    for (const [k, v] of Object.entries(lines)) report[k] = text.includes(v) ? 'text kept' : wordsOf(v).some((w) => text.includes(w)) ? 'some words kept' : 'not in the PDF text';
+    console.log('T6 scripts in PDF:', JSON.stringify(report), 'warnings:', JSON.stringify(r.meta.warnings));
+    expect(report.greek).toBe('text kept');
+    expect(report.cyrillic).toBe('text kept');
   }, 280_000);
 });
