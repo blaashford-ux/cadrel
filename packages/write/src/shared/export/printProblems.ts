@@ -52,6 +52,8 @@ export interface PrintProblem {
   kind: PrintProblemKind;
   severity: Severity;
   chapter: string;
+  /** The block the problem is about, by its place in the chapter (`data-b`); absent when it is about the page. */
+  block?: number;
   snippet: string;
   message: string;
   fixes: ProblemFix[];
@@ -112,6 +114,7 @@ export function problemsFor(raw: RawProblem[], chunkStart: number, chapterId: st
       kind: r.kind,
       severity: PROBLEM_SEVERITY[r.kind],
       chapter: ch?.title ?? '',
+      ...(r.para >= 0 ? { block: r.para } : {}),
       snippet: r.snippet,
       message: PROBLEM_LABEL[r.kind],
       fixes: fixFor(r.kind, a && ch ? { chapter: ch.title, ...a } : null)

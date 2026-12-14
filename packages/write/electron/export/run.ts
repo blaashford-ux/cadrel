@@ -22,6 +22,7 @@ export { EPUBCHECK_NOT_RUN, validationMessage };
 import { extractChecksInput } from '../../src/shared/export/epubFacts';
 import { printFactsFor } from '../../src/shared/export/printChecks';
 import type { EpubCheckOutcome } from './epubcheck';
+import { outline, type OutlineChapter, type PageBlock } from '../../src/shared/export/structure';
 import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
 
 /** Everything the orchestrator needs from the outside world, so it can be tested without Electron. */
@@ -40,7 +41,7 @@ export interface ExportDeps {
     signal?: AbortSignal
   ): Promise<{ bytes: Uint8Array; pages: number; gutter: number; warnings: string[] }>;
   /** Lays the book out and returns pictures of pages, calling `onImage` as each is ready (the Format page's print preview). */
-  buildPreview?(book: BookBuild, pages: number[], onImage: (page: number, png: Uint8Array) => void): Promise<{ images: Uint8Array[]; pages: number; problems: PrintProblem[]; staleTweaks: PrintTweak[] }>;
+  buildPreview?(book: BookBuild, pages: number[], onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void, mode?: 'draft' | 'proof'): Promise<{ images: Uint8Array[]; pages: number; where?: Record<string, number>; problems: PrintProblem[]; staleTweaks: PrintTweak[] }>;
   /** The files of a bundled font family (keyed by FONT_FILES names), for embedding in the EPUB. */
   loadBundledFont?(family: string): Promise<EpubFamilyFiles | null>;
   /** The Studio font library's families on this computer, made known to the export before it looks fonts up. */
@@ -153,7 +154,12 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
 }
 
 export interface PrintPreviewResult {
+  /** Which preview this is: a draft is not the book's final pagination. */
+  mode?: 'draft' | 'proof';
+  /** The chapters and their blocks, for the structure view. */
+  outline?: OutlineChapter[];
   pages: number;
+  where?: Record<string, number>;
   problems: PrintProblem[];
   staleTweaks: PrintTweak[];
   errors: string[];
@@ -168,8 +174,9 @@ export async function printPreviewExport(
   deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview'>,
   details: BookDetails,
   pages: number[],
-  onImage: (page: number, png: Uint8Array) => void,
-  edition = ''
+  onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void,
+  edition = '',
+  mode: 'draft' | 'proof' = 'proof'
 ): Promise<PrintPreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   if (!deps.buildPreview) return { pages: 0, problems: [], staleTweaks: [], errors: ['The print preview needs the Cadrel app.'] };
@@ -179,8 +186,8 @@ export async function printPreviewExport(
   const images = await picturesFor(file, text, deps, shown, cache);
   const assembled = assembleBook(text, shown, { edition, now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { pages: 0, problems: [], staleTweaks: [], errors: assembled.errors };
-  const r = await deps.buildPreview(assembled.build, pages, onImage);
-  return { pages: r.pages, problems: r.problems, staleTweaks: r.staleTweaks, errors: [] };
+  const r = await deps.buildPreview(assembled.build, pages, onImage, mode);
+  return { pages: r.pages, where: r.where ?? {}, problems: r.problems, staleTweaks: r.staleTweaks, errors: [], mode, outline: outline(assembled.build.chapters) };
 }
 
 // ---- validation: EPUBCheck, the store's rules, accessibility and the print preflight (F7) ------------------------------------------------

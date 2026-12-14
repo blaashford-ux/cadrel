@@ -1,3 +1,4 @@
+import type { PageBlock } from '../../src/shared/export/structure';
 import { createHash } from 'node:crypto';
 import { BrowserWindow, nativeImage } from 'electron';
 import { promises as fs } from 'node:fs';
@@ -38,7 +39,9 @@ export interface ChunkEnv {
   /** Windows laid out at once (default: by the number of processors, 2 to 4). */
   concurrency?: number;
   /** Preview mode: instead of printing, take pictures of these pages (1-based, of the whole book) and call `onImage` for each as soon as it is ready. */
-  capture?: { pages: number[]; onImage?: (page: number, png: Uint8Array) => void };
+  capture?: { pages: number[]; onImage?: (page: number, png: Uint8Array, blocks: PageBlock[]) => void; /** The first page each block is on (key `chapterId#block`; -1 is the heading), for a chunk. */ onWhere?: (where: Record<string, number>) => void };
+  /** A draft preview: the checks are not run (a draft is not a proof). */
+  draft?: boolean;
 }
 
 const concurrencyDefault = () => Math.min(4, Math.max(2, os.cpus().length - 1));
@@ -283,7 +286,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const prefix: Placement = whole ?? prefixPlacement(p);
       const lab = labelsFor(p, prefix, heads, numbering);
       const idx = sections.findIndex((x) => x.id === p.id);
-      if ((p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx)) {
+      if ((p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx) && !env.draft) {
         seenProblems.add(idx);
         const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${JSON.stringify({ lead, last: p.kind === 'body', minLines: 2, dropLines: book.settings.pdf.dropCaps ? book.settings.design.firstParagraph.dropLines : 0, ...(env.coverage ? { coverage: env.coverage, noGlyph: NO_GLYPH_RANGES } : {}) })}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
         if (!Array.isArray(raw)) throw new Error(`looking over ${p.id}: ${(raw as { error?: string }).error ?? 'no answer'}`);
@@ -299,14 +302,26 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     }
     async function captureFrom(l: Laid, p: PlacedChunk, lead: number): Promise<void> {
       const cap = env.capture!;
+      if (cap.onWhere) {
+        const cid0 = sections.find((x) => x.id === p.id)?.chapterId ?? '';
+        const where: Record<string, number> = {};
+        for (let j = 0; j < p.pages; j++) {
+          const raw: { b: number }[] = await l.win.webContents.executeJavaScript(`window.__cadrelWriteBlocks(${lead + j})`).catch(() => []);
+          for (const r of Array.isArray(raw) ? raw : []) where[`${cid0}#${r.b}`] ??= p.start + j + 1;
+        }
+        cap.onWhere(where);
+      }
       for (const g of cap.pages) {
         if (g - 1 === p.start - 1 && p.blankBefore) {
-          cap.onImage?.(g, await blankPng(trim.width, trim.height));
+          cap.onImage?.(g, await blankPng(trim.width, trim.height), []);
           continue;
         }
         const idx = g - 1 - p.start;
         if (idx < 0 || idx >= p.pages) continue;
-        cap.onImage?.(g, await shoot(l.win, lead + idx));
+        const png = await shoot(l.win, lead + idx);
+        const raw: Omit<PageBlock, 'chapterId'>[] = await l.win.webContents.executeJavaScript(`window.__cadrelWriteBlocks(${lead + idx})`).catch(() => []);
+        const cid = sections.find((x) => x.id === p.id)?.chapterId ?? '';
+        cap.onImage?.(g, png, Array.isArray(raw) ? raw.map((r) => ({ ...r, chapterId: cid })) : []);
       }
     }
     /** What is known when chunk `p` is printed: the chunks up to it, and the first chapter if it is at or before it. */

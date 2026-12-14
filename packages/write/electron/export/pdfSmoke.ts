@@ -38,10 +38,11 @@ app.whenReady().then(async () => {
       // preview mode: pictures of these pages (and when the first one was ready) instead of a PDF
       const want = process.env.PREVIEW_PAGES.split(',').map(Number);
       let first = -1;
-      const r = await buildPrintPreview(assembled.build, resources, want, undefined, () => { if (first < 0) first = Date.now() - started; });
+      const blocks: Record<number, unknown> = {};
+      const r = await buildPrintPreview(assembled.build, resources, want, undefined, (n, _png, b) => { blocks[n] = b; if (first < 0) first = Date.now() - started; }, process.env.PREVIEW_MODE === 'draft' ? 'draft' : 'proof');
       await fs.mkdir(out + '.preview', { recursive: true });
       await Promise.all(r.images.map((png, i) => fs.writeFile(path.join(out + '.preview', `${want[i]}.png`), png)));
-      await fs.writeFile(out + '.json', JSON.stringify({ pages: r.pages, firstMs: first, ms: Date.now() - started }));
+      await fs.writeFile(out + '.json', JSON.stringify({ pages: r.pages, firstMs: first, ms: Date.now() - started, problems: r.problems, where: r.where, blocks }));
       await fs.writeFile(out, new Uint8Array(0));
       app.exit(0);
       return;

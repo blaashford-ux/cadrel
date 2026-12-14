@@ -372,3 +372,28 @@ Step T2 of `docs/TYPESETTING-SPEC-PLAN.md`. All controls are in Format's Design 
 - The indent is 0.25 in (the spec says about 0.22 in); the size of the indent is not a setting.
 - The print preview and the ebook preview show a changed drop cap at once through the existing refresh; the print preview lays out in the background as before, so a large book takes the usual time. No new slow work was added, so no new progress bar was needed.
 - Chapter heading anatomy options beyond the existing 20-odd heading designs, tracking, case, alignment and size (number-only, title-only and epigraph choices) were already built in F3 and were not changed.
+
+## T3. Preview and navigation (select a block, Edit in Write, structure view, draft and proof)
+
+Step T3 of `docs/TYPESETTING-SPEC-PLAN.md`. Everything is in the two existing previews in Format; no new page or mode.
+
+| Check | Result |
+|---|---|
+| **Block marks** | The preview HTML marks every top-level block that draws something with `data-b` (its place in the chapter) and `data-k` (its kind); the exported EPUB is unchanged (marks are off there). Checked for all kinds in `structure.test.ts` (paragraph, subheading, scene break, quote, list, code, stat sheet, box, texts, letter, verse; a chapter heading is block -1); no id repeats within a chapter; footnote and epigraph text carry none |
+| **Ebook preview** | A click on a block outlines it and names it in a bar above the preview ("Paragraph · Chapter · first words") with **Edit in Write**. Tested on paragraph, scene break, quote, stat sheet and heading (`EbookPreviewNav.test.tsx`) |
+| **Print preview** | A click on a page picks the smallest block under the pointer, using each page's block boxes taken from the real layout (as fractions of the page); the block is outlined on its page. Each problem has **Show in Write** and its page link outlines its paragraph. Boxes checked in real Electron to lie inside the page, and each block's first page to be a page that really holds it |
+| **Edit in Write** | The preview leaves the block in `writeRequest.ts`, asks the shell to show Write (`shell:writeGoToWrite`, sender-checked like the Format one), and Write opens the chapter (by its title) and finds the block's first words in it (the find highlight, cleared after 2.5 s) |
+| **Structure view** | A *Structure* button in each preview's bar opens the chapters and their blocks beside it; picking a block selects it and moves the preview (ebook: to its chapter; print: to the spread of the block's first page, from a whole-book map the layout builds as it goes) |
+| **Reader text size** | A− / A+ in the ebook preview (80 % to 160 %), labelled as this preview only; it zooms the preview, it does not change the book |
+| **Draft and proof** | A change shows a **Draft** (one layout pass at the estimated margin, no checks, a *DRAFT* tag on each page, a note that page breaks and checks are not final). When the settings have been still for 1.5 s the **Proof** follows by itself (the PDF's own layout with the margin search and every check) and the tag goes. A change goes back to a draft. Real Electron: the proof has the PDF's page count and **the same problem list as the PDF**; the draft returns no problems |
+| **Assistant** | Unchanged (it has no preview to click); `format_preview` problems carry `block` for the paragraph |
+
+**Known limits (not built or not verified)**
+- **Draft is not much faster.** It skips the checks and the second margin pass (when the page count crosses a margin band); the first layout pass costs the same, because page numbers depend on every earlier chapter. The gain was not measured. It earns its place as the honest label, not as a speed-up.
+- **The click-to-Write round trip was not run in the real app.** The pieces are tested (the preview's selection, the request, the shell channel's guard by typecheck, the real-layout boxes); the final steps (shell shows Write, Write opens the chapter and finds the words) are code I could not exercise without the full shell, and they find the text by searching its first 40 characters, so they miss when the paragraph starts with formatting characters the editor shows differently, or in source mode.
+- A block inside a quote, list, box or letter is selected as the whole outer block. Footnote text, epigraph text, the Contents and the front and back matter pages are not mapped (the first two carry no marks; matter pages are not manuscript blocks).
+- The print preview has boxes only for the pages whose pictures it holds (the current spread and the first two); the structure view's page jumps use the whole-book first-page map, which has no boxes.
+- The draft/proof label exists for print only. The ebook preview is not paginated and has no draft.
+- "Proof equals the exported PDF" is checked by page count and problem list for one book, plus the existing ink comparison of four pages; every page was not compared.
+- An edit to the manuscript while the preview shows a selected block can leave the selection pointing at a changed block until the preview refreshes.
+- Hardcover, large-print and other editions use the same code but were not clicked through.

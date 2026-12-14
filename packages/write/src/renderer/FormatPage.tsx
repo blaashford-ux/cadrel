@@ -4,6 +4,7 @@
  * Contents, and follows each change. The EPUB, print PDF and DOCX are made from the last step.
  */
 import { describeElements, summarizeElements, type ElementSummary } from '../shared/fences';
+import { BlockBar, pick, StructurePanel, type Picked } from './previewNav';
 import { FRAME_CSS, useEpubFonts } from './previewFrame';
 import { DEVICES, themeCss, THEMES, type PreviewDevice, type PreviewTheme } from './previewDevices';
 import { DesignControls } from './DesignStep';
@@ -358,7 +359,7 @@ function BookFormat({
             </button>
           </div>
           {previewMode === 'ebook' ? (
-            <PreviewPane result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
+            <PreviewPane file={file} result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
           ) : (
             <PrintPreview file={file} details={view} editions={editions} edit={layer.edit} edition={previewEdition} onEdition={setPreviewEdition} />
           )}
@@ -642,7 +643,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
 
 // ---- the preview ------------------------------------------------------------------------------
 
-function PreviewFrame({ preview, device, theme, focus, onFocus }: { preview: EpubPreview; device: PreviewDevice; theme: PreviewTheme; focus: { id: string | null; n: number }; onFocus(id: string): void }) {
+function PreviewFrame({ preview, device, theme, focus, onFocus, selected, onPick, scale }: { preview: EpubPreview; device: PreviewDevice; theme: PreviewTheme; focus: { id: string | null; n: number }; onFocus(id: string): void; selected: Picked | null; onPick(chapterId: string, b: number, fromClick: boolean): void; scale: number }) {
   const host = useRef<HTMLDivElement>(null);
   useEpubFonts(preview.fonts);
   useEffect(() => {
@@ -650,25 +651,44 @@ function PreviewFrame({ preview, device, theme, focus, onFocus }: { preview: Epu
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: 'open' });
     root.innerHTML =
-      `<style>${FRAME_CSS}\n${preview.css}\n${themeCss(theme, device)}</style>` +
+      `<style>${FRAME_CSS}\n${preview.css}\n${themeCss(theme, device)}\n.epub-page { zoom: ${scale}; }\n.epub-sel { outline: 2px solid rgba(42,109,244,.9); outline-offset: 2px; background: rgba(42,109,244,.08); }</style>` +
       preview.pages
         .map((p) => `<div class="page-tag">${p.label.replace(/[<>&]/g, '')}</div><section class="epub-page${p.kind === 'chapter' || p.kind === 'cover' ? '' : ' short'}" data-kind="${p.kind}" id="page-${p.id}" aria-label="${p.label.replace(/[<>&"]/g, '')}"><div class="epub-body">${p.html}</div></section>`)
         .join('');
-  }, [preview, theme, device]);
+  }, [preview, theme, device, scale]);
   // links in the Contents page move the preview, not the window
   useEffect(() => {
     const root = host.current?.shadowRoot;
     if (!root) return;
     const onClick = (ev: Event) => {
-      const a = (ev.target as Element | null)?.closest?.('a');
+      const el = ev.target as Element | null;
+      const a = el?.closest?.('a');
       const href = a?.getAttribute('href') ?? '';
-      if (!a) return;
+      if (!a) {
+        // a click on a block selects it, so "Edit in Write" can find it in the manuscript
+        const page = el?.closest?.('.epub-page[id^="page-"]');
+        const chapter = page?.getAttribute('data-kind') === 'chapter' ? page.id.slice('page-'.length) : null;
+        const blk = el?.closest?.('[data-b]');
+        const head = el?.closest?.('h1.chapter');
+        if (chapter && (blk || head)) onPick(chapter, blk ? Number(blk.getAttribute('data-b')) : -1, true);
+        return;
+      }
       ev.preventDefault();
       if (href.startsWith('#page-')) onFocus(href.slice('#page-'.length));
     };
     root.addEventListener('click', onClick);
     return () => root.removeEventListener('click', onClick);
-  }, [preview, onFocus]);
+  }, [preview, onFocus, onPick]);
+  // the selected block is outlined
+  useEffect(() => {
+    const root = host.current?.shadowRoot;
+    if (!root) return;
+    root.querySelectorAll('.epub-sel').forEach((x) => x.classList.remove('epub-sel'));
+    if (!selected) return;
+    const page = root.getElementById(`page-${selected.chapterId}`);
+    const el = selected.b < 0 ? page?.querySelector('h1.chapter') : page?.querySelector(`[data-b="${selected.b}"]`);
+    el?.classList.add('epub-sel');
+  }, [selected, preview, scale]);
   useEffect(() => {
     const root = host.current?.shadowRoot;
     if (!root || !focus.id) return;
@@ -695,13 +715,23 @@ function FixButton({ message, onFix }: { message: string; onFix(f: Fix): void })
   ) : null;
 }
 
-function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: Fix): void; extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
+export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }: { file: string; onFix(f: Fix): void; extra?: React.ReactNode; result: { preview: EpubPreview | null; errors: string[]; warnings: string[] } | null; busy: boolean; focus: { id: string | null; n: number }; onJump(id: string | null): void }) {
   const [deviceId, setDevice] = useState<PreviewDevice['id']>('kindle');
   const [themeId, setTheme] = useState<PreviewTheme['id']>('light');
   const device = DEVICES.find((d) => d.id === deviceId)!;
   const theme = THEMES.find((t) => t.id === themeId)!;
   const p = result?.preview ?? null;
   const onFocus = useCallback((id: string) => onJump(id), [onJump]);
+  const [sel, setSel] = useState<Picked | null>(null);
+  const [structure, setStructure] = useState(false);
+  const [scale, setScale] = useState(1);
+  const onPick = useCallback(
+    (chapterId: string, b: number, fromClick: boolean) => {
+      setSel(pick(p?.outline, chapterId, b));
+      if (!fromClick) onJump(chapterId);
+    },
+    [p, onJump]
+  );
   const contents = useMemo(() => p?.pages ?? [], [p]);
   return (
     <section className="format-preview" aria-label="EPUB preview">
@@ -730,6 +760,17 @@ function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: F
             </button>
           ))}
         </div>
+        <div className="subtabs" role="group" aria-label="Reader text size (this preview only)" title="Reader text size, for this preview only. The book keeps its own size.">
+          <button type="button" aria-label="Smaller text" disabled={scale <= 0.8} onClick={() => setScale(Math.max(0.8, Math.round((scale - 0.1) * 10) / 10))}>
+            A−
+          </button>
+          <button type="button" aria-label="Larger text" disabled={scale >= 1.6} onClick={() => setScale(Math.min(1.6, Math.round((scale + 0.1) * 10) / 10))}>
+            A+
+          </button>
+        </div>
+        <button type="button" className={structure ? 'active small' : 'small'} aria-pressed={structure} onClick={() => setStructure(!structure)}>
+          Structure
+        </button>
         <div className="subtabs theme-tabs" role="radiogroup" aria-label="Reading theme">
           {THEMES.map((t) => (
             <button key={t.id} type="button" role="radio" aria-checked={themeId === t.id} className={themeId === t.id ? 'active' : ''} onClick={() => setTheme(t.id)}>
@@ -752,8 +793,12 @@ function PreviewPane({ result, busy, focus, onJump, onFix, extra }: { onFix(f: F
           ))}
         </div>
       )}
+      <BlockBar file={file} picked={sel} onClear={() => setSel(null)} />
+      <div className={structure ? 'preview-with-structure' : undefined}>
+      {structure && p && <StructurePanel outline={p.outline} selected={sel} onPick={(c, b) => onPick(c, b, false)} />}
       <div className="preview-scroll">
-        {p ? <PreviewFrame preview={p} device={device} theme={theme} focus={focus} onFocus={onFocus} /> : <p className="muted preview-empty">{result ? 'Nothing to show yet.' : 'Putting the book together…'}</p>}
+        {p ? <PreviewFrame preview={p} device={device} theme={theme} focus={focus} onFocus={onFocus} selected={sel} onPick={onPick} scale={scale} /> : <p className="muted preview-empty">{result ? 'Nothing to show yet.' : 'Putting the book together…'}</p>}
+      </div>
       </div>
     </section>
   );

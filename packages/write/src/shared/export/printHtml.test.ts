@@ -141,7 +141,7 @@ describe('printBody', () => {
     expect(html).not.toMatch(/<a href="https?:/);
   });
   it('uses the scene-break glyph', () => {
-    expect(printBody(book((d) => (d.export.sceneBreak = '~ ~ ~')))).toContain('<p class="scenebreak">~ ~ ~</p>');
+    expect(printBody(book((d) => (d.export.sceneBreak = '~ ~ ~')))).toMatch(/<p (data-b="\d+" data-k="\w+" )?class="scenebreak">~ ~ ~<\/p>/);
   });
 });
 

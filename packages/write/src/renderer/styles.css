@@ -975,3 +975,23 @@ button.link-button { background: none; border: 0; padding: 0 0 0 6px; color: var
 .problem-sev.fix { background: #fbe3e0; color: #9b2c1f; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6df4); cursor: pointer; text-decoration: underline; }
 .format-preview-wrap > .format-preview { flex: 1; min-height: 0; } .print-preview { overflow: auto; }
+
+/* T3: preview selection, structure view, draft label */
+.preview-select { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border-bottom: 1px solid var(--border, #d8d3c6); min-height: 28px; }
+.preview-select .spacer, .preview-bar .spacer { flex: 1; }
+.preview-with-structure { display: flex; min-height: 0; flex: 1; }
+.preview-with-structure > :last-child { flex: 1; min-width: 0; }
+.structure { width: 220px; flex: none; overflow: auto; border-right: 1px solid var(--border, #d8d3c6); padding: 6px; font-size: 12px; }
+.structure button { all: unset; display: block; cursor: pointer; padding: 2px 4px; border-radius: 3px; width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.structure button:hover { background: rgba(0,0,0,.06); }
+.structure button.on { background: rgba(42,109,244,.15); }
+.structure-head { font-weight: 600; }
+.structure ul { list-style: none; margin: 0 0 4px 10px; padding: 0; }
+.mode-badge { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 3px; }
+.mode-badge.draft { background: #fff1c2; color: #7a5a00; }
+.mode-badge.proof { background: #dff2e1; color: #1f6b2c; }
+.print-page { position: relative; }
+.print-page.draft::after { content: 'DRAFT'; position: absolute; right: 6px; top: 4px; font: 700 11px sans-serif; letter-spacing: .1em; color: #7a5a00; background: #fff1c2; padding: 1px 5px; border-radius: 3px; pointer-events: none; }
+.print-page .block-hit { position: absolute; border: 2px solid rgba(42,109,244,.9); background: rgba(42,109,244,.12); pointer-events: none; }
+.print-page img { cursor: pointer; }
+.epub-sel { outline: 2px solid rgba(42,109,244,.9); outline-offset: 2px; }

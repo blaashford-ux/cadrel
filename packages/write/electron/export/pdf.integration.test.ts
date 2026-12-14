@@ -98,9 +98,9 @@ async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), fi
 }
 
 /** The preview of a book in real Electron: pictures of the pages asked for (in `dir`), how many pages, and how soon the first picture was ready. */
-async function preview(md: string, pages: number[], edit: (d: BookDetails) => void = () => undefined): Promise<{ pages: number; firstMs: number; ms: number; dir: string }> {
-  const r = await render(edit, md, {}, { PREVIEW_PAGES: pages.join(',') });
-  return { ...(r.meta as unknown as { pages: number; firstMs: number; ms: number }), dir: r.out + '.preview' };
+async function preview(md: string, pages: number[], edit: (d: BookDetails) => void = () => undefined, mode: 'draft' | 'proof' = 'proof'): Promise<{ pages: number; firstMs: number; ms: number; dir: string; problems: Prob[]; where: Record<string, number>; blocks: Record<string, { chapterId: string; b: number; k: string; x: number; y: number; w: number; h: number }[]> }> {
+  const r = await render(edit, md, {}, { PREVIEW_PAGES: pages.join(','), PREVIEW_MODE: mode });
+  return { ...(r.meta as unknown as { pages: number; firstMs: number; ms: number; problems: Prob[]; where: Record<string, number>; blocks: never }), dir: r.out + '.preview' };
 }
 
 /** How dark a page picture is (0 white … 1 black) at a fixed small size: pages laid out the same way have the same ink in the same places. */
@@ -499,6 +499,47 @@ describe.skipIf(!haveEnv)('print preview (the chunked layout, pictures of pages)
       // the preview's page is the PDF's page: the same ink in the same places
       const diff = gridDiff(await inkGrid(png), await inkGrid(pdfPagePng(pdf.out, n)));
       expect(diff, `preview page ${n} against the PDF's`).toBeLessThan(0.03);
+    }
+  }, 240_000);
+});
+
+describe.skipIf(!haveEnv)('T3: draft and proof previews, and finding a block from a page', () => {
+  const md = manuscript(8, 12);
+  it('the proof is the PDF: the same pages and the same problems; the draft runs no checks and says nothing is final', async () => {
+    const seed = (d: BookDetails) => void (d.export.pdf.hyphenate = true);
+    const [proof, draft, pdf] = await Promise.all([preview(md, [1, 2, 3], seed, 'proof'), preview(md, [1, 2, 3], seed, 'draft'), render(seed, md)]);
+    expect(proof.pages).toBe(pdf.meta.pages);
+    const key = (p: Prob) => `${p.page}:${p.kind}:${p.snippet}`;
+    expect(proof.problems.map(key).sort()).toEqual(problemsOf(pdf).map(key).sort());
+    expect(draft.problems).toEqual([]);
+    // the same book near no gutter threshold lays out alike in both
+    expect(draft.pages).toBe(proof.pages);
+  }, 480_000);
+
+  it('every page picture has the boxes of its blocks, inside the page, and the first page of each block is known', async () => {
+    const pv = await preview(md, [6, 7, 8, 9], undefined, 'proof');
+    // (the front matter has no manuscript blocks; the chapters start after it)
+    expect(Object.values(pv.blocks).flat().length).toBeGreaterThan(0);
+    for (const n of Object.keys(pv.blocks)) for (const b of pv.blocks[n]) {
+      expect(b.x).toBeGreaterThanOrEqual(-0.01);
+      expect(b.x + b.w).toBeLessThanOrEqual(1.01);
+      expect(b.y).toBeGreaterThanOrEqual(-0.01);
+      expect(b.y + b.h).toBeLessThanOrEqual(1.01);
+      expect(b.chapterId).toBeTruthy();
+    }
+    const kinds = new Set(Object.values(pv.blocks).flat().map((b) => b.k));
+    expect(kinds.has('para')).toBe(true);
+    // chapter 1's heading and its first paragraph are placed, the heading first
+    const heads = Object.entries(pv.where).filter(([k]) => k.endsWith('#-1'));
+    expect(heads.length).toBeGreaterThanOrEqual(2);
+    const [id] = heads[0]![0].split('#');
+    expect(pv.where[`${id}#0`]).toBeGreaterThanOrEqual(pv.where[`${id}#-1`]!);
+    // a block's first page really holds it (for the pages whose boxes were taken)
+    for (const [k, page] of Object.entries(pv.where)) {
+      const boxes = pv.blocks[String(page)];
+      if (!boxes) continue;
+      const [cid, b] = k.split('#');
+      expect(boxes.some((x) => x.chapterId === cid && x.b === Number(b)), `${k} on page ${page}`).toBe(true);
     }
   }, 240_000);
 });

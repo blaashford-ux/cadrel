@@ -1130,6 +1130,11 @@ function registerShellIpc(): void {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('format');
   });
+  // …and Format's "Edit in Write" leads back to it.
+  ipcMain.handle('shell:writeGoToWrite', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('write');
+  });
   manageLike('studios:invitePerson', async (id: string, who: { personId?: unknown; name?: unknown; email?: unknown; opens?: unknown }) => {
     adminOnly();
     const { e, client } = await clientFor(String(id));

@@ -37,6 +37,7 @@ import { chapterKeys, type MarkdownDoc } from '../shared/chapters';
 import { locateRow } from '../shared/rows';
 import { docRows } from './rowEnv';
 import type { SceneNav } from './sceneNav';
+import { takeWriteRequest } from './writeRequest';
 import { SourceEditor } from './SourceEditor';
 import { StatusBar } from './StatusBar';
 import { MobileBar } from './MobileBar';
@@ -517,6 +518,38 @@ export function App() {
   // Cadrel's Matter and Export pages: shown over the editor (which stays as it is underneath, open tabs and all).
   const [mode, setMode] = useState<WriteMode>('write');
   const readMode = mode === 'read';
+  // "Edit in Write" from a Format preview: open the chapter and show the block it named
+  const sRef = useRef(s);
+  sRef.current = s;
+  useEffect(() => {
+    if (mode !== 'write') return;
+    const r = takeWriteRequest();
+    if (!r) return;
+    void (async () => {
+      const wait = async <T,>(get: () => T | undefined | null, tries = 40): Promise<T | null> => {
+        for (let i = 0; i < tries; i++) {
+          const v = get();
+          if (v) return v;
+          await new Promise((res) => setTimeout(res, 50));
+        }
+        return null;
+      };
+      await ws.openChapter(r.file, 0);
+      const doc = await wait(() => sRef.current.docs.get(r.file));
+      if (!doc) return;
+      const plain = (t: string) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      let at = doc.chapters.findIndex((c) => !c.isPreamble && plain(c.title) === plain(r.chapterTitle));
+      if (at < 0) at = Math.min(doc.chapters.length - 1, r.chapterIndex + (doc.chapters[0]?.isPreamble ? 1 : 0));
+      if (ws.tabForFile(r.file)?.chapter !== at) await ws.openChapter(r.file, at);
+      const tab = await wait(() => (ws.tabForFile(r.file)?.chapter === at ? ws.tabForFile(r.file) : null));
+      if (!tab) return;
+      const quote = r.quote.slice(0, 40);
+      if (!quote) return;
+      const nav = await wait(() => navs.current.get(tab.id)?.find);
+      nav?.search({ query: quote, caseSensitive: true, wholeWord: false, regex: false }, 'first');
+      setTimeout(() => navs.current.get(tab.id)?.find.clear(), 2500);
+    })();
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const w = window.cadrelWrite;
     void w.getMode?.().then(setMode, () => undefined);

@@ -3,6 +3,7 @@ import type { PrintProblem } from '../../src/shared/export/printProblems';
 import type { PrintTweak } from '../../src/shared/export/model';
 import { BrowserWindow } from 'electron';
 import { buildChunkedPdf } from './printChunks';
+import type { PageBlock } from '../../src/shared/export/structure';
 import { designFontFamilies } from '../../src/shared/export/design';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -12,7 +13,7 @@ import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, ty
 import { fontCoverage, type Ranges } from '../../src/shared/export/fontCoverage';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
 import type { PrintLayout } from '../../src/shared/export/printHtml';
-import { estimatePages, HARDCOVER_TRIM_KEYS, pageLimits, trimByKey } from '../../src/shared/export/trim';
+import { estimatePages, gutterForPages, HARDCOVER_TRIM_KEYS, pageLimits, trimByKey } from '../../src/shared/export/trim';
 
 /** Where the print pipeline finds its bundled files. */
 export interface PdfResources {
@@ -143,6 +144,8 @@ export interface PreviewResult {
   images: Uint8Array[];
   /** Pages in the whole layout. */
   pages: number;
+  /** The first page each block is on (`chapterId#block`, -1 the heading). */
+  where: Record<string, number>;
   /** What the layout found wrong, with fixes on offer. */
   problems: PrintProblem[];
   /** Print tweaks whose paragraph has changed: listed, not applied. */
@@ -159,7 +162,9 @@ export async function buildPrintPreview(
   resources: PdfResources,
   want: number[] = [1],
   signal?: AbortSignal,
-  onImage?: (page: number, png: Uint8Array) => void
+  onImage?: (page: number, png: Uint8Array, blocks: PageBlock[]) => void,
+  /** `draft`: one layout pass at the estimated margin and no checks (quicker, and not the book's final pagination); `proof`: as the PDF is made. */
+  mode: 'draft' | 'proof' = 'proof'
 ): Promise<PreviewResult> {
   const s = book.settings.pdf;
   const [fontCss, paged, coverage] = await Promise.all([loadBookFontCssFor(resources, book), fs.readFile(resources.pagedJsPath, 'utf8'), bodyFontCoverage(resources, book.settings.pdf.font)]);
@@ -168,16 +173,19 @@ export async function buildPrintPreview(
   const estimate = estimatePages({ words: book.totalWords, chapters: book.chapters.length, trim, fontSize: s.fontSize, outerMargin: s.outerMargin, topMargin: s.topMargin, bottomMargin: s.bottomMargin, frontPages: book.front.length * 2 + 2 });
   const pages = [...new Set(want.map((x) => Math.max(1, Math.floor(x))))].slice(0, 12);
   let got = new Map<number, Uint8Array>();
+  let where: Record<string, number> = {};
   // the same gutter search as the PDF, so the preview has the PDF's page count; a second pass (a book near a gutter threshold) replaces the pictures
   const r = await layoutWithGutter({
-    auto: s.gutter === 'auto',
-    manualGutter: s.gutter === 'auto' ? 0 : s.gutter,
+    auto: s.gutter === 'auto' && mode === 'proof',
+    manualGutter: s.gutter === 'auto' ? gutterForPages(estimate) : s.gutter,
     estimatedPages: estimate,
     render: async (gutter) => {
       got = new Map();
+      where = {};
+      const myWhere = where;
       const mine = got;
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
-      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), capture: { pages, onImage: (n, png) => { mine.set(n, png); onImage?.(n, png); } } });
+      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), ...(mode === 'draft' ? { draft: true } : {}), capture: { pages, onWhere: (w) => Object.assign(myWhere, w), onImage: (n, png, blocks) => { mine.set(n, png); onImage?.(n, png, blocks); } } });
       return { output: out, pages: out.pages };
     }
   });
@@ -186,5 +194,5 @@ export async function buildPrintPreview(
     const k = Math.min(Math.max(1, Math.floor(n)), Math.max(1, r.pages));
     return got.get(k) ?? got.get(Math.max(1, ...[...got.keys()])) ?? new Uint8Array(0);
   });
-  return { images, pages: r.pages, problems: r.output.problems, staleTweaks: resolveTweaks(book.chapters, book.settings.printTweaks, book.edition ?? '').stale };
+  return { images, pages: r.pages, where, problems: r.output.problems, staleTweaks: resolveTweaks(book.chapters, book.settings.printTweaks, book.edition ?? '').stale };
 }

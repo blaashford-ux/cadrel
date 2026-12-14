@@ -258,6 +258,7 @@ export function printSections(book: BookBuild): PrintSection[] {
     const env: RenderEnv = {
       chapterId: c.id,
       footnotes: c.footnotes,
+      blockIds: true,
       imageSrc,
       para: (bi) => ({ attrs: ` data-p="${bi}"`, ...(mine?.has(bi) ? { classes: mine.get(bi)!.map((k) => `tw-${k}`).join(' ') } : {}) }),
       ...(pdf.footnotes === 'endnotes' ? { endnotes: true } : {}),
@@ -412,6 +413,22 @@ window.__cadrelUnseedPaged = function () {
   var k = window.__cadrelClock;
   if (!k) return;
   Math.random = k.r; Date.prototype.getTime = k.g; performance.now = k.n;
+};
+// Where each block of page i sits on it, as fractions of the page (for a click in the print preview to find its block). A heading is block -1.
+window.__cadrelWriteBlocks = function (i) {
+  var pg = document.querySelectorAll('.pagedjs_page')[i];
+  if (!pg) return [];
+  var box = pg.getBoundingClientRect();
+  if (!box.width || !box.height) return [];
+  var out = [];
+  pg.querySelectorAll('.pagedjs_page_content [data-b], .pagedjs_page_content h1.chapter').forEach(function (el) {
+    if (el.closest('.pagedjs_footnote_area')) return;
+    if (el.tagName !== 'H1' && el.parentElement && el.parentElement.closest('[data-b]')) return;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    out.push({ b: el.hasAttribute('data-b') ? Number(el.getAttribute('data-b')) : -1, k: el.getAttribute('data-k') || 'heading', x: (r.left - box.left) / box.width, y: (r.top - box.top) / box.height, w: r.width / box.width, h: r.height / box.height });
+  });
+  return out;
 };
 // Looks over each page of the chunk for what a person would fix by hand. \`cfg.lead\` pages are padding; \`cfg.last\` says the last page is a chapter's end.
 window.__cadrelWriteProblems = function (cfg) {

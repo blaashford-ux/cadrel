@@ -697,15 +697,16 @@ function registerIpc(): void {
     planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined, Array.isArray(editions) ? sanitizeEditions(editions) : undefined)
   );
   handle('export:preview', (_e, p: string, unsaved: unknown, edition?: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved), sanitizeEditions([edition])[0]));
-  handle('export:printPreview', async (e, p: string, unsaved: unknown, pages: unknown, edition: unknown, requestId: unknown) => {
+  handle('export:printPreview', async (e, p: string, unsaved: unknown, pages: unknown, edition: unknown, requestId: unknown, mode?: unknown) => {
     const want = Array.isArray(pages) ? pages.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 12) : [1];
     return printPreviewExport(
       mdPath(p),
       exportDeps(),
       sanitizeBookDetails(unsaved),
       want.length ? want : [1],
-      (page, png) => e.sender.send('export:printPreviewImage', { requestId, page, png: Buffer.from(png).toString('base64') }),
-      typeof edition === 'string' ? edition : ''
+      (page, png, blocks) => e.sender.send('export:printPreviewImage', { requestId, page, png: Buffer.from(png).toString('base64'), blocks }),
+      typeof edition === 'string' ? edition : '',
+      mode === 'draft' ? 'draft' : 'proof'
     );
   });
   /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */

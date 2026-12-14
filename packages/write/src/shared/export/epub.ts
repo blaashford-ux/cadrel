@@ -206,12 +206,13 @@ export const coverBodyHtml = (src: string): string => `<p class="cover"><img cla
 export const frontPageTitle = (p: MatterPage): string =>
   p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
 /** A chapter's body: its heading, then its text. */
-export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc'], design: DesignSettings = defaultDesign(), kindle = false): string {
+export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc'], design: DesignSettings = defaultDesign(), kindle = false, blockIds = false): string {
   const part = c.kind === 'part';
   const env: RenderEnv = {
     chapterId: c.id,
     footnotes: c.footnotes,
     ...(kindle ? { kindle: true } : {}),
+    ...(blockIds ? { blockIds: true } : {}),
     ...(imageSrc ? { imageSrc } : {}),
     ...(part ? {} : { opener: true, leadInWords: design.firstParagraph.leadIn === 'words' ? design.firstParagraph.leadInWords : 0, ...(design.sceneOrnament ? { sceneOrnament: `ornament:${design.sceneOrnament}` } : {}) })
   };

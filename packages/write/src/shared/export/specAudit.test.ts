@@ -146,11 +146,16 @@ describe('T0 spec audit: EPUB (spec 8)', () => {
 
 describe('T0 spec audit: preview and navigation (spec 9)', () => {
   const ui = () => sources('renderer');
-  it('9.4 NOT BUILT: no draft or proof mode in the interface', () => {
-    expect(ui()).not.toMatch(/draft mode|proof mode|Proof mode|Draft mode/i);
+  it('9.4 BUILT (T3): the print preview has a labelled Draft and a Proof', () => {
+    const src = readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8');
+    expect(src).toMatch(/mode-badge/);
+    expect(src).toMatch(/'draft'/);
+    expect(src).toMatch(/'proof'/);
   });
-  it('9.3 NOT BUILT: the print preview does not map a clicked paragraph to its manuscript block', () => {
-    expect(readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8')).not.toMatch(/data-p|scrollToBlock|openBlock|onBlockClick/);
+  it('9.3 BUILT (T3): a click in either preview selects the manuscript block and can open it in Write', () => {
+    expect(readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8')).toMatch(/clickPage/);
+    expect(readFileSync(path.join(srcDir, 'renderer/previewNav.tsx'), 'utf8')).toMatch(/Edit in Write/);
+    expect(readFileSync(path.join(srcDir, 'renderer/FormatPage.tsx'), 'utf8')).toMatch(/data-b/);
   });
   it('9.1 BUILT: print preview (spreads) and ebook preview with device frames exist', () => {
     expect(readFileSync(path.join(srcDir, 'renderer/PrintPreview.tsx'), 'utf8')).toMatch(/spread/i);

@@ -62,7 +62,7 @@ export function makeExportDeps(
   return {
     ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
     epubcheck: bundledEpubCheck,
-    buildPreview: (book, pages, onImage) => buildPrintPreview(book, resources, pages, undefined, onImage),
+    buildPreview: (book, pages, onImage, mode) => buildPrintPreview(book, resources, pages, undefined, onImage, mode),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(
         book,

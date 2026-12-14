@@ -36,7 +36,9 @@ describe('the EPUB preview', () => {
     // a chapter's body is exactly the EPUB's
     const files = unzipSync(buildEpub(b));
     const xhtml = strFromU8(files['OEBPS/text/chapter1.xhtml']!);
-    expect(xhtml).toContain(p.pages.find((x) => x.id === 'chapter1')!.html);
+    // (the preview only adds data-b/data-k marks so a click can find its block)
+    const unmark = (h: string) => h.replace(/ data-b="-?\d+" data-k="\w+"/g, '');
+    expect(xhtml).toContain(unmark(p.pages.find((x) => x.id === 'chapter1')!.html));
     expect(p.pages.find((x) => x.id === 'chapter1')!.html).toContain('scenebreak');
     // the stylesheet applies inside the preview
     expect(p.css).toContain('.epub-body, .epub-body p {');

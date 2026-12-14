@@ -306,7 +306,7 @@ export interface ExportApi {
   readBookText?(file: string): Promise<string>;
   /** The EPUB as `details` (unsaved) would make it, page by page, for Cadrel's Format page. */
   /** The print layout (the PDF's own): pictures of the pages asked for arrive through `onImage` as each is ready; the result says how many pages there are and what is wrong on them. */
-  printPreview?(file: string, details: BookDetails, pages: number[], edition: string, onImage: (page: number, dataUrl: string) => void): Promise<{ pages: number; problems: import('./export/printProblems').PrintProblem[]; staleTweaks: import('./export/model').PrintTweak[]; errors: string[] }>;
+  printPreview?(file: string, details: BookDetails, pages: number[], edition: string, onImage: (page: number, dataUrl: string, blocks: import('./export/structure').PageBlock[]) => void, mode?: 'draft' | 'proof'): Promise<{ pages: number; where?: Record<string, number>; problems: import('./export/printProblems').PrintProblem[]; staleTweaks: import('./export/model').PrintTweak[]; errors: string[]; mode?: 'draft' | 'proof'; outline?: import('./export/structure').OutlineChapter[] }>;
   previewExport?(file: string, details: BookDetails, edition?: import('./export/editions').Edition): Promise<{ preview: import('./export/preview').EpubPreview | null; errors: string[]; warnings: string[] }>;
   /** `overrides` names the fields this book sets itself; the rest follow the project and the app. */
   saveBookDetails(file: string, details: BookDetails, overrides?: string[]): Promise<void>;
@@ -558,6 +558,8 @@ export interface ReviewSharingApi {
   onMode?(cb: (mode: WriteMode) => void): () => void;
   /** Inside Cadrel a Book's front and back matter, title page and export are set on the Format page: Write asks the shell to go there. */
   goToFormat?(): Promise<void>;
+  /** Shows Write (from Format), where the request left in `writeRequest` is taken up. */
+  goToWrite?(): Promise<void>;
   takeInviteLink?(): Promise<string | null>;
   /** Cadrel Reader: called when an invitation link arrives while the app is already open. */
   onInviteLink?(cb: () => void): () => void;

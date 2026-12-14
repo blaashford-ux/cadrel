@@ -89,7 +89,7 @@ describe('DesignControls', () => {
     expect(samples).toHaveLength(3);
     expect(samples[0]).toMatch(/<span class="leadin">/);
     expect(samples[1]).toMatch(/class="orn"|scenebreak/);
-    expect(samples[2]).toMatch(/table class="stats"/);
+    expect(samples[2]).toMatch(/table [^>]*class="stats"/);
     expect(samples[2]).toMatch(/class="texts"/);
   });
 

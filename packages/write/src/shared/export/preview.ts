@@ -3,6 +3,7 @@
  * Contents, chapters, back matter) with the EPUB's own stylesheet. The bodies come from the same functions `buildEpub` uses,
  * so the preview cannot say something the file does not.
  */
+import { outline, type OutlineChapter } from './structure';
 import type { BookBuild, TocEntry } from './assemble';
 import { designFontFamilies } from './design';
 import { chapterBodyHtml, previewImageSrc, coverBodyHtml, epubCss, epubFontFamilies, frontPageTitle, tocListHtml } from './epub';
@@ -29,6 +30,8 @@ export interface EpubPreview {
   fonts: string[];
   words: number;
   chapters: number;
+  /** The chapters and their blocks, for the structure view. */
+  outline: OutlineChapter[];
 }
 
 /** The id of the preview page a Contents entry points at. */
@@ -47,7 +50,7 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
     label: 'Contents',
     html: `<nav id="toc"><h1>CONTENTS</h1>\n<ol>\n${tocListHtml(book, (id) => `#${previewPageId(id)}`)}\n</ol>\n</nav>`
   });
-  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak, previewImageSrc(book), s.design, kindle) });
+  for (const c of book.chapters) pages.push({ id: c.id, kind: 'chapter', label: c.heading.plain || c.title || '(untitled)', html: chapterBodyHtml(c, s.sceneBreak, previewImageSrc(book), s.design, kindle, true) });
   for (const p of book.back) pages.push({ id: `back-${p.id}`, kind: 'back', label: p.heading || 'Notes', html: matterPageHtml(p, 'ebook') });
 
   const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: false, kindle })
@@ -55,5 +58,5 @@ export function buildEpubPreview(book: BookBuild, coverSrc?: string | null): Epu
     .replace(/^body, p \{/m, '.epub-body, .epub-body p {')
     // Kindle-only rules mean nothing here
     .replace(/@media amzn-kf8 \{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '');
-  return { css, pages, toc: book.toc, fonts: epubFontFamilies(s.epub, designFontFamilies(s.design)), words: book.totalWords, chapters: book.chapters.length };
+  return { css, pages, toc: book.toc, fonts: epubFontFamilies(s.epub, designFontFamilies(s.design)), words: book.totalWords, chapters: book.chapters.length, outline: outline(book.chapters) };
 }

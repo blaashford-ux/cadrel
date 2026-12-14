@@ -37,6 +37,8 @@ export interface RenderEnv {
   headingImage?: string;
   /** Print: footnotes are gathered at the end of the chapter instead of standing at the foot of their page. */
   endnotes?: boolean;
+  /** The preview: every top-level block carries `data-b` (its place in the chapter) and `data-k` (its kind), so a click can find it in the manuscript. */
+  blockIds?: boolean;
   /** A Kindle build: boxes are bordered tables (Kindle's reading apps draw those the same everywhere). */
   kindle?: boolean;
 }
@@ -88,8 +90,9 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
   let prev: Block['t'] | null = null; // first paragraph after a heading / scene break has no indent
   const out: string[] = [];
   const { para: paraAttrs, ...rest } = env;
-  const inner: RenderEnv = env.opener ? { ...rest, opener: false } : rest;
+  const inner: RenderEnv = { ...rest, ...(env.opener ? { opener: false } : {}), blockIds: false };
   for (const [bi, b] of blocks.entries()) {
+    const mark = out.length;
     const first = prev === null || prev === 'scene' || prev === 'sub' || (prev !== 'para' && prev !== 'quote' && prev !== 'list' && prev !== 'code');
     switch (b.t) {
       case 'para': {
@@ -168,6 +171,7 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         out.push(`<div class="space s${b.lines}"></div>`);
         break;
     }
+    if (env.blockIds && out.length > mark) out[mark] = out[mark]!.replace(/^<([a-zA-Z][a-zA-Z0-9]*)/, `<$1 data-b="${bi}" data-k="${b.t}"`);
     prev = b.t;
   }
   return out.join('\n');
@@ -177,7 +181,7 @@ const bare = (h: string) => h.replace(/^<p( class="[^"]*")?>([\s\S]*?)<\/p>$/, '
 
 /** What sits between a chapter's heading and its text: the subtitle and the epigraph. */
 export function chapterLeadHtml(c: BuiltChapter, medium: Medium, sceneBreak: string, envIn: RenderEnv): string {
-  const env: RenderEnv = { ...envIn, opener: false };
+  const env: RenderEnv = { ...envIn, opener: false, blockIds: false };
   const out: string[] = [];
   if (c.subtitle?.length) out.push(`<p class="chsub">${inlinesHtml(c.subtitle, medium, env)}</p>`);
   if (c.epigraph) {
@@ -203,7 +207,7 @@ export function footnotesHtml(c: BuiltChapter, sceneBreak: string, env: RenderEn
   const items = c.footnotes
     .map((f) => {
       const id = `${env.chapterId ?? c.id}-${f.n}`;
-      const body = blocksHtml(f.blocks, 'ebook', sceneBreak, env).replace(/<\/p>\s*$/, ` <a class="backref" role="doc-backlink" href="#fnr-${id}">↩</a></p>`);
+      const body = blocksHtml(f.blocks, 'ebook', sceneBreak, { ...env, blockIds: false }).replace(/<\/p>\s*$/, ` <a class="backref" role="doc-backlink" href="#fnr-${id}">↩</a></p>`);
       return `<aside class="footnote" epub:type="footnote" role="doc-footnote" id="fn-${id}"><span class="fnn">${f.n}.</span> ${bare(body)}</aside>`;
     })
     .join('\n');
