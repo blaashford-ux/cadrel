@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { DOMParser } from '@xmldom/xmldom';
 import { strFromU8, unzipSync } from 'fflate';
-import { imageInfo, type DocumentFacts, type EpubFacts, type NavEntry } from '@cadrel/kernel';
+import { imageInfo, type DocumentFacts, type EpubExtra, type EpubFacts, type NavEntry } from '@cadrel/kernel';
 
 type El = Element;
 const XHTML = 'application/xhtml+xml';
@@ -104,6 +104,7 @@ export function inspectEpub(bytes: Uint8Array): EpubFacts {
   let series: string | null = null;
   let seriesIndex: string | null = null;
   let coverMeta: string | null = null;
+  const metaProperties: Record<string, string[]> = {};
   walk(p.doc, (e) => {
     const n = local(e);
     if (n === 'item' && e.parentNode && local(e.parentNode as El) === 'manifest') {
@@ -119,6 +120,7 @@ export function inspectEpub(bytes: Uint8Array): EpubFacts {
     else if (n === 'meta') {
       const prop = attr(e, 'property');
       const name = attr(e, 'name');
+      if (prop) (metaProperties[prop] ??= []).push(textOf(e));
       if (prop === 'dcterms:modified') modified = textOf(e);
       else if (prop === 'belongs-to-collection') series ||= textOf(e);
       else if (prop === 'group-position') seriesIndex ||= textOf(e);
@@ -196,6 +198,35 @@ export function inspectEpub(bytes: Uint8Array): EpubFacts {
     });
   }
   out.documents = order.map((f) => docs.get(f)!.facts);
+
+  // what the accessibility and store rules measure (F7): each document's language, pictures without alt text and outside links, and every picture's size
+  const extra: EpubExtra = { metaProperties, documents: [], images: [] };
+  for (const f of order) {
+    const { dom } = docs.get(f)!;
+    const d: EpubExtra['documents'][number] = { path: f, lang: null, imagesWithoutAlt: 0, imageCount: 0, externalLinks: [] };
+    if (dom) {
+      const root = dom.documentElement as El;
+      d.lang = (attr(root, 'lang') || attr(root, 'xml:lang')).trim() || null;
+      walk(dom, (e) => {
+        const n = local(e);
+        if (n === 'img') {
+          d.imageCount++;
+          if (!e.hasAttribute('alt')) d.imagesWithoutAlt++;
+        } else if (n === 'a') {
+          const href = attr(e, 'href');
+          if (/^https?:\/\//i.test(href)) d.externalLinks.push(href);
+        }
+      });
+    }
+    extra.documents.push(d);
+  }
+  for (const m of manifest) {
+    if (!m.present || !/^image\//.test(m.mediaType)) continue;
+    const b = files[m.path]!;
+    const info = imageInfo(b);
+    extra.images.push({ path: m.path, bytes: b.length, width: info?.width ?? null, height: info?.height ?? null });
+  }
+  out.extra = extra;
 
   // navigation
   const navItem = manifest.find((m) => m.properties.includes('nav') && m.present);

@@ -50,7 +50,7 @@ describe('loadDetails / saveDetails', () => {
 
   it('cleans up hand-edited junk on save', async () => {
     await saveDetails(md, { title: 'T', author: 'A', export: { pdf: { fontSize: 999 } } } as never);
-    expect((await loadDetails(md)).details.export.pdf.fontSize).toBe(16);
+    expect((await loadDetails(md)).details.export.pdf.fontSize).toBe(28);
   });
 });
 

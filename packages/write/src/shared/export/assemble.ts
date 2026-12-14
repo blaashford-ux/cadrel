@@ -1,5 +1,8 @@
 import { formatChapterHeading, type ChapterHeading } from './headings';
-import { applySmartQuotes, parseManuscript, type Block } from './manuscript';
+import { ornamentById, ornamentSrc } from './design';
+import type { ImageProblem, ImageStore } from './images';
+import { applySmartQuotes, parseManuscript, type Block, type Footnote, type Inline, type ManuscriptChapter, type ParseCache } from './manuscript';
+import type { EditionTarget } from './editionDetails';
 import { buildBackMatter, buildFrontMatter, type AuthorLinks, type MatterPage } from './matter';
 import type { BookDetails, ExportSettings } from './model';
 import { countWords } from '../words';
@@ -11,11 +14,31 @@ export interface BuiltChapter {
   heading: ChapterHeading;
   blocks: Block[];
   words: number;
+  /** A part page: its own page, with no chapter number. */
+  kind?: 'part';
+  subtitle?: Inline[];
+  epigraph?: ManuscriptChapter['epigraph'];
+  footnotes?: Footnote[];
+}
+
+/** When the Contents is nested, a part page (a box set's book) is level 1 and what follows it level 2. */
+function nestLevels(items: { id: string; label: string; kind?: string }[], nested: boolean): TocEntry[] {
+  let underPart = false;
+  return items.map((c) => {
+    if (!nested) return { id: c.id, label: c.label };
+    if (c.kind === 'part') {
+      underPart = true;
+      return { id: c.id, label: c.label, level: 1 as const };
+    }
+    return underPart ? { id: c.id, label: c.label, level: 2 as const } : { id: c.id, label: c.label, level: 1 as const };
+  });
 }
 
 export interface TocEntry {
   id: string;
   label: string;
+  /** 2 for an entry listed under the part before it (only when the Contents is nested). */
+  level?: 1 | 2;
 }
 
 export interface BookBuild {
@@ -37,7 +60,14 @@ export interface BookBuild {
   back: MatterPage[];
   /** Real content only: chapters and back-matter pages. Never the title page, copyright page or Contents. */
   toc: TocEntry[];
+  /** The pictures the book uses, by the `src` the manuscript gave them. */
+  images: ImageStore;
+  imageProblems: ImageProblem[];
   settings: ExportSettings;
+  /** The edition this build is for (print tweaks can be limited to one). */
+  edition?: string;
+  /** The edition's kind and channel, which decide the store links, the large-print labels and the Kindle build. */
+  target?: EditionTarget;
   totalWords: number;
   warnings: string[];
 }
@@ -52,16 +82,28 @@ export interface AssembleResult {
   errors: string[];
 }
 
+/** The ornaments the design uses, added to the picture store as SVG files. */
+function withOrnaments(store: ImageStore, ...ids: string[]): ImageStore {
+  const out: ImageStore = new Map(store);
+  for (const id of new Set(ids.filter(Boolean))) {
+    const o = ornamentById(id);
+    if (!o) continue;
+    const vb = /viewBox="0 0 (\d+) (\d+)"/.exec(o.svg);
+    out.set(ornamentSrc(id), { src: ornamentSrc(id), path: `images/orn-${id}.svg`, mime: 'image/svg+xml', bytes: new TextEncoder().encode(o.svg), width: Number(vb?.[1] ?? 100), height: Number(vb?.[2] ?? 24), version: null, approved: true });
+  }
+  return out;
+}
+
 export function assembleBook(
   source: string,
   details: BookDetails,
-  env: { now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null } = {}
+  env: { edition?: string; target?: EditionTarget; now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
 ): AssembleResult {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title (Book Details → Title page).');
   if (!details.author.trim()) errors.push('The book needs an author or pen name (Book Details → Title page).');
 
-  const parsed = parseManuscript(source, env.chapterLevel);
+  const parsed = parseManuscript(source, env.chapterLevel, env.cache);
   const warnings = [...parsed.warnings];
   const s = details.export;
 
@@ -80,18 +122,30 @@ export function assembleBook(
   const { manuscript, applied } = applySmartQuotes({ chapters: kept, warnings: [] }, s.smartQuotes);
   if (applied) warnings.push('Straight quotes were converted to typographic quotes.');
 
-  const chapters: BuiltChapter[] = manuscript.chapters.map((c, i) => {
-    const heading = formatChapterHeading(c.title, s.chapterHeading);
-    return { id: `chapter${i + 1}`, title: c.title, heading, blocks: c.blocks, words: c.words };
+  let nChapter = 0;
+  let nPart = 0;
+  const chapters: BuiltChapter[] = manuscript.chapters.map((c) => {
+    const part = c.kind === 'part';
+    const heading = part ? { prefix: c.title, rest: null, plain: c.title } : formatChapterHeading(c.title, s.chapterHeading, s.design.heading.prefix);
+    const built: BuiltChapter = { id: part ? `part${++nPart}` : `chapter${++nChapter}`, title: c.title, heading, blocks: c.blocks, words: c.words };
+    if (part) built.kind = 'part';
+    if (c.subtitle) built.subtitle = c.subtitle;
+    if (c.epigraph) built.epigraph = c.epigraph;
+    if (c.footnotes) built.footnotes = c.footnotes;
+    return built;
   });
+  const imageProblems = env.images?.problems ?? [];
+  for (const p of imageProblems) if (p.kind !== 'noAlt') warnings.push(p.message);
+  if (nChapter === 0) return { errors: [`There are no chapters to export (only part pages). Every chapter needs a Heading ${env.chapterLevel ?? 1}.`] };
 
-  const front = buildFrontMatter(details);
-  const back = buildBackMatter(details, warnings, env.author);
+  const front = buildFrontMatter(details, env.target);
+  const back = buildBackMatter(details, warnings, env.author, env.target?.channel);
   const now = env.now ?? new Date();
   const year = details.copyright.year.trim() || String(now.getFullYear());
 
+  const hidden = new Set(s.chapterOverrides.filter((o) => o.hideFromContents).map((o) => o.title));
   const toc: TocEntry[] = [
-    ...chapters.map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)' })),
+    ...nestLevels(chapters.filter((c) => !hidden.has(c.title)).map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)', kind: c.kind })), details.export.contentsNested),
     ...back.filter((p) => p.heading).map((p) => ({ id: `back-${p.id}`, label: p.heading! }))
   ];
 
@@ -115,7 +169,11 @@ export function assembleBook(
       chapters,
       back,
       toc,
+      images: withOrnaments(env.images?.store ?? new Map(), s.design.heading.ornament, s.design.sceneOrnament),
+      imageProblems,
       settings: s,
+      ...(env.edition !== undefined ? { edition: env.edition } : {}),
+      ...(env.target ? { target: env.target } : {}),
       totalWords: chapters.reduce((n, c) => n + c.words, 0) + countWords(front.map((p) => p.blocks.map((b) => ('text' in b ? b.text : '')).join(' ')).join(' ')),
       warnings
     }

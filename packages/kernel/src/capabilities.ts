@@ -34,6 +34,7 @@ export const AREAS: AreaDef[] = [
   { id: 'sales', label: 'Sales (aggregates)', caps: { R: ['sales.read'] } },
   { id: 'royalties', label: 'Royalties, payments, payouts', caps: { R: ['royalties.read'], M: ['royalties.manage'] } },
   { id: 'business', label: 'Contracts, credits, rights, revenue shares, costs', caps: { R: ['business.read'], M: ['business.manage'] } },
+  { id: 'format', label: 'Format: design, editions, export', caps: { W: ['format.edit', 'format.export'], M: ['design.manage'] } },
   { id: 'assistant', label: 'Assistant (MCP)', caps: { W: ['assistant.use'] } }
 ];
 
@@ -118,5 +119,8 @@ export const CAPABILITY_INFO: Record<string, string> = {
   'royalties.manage': 'Import KDP reports, set splits and record payouts',
   'business.read': 'See contracts, credits, rights, revenue shares and costs (reads are logged)',
   'business.manage': 'Manage contracts, credits, rights, revenue shares and costs',
+  'format.edit': 'Change a book’s format settings, editions, per-chapter overrides and print tweaks (never the manuscript text)',
+  'format.export': 'Make export files into a book’s Exports folder',
+  'design.manage': 'Create, edit and delete design sets and upload fonts',
   'assistant.use': 'Use the assistant, acting only with your own permissions'
 };

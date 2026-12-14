@@ -2,16 +2,29 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, t
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import type { DraftRecord, Prefs, Session, ThemeSource } from '../src/shared/api';
+import type { DraftRecord, ExportOutput, Prefs, Session, ThemeSource } from '../src/shared/api';
+import { printEditionsToPublish } from './printEditions';
 import { DraftStore } from './drafts';
 import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
-import { makeExportDeps, pdfResources, setAssetsDir } from './export/deps';
-import { omnibusBooks, planExport, planOmnibus, runExport, runOmnibus } from './export/run';
+import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
+import { FontLibrary, FontRefused, FONT_LIBRARY_DIR, type FontSyncResult, type FontVault } from './fontLibrary';
+import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
-import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar } from './export/sidecar';
+import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
+import { DesignStore } from './designSets';
+import { createBookLayers, projectDirOf } from './bookLayers';
+import { ProfileStore } from './formatProfiles';
+import { applyProfile, defaultProfileFor, firstVisit, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
+import { STARTER_DESIGNS, starterMatter } from '../src/shared/formatProfiles';
+import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
+import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
+import { sanitizeEditions } from '../src/shared/export/editions';
+import { MatterStore } from './matterSets';
+import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
+import { applyOverrides } from '../src/shared/export/layers';
 import { createFile, createFolder, renameNode } from './fsops';
-import { importDocxFiles } from './importDocx';
+import { importDocxFiles, reviewDocxFiles } from './importDocx';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
 import { appendFileSync, promises as fsp } from 'node:fs';
 import { installMenu } from './menu';
@@ -27,7 +40,7 @@ import { makeReviews } from '../src/shared/backend/reviews';
 import { makeProjects } from '../src/shared/backend/projects';
 import { mergeReviewFiles, parseReviewFile, serializeReviewFile } from '../src/shared/review/comments';
 import { nodeFs } from './nodeFs';
-import { bundledFont, previewFile } from '../src/shared/export/fonts';
+import { bundledFont, fontFiles, previewFile, setLibraryFonts } from '../src/shared/export/fonts';
 import { listInstalledFonts } from './fonts';
 import { sanitizeAppDefaults, type AppDefaults } from '../src/shared/appDefaults';
 import { defaultRootFolder, effectiveDefaults, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
@@ -98,6 +111,16 @@ export interface WriteHost {
    * When set, Write needs no first-run setup, and the folder is created if it is missing.
    */
   defaultRoot?: () => string;
+  /**
+   * When set, the host says whether the person may do something in the Studio (a capability such as `format.edit`). Write asks before changing
+   * a book's format settings, editions or design sets and before exporting. Without it (Write on its own) everything is allowed.
+   */
+  can?: (capability: string) => Promise<boolean>;
+  /**
+   * When set, the host is told after each export which print editions were made and what each laid out as (pages, trim, paper, bleed, ISBN), so it can
+   * keep them for the Cover Designer. `bookKey` is the project's folder name and the manuscript's path in it. A failure here never fails the export.
+   */
+  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
@@ -118,6 +141,8 @@ export interface WriteHost {
    * Reader: the Read tab lists those manuscripts, read-only with notes, exactly as Cadrel Reader does. Without it Write has nothing to read.
    */
   betaReading?: () => Promise<JoinedStudio[]>;
+  /** The Studio's vault as a place for fonts every member shares (Cadrel supplies it; Write on its own has none, so uploads stay on this computer). */
+  fontVault?: () => FontVault | null;
   /** The author's profile and published books, for the Book Details form (Cadrel gives them; Write on its own has neither). */
   author?: () => Promise<AuthorKit | null>;
   /** The cover and blurb of one of the author's books, for the Also By page. */
@@ -130,6 +155,12 @@ let aiRemote: AiRemote;
 let drafts: DraftStore;
 let host: WriteHost;
 let dataDir = '';
+/** The Studio's saved front and back matter sets. */
+let matterStore: MatterStore | null = null;
+/** The Studio's saved design sets. */
+let designStore: DesignStore | null = null;
+/** The Studio's saved format profiles and each Series' default. */
+let profileStore: ProfileStore | null = null;
 const pendingFiles: string[] = [];
 /** A downloaded installer to start once the app has exited (see `update:install`). */
 let installerToRun: string | null = null;
@@ -307,7 +338,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -345,12 +376,30 @@ async function createProjectFolder(name: string, templateId: string) {
   return projects.createProject(projectsRoot(), String(name), template, { app: settings.appDefaults() });
 }
 
-/** A bundled font as a data URL for the preview line (null for a font that is not bundled). */
+let fontLibrary: FontLibrary;
+let lastFontSync = 0;
+let fontSyncing: Promise<FontSyncResult | null> | null = null;
+
+/** Brings the font library level with the Studio's vault. `force` skips the half-minute rest between runs; null when there is no vault. */
+async function syncFonts(force: boolean): Promise<FontSyncResult | null> {
+  const vault = host.fontVault?.() ?? null;
+  if (!vault) return null;
+  if (!force && Date.now() - lastFontSync < 30_000) return null;
+  fontSyncing ??= fontLibrary.sync(vault).finally(() => {
+    lastFontSync = Date.now();
+    fontSyncing = null;
+  });
+  return fontSyncing;
+}
+
+/** A font as a data URL for the preview line: a shipped font, or one from the Studio font library (null for any other). */
 async function fontPreview(family: string): Promise<string | null> {
+  setLibraryFonts(await fontLibrary.families());
   const b = bundledFont(String(family));
   if (!b) return null;
-  const data = await fsp.readFile(path.join(pdfResources().fontsDir, b.slug, previewFile(b))).catch(() => null);
-  return data ? `data:font/ttf;base64,${data.toString('base64')}` : null;
+  const f = fontFiles(b)[0];
+  const data = await fsp.readFile(path.join(b.library?.dir ?? path.join(pdfResources().fontsDir, b.slug), b.library ? f.file : previewFile(b))).catch(() => null);
+  return data ? `data:font/${f.format === 'opentype' ? 'otf' : 'ttf'};base64,${data.toString('base64')}` : null;
 }
 
 async function renameProjectFolder(p: string, name: string): Promise<string> {
@@ -374,31 +423,17 @@ function projectPath(p: string): string {
   return full;
 }
 
-/** The nearest folder at or above `file` that is a project (looks up to 10 levels), or null. */
-async function projectDirOf(file: string): Promise<string | null> {
-  let dir = path.dirname(path.resolve(file));
-  for (let i = 0; i < 10; i++) {
-    if (await projects.isProject(dir)) return dir;
-    const up = path.dirname(dir);
-    if (up === dir) break;
-    dir = up;
-  }
-  return null;
-}
+const bookLayers = createBookLayers({
+  appDefaults: () => settings.appDefaults(),
+  matterSets: async () => (await matterStore?.list()) ?? [],
+  designSets: async () => (await designStore?.list()) ?? []
+});
+const { layersFor, defaultsFor } = bookLayers;
 
-/** App defaults, with the enclosing project's own settings laid over them (the cascade: app < template < project). */
-async function defaultsFor(file: string): Promise<AppDefaults> {
-  const app = settings.appDefaults();
-  const dir = await projectDirOf(file);
-  const meta = dir ? await projects.readMeta(dir) : null;
-  return effectiveDefaults(app, meta);
-}
-
-/** The book fields the enclosing project sets itself (so the book dialogs can say where each value comes from). */
-async function projectFieldsFor(file: string): Promise<string[]> {
-  const dir = await projectDirOf(file);
-  const meta = dir ? await projects.readMeta(dir) : null;
-  return meta ? Object.keys(meta.overrides.book) : [];
+/** The book fields the enclosing project and the linked matter sets supply (so the book dialogs can say where each value comes from). */
+async function projectFieldsFor(file: string): Promise<{ project: string[]; set: string[]; design: string[] }> {
+  const { project, set, design } = await layersFor(file);
+  return { project, set, design };
 }
 
 const isMarkdown = (p: string) => /\.(md|markdown)$/i.test(p);
@@ -419,6 +454,8 @@ function registerIpc(): void {
   /** `ipcMain.handle` that also nudges Google Drive sync after the handlers that change the user's files. */
   const handle = (channel: string, listener: (e: Electron.IpcMainInvokeEvent, ...args: any[]) => unknown) =>
     ipcMain.handle(channel, async (e, ...args) => {
+      const need = FORMAT_CHANNEL_CAPS[channel];
+      if (need && host.can && !(await anyCapability(need, host.can))) throw new Error(refusalFor(channel));
       const result = await listener(e, ...args);
       if (SYNC_TRIGGERS.has(channel)) touched();
       return result;
@@ -473,13 +510,39 @@ function registerIpc(): void {
   handle('fs:createFile', (_e, dir: string, name: string, content?: string) =>
     createFile(inRoot(dir, { allowRoot: true }), name, content)
   );
-  handle('fs:importDocx', async (e, dir: string) => {
-    const target = inRoot(dir, { allowRoot: true });
+  // Word files picked for an import, so Apply can only name files the person chose
+  const pickedDocx = new Set<string>();
+  const pickDocx = async (e: Electron.IpcMainInvokeEvent): Promise<string[] | null> => {
     const win = winOf(e);
     const opts = { title: 'Import Word documents', properties: ['openFile' as const, 'multiSelections' as const], filters: [{ name: 'Word documents', extensions: ['docx'] }] };
     const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || res.filePaths.length === 0) return null;
-    return importDocxFiles(target, res.filePaths);
+    return res.filePaths;
+  };
+  handle('fs:importDocx', async (e, dir: string) => {
+    const target = inRoot(dir, { allowRoot: true });
+    const files = await pickDocx(e);
+    if (!files) return null;
+    return importDocxFiles(target, files, {}, (p) => e.sender.send('import:progress', p));
+  });
+  handle('fs:importDocxReview', async (e, dir: string) => {
+    inRoot(dir, { allowRoot: true });
+    const files = await pickDocx(e);
+    if (!files) return null;
+    pickedDocx.clear();
+    for (const f of files) pickedDocx.add(f);
+    return reviewDocxFiles(files, (p) => e.sender.send('import:progress', p));
+  });
+  handle('fs:importDocxApply', async (e, dir: string, decisions: Record<string, Record<string, boolean>>) => {
+    const target = inRoot(dir, { allowRoot: true });
+    const safe: Record<string, Record<string, boolean>> = {};
+    for (const [file, d] of Object.entries(decisions && typeof decisions === 'object' ? decisions : {})) {
+      if (!pickedDocx.has(file)) continue;
+      safe[file] = Object.fromEntries(Object.entries(d ?? {}).filter(([, v]) => typeof v === 'boolean'));
+    }
+    const sources = [...pickedDocx];
+    pickedDocx.clear();
+    return importDocxFiles(target, sources, safe, (p) => e.sender.send('import:progress', p));
   });
   handle('fs:createFolder', (_e, dir: string, name: string) =>
     createFolder(inRoot(dir, { allowRoot: true }), name)
@@ -500,8 +563,21 @@ function registerIpc(): void {
   });
 
   // --- export: book details ---
+  /**
+   * A manuscript anywhere in the Root Folder, not only in the open project: Cadrel's Matter and Export pages work on every Book of a Series,
+   * whatever is open in the editor (or with nothing open).
+   */
+  const inBooks = (p: string): string => {
+    const full = path.resolve(p);
+    for (const base of [openRoot, projectsRoot()]) {
+      if (!base) continue;
+      const rel = path.relative(path.resolve(base), full);
+      if (rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)) return full;
+    }
+    throw new Error('That file is not in the Root Folder');
+  };
   const mdPath = (p: string) => {
-    const full = inRoot(p);
+    const full = inBooks(p);
     if (!isMarkdown(full)) throw new Error('Only Markdown files can be exported');
     return full;
   };
@@ -517,6 +593,7 @@ function registerIpc(): void {
   handle('export:setMarked', async (_e, p: string, marked: boolean) =>
     setMarked(mdPath(p), marked === true, await defaultsFor(mdPath(p)), await projectFieldsFor(mdPath(p)))
   );
+  handle('export:readBook', async (_e, p: string) => (await readWithStamp(mdPath(p))).text);
   handle('export:relink', async (_e, sidecar: string, md: string) => {
     const from = inRoot(sidecar);
     const target = sidecarPathFor(mdPath(md));
@@ -544,13 +621,130 @@ function registerIpc(): void {
   handle('blocks:list', () => blocks.list());
   handle('blocks:save', (_e, input: { kind?: unknown; name?: unknown; text?: unknown }) => blocks.save({ kind: input?.kind, name: input?.name, text: input?.text }));
   handle('blocks:delete', (_e, id: string) => blocks.remove(String(id)));
+  // --- saved front and back matter sets, and which ones each book uses ---
+  const matter = (matterStore = new MatterStore(path.join(dataDir, 'matter-sets.json'), undefined, async () => starterMatter((await host.author?.().catch(() => null))?.profile)));
+  handle('matter:list', () => matter.list());
+  handle('matter:save', (_e, input: { id?: unknown; kind?: unknown; name?: unknown; overrides?: unknown }) =>
+    matter.save({ id: input?.id, kind: input?.kind, name: input?.name, overrides: input?.overrides })
+  );
+  handle('matter:delete', (_e, id: string) => matter.remove(String(id)));
+  // --- saved design sets (whole-book looks), the one a book uses, and its editions ---
+  const design = (designStore = new DesignStore(path.join(dataDir, 'design-sets.json'), undefined, STARTER_DESIGNS));
+  const profiles = (profileStore = new ProfileStore(path.join(dataDir, 'format-profiles.json')));
+  const formatSources: FormatSources = { designSets: () => design.list(), matterSets: () => matter.list(), profiles: () => profiles.list(), defaultProfileFor: (p) => profiles.defaultFor(p), defaultsFor };
+  handle('design:list', () => design.list());
+  handle('design:save', (_e, input: { id?: unknown; name?: unknown; overrides?: unknown }) => design.save({ id: input?.id, name: input?.name, overrides: input?.overrides }));
+  handle('design:delete', (_e, id: string) => design.remove(String(id)));
+  /** Points a book at a design set (its own look fields are dropped so the set shows through), or off one (`copy` keeps the set's look as the book's own). */
+  handle('design:link', async (_e, p: string, id: unknown, copy?: unknown) => {
+    const file = mdPath(p);
+    const sets = await design.list();
+    const target = typeof id === 'string' ? sets.find((s) => s.id === id) : undefined;
+    if (typeof id === 'string' && !target) throw new Error('That design set no longer exists.');
+    const current = await readDesignLink(file);
+    const link = sanitizeDesignLink({ design: target?.id ?? null });
+    const was = current.design ? sets.find((s) => s.id === current.design) : undefined;
+    await writeDesignLink(file, link, await defaultsFor(file, undefined, link), { clear: DESIGN_PATHS, keep: !target && copy === true && was ? was.overrides : undefined });
+    return link;
+  });
+  handle('format:caps', async () => {
+    const can = host.can ?? (async () => true);
+    const any = (caps: readonly string[]) => anyCapability(caps, can);
+    return { edit: await any(FORMAT_CHANNEL_CAPS['export:saveDetails']), export: await any(FORMAT_CHANNEL_CAPS['export:run']), design: await any(FORMAT_CHANNEL_CAPS['design:save']) };
+  });
+  // --- format profiles: one name for a design set, matter sets and editions ---
+  handle('format:profiles', () => profiles.list());
+  handle('format:saveProfile', (_e, input: { id?: unknown; name?: unknown; design?: unknown; front?: unknown; back?: unknown; editions?: unknown }) => profiles.save(input ?? {}));
+  handle('format:deleteProfile', (_e, id: string) => profiles.remove(String(id)));
+  /** A Book with no settings yet takes its Series' default profile (zero setup). Null when it already has settings. */
+  handle('format:firstVisit', async (_e, p: string) => {
+    const r = await firstVisit(formatSources, mdPath(p));
+    return r ? { profile: r.profile.name, undo: r.undo } : null;
+  });
+  handle('format:defaultProfile', async (_e, p: string) => defaultProfileFor(formatSources, mdPath(p)));
+  /** Makes a profile the default of the Series the book is in (null clears it). */
+  handle('format:setDefault', async (_e, p: string, id: unknown) => {
+    const dir = await projectDirOf(mdPath(p));
+    if (!dir) throw new Error('This book is not in a project.');
+    if (typeof id === 'string') await findProfile(formatSources, id);
+    await profiles.setDefault(path.basename(dir), typeof id === 'string' ? id : null);
+  });
+  /** What a profile would change for this book, without changing anything. */
+  handle('format:plan', async (_e, p: string, id: string) => planFor(formatSources, mdPath(p), await findProfile(formatSources, String(id))));
+  handle('format:apply', async (_e, p: string, id: string, replaceOwn?: unknown) => {
+    try {
+      return await applyProfile(formatSources, mdPath(p), await findProfile(formatSources, String(id)), { replaceOwn: replaceOwn === true });
+    } catch (e) {
+      if (e instanceof NeedsConfirmation) throw new Error(e.message);
+      throw e;
+    }
+  });
+  handle('format:undo', async (_e, p: string, id: string) => undoFormat(mdPath(p), String(id)));
+  handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
+  /** The manuscripts of a project, each with its title and the sets it uses. */
+  handle('matter:books', async (_e, project: string) => {
+    const dir = inBooks(project);
+    const meta = await projects.readMeta(dir);
+    if (!meta) return [];
+    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink }[] = [];
+    for (const rel of meta.manuscripts) {
+      if (!rel || rel.startsWith('/') || rel.split('/').some((x) => x === '' || x === '.' || x === '..') || !isMarkdown(rel)) continue;
+      const file = path.join(dir, ...rel.split('/'));
+      if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
+      const loaded = await loadDetails(file, await defaultsFor(file));
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design });
+    }
+    return out;
+  });
+  /**
+   * Points a book's front or back matter at a saved set (its own settings for those pages are dropped, so the set shows through), or takes
+   * it off one: `copy` keeps the set's pages as the book's own, otherwise the book goes back to the project's settings.
+   */
+  handle('matter:link', async (_e, p: string, kind: unknown, id: unknown, copy?: unknown) => {
+    const file = mdPath(p);
+    if (kind !== 'front' && kind !== 'back') throw new Error('Choose front or back matter.');
+    const sets = await matter.list();
+    const target = typeof id === 'string' ? sets.find((s) => s.id === id && s.kind === kind) : undefined;
+    if (typeof id === 'string' && !target) throw new Error('That set no longer exists.');
+    const current = await readMatterLink(file);
+    const link = sanitizeLink({ ...current, [kind]: target?.id ?? null });
+    const was = current[kind] ? sets.find((s) => s.id === current[kind]) : undefined;
+    await writeMatterLink(file, link, await defaultsFor(file, link), {
+      clear: MATTER_PATHS[kind],
+      keep: !target && copy === true && was ? was.overrides : undefined
+    });
+    return link;
+  });
   handle('author:bookCard', async (_e, asin: unknown) => (host.bookCard && typeof asin === 'string' ? await host.bookCard(asin).catch(() => null) : null));
   handle('author:kit', async () => (host.author ? await host.author().catch(() => null) : null));
   let exportAbort: AbortController | null = null;
   const exportedFiles = new Set<string>(); // only files produced by an export may be revealed/opened
-  handle('export:plan', (_e, p: string, unsaved?: unknown) =>
-    planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined)
+  handle('export:plan', (_e, p: string, unsaved?: unknown, editions?: unknown) =>
+    planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined, Array.isArray(editions) ? sanitizeEditions(editions) : undefined)
   );
+  handle('export:preview', (_e, p: string, unsaved: unknown, edition?: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved), sanitizeEditions([edition])[0]));
+  handle('export:printPreview', async (e, p: string, unsaved: unknown, pages: unknown, edition: unknown, requestId: unknown, mode?: unknown) => {
+    const want = Array.isArray(pages) ? pages.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 12) : [1];
+    return printPreviewExport(
+      mdPath(p),
+      exportDeps(),
+      sanitizeBookDetails(unsaved),
+      want.length ? want : [1],
+      (page, png, blocks) => e.sender.send('export:printPreviewImage', { requestId, page, png: Buffer.from(png).toString('base64'), blocks }),
+      typeof edition === 'string' ? edition : '',
+      mode === 'draft' ? 'draft' : 'proof'
+    );
+  });
+  /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
+  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<void> => {
+    if (!host.onPrintEditions) return;
+    try {
+      const found = printEditionsToPublish(file, await projectDirOf(file), outputs, new Date().toISOString());
+      if (found) await host.onPrintEditions(found.bookKey, found.made);
+    } catch {
+      // the Studio is away or the person may not publish; the files were made all the same
+    }
+  };
   handle('export:run', async (e, p: string) => {
     const file = mdPath(p);
     if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], outputs: [] };
@@ -558,6 +752,7 @@ function registerIpc(): void {
     try {
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
+      void tellHostPrintEditions(file, result.outputs);
       return result;
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };
@@ -633,6 +828,39 @@ function registerIpc(): void {
   });
   handle('fonts:installed', () => listInstalledFonts());
   handle('fonts:preview', (_e, family: string) => fontPreview(family));
+  // --- the Studio font library: uploads are checked for their embedding licence, then shared through the Studio vault ---
+  handle('fonts:library', async () => {
+    void syncFonts(false).catch(() => undefined);
+    return fontLibrary.list();
+  });
+  handle('fonts:add', async (_e, items: { name?: unknown; bytes?: unknown }[]) => {
+    const added: { family: string; note: string; use: string }[] = [];
+    const refused: { name: string; reason: string }[] = [];
+    for (const it of Array.isArray(items) ? items.slice(0, 40) : []) {
+      const name = typeof it?.name === 'string' ? it.name.slice(0, 200) : 'font';
+      const raw = it?.bytes;
+      const bytes = raw instanceof Uint8Array ? raw : raw instanceof ArrayBuffer ? new Uint8Array(raw) : null;
+      if (!bytes) {
+        refused.push({ name, reason: 'That file could not be read.' });
+        continue;
+      }
+      if (bytes.length > 30 * 1024 * 1024) {
+        refused.push({ name, reason: 'That file is larger than 30 MB, which is too big for a font.' });
+        continue;
+      }
+      try {
+        const r = await fontLibrary.add(bytes);
+        added.push({ family: r.face.family, note: r.note, use: r.face.use });
+      } catch (e) {
+        if (e instanceof FontRefused) refused.push({ name, reason: e.message });
+        else throw e;
+      }
+    }
+    const shared = added.length > 0 ? await syncFonts(true).catch(() => null) : null;
+    return { added, refused, shared: shared ? shared.pushed.length > 0 || shared.errors.length === 0 : null, errors: shared?.errors ?? [] };
+  });
+  handle('fonts:remove', (_e, id: string) => fontLibrary.remove(String(id)));
+  handle('fonts:sync', async () => (await syncFonts(true)) ?? { pushed: [], pulled: [], refused: [], errors: [], unavailable: true });
   handle('export:pickCover', async (e) => {
     const win = winOf(e);
     const opts = { properties: ['openFile' as const], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png'] }] };
@@ -880,6 +1108,9 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
   host = h;
   dataDir = h.dataDir ?? app.getPath('userData');
   if (h.assetsDir) setAssetsDir(h.assetsDir);
+  fontLibrary = new FontLibrary(path.join(dataDir, FONT_LIBRARY_DIR));
+  setFontLibraryDir(path.join(dataDir, FONT_LIBRARY_DIR));
+  setFontLibrarySync(() => syncFonts(false));
   settings = new SettingsStore(path.join(dataDir, 'settings.json'));
   aiRemote = new AiRemote({ file: path.join(dataDir, 'ai-remote.json'), fs: nodeFs, root: () => projectsRoot(), version: app.getVersion() });
   await settings.load();

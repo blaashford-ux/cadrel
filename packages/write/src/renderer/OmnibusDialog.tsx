@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
-import { defaultOmnibusRecipe, moveItem, suggestOmnibusTitle, type OmnibusBookInfo, type OmnibusRecipe } from '../shared/export/omnibus';
+import { boxSetFix, defaultOmnibusRecipe, moveItem, suggestOmnibusTitle, type OmnibusBookInfo, type OmnibusRecipe } from '../shared/export/omnibus';
 import { formatBytes } from '../shared/export/outputs';
 import { basename, joinParts } from '../shared/paths';
 import { useEscape } from './useEscape';
@@ -82,6 +82,10 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
     ...(plan?.errors ?? []),
     ...(!recipe.outputs.epub && !recipe.outputs.pdf && !recipe.outputs.docx ? ['Choose at least one output.'] : [])
   ];
+  const fixButton = (message: string) => {
+    const fix = boxSetFix(message, projectName, authors);
+    return fix ? <> <button type="button" className="link" onClick={() => set(fix.patch)}>{fix.label}</button></> : null;
+  };
   const create = async () => {
     setError(null);
     setProgress([]);
@@ -166,12 +170,43 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
               <label className="toggle"><input type="checkbox" checked={recipe.numberBooks} onChange={(e) => set({ numberBooks: e.target.checked })} /><span>Number the books on their title pages (“Book One: …”)</span></label>
               <label className="toggle"><input type="checkbox" checked={recipe.bookFront} onChange={(e) => set({ bookFront: e.target.checked })} /><span>Put each book’s own dedication and epigraph on its title page</span></label>
               <label className="toggle"><input type="checkbox" checked={recipe.allBackMatter} onChange={(e) => set({ allBackMatter: e.target.checked })} /><span>Keep every book’s own back matter (About the Author, Acknowledgements…), not only the last book’s</span></label>
+              <div className="omni-grid">
+                <label>Contents page
+                  <select aria-label="Box set contents" value={recipe.contents} onChange={(e) => set({ contents: e.target.value as OmnibusRecipe['contents'] })}>
+                    <option value="flat">One list: each book’s title page, then its chapters</option>
+                    <option value="nested">Each book with its chapters nested under it</option>
+                    <option value="books">One line per book</option>
+                  </select>
+                </label>
+                <label>Chapter numbers
+                  <select aria-label="Box set numbering" value={recipe.numbering} onChange={(e) => set({ numbering: e.target.value as OmnibusRecipe['numbering'] })}>
+                    <option value="restart">Restart in each book</option>
+                    <option value="runOn">Run on through the books</option>
+                  </select>
+                </label>
+                <label>Front and back matter, layout and copyright page from
+                  <select aria-label="Box set matter from" value={recipe.matterFrom} onChange={(e) => set({ matterFrom: e.target.value })}>
+                    <option value="">The last book</option>
+                    {recipe.files.map((f) => <option key={f} value={f}>{info.get(f)?.title ?? basename(f)}</option>)}
+                  </select>
+                </label>
+              </div>
+              {recipe.files.length > 0 && (
+                <details>
+                  <summary>A picture above each book’s title page (optional)</summary>
+                  {recipe.files.map((f) => (
+                    <label key={f}>{info.get(f)?.title ?? basename(f)}{' '}
+                      <input aria-label={`Heading image for ${info.get(f)?.title ?? basename(f)}`} value={recipe.bookImages[f] ?? ''} placeholder="art:… (from Art)" onChange={(e) => set({ bookImages: { ...recipe.bookImages, [f]: e.target.value } })} />
+                    </label>
+                  ))}
+                </details>
+              )}
               <div className="inline" role="group" aria-label="Outputs">
                 {(['epub', 'pdf', 'docx'] as const).map((k) => (
                   <label key={k} className="toggle"><input type="checkbox" checked={recipe.outputs[k]} onChange={(e) => set({ outputs: { ...recipe.outputs, [k]: e.target.checked } })} /><span>{OUTPUT_LABEL[k]}</span></label>
                 ))}
               </div>
-              <p className="muted small">The layout, fonts and trim size are the first book’s Book Details settings; the front and back matter pages are the last book’s.</p>
+              <p className="muted small">The layout, fonts and trim size are the first book’s Book Details settings; the front and back matter pages, and the copyright page, come from the book chosen above. Because the books are read each time, a change to any book reaches the box set the next time you create it.</p>
             </section>
 
             {plan && plan.outputs.length > 0 && (
@@ -182,8 +217,8 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
                 </ul>
               </section>
             )}
-            {problems.length > 0 && <ul className="problems" role="alert">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-            {plan && plan.warnings.length > 0 && <ul className="muted small" aria-label="Notes">{plan.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+            {problems.length > 0 && <ul className="problems" role="alert">{problems.map((p) => <li key={p}>{p}{fixButton(p)}</li>)}</ul>}
+            {plan && plan.warnings.length > 0 && <ul className="muted small" aria-label="Notes">{plan.warnings.map((w) => <li key={w}>{w}{fixButton(w)}</li>)}</ul>}
             {dirtyChosen.length > 0 && <div className="banner warn">{dirtyChosen.map(basename).join(', ')} {dirtyChosen.length === 1 ? 'has' : 'have'} unsaved edits. They are saved first, because the omnibus uses the saved files.</div>}
             {error && <div className="banner error">{error}</div>}
           </div>

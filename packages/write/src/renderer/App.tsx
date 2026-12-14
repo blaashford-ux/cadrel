@@ -1,3 +1,5 @@
+import { INSERTABLE } from './fencePlugin';
+import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten';
 import { upgradeAnchor } from '../shared/review/anchorV2';
@@ -19,6 +21,7 @@ import { ProjectsHome } from './ProjectsHome';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProgressDialog } from './ProgressDialog';
+import { ImportBusy, ImportReviewDialog } from './ImportReviewDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { ReferenceWindow } from './ReferenceWindow';
 import { WelcomeDialog } from './WelcomeDialog';
@@ -35,6 +38,7 @@ import { chapterKeys, type MarkdownDoc } from '../shared/chapters';
 import { locateRow } from '../shared/rows';
 import { docRows } from './rowEnv';
 import type { SceneNav } from './sceneNav';
+import { takeWriteRequest } from './writeRequest';
 import { SourceEditor } from './SourceEditor';
 import { StatusBar } from './StatusBar';
 import { MobileBar } from './MobileBar';
@@ -61,6 +65,9 @@ import { useRewriteScroll } from './useRewriteScroll';
 import { Tree } from './Tree';
 import { buildRows, chapterKey, chapterLabel, fileNodes, keepFiles, rowsFiles, type Row } from './treeRows';
 import { OmnibusDialog } from './OmnibusDialog';
+import { MatterPage } from './BookPages';
+import { FormatPage } from './FormatPage';
+import type { WriteMode } from '../shared/api';
 import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
@@ -509,11 +516,45 @@ export function App() {
   }, [ws]);
   const atHome = started && !s.root;
   // Cadrel's Read tab: this window shows a Beta Reader's side (what was shared with them) instead of the author's projects.
-  const [readMode, setReadMode] = useState(false);
+  // Cadrel's Matter and Export pages: shown over the editor (which stays as it is underneath, open tabs and all).
+  const [mode, setMode] = useState<WriteMode>('write');
+  const readMode = mode === 'read';
+  // "Edit in Write" from a Format preview: open the chapter and show the block it named
+  const sRef = useRef(s);
+  sRef.current = s;
+  useEffect(() => {
+    if (mode !== 'write') return;
+    const r = takeWriteRequest();
+    if (!r) return;
+    void (async () => {
+      const wait = async <T,>(get: () => T | undefined | null, tries = 40): Promise<T | null> => {
+        for (let i = 0; i < tries; i++) {
+          const v = get();
+          if (v) return v;
+          await new Promise((res) => setTimeout(res, 50));
+        }
+        return null;
+      };
+      await ws.openChapter(r.file, 0);
+      const doc = await wait(() => sRef.current.docs.get(r.file));
+      if (!doc) return;
+      const plain = (t: string) => t.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      let at = doc.chapters.findIndex((c) => !c.isPreamble && plain(c.title) === plain(r.chapterTitle));
+      if (at < 0) at = Math.min(doc.chapters.length - 1, r.chapterIndex + (doc.chapters[0]?.isPreamble ? 1 : 0));
+      if (ws.tabForFile(r.file)?.chapter !== at) await ws.openChapter(r.file, at);
+      const tab = await wait(() => (ws.tabForFile(r.file)?.chapter === at ? ws.tabForFile(r.file) : null));
+      if (!tab) return;
+      const quote = r.quote.slice(0, 40);
+      if (!quote) return;
+      const nav = await wait(() => navs.current.get(tab.id)?.find);
+      nav?.search({ query: quote, caseSensitive: true, wholeWord: false, regex: false }, 'first');
+      setTimeout(() => navs.current.get(tab.id)?.find.clear(), 2500);
+    })();
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const w = window.cadrelWrite;
-    void w.getMode?.().then((m) => setReadMode(m === 'read'), () => undefined);
-    return w.onMode?.((m) => setReadMode(m === 'read'));
+    void w.getMode?.().then(setMode, () => undefined);
+    return w.onMode?.(setMode);
   }, []);
   // The Projects home keeps itself fresh: loaded when shown, and again when the window regains focus.
   useEffect(() => {
@@ -701,10 +742,14 @@ export function App() {
     }
     return ws.setMarked(file, true);
   };
+  // Inside Cadrel the Format page is where a Book is exported and its title page and matter are set, so these lead there instead of
+  // opening Write's own dialogs (which a standalone Write keeps).
   const exportFileNow = async (file: string) => {
+    if (window.cadrelWrite.goToFormat) return window.cadrelWrite.goToFormat();
     if (await withExportSettings(file)) setExportFile(file);
   };
   const editBookDetails = async (file: string) => {
+    if (window.cadrelWrite.goToFormat) return window.cadrelWrite.goToFormat();
     if (await withExportSettings(file)) setBookFile(file);
   };
 
@@ -1477,6 +1522,24 @@ export function App() {
                         ))}
                       </span>
                     )}
+                    {!paneLocked && !zone && tab.mode === 'visual' && caps.windowChrome && navs.current.get(tab.id)?.format && (
+                      <select
+                        aria-label="Insert a book element"
+                        title="Insert a stat sheet, message, letter, verse, picture, part page, page break…"
+                        value=""
+                        onChange={(e) => {
+                          const name = e.target.value as ElementName;
+                          if (name) navs.current.get(tab.id)?.format?.insertElement(name);
+                        }}
+                      >
+                        <option value="">Insert…</option>
+                        {INSERTABLE.map((el) => (
+                          <option key={el.name} value={el.name} title={el.hint}>
+                            {el.label}
+                          </option>
+                        ))}
+                      </select>
+                    )}
                     {rwLink && !noEdit && !zone && (
                       <button
                         aria-label="Rewrite mode"
@@ -1700,6 +1763,17 @@ export function App() {
         onClose={() => (setShowJoin(false), setInviteLink(''))}
       />
     )}
+    {s.importing?.stage === 'busy' && <ImportBusy verb={s.importing.verb} progress={s.importing.progress} />}
+    {s.importing?.stage === 'review' && (
+      <ImportReviewDialog
+        review={s.importing.review}
+        onCancel={() => ws.cancelImport()}
+        onApply={(d) => {
+          const dir = (s.importing as { dir: string }).dir;
+          void ws.applyImport(dir, d);
+        }}
+      />
+    )}
     {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
     {showSync && syncStatus && (caps.studio ? <StudioDialog status={syncStatus} onClose={() => setShowSync(false)} /> : <SyncDialog status={syncStatus} onClose={() => setShowSync(false)} />)}
     {showSettings && <SettingsDialog
@@ -1775,6 +1849,23 @@ export function App() {
       />
     )}
     {prompt && !s.root && <PromptDialog spec={prompt} onClose={() => setPrompt(null)} />}
+    {(mode === 'matter' || mode === 'format') && (
+      <div className="book-pages">
+        {mode === 'matter' ? (
+          <MatterPage scope={wscope} />
+        ) : (
+          <FormatPage
+            scope={wscope}
+            chapterLevel={s.chapterLevel}
+            dirtyFiles={dirtyFiles}
+            saveFile={async (f) => {
+              const t = ws.tabForFile(f);
+              return t ? ws.save(t.id) : true;
+            }}
+          />
+        )}
+      </div>
+    )}
     </div>
   );
 }

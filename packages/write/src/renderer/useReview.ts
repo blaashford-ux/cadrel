@@ -276,7 +276,8 @@ export function useReview(
     async accept(id) {
       const item = items.find((i) => i.id === id);
       if (!item || item.kind !== 'suggestion' || item.replacement === undefined) return 'That is not a suggestion.';
-      if (!review?.replace(id, item.replacement)) return 'The text has changed since this was suggested, so it can’t be applied here.';
+      const done = item.fence ? review?.replaceWithFence(id, item.fence.name, item.fence.arg ?? '', item.replacement) : review?.replace(id, item.replacement);
+      if (!done) return 'The text has changed since this was suggested, so it can’t be applied here.';
       await edit(id, (i) => touch(i, { status: 'accepted' }));
       return null;
     },

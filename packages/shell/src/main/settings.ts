@@ -33,6 +33,33 @@ export interface ShellSettings {
   themeCustom?: ThemeCustom;
   /** The Project and Book this Studio was last showing (a request: it is checked against the Studio's projects every time it is used). */
   scope?: { project: string | null; book: string | null; showClosed?: boolean };
+  /** The assistant on this computer (docs/OVERHAUL-PLAN.md step 6). The API key is kept in the operating system's store, not here. */
+  assistant?: AssistantSettings;
+}
+
+export interface AssistantSettings {
+  /** Run a job here on its own when no other runner picked it up in time. */
+  autoRun?: boolean;
+  /** Minutes a ready job may wait for a runner before it counts as not picked up. */
+  unclaimedMinutes?: number;
+  /** A model for the built-in runner; absent, the Agent SDK's default. */
+  model?: string;
+  /** Put a weekly digest in the Inbox (on by default). */
+  digest?: boolean;
+  /** When the last weekly digest was made. */
+  lastDigest?: string;
+}
+
+export function sanitizeAssistant(raw: unknown): AssistantSettings | undefined {
+  const a = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
+  if (!a) return undefined;
+  const out: AssistantSettings = {};
+  if (a.autoRun === true) out.autoRun = true;
+  if (finite(a.unclaimedMinutes) && a.unclaimedMinutes >= 0 && a.unclaimedMinutes <= 1440) out.unclaimedMinutes = Math.round(a.unclaimedMinutes);
+  if (typeof a.model === 'string' && /^[A-Za-z0-9._:@/-]{1,100}$/.test(a.model.trim())) out.model = a.model.trim();
+  if (a.digest === false) out.digest = false;
+  if (typeof a.lastDigest === 'string' && !Number.isNaN(Date.parse(a.lastDigest))) out.lastDigest = a.lastDigest;
+  return out;
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -54,6 +81,8 @@ export function sanitizeSettings(raw: unknown): ShellSettings {
     const id = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 80 ? v : null);
     out.scope = { project: id(sc.project), book: id(sc.book), ...(sc.showClosed === true ? { showClosed: true } : {}) };
   }
+  const assistant = sanitizeAssistant(r.assistant);
+  if (assistant) out.assistant = assistant;
   const custom = sanitizeThemeCustom(r.themeCustom);
   if (custom) out.themeCustom = custom;
   const w = r.window as Record<string, unknown> | undefined;

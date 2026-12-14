@@ -56,3 +56,17 @@ describe('default roles', () => {
     for (const c of ['catalogue.read', 'people.read', 'sales.read', 'royalties.read']) expect(g).not.toContain(c);
   });
 });
+
+describe('the Formatter role (docs/FORMAT-PLAN.md, F1)', () => {
+  const caps = (k: (typeof ROLE_KEYS)[number]) => new Set(defaultRole(k).capabilities);
+  it('formats and exports a book but cannot change its text, and cannot manage design sets', () => {
+    const f = caps('formatter');
+    for (const c of ['format.edit', 'format.export', 'manuscript.read', 'asset.read', 'catalogue.read']) expect(f.has(c), c).toBe(true);
+    for (const c of ['manuscript.write', 'manuscript.manage', 'design.manage', 'assistant.use', 'royalties.read']) expect(f.has(c), c).toBe(false);
+  });
+  it('gives Owner and Admin all three format capabilities, Editor the two for a book, and Author none', () => {
+    for (const k of ['owner', 'admin'] as const) for (const c of ['format.edit', 'format.export', 'design.manage']) expect(caps(k).has(c), `${k} ${c}`).toBe(true);
+    expect(caps('editor').has('format.edit') && caps('editor').has('format.export') && !caps('editor').has('design.manage')).toBe(true);
+    expect(['format.edit', 'format.export', 'design.manage'].some((c) => caps('author').has(c))).toBe(false);
+  });
+});

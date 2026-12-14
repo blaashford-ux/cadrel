@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { ExportPlan, ExportProgress, ExportResult, ExportValidation } from '../shared/api';
+import { epubcheckLine, validationMessage } from '../shared/export/validation';
 import { splitChapters } from '../shared/chapters';
 import { formatBytes } from '../shared/export/outputs';
 import { basename } from '../shared/paths';
@@ -47,11 +48,11 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   useEffect(() => {
     let live = true;
     setConfirmed(false);
-    window.cadrelWrite
-      .readFile(file)
-      .then((f) => {
+    const api = window.cadrelWrite;
+    (api.readBookText ? api.readBookText(file) : api.readFile(file).then((f) => f.text))
+      .then((text) => {
         if (!live) return;
-        setChapters(splitChapters(f.text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
+        setChapters(splitChapters(text, chapterLevel).chapters.filter((c) => !c.isPreamble).map((c) => ({ title: c.title, words: countWords(c.raw) })));
       })
       .catch((e) => live && setError(String(e)));
     return () => {
@@ -265,56 +266,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
 
         {phase === 'done' && result && (
           <div className="dialog-body" aria-live="polite">
-            <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
-              {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
-            </div>
-            {result.outputs.length > 0 && (
-              <ul className="results">
-                {result.outputs.map((o) => (
-                  <li key={o.kind}>
-                    <div>
-                      <strong>{basename(o.path)}</strong>
-                      <span className="muted small">
-                        {' '}
-                        · {formatBytes(o.bytes)}
-                        {o.pages ? ` · ${o.pages} pages · ${o.gutter} in inside margin` : ''}
-                      </span>
-                      <div className="muted small path">{o.path}</div>
-                      {o.warnings.map((w) => (
-                        <div key={w} className="warn-text small">
-                          ⚠ {w}
-                        </div>
-                      ))}
-                    </div>
-                    <div className="inline">
-                      <button type="button" onClick={() => void window.cadrelWrite.openOutput(o.path)}>
-                        Open
-                      </button>
-                      <button type="button" onClick={() => window.cadrelWrite.revealOutput(o.path)}>
-                        Show in folder
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {result.errors.length > 0 && (
-              <div className="banner error" role="alert">
-                {result.errors.map((m) => (
-                  <div key={m}>{m}</div>
-                ))}
-              </div>
-            )}
-            {result.warnings.length > 0 && (
-              <>
-                <h5>Notes about your manuscript</h5>
-                <ul className="notes">
-                  {result.warnings.map((w) => (
-                    <li key={w}>{w}</li>
-                  ))}
-                </ul>
-              </>
-            )}
+            <ExportOutcome result={result} />
             <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer / KDP’s uploader to confirm KDP is happy.</p>
           </div>
         )}
@@ -362,5 +314,99 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
         </div>
       </div>
     </div>
+  );
+}
+
+/** What the validators found in one file: EPUBCheck (or that it did not run), the rule pack's age, and each problem with its fix. */
+export function ValidationBlock({ v, fixes }: { v: ExportValidation; fixes?: (message: string) => React.ReactNode }) {
+  const line = epubcheckLine(v);
+  const shown = v.problems.filter((p) => !(p.source === 'epubcheck' && p.grade === 'suggestion'));
+  const failed = v.epubcheck.status === 'not run';
+  const errors = v.problems.some((p) => p.grade === 'error');
+  return (
+    <div className="validation" role="group" aria-label="Checks">
+      {line && (
+        <div className={`small ${failed || errors ? 'warn-text' : 'muted'}`} data-check="epubcheck">
+          {failed || errors ? '⚠ ' : '✓ '}
+          {line} {failed && fixes?.(line)}
+        </div>
+      )}
+      {v.pack && !v.pack.verified && (
+        <div className="muted small" data-check="pack">
+          {v.pack.title}’s limits have not been read from the store’s own pages, so its findings are shown as warnings.
+        </div>
+      )}
+      {shown.map((p, i) => {
+        const m = validationMessage(p);
+        return (
+          <div key={`${p.ruleId}-${i}`} className={p.grade === 'error' ? 'bad small' : 'warn-text small'} data-check={p.source}>
+            {p.grade === 'error' ? '✗' : '⚠'} {m} {fixes?.(m)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** What an export made: each file with Open and Show in folder, then its problems and notes. */
+export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?: (message: string) => React.ReactNode }) {
+  return (
+    <>
+            <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
+              {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
+            </div>
+            {result.outputs.length > 0 && (
+              <ul className="results">
+                {result.outputs.map((o) => (
+                  <li key={o.kind}>
+                    <div>
+                      <strong>{basename(o.path)}</strong>
+                      <span className="muted small">
+                        {' '}
+                        · {formatBytes(o.bytes)}
+                        {o.pages ? ` · ${o.pages} pages · ${o.gutter} in inside margin` : ''}
+                      </span>
+                      <div className="muted small path">{o.path}</div>
+                      {o.warnings.map((w) => (
+                        <div key={w} className="warn-text small">
+                          ⚠ {w} {fixes?.(w)}
+                        </div>
+                      ))}
+                      {o.validation && <ValidationBlock v={o.validation} fixes={fixes} />}
+                    </div>
+                    <div className="inline">
+                      <button type="button" onClick={() => void window.cadrelWrite.openOutput(o.path)}>
+                        Open
+                      </button>
+                      <button type="button" onClick={() => window.cadrelWrite.revealOutput(o.path)}>
+                        Show in folder
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {result.errors.length > 0 && (
+              <div className="banner error" role="alert">
+                {result.errors.map((m) => (
+                  <div key={m}>
+                    {m} {fixes?.(m)}
+                  </div>
+                ))}
+              </div>
+            )}
+            {result.warnings.length > 0 && (
+              <>
+                <h5>Notes about your manuscript</h5>
+                <ul className="notes">
+                  {result.warnings.map((w) => (
+                    <li key={w}>
+                      {w} {fixes?.(w)}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+    </>
   );
 }

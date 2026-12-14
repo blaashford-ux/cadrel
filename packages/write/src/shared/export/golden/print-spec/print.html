@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<title>The Spec Fixture</title>
+<style>
+
+@page { size: 5.5in 8.5in; }
+@page :right { margin: 0.75in 0.5in 0.75in 0.625in; @bottom-right { content: counter(page); text-align: right; vertical-align: middle; font-size: 9pt; } }
+@page :left { margin: 0.75in 0.625in 0.75in 0.5in; @bottom-left { content: counter(page); text-align: left; vertical-align: middle; font-size: 9pt; } }
+@page front { @bottom-left { content: none; } @bottom-right { content: none; } @top-center { content: none; } }
+@page part { @bottom-left { content: none; } @bottom-right { content: none; } @top-center { content: none; } }
+@page bleed { margin: 0; @bottom-left { content: none; } @bottom-right { content: none; } @top-center { content: none; } }
+@page :blank { @bottom-left { content: none; } @bottom-right { content: none; } @top-center { content: none; } }
+@page { @footnote { float: bottom; margin: 0.4em 0 0; padding-top: 0.3em; border-top: 0.5pt solid #000; font-size: 0.8em; } }
+
+html { font-family: "EB Garamond", Garamond, serif; font-size: 11pt; }
+body { margin: 0; font-family: "EB Garamond", Garamond, serif; font-size: 11pt; line-height: 1.25; color: #000; hyphens: manual; -webkit-hyphens: manual; }
+p { word-spacing: -0.03em; text-align: justify; orphans: 2; widows: 2; }
+p.tw-tighten { letter-spacing: -0.012em; word-spacing: -0.06em; }
+p.tw-loosen { letter-spacing: 0.012em; word-spacing: 0.06em; }
+p.tw-keepNext { break-after: avoid; }
+p.tw-breakBefore { break-before: page; }
+p.tw-extraLine { line-height: 1.17; }
+section.nodrop p.opener::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; font-weight: inherit; }
+sup.fnc { font-size: 0.7em; line-height: 0; }
+.endnotes { margin-top: 2em; font-size: 0.9em; }
+.endnotes ol { padding-left: 1.6em; margin: 0; }
+.endnotes li { margin: 0 0 0.4em; text-align: left; }
+p { margin: 0; text-indent: 0.25in; }
+p.first { text-indent: 0; }
+.al-left { text-align: left; } .al-center { text-align: center; } .al-right { text-align: right; } .al-justify { text-align: justify; }
+p.al-center, p.al-right { text-indent: 0; }
+em { font-style: italic; } strong { font-weight: 700; }
+blockquote { margin: 1em 1.5em; }
+pre { white-space: pre-wrap; font-size: 0.9em; }
+h2.sub, h3.sub, h4.sub, h5.sub, h6.sub { font-family: "EB Garamond", Garamond, serif; text-align: center; margin: 1.5em 0 1em; font-weight: 700; break-after: avoid; }
+
+section.front { page: front; }
+section.titlepage { break-before: page; text-align: center; padding-top: 28%; }
+section.copyright { break-before: page; }
+section.centered-page { break-before: right; padding-top: 22%; }
+section.toc { break-before: right; }
+section.body { break-before: right; }
+section.backpage { break-before: right; }
+
+p.booktitle { text-align: center; font-family: "EB Garamond", Garamond, serif; font-size: 2.4em; font-weight: 700; margin: 0 0 0.4em; text-indent: 0; line-height: 1.1; }
+p.booksubtitle { text-align: center; font-style: italic; font-size: 1.3em; margin: 0 0 2em; text-indent: 0; }
+p.bookauthor { text-align: center; font-weight: 700; font-size: 1.3em; margin: 2em 0 0; text-indent: 0; }
+.copyright p { text-align: left; text-indent: 0; }
+.copyright p.crline { margin: 0 0 0.6em; }
+.copyright p.crpara { margin: 0 0 0.9em; font-size: 0.9em; }
+p.center { text-align: center; } p.right { text-align: right; }
+p.linkline { text-align: left; text-indent: 0; margin: 0 0 0.6em; overflow-wrap: anywhere; }
+/* Back matter: always a blank line between paragraphs, lines and links, whatever the body paragraph style */
+.backpage p { text-align: left; text-indent: 0; margin: 0 0 1.25em; }
+.backpage p.linkline, .backpage p.crline { margin: 0 0 1.25em; }
+/* Also By: title, cover, clickable address, blurb */
+/* every book after the first starts a new page (the first stays under the page heading) */
+.backpage h2.bookhead ~ h2.bookhead { break-before: page; }
+.backpage h2.bookhead { font-family: "EB Garamond", Garamond, serif; font-size: 1.2em; font-weight: 700; text-align: center; margin: 1.6em 0 0.6em; break-after: avoid; }
+.backpage p.bookcover { text-align: center; margin: 0 0 0.6em; break-after: avoid; }
+.backpage p.bookcover img { max-height: 2.6in; max-width: 60%; width: auto; height: auto; box-shadow: none; }
+.backpage p.weburl { text-align: center; font-size: 0.85em; margin: 0 0 0.8em; overflow-wrap: anywhere; break-after: avoid; }
+.backpage p.weburl a { color: inherit; text-decoration: underline; }
+p.scenebreak { text-align: center; margin: 1.2em 0; text-indent: 0; break-after: avoid; }
+
+
+/* Book elements */
+section.body { counter-reset: footnote; }
+section.part-page { page: part; break-before: right; text-align: center; padding-top: 30%; }
+h1.part { font-size: 2em; letter-spacing: 0.05em; margin: 0 0 0.6em; }
+p.chsub { text-align: center; font-style: italic; margin: -1.4em 0 2em; text-indent: 0; }
+blockquote.epigraph { margin: 0 2em 2em; font-style: italic; text-align: center; }
+blockquote.epigraph p { text-indent: 0; text-align: center; }
+blockquote.epigraph p.by { font-style: normal; text-align: right; margin-top: 0.4em; }
+p.noindent { text-indent: 0; }
+div.pagebreak { break-after: page; height: 0; }
+div.space { height: 1.5em; }
+div.space.s2 { height: 3em; }
+div.space.s3 { height: 4.5em; }
+div.space.s4 { height: 6em; }
+div.space.s5 { height: 7.5em; }
+div.space.s6 { height: 9em; }
+div.space.s7 { height: 10.5em; }
+div.space.s8 { height: 12em; }
+div.space.s9 { height: 13.5em; }
+div.space.s10 { height: 15em; }
+div.space.s11 { height: 16.5em; }
+div.space.s12 { height: 18em; }
+table.stats { border: 1.5pt solid #000; border-collapse: collapse; margin: 1.2em auto; min-width: 60%; break-inside: avoid; }
+table.stats caption { font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; border: 1.5pt solid #000; border-bottom: 0; background: #e6e6e6; caption-side: top; }
+table.stats th { text-align: left; font-weight: 700; padding: 0.12em 0.8em 0.12em 0.6em; }
+table.stats td { text-align: right; padding: 0.12em 0.6em 0.12em 0.8em; }
+table.stats td.plain { text-align: center; font-style: italic; }
+table.stats tbody + tbody { border-top: 0.75pt solid #000; }
+/* a sheet too tall for one page runs over onto the next (there is no "continued" mark: Paged.js does not repeat the title row) */
+table.stats th.stats-title { text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; background: #e6e6e6; border-bottom: 1.5pt solid #000; }
+aside.box { border: 1pt solid #000; margin: 1.2em 1.2em; padding: 0.5em 0.9em; font-family: "Courier New", monospace; break-inside: avoid; }
+aside.box.notice { border: 3pt double #000; }
+aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: "Courier New", monospace; font-size: 0.92em; }
+div.texts { margin: 1em 0.3em; }
+div.texts p.msg { text-indent: 0; text-align: left; margin: 0.25em 0; padding: 0.35em 0.7em; border-radius: 0.9em; max-width: 78%; font-family: Helvetica, Arial, sans-serif; font-size: 0.9em; break-inside: avoid; }
+div.texts p.msg.left { background: #e6e6e6; margin-right: auto; }
+div.texts p.msg.right { background: #c4c4c4; margin-left: auto; }
+div.texts span.who { font-weight: 700; display: block; font-size: 0.8em; }
+div.letter { margin: 1.2em 1.5em; padding: 0.4em 1em; border-left: 2pt solid #777; font-style: italic; }
+div.letter.hand { font-family: "Segoe Script", "Brush Script MT", cursive; border: 0.75pt dashed #777; font-style: normal; }
+div.letter p { text-indent: 0; text-align: left; margin: 0 0 0.7em; }
+div.verse { margin: 1.2em 1.5em; }
+div.verse div.stanza { margin: 0 0 1em; break-inside: avoid; }
+div.verse p.vl { text-indent: -2em; padding-left: 2em; margin: 0; text-align: left; }
+div.verse p.vl.i1 { padding-left: 3.5em; }
+div.verse p.vl.i2 { padding-left: 5em; }
+div.verse p.vl.i3 { padding-left: 6.5em; }
+div.verse p.vl.i4 { padding-left: 8em; }
+div.verse p.vl.i5 { padding-left: 9.5em; }
+div.verse p.vl.i6 { padding-left: 11em; }
+div.verse.al-center p.vl, div.letter.al-center p { text-align: center; text-indent: 0; padding-left: 0; }
+div.verse.al-right p.vl, div.letter.al-right p { text-align: right; text-indent: 0; padding-left: 0; }
+figure.img { margin: 1.2em 0; text-align: center; break-inside: avoid; }
+figure.img img { max-width: 100%; max-height: 6.7in; height: auto; }
+figure.img-small img { max-width: 40%; }
+figure.img-chapter-head { margin: 0 0 1em; }
+figure.img-chapter-head img { max-height: 2.2in; }
+figure.img-full-page { break-before: page; break-after: page; margin: 0; }
+figure.img-full-page img { height: 6.7in; width: 100%; object-fit: contain; }
+figure.img-full-bleed { page: bleed; break-before: page; break-after: page; margin: 0; }
+figure.img-full-bleed img { width: 5.5in; height: 8.5in; max-width: none; max-height: none; object-fit: cover; display: block; }
+figure.img figcaption { font-size: 0.85em; font-style: italic; margin-top: 0.4em; }
+span.fn { float: footnote; footnote-display: block; text-indent: 0; text-align: left; }
+::footnote-call { content: counter(footnote-call, decimal); font-size: 0.7em; vertical-align: super; line-height: 0; }
+::footnote-marker { content: counter(footnote-marker, decimal) ". "; font-size: 0.8em; }
+
+h1.chapter { font-size: 1.6em; text-align: center;   }
+p.opener { text-indent: 0; }
+h1.chapter + p.first, p.opener.first { text-indent: 0; }
+table.stats { border: 1.5pt solid #000; }
+table.stats caption, table.stats th.stats-title { background: #e8e8e8; color: #111; }
+aside.box.system { border: 1pt solid #000; background: #f0f0f0; color: #111; }
+aside.box.notice { border: 4pt double #000; background: #e0e0e0; color: #111; }
+div.texts p.msg.left { background: #e6e6e6; color: #111; }
+div.texts p.msg.right { background: #c4c4c4; color: #111; }
+div.verse p.vl.i1 { padding-left: 3.50em; }
+div.verse p.vl.i2 { padding-left: 5.00em; }
+div.verse p.vl.i3 { padding-left: 6.50em; }
+div.verse p.vl.i4 { padding-left: 8.00em; }
+div.verse p.vl.i5 { padding-left: 9.50em; }
+div.verse p.vl.i6 { padding-left: 11.00em; }
+h1 { font-family: "EB Garamond", Garamond, serif; text-align: center; font-weight: 700; }
+h1.chapter { font-size: 1.6em; margin: 0 0 2em; padding-top: 1.25in; break-after: avoid; }
+h1.matter { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; break-after: avoid; }
+h1.toc-title { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; }
+
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc li { margin: 0 0 0.6em; }
+.toc li.toc-sub { margin-left: 1.5em; margin-bottom: 0.4em; }
+.toc a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
+.toc .toc-title { flex: none; max-width: 80%; }
+.toc .toc-dots { flex: 1; overflow: hidden; margin: 0 0.4em; white-space: nowrap; }
+.toc .toc-dots::after { content: '. . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .'; }
+.toc .toc-num { flex: none; min-width: 2em; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+
+/* Page numbers are labelled after layout (they count from the first chapter); show those. */
+.pagedjs_margin-bottom-left .pagedjs_margin-content::after,
+.pagedjs_margin-bottom-right .pagedjs_margin-content::after { content: attr(data-pn) !important; }
+.pagedjs_margin-top-center .pagedjs_margin-content::after { content: attr(data-rh) !important; }
+
+</style>
+
+<script>
+window.__cadrelWritePostLayout = function (firstBodyId, config) {
+  var area = document.querySelector('.pagedjs_pages');
+  var pages = Array.prototype.slice.call(area.querySelectorAll('.pagedjs_page'));
+  var first = area.querySelector('#' + firstBodyId);
+  var startIdx = first ? pages.indexOf(first.closest('.pagedjs_page')) : -1;
+  var labels = pages.map(function (pg, i) { return startIdx >= 0 && i >= startIdx ? String(i - startIdx + 1) : ''; });
+  var shown = labels.slice();
+  // a part page is counted but carries no number
+  pages.forEach(function (pg, i) { if (pg.querySelector('.part-page')) shown[i] = ''; });
+  pages.forEach(function (pg, i) {
+    pg.querySelectorAll('.pagedjs_margin-bottom-left .pagedjs_margin-content, .pagedjs_margin-bottom-right .pagedjs_margin-content')
+      .forEach(function (el) { el.setAttribute('data-pn', shown[i]); });
+  });
+  area.querySelectorAll('a[data-toc-target]').forEach(function (a) {
+    var target = area.querySelector('#' + a.getAttribute('data-toc-target'));
+    var pg = target && target.closest('.pagedjs_page');
+    var idx = pg ? pages.indexOf(pg) : -1;
+    var num = a.querySelector('.toc-num');
+    if (num) num.textContent = idx >= 0 ? labels[idx] : '';
+  });
+  var openerIdx = {};
+  ((config && config.openers) || []).forEach(function (id) {
+    var el = area.querySelector('#' + id);
+    var pg = el && el.closest('.pagedjs_page');
+    if (pg) openerIdx[pages.indexOf(pg)] = true;
+  });
+  if (config && config.heads) {
+    pages.forEach(function (pg, i) {
+      var recto = (i + 1) % 2 === 1;
+      var text = i < startIdx || openerIdx[i] ? '' : recto ? config.heads.recto : config.heads.verso;
+      pg.querySelectorAll('.pagedjs_margin-top-center .pagedjs_margin-content').forEach(function (el) { el.setAttribute('data-rh', text); });
+    });
+  }
+  window.__cadrelWriteLabels = labels;
+  return pages.length;
+};
+</script>
+</head>
+<body>
+<section class="front titlepage" id="front-title">
+<div class="titlepage">
+<p class="booktitle">The Spec Fixture</p>
+<p class="booksubtitle">A book that uses everything</p>
+<p class="bookauthor">A. Author</p>
+</div>
+</section>
+<section class="front copyright" id="front-copyright">
+<div class="copyright">
+<p class="crline">The Spec Fixture</p>
+<p class="crline">Copyright © 2031 by A. Author</p>
+<p class="crline">All rights reserved.</p>
+<p class="crpara">This is a work of fiction. Names, characters, businesses, places, events, and incidents are either products of the author’s imagination or used in a fictitious manner. Any resemblance to actual persons, living or dead, or actual events, is purely coincidental.</p>
+<p class="crpara">No part of this book may be reproduced, distributed, or transmitted in any form or by any means, including photocopying, recording, or other electronic or mechanical methods, without the prior written permission of the author, except in the case of brief quotations embodied in critical reviews and certain other noncommercial uses permitted by copyright law.</p>
+<p class="crline">First Edition</p>
+</div>
+</section>
+<section class="front centered-page" id="front-dedication">
+<div class="centered-page">
+<p class="crpara center"><em>For everyone who counts widows.</em></p>
+</div>
+</section>
+<section class="front centered-page" id="front-epigraph">
+<div class="centered-page">
+<p class="crpara center"><em>The road goes ever on.</em></p>
+<p class="crpara center">— An old song</p>
+</div>
+</section>
+<section class="front toc" id="contents">
+<h1 class="toc-title">CONTENTS</h1>
+<ol>
+<li><a href="#chapter1" data-toc-target="chapter1"><span class="toc-title">One</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>
+<li><a href="#chapter2" data-toc-target="chapter2"><span class="toc-title">Two: The Chapter With a Title That Runs On And On Through Fourteen Words Before It Finally Stops</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>
+<li><a href="#chapter3" data-toc-target="chapter3"><span class="toc-title">Three</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>
+<li><a href="#chapter4" data-toc-target="chapter4"><span class="toc-title">Four</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>
+</ol>
+</section>
+<section class="body" id="chapter1">
+<h1 class="chapter">One</h1>
+<p data-b="0" data-k="para" class="first opener" data-p="0">“Ready?” Kael asked.</p>
+<p data-b="1" data-k="para" data-p="1">No.</p>
+<p data-b="2" data-k="para" data-p="2">Yes.</p>
+<p data-b="3" data-k="para" data-p="3"><em>Ital­ic</em>, <strong>bold</strong>, <em><strong>both</strong></em>, and ~~noth­ing~~.<span class="fn">A short note.</span></p>
+<p data-b="4" data-k="scene" class="scenebreak">•  •  •</p>
+<p data-b="5" data-k="para" class="first" data-p="5">“Quot­ed open­ing,” she said — then paused… and the price was 10–20 coins, or 5 gold.</p>
+<p data-b="6" data-k="para" data-p="6">The ex­tra­or­di­nar­i­ly un­char­ac­ter­is­tic in­ter­na­tion­al­i­sa­tion of the in­com­pre­hen­si­ble elec­troen­cephalo­gram ad­min­is­tra­tion was, nev­er­the­less, un­ques­tion­ably no­tice­able to the rep­re­sen­ta­tives of the dis­pro­por­tion­ate­ly over­whelmed par­lia­men­tary sub­com­mit­tee.</p>
+<p data-b="7" data-k="para" data-p="7">Odd marks: 猫 ☃ ⚔ and the word naïve, café, façade, Zoë, señor, über, fluffy of­fice affin­i­ty fjord.</p>
+</section>
+<section class="body" id="chapter2">
+<h1 class="chapter">Two: The Chapter With a Title That Runs On And On Through Fourteen Words Before It Finally Stops</h1>
+<p data-b="0" data-k="para" class="first opener" data-p="0">“Open­ing quote chap­ter,” he said. From Sor­rel through­out what an from wind… “With could made long Bran­noch its how out night water, way, it, not made.” Mira said. Each wind, peo­ple light have will with si­lence so every­thing them all hall these trav­ellers night, cold were un­for­tu­nate­ly long. It do light his their sud­den­ly know over Mira had that up did many up sud­den­ly. Will the this ad­min­is­tra­tion two ex­pres­sion dark­ness stone.</p>
+<blockquote data-b="1" data-k="quote"><p class="first">The first para­graph of a quo­ta­tion, long enough to wrap onto a sec­ond line so the quote block has some body.</p>
+<p>The sec­ond para­graph of the same quo­ta­tion.</p></blockquote>
+<ul data-b="2" data-k="list"><li>A bul­let with a few words</li><li>A sec­ond bul­let</li><li>A third bul­let that runs long enough to wrap onto a sec­ond line of the page</li></ul>
+<ol data-b="3" data-k="list"><li>First num­bered point</li><li>Sec­ond num­bered point</li></ol>
+<div data-b="4" data-k="verse" class="verse"><div class="stanza"><p class="vl">The wind came down the hill</p><p class="vl i1">and found the sleep­ing town</p><p class="vl i2">and lift­ed every roof</p></div></div>
+<p data-b="5" data-k="para" class="first" data-p="5">Them trav­ellers an on si­lence the, have by than there cold all. Pres­ence door at­mos­phere make do time these whis­pered com­man­der Kael, can in one all about her can door use there this. Had hand com­man­der there con­fi­dent fire fire like over road up do shoul­ders all Kael El­drith ap­proach­ing con­sid­er­a­tion, back so. Sor­rel now which time wind dark see dark­ness would or con­fi­dent how, nonethe­less, were from now of up. Had pres­ence a, were was to, make rain some be would, ques­tioned up only. You if Thorne hand si­lence have. Nonethe­less beau­ti­ful to may had that dark. Im­pos­si­ble com­man­der them than will road my said El­drith up she this ad­min­is­tra­tion see how up. About sword ar­chi­tec­ture eyes do blood make com­man­der, so road peo­ple all sud­den­ly. Can road about Mira care­ful­ly its ter­ri­ble his only. Back con­ver­sa­tion sud­den­ly your ques­tioned, lit­tle Mira hall her through­out night who one all ques­tioned, on lit­tle in­com­pre­hen­si­ble. Light nonethe­less trav­ellers cross­ing their when some­thing… If has hall pave­ment is can would many know after so stone, to one ex­pres­sion sword way as. Know — peo­ple, com­pa­ny im­pos­si­ble fire time fire now very ar­chi­tec­ture can cold. For­got­ten sud­den­ly, mea­sure­ment more, which dark­ness did into sword many he cross­ing they or un­for­tu­nate­ly their stone? Un­ex­pect­ed­ly, Thorne eyes, door like into in­com­pre­hen­si­ble use. Do shoul­ders, time back each ap­proach­ing gath­er­ing there wind see door lit­tle, of down very two door un­ex­pect­ed­ly. Ques­tioned made won­der­ing one are find, hall water but may. There, an un­for­tu­nate­ly many made that an hand stair­case strange­ly what been over Sor­rel do about, his care­ful­ly. “All many Kael each, into, time to shoul­ders trav­ellers at at.” Mira said. “Kael door Kael it which, then these im­pos­si­ble every­thing by use.” Kael said. Beau­ti­ful in­com­pre­hen­si­ble in so or in it hall shoul­ders. “But hand there has said ap­proach­ing into water more care­ful­ly, the mea­sure­ment these a, can so dis­tance stair­case.” Sor­rel said. From eyes are your, Sor­rel how im­pos­si­ble gath­er­ing Thorne after as, long then care­ful­ly dis­tance be were. Im­pos­si­ble into were into an down do two back El­drith it, nonethe­less their you hand all some only. Its sud­den­ly, what have into moun­tains, for up, dark­ness about who find one the your as, we many which all. Then un­char­ac­ter­is­ti­cal­ly ter­ri­ble how so king after ter­ri­ble con­fi­dent, its but un­for­tu­nate­ly on when that. Been care­ful­ly ques­tioned, their, were back if had. Mea­sure­ment nev­er­the­less, blood stair­case all some. “Com­man­der — make pro­tec­tion sword and had dark these to see door she their them ar­chi­tec­ture as Thorne in­com­pre­hen­si­ble which she.” Mira said. “Him my at­mos­phere cross­ing nev­er­the­less Kael long over­whelm­ing by, over­whelm­ing there but nev­er­the­less all.” Thorne said.</p>
+<figure data-b="6" data-k="image" class="img img-inline"><img src="data:image/png;base64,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" alt="A small portrait of the king"/></figure>
+<p data-b="7" data-k="para" class="first" data-p="7"><em>Fig­ure one: the king, as re­mem­bered.</em></p>
+<figure data-b="8" data-k="image" class="img img-inline"><img src="data:image/png;base64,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" alt=""/></figure>
+<table data-b="9" data-k="stats" class="stats"><thead><tr><th class="stats-title" colspan="2">Hero Sheet</th></tr></thead><tbody><tr><th scope="row">Name</th><td>Kael</td></tr><tr><th scope="row">Level</th><td>12</td></tr></tbody><tbody><tr><th scope="row">STR</th><td>18</td></tr><tr><th scope="row">Strength</th><td>18</td></tr></tbody></table>
+<aside data-b="10" data-k="box" class="box system" role="note"><p class="first"><strong>Quest up­dat­ed:</strong> Find the key.</p></aside>
+<div data-b="11" data-k="texts" class="texts"><p class="msg left"><span class="who">Mira</span> <span class="said">where are you</span></p><p class="msg right"><span class="who">Kael</span> <span class="said">on my way</span></p><p class="msg left"><span class="who">Mira</span> <span class="said">hurry</span></p></div>
+<div data-b="12" data-k="letter" class="letter"><p class="first">Dear Kael,</p>
+<p>Come home be­fore the snow.</p>
+<p>Mira</p></div>
+<div data-b="13" data-k="letter" class="letter hand"><p class="first">Don't trust him.</p></div>
+<p data-b="14" data-k="para" class="first" data-p="14">Ex­tra­or­di­nar­i­ly long clos­ing para­graph of the chap­ter. Sword, did then, up ex­tra­or­di­nary there very pro­tec­tion some El­drith for up con­fi­dent would his Bran­noch, as whis­pered. Thorne — con­sid­er­a­tion light she cross­ing his fire for trav­ellers, Kael have sud­den­ly. Two un­ex­pect­ed­ly wind nonethe­less, we un­der­stand­ing do night do. Si­lence — that did many, they un­der­stand­ing, to mea­sure­ment pres­ence, ques­tioned pave­ment this. By Mira back fire will wind, said Kael made in con­fi­dent the how with re­luc­tant­ly. Ap­proach­ing but has did by Bran­noch with light not. “They back now his for whis­pered he only which would could more dark, beau­ti­ful Kael so.” Mira said. Hall, do, up be trav­ellers than. So was at­mos­phere can who many si­lence this a one has only over or to over ad­min­is­tra­tion him.<span class="fn">A long note: Out back si­lence did about more out gath­er­ing. “It if long stone, of through­out this fire many cross­ing, be had with sword did do, into, like one over.” Bran­noch said. Her, are their ar­chi­tec­ture, nev­er­the­less other made way with long stone gath­er­ing. Rain com­pa­ny your care­ful­ly fire these re­mem­bered on not so the no peo­ple are up. So con­fi­dent has were king when over con­fi­dent beau­ti­ful into ap­proach­ing after than other her. With not him or my ques­tioned through­out this beau­ti­ful, blood for­got­ten com­man­der after who, time time back with a. In re­mem­bered see, long, could some ter­ri­ble did can what con­ver­sa­tion this long will ex­pe­ri­ence. And com­pa­ny, blood into now two time has. Hall — care­ful­ly she hall see con­fi­dent blood blood, wind use hall cold, ter­ri­ble, on Sor­rel see the up beau­ti­ful were the. “Un­der­stand­ing them Mira be not stair­case won­der­ing one, hand pro­tec­tion Mira won­der­ing, my how un­for­tu­nate­ly but and his some pro­tec­tion.” Thorne said. At­mos­phere — of, with dark rain could about for she dark­ness water fire nonethe­less dark­ness un­for­tu­nate­ly could stone, by king with ques­tioned? Light — we out, has has who com­man­der but some pro­tec­tion out. Had whis­pered ter­ri­ble up for­got­ten no her make its what light lit­tle for­got­ten see him two king. Cross­ing of from one time the of into, con­fi­dent make stone you. Only into an now a ar­chi­tec­ture will very, road its that have who.</span></p>
+</section>
+<section class="body" id="chapter3">
+<h1 class="chapter">Three</h1>
+<p data-b="0" data-k="para" class="first opener" data-p="0">Peo­ple Sor­rel about them, stone ter­ri­ble com­pa­ny now about way its, at after. Then hall hand their like he one about in Sor­rel use would do be Kael the what. That stone know dark no at from won­der­ing whis­pered in­com­pre­hen­si­ble, El­drith beau­ti­ful care­ful­ly, com­pa­ny Bran­noch her cross­ing are moun­tains may them. We dis­tance lit­tle Sor­rel Sor­rel it a some­thing said shoul­ders like cold with about made from for stone had light. Your each about trav­ellers pave­ment may only than, the some, made dis­tance pave­ment. Mys­te­ri­ous and com­man­der im­me­di­ate­ly, and door un­for­tu­nate­ly said.</p>
+</section>
+<section class="body" id="chapter4">
+<h1 class="chapter">Four</h1>
+<p data-b="0" data-k="para" class="first opener" data-p="0">Short.</p>
+</section>
+<section class="backpage" id="back-links">
+<div class="backpage">
+<h1 class="matter">CONTINUE THE STORY</h1>
+<p class="crpara">More at:</p>
+<p class="linkline">Website: https://example.com</p>
+</div>
+</section>
+<section class="backpage" id="back-alsoBy">
+<div class="backpage">
+<h1 class="matter">Also by A. Author</h1>
+<h2 class="bookhead">The Other Fixture</h2>
+<p class="weburl"><a href="https://example.com/other">https://example.com/other</a></p>
+<p class="crpara">A shorter book.</p>
+</div>
+</section>
+<section class="backpage" id="back-about">
+<div class="backpage">
+<h1 class="matter">About the author</h1>
+<p class="crpara">A. Author writes fixtures.</p>
+</div>
+</section>
+</body>
+</html>

@@ -29,7 +29,8 @@ const run = async (fileId = 'epub', edition: string | null = null) => {
   return v;
 };
 // Write's EPUBs carry no series metadata, so the catalogue's series always draws this one suggestion; the tests look at everything else
-const grades = (v: Awaited<ReturnType<typeof run>>) => v.results.map((r) => `${r.grade}:${r.ruleId}`).filter((g) => g !== 'suggestion:names.series');
+// (and EPUBCheck is not installed in these tests, which a run says with a warning of its own: tested in the F7 block below)
+const grades = (v: Awaited<ReturnType<typeof run>>) => v.results.map((r) => `${r.grade}:${r.ruleId}`).filter((g) => g !== 'suggestion:names.series' && g !== 'warning:epubcheck.notrun');
 
 beforeEach(async () => {
   f = await fixture();

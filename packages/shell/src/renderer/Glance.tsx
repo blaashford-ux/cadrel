@@ -67,7 +67,7 @@ export function GlanceLine({ pulse, onGo }: { pulse: Pulse | null; onGo: (p: Pag
   );
 }
 
-/** The Dashboard's studio-wide cards: work, pipeline, sign-offs, decisions and books, all from the Studio's records. */
+/** The studio-wide cards (on the Series home, under *The studio at a glance*): work, pipeline, sign-offs, decisions and books, all from the Studio's records. */
 export function Glance({ pulse, onGo, onProject }: { pulse: Pulse | null; onGo: (p: Page) => void; onProject: (id: string) => void }) {
   if (!pulse) return <section className="card wide"><p className="muted">Loading…</p></section>;
   if (!pulse.available) return <section className="card wide"><p className="muted">{pulse.reason}</p></section>;

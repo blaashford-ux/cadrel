@@ -11,7 +11,7 @@ A book **studio's** working environment, built as a **desktop-first** Windows ap
 - **MDEdit** → writing, chapters, goals and progress, EPUB / print PDF / DOCX export.
 - **BookScout** → Amazon market research, text analysis, KDP sales and royalty analytics, MCP.
 
-The suite is a shell with **Home** (my work) and **Dashboard** (the studio), with each discipline a module. The advantage over a bundle of utilities is the shared record: a book is created once and its manuscript, briefs, cover, metadata, edits, launch, sales and costs all hang off it.
+The suite is a shell with **Home** (my work) and **Dashboard** (the studio), with each discipline a module. (Since the overhaul, [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md), the shell has two frames: the Studio's pages, with the Series list as home, and inside a Series its tools in the order a book is made. The Dashboard's parts live on the Series list, Manage series and the Planner.) The advantage over a bundle of utilities is the shared record: a book is created once and its manuscript, briefs, cover, metadata, edits, launch, sales and costs all hang off it.
 
 ### Principles
 
@@ -37,7 +37,7 @@ The suite is a shell with **Home** (my work) and **Dashboard** (the studio), wit
 | **Vault** | working folder, check-out / check-in, versions, locks, where-used, data cards, workflows | new (PDM model) |
 | **Home** | each person's tasks, approvals, queries, recent work | new |
 | **My Books** | the portal for a published book: its listing, market data, sales and royalties, payments and splits in one place, with the save and export features of Market and Finance | new, consolidating Market and Finance views |
-| **Dashboard** | portfolio pipeline, calendar and capacity, risks, finance and market snapshots (gated) | new |
+| **Dashboard** | portfolio pipeline, calendar and capacity, risks, finance and market snapshots (gated). *Since the overhaul (step 7) not a page of its own: its studio cards are on the Series list, its project table is Manage series, the pipeline and calendar are the Planner's.* | new |
 | **Catalogue** | IP, series, books, editions, metadata, the connected book record | new + BookScout `work` / `book` |
 | **Write** | manuscripts, chapters, goals, progress | MDEdit |
 | **Edit** | editorial passes, anchored comments and queries, version compare, revision verification | MDEdit + new |

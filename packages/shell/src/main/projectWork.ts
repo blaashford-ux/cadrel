@@ -9,15 +9,26 @@ import type { MineState, PlanState, WorkState } from '../shared/api';
 import type { PeopleHost } from './people';
 import type { ProjectStages } from './stages';
 import type { StudioService } from './studio';
+import { localFacts, planLevelOf, throttle, type LocalSources } from './production';
 
 export class WorkError extends Error {}
 
 /** The changes the pages may ask for, by name. A list, so inherited names such as `constructor` are not reachable. */
-export const WORK_CALL_NAMES = ['createTask', 'updateTask', 'setState', 'addDependency', 'removeDependency', 'requestApproval', 'respond', 'withdraw', 'record'] as const;
-const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record']);
+export const WORK_CALL_NAMES = [
+  'createTask', 'updateTask', 'setState', 'addDependency', 'removeDependency', 'requestApproval', 'respond', 'withdraw', 'record',
+  // the Planner (docs/OVERHAUL-PLAN.md section 7)
+  'setStatus', 'detail', 'checklists', 'comment', 'editComment', 'deleteComment', 'addCheck', 'setCheck', 'removeCheck', 'watch', 'notifications', 'unreadCount', 'markRead',
+  // the production template (docs/OVERHAUL-PLAN.md section 5)
+  'productionTemplate', 'productionVersions', 'saveProductionTemplate', 'plans', 'previewPlan', 'planProject', 'proposeReplan', 'applyReplan', 'productionState', 'syncProduction'
+] as const;
+/** Calls that can finish or reopen a task, and so move its Book on to another phase. */
+const TASK_MOVES = new Set(['setState', 'setStatus', 'updateTask']);
+const NEEDS_PROJECT = new Set(['createTask', 'requestApproval', 'record', 'planProject']);
+/** Shared by every ProjectWork, which is made per call: a project's rules are checked against the records at most once a minute unless forced. */
+const syncs = throttle<{ taskId: string; title: string; reason: string }[]>(60_000);
 
 export class ProjectWork {
-  constructor(private readonly studio: StudioService, private readonly people: PeopleHost, private readonly stages: ProjectStages | null = null) {}
+  constructor(private readonly studio: StudioService, private readonly people: PeopleHost, private readonly stages: ProjectStages | null = null, private readonly local: LocalSources | null = null) {}
 
   private async tree() {
     return this.studio.tree();
@@ -94,21 +105,22 @@ export class ProjectWork {
     try {
       return await this.mineOf();
     } catch (e) {
-      if (e instanceof PermissionDenied) return { available: false, tasks: [], approvals: [] };
+      if (e instanceof PermissionDenied) return { available: false, tasks: [], approvals: [], reviews: [] };
       throw e;
     }
   }
 
   private async mineOf(): Promise<MineState> {
     const work = this.people.work;
-    if (!work) return { available: false, tasks: [], approvals: [] };
+    if (!work) return { available: false, tasks: [], approvals: [], reviews: [] };
     const tree = await this.tree();
     const name = (id: string) => getProject(tree, id)?.name ?? '(removed project)';
-    const [tasks, approvals] = await Promise.all([work.tasks({ assigneeId: this.people.me }), work.waitingForMe()]);
+    const [tasks, approvals, reviewing] = await Promise.all([work.tasks({ assigneeId: this.people.me }), work.waitingForMe(), work.tasks({ reviewerId: this.people.me })]);
     return {
       available: true,
       tasks: tasks.filter((t) => getProject(tree, t.projectId)).map((t) => ({ ...t, projectName: name(t.projectId) })),
-      approvals: approvals.filter((a) => getProject(tree, a.projectId)).map((a) => ({ ...a, projectName: name(a.projectId) }))
+      approvals: approvals.filter((a) => getProject(tree, a.projectId)).map((a) => ({ ...a, projectName: name(a.projectId) })),
+      reviews: reviewing.filter((t) => t.status === 'in_review' && getProject(tree, t.projectId)).map((t) => ({ ...t, projectName: name(t.projectId) }))
     };
   }
 
@@ -122,6 +134,55 @@ export class ProjectWork {
       if (!p) throw new WorkError('There is no such project.');
       if (p.status === 'archived') throw new WorkError('That project is archived. Restore it first.');
     }
-    return (work as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
+    if (name === 'syncProduction') {
+      const closed = await this.sync(String(args[0]), true);
+      await this.followStage(String(args[0])).catch(() => false);
+      return closed;
+    }
+    if (name === 'productionState') return this.production(String(args[0]), args[1] === true);
+    const r = await (work as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
+    // What is already done closes as soon as the plan is made, and the Book's stage goes where its phase is.
+    if (name === 'planProject') {
+      const projectId = String((args[0] as { projectId: string }).projectId);
+      await this.sync(projectId, true).catch(() => null);
+      await this.followStage(projectId).catch(() => false);
+    }
+    // A task done (or reopened) can change its Book's phase, and so its stage.
+    if (TASK_MOVES.has(name)) {
+      const projectId = (r as { projectId?: unknown } | null)?.projectId;
+      if (typeof projectId === 'string') await this.followStage(projectId).catch(() => false);
+    }
+    return r;
+  }
+
+  /** Puts a planned Book in the stage its phase calls for (docs/OVERHAUL-PLAN.md 5.4). Returns whether it moved. */
+  async followStage(projectId: string, known?: { stage: string | null }): Promise<boolean> {
+    const work = this.people.work;
+    if (!work || !this.stages) return false;
+    const tree = await this.tree();
+    if (planLevelOf(tree, projectId) !== 'book') return false;
+    const stage = known ? known.stage : (await work.production(projectId, 'book')).stage;
+    return this.stages.follow(projectId, stage);
+  }
+
+  /** Closes the project's planned tasks whose rule is now met (throttled unless forced). Null when it was checked a moment ago. */
+  async sync(projectId: string, force = false): Promise<{ taskId: string; title: string; reason: string }[] | null> {
+    const work = this.people.work;
+    if (!work) return null;
+    const tree = await this.tree();
+    if (!getProject(tree, projectId)) throw new WorkError('There is no such project.');
+    const local = this.local ? await localFacts(tree, projectId, this.local) : undefined;
+    return syncs(`${this.people.me}|${projectId}`, () => work.syncProduction(projectId, local), force);
+  }
+
+  /** Where a Series or Book stands in production, after closing what the work has finished. A role that may not tick tasks still sees where it stands. */
+  async production(projectId: string, force = false) {
+    const work = this.people.work;
+    if (!work) throw new WorkError('Tasks and sign-offs for this Studio are managed by its owner.');
+    const tree = await this.tree();
+    const closed = await this.sync(projectId, force).catch((e) => (e instanceof PermissionDenied ? null : Promise.reject(e)));
+    const view = await work.production(projectId, planLevelOf(tree, projectId));
+    const moved = await this.followStage(projectId, view).catch(() => false);
+    return { ...view, closed: closed ?? [], stageMoved: moved };
   }
 }

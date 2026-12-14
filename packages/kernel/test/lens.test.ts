@@ -27,7 +27,7 @@ describe('the working view a role leads with', () => {
   });
 
   it('covers every default role, so a new one cannot be forgotten', () => {
-    expect(ROLE_KEYS.length).toBe(13);
+    expect(ROLE_KEYS.length).toBe(14);
   });
 
   it('is empty for a person who holds none of the four, so their Home is unchanged', () => {

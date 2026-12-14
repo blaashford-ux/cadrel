@@ -50,6 +50,11 @@ export interface ReviewApi {
   reveal(id: string, scroll?: boolean): boolean;
   /** Replaces a note's quoted text (single paragraph only); false when it can't be found. */
   replace(id: string, text: string): boolean;
+  /**
+   * Turns the whole paragraphs a note quotes into a book element (`::: name arg`) holding `body`: the pre-format cleanup's suggestions
+   * (FORMAT-PLAN.md, F8). False when the quote no longer covers whole paragraphs, or can't be found.
+   */
+  replaceWithFence(id: string, name: string, arg: string, body: string): boolean;
   /** Called when the user clicks highlighted text. */
   onClick(cb: ((id: string) => void) | null): void;
 }
@@ -336,6 +341,23 @@ export function reviewApiFor(getView: () => EditorView | null): ReviewApi {
       if (a === null || b === null || flat.text.slice(a, b).includes('\n')) return false;
       const tr = view.state.tr.insertText(text, hit.from, hit.to);
       tr.setSelection(TextSelection.create(tr.doc, hit.from + text.length));
+      view.dispatch(tr);
+      return true;
+    },
+
+    replaceWithFence(id, name, arg, body) {
+      const view = getView();
+      if (!view) return false;
+      const hit = stateOf(view).found.get(id);
+      const type = view.state.schema.nodes.cadrelFence;
+      if (!hit || !type) return false;
+      const $from = view.state.doc.resolve(hit.from);
+      const $to = view.state.doc.resolve(hit.to);
+      if (!$from.parent.isTextblock || !$to.parent.isTextblock || $from.depth !== $to.depth) return false;
+      // only whole paragraphs: the quote starts where one starts and ends where one ends
+      if (hit.from !== $from.start() || hit.to !== $to.end()) return false;
+      const node = type.create({ name, arg }, body ? view.state.schema.text(body) : undefined);
+      const tr = view.state.tr.replaceWith($from.before(), $to.after(), node);
       view.dispatch(tr);
       return true;
     },

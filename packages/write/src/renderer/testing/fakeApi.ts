@@ -182,6 +182,10 @@ export class FakeApi implements WriteApi {
   installedFonts: string[] = ['Georgia', 'Times New Roman'];
   listInstalledFonts = async () => this.installedFonts;
   bundledFontPreview = async () => null;
+  fontLibrary = async () => [];
+  addFonts = async () => ({ added: [], refused: [], shared: null as boolean | null, errors: [] as string[] });
+  removeFont = async () => undefined;
+  syncFonts = async () => ({ pushed: [] as string[], pulled: [] as string[], refused: [] as { family: string; reason: string }[], errors: [] as string[], unavailable: true as boolean | undefined });
   pickCoverImage = async () => this.coverPick;
   launchFiles: string[] = [];
   takeLaunchFiles = async () => this.launchFiles.splice(0);
@@ -270,6 +274,14 @@ export class FakeApi implements WriteApi {
   };
   reveal = (p: string) => void this.revealed.push(p);
   importDocx = async () => null;
+  importReview: import('../../shared/api').DocxReviewResult | null = null;
+  importApplied: Array<Record<string, Record<string, boolean>>> = [];
+  importDocxReview = async () => this.importReview;
+  importDocxApply = async (_dir: string, decisions: Record<string, Record<string, boolean>>) => {
+    this.importApplied.push(decisions);
+    return { created: ['/proj/Story.md'], failed: [], reports: ['/proj/Story - Import report.md'], summaries: ['Story.docx: 3 chapters, 1 scene breaks'] };
+  };
+  onImportProgress = () => () => undefined;
 
   getPrefs = async () => this.prefs;
   setPrefs = (patch: Partial<Prefs>) => void Object.assign(this.prefs, patch);

@@ -5,14 +5,17 @@ import {
 import type { NotesApi } from '@cadrel/ui';
 import { type ManuscriptMeta, type ManuscriptTemplate, type ModuleId, type Overview, type ProjectStageView, type StageMoveOption, type StudioState, type WorkflowState } from '../shared/api';
 import type { WorkflowRecord } from '@cadrel/kernel';
+import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
 import { NotesPanel } from '@cadrel/ui';
 import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
 import { BriefCard } from './BriefCard';
 import { WorkCard } from './WorkCard';
+import { ProductionCard } from './Production';
 import { Associations } from './Associations';
 import { ProjectPeople } from './ProjectPeople';
 import { useScope } from './useScope';
+import { ADD_BOOK_EVENT, takeAddBook } from './SeriesBar';
 
 const api = window.cadrel.studio;
 const manage = window.cadrel.manage;
@@ -37,18 +40,30 @@ interface Props {
   /** Remembered between visits by the app. */
   selected: string | null;
   onSelect: (id: string | null) => void;
+  /**
+   * The Series' Overview (docs/OVERHAUL-PLAN.md): show only this Series (the project id) and nothing of the tree, with *Add book* answering the
+   * Series header's *+ Book*. `selected` is then the Series or one of its Books, and `onSelect` changes the Book in scope.
+   */
+  series?: string;
+  /** In the Overview: the Series is gone (deleted), so go back to the Studio. */
+  onLeave?: () => void;
 }
 
 type Dialog = { kind: 'new'; parentId: string | null } | { kind: 'rename'; id: string } | { kind: 'delete'; id: string } | null;
 
-function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null): void; onCancel(): void }) {
+function NameDialog({ title, initialName, initialKind, askKind, templates, defaultTemplate, workflows, forBook, action, onSubmit, onCancel }: { title: string; initialName: string; initialKind: string; askKind: boolean; templates?: ManuscriptTemplate[]; defaultTemplate?: string | null; workflows?: WorkflowRecord[]; forBook?: boolean; action: string; onSubmit(name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null; assistant?: boolean } | null): void; onCancel(): void }) {
   const [name, setName] = useState(initialName);
   const [kind, setKind] = useState(initialKind);
   const [template, setTemplate] = useState<string>(defaultTemplate ?? '');
   const [workflow, setWorkflow] = useState<string>(workflows?.find((w) => w.defaultFor.includes('subproject'))?.id ?? workflows?.[0]?.id ?? '');
+  const [plan, setPlan] = useState(true);
+  const [target, setTarget] = useState('');
+  const [assistant, setAssistant] = useState(true);
+  // A new Book, or a new Series, can be planned from the production template as it is made (docs/OVERHAUL-PLAN.md section 5).
+  const plannable = askKind && (forBook || /^series$/i.test(kind.trim()));
   return (
     <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null))}>
+      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
         <h3>{title}</h3>
         <label className="field">
           <span className="field-label">Name</span>
@@ -70,6 +85,21 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
             </select>
             <span className="field-hint">The stages this book moves through. Chosen now, and it can’t be changed afterwards.</span>
           </label>
+        )}
+        {plannable && (
+          <fieldset className="plan-new">
+            <label className="inline"><input type="checkbox" checked={plan} onChange={(e) => setPlan(e.target.checked)} /> {forBook ? 'Plan its tasks from the production template' : 'Plan the series tasks from the production template'}</label>
+            {forBook && plan && (
+              <label className="field">
+                <span className="field-label">Target release date</span>
+                <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
+                <span className="field-hint">Every task’s due date works back from this. Leave it empty for “no date yet”.</span>
+              </label>
+            )}
+            {forBook && plan && (
+              <label className="inline"><input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} aria-label="Give the assistant the tasks it can do" /> Give the assistant the tasks it can do (blurb, keywords, first edit pass)</label>
+            )}
+          </fieldset>
         )}
         {templates && (
           <label className="field">
@@ -154,7 +184,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
 
 /** Where the project is in the workflow it was made with, and the moves open from here (each checked against the gates). */
 function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: Props['act'] }) {
-  const [info, setInfo] = useState<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[] } | null | undefined>(undefined);
+  const [info, setInfo] = useState<{ workflowName: string; current: ProjectStageView['stage']; options: StageMoveOption[]; followsPhases?: boolean } | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     setInfo(undefined);
@@ -172,10 +202,11 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
         {info.current ? <span className="stage-chip" style={{ borderColor: info.current.color, color: info.current.color }}>{info.current.name}</span> : <span className="muted">no stage</span>}
         <span className="muted small">in the “{info.workflowName}” workflow, fixed when the book was made{info.current?.category === 'done' ? ' · closed' : ''}</span>
       </p>
+      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Admin → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
       {info.current?.category !== 'done' && info.options.some((o) => o.category === 'done') && (
         <p><button type="button" onClick={() => void act(() => stagesApi.close(p.id))} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
       )}
-      {info.options.length === 0 ? <p className="muted small">No moves are set up from here.</p> : (
+      {info.options.length === 0 ? (info.followsPhases ? null : <p className="muted small">No moves are set up from here.</p>) : (
         <ul className="plain stage-moves" aria-label="Move to">
           {info.options.map((o) => (
             <li key={o.key}>
@@ -272,7 +303,7 @@ function BooksCard({ p, studio, act, onSelect, openDialog }: { p: Project; studi
 
 const nameOf = (tree: ProjectTree, id: string): string => getProject(tree, id)?.name ?? '';
 
-function Detail({ p, studio, overview, act, onGo, onSelect, openDialog }: { p: Project; studio: StudioState; overview: Overview | null; act: Props['act']; onGo: Props['onGo']; onSelect: Props['onSelect']; openDialog: (d: Dialog) => void }) {
+function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused = false }: { p: Project; studio: StudioState; overview: Overview | null; act: Props['act']; onGo: Props['onGo']; onSelect: Props['onSelect']; openDialog: (d: Dialog) => void; /** Inside a Series' Overview: nothing here may take it into another Series or grow the tree below a Book. */ focused?: boolean }) {
   const tree = studio.tree;
   const [workTick, setWorkTick] = useState(0); // work changes what a stage gate sees
   const facts = factsFor(tree, overview, p.id);
@@ -303,10 +334,10 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog }: { p: P
       </div>
 
       <div className="actions">
-        <button type="button" className="primary" disabled={p.status === 'archived'} onClick={() => openDialog({ kind: 'new', parentId: p.id })}>{level === 'project' ? 'Add book' : 'Add subproject'}</button>
+        {(!focused || level === 'project') && <button type="button" className="primary" disabled={p.status === 'archived'} onClick={() => openDialog({ kind: 'new', parentId: p.id })}>{level === 'project' ? 'Add book' : 'Add subproject'}</button>}
         <button type="button" onClick={() => openDialog({ kind: 'rename', id: p.id })}>Rename</button>
         <button type="button" onClick={() => void act(() => manage.duplicate(p.id))}>Duplicate</button>
-        <label className="inline">
+        {!focused && <label className="inline">
           <span className="muted small">Move to</span>
           <select
             value=""
@@ -319,11 +350,12 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog }: { p: P
             <option value="">Choose…</option>
             {moveTargets(tree, p.id).filter((t) => t.id !== p.parentId).map((t) => <option key={t.id ?? 'top'} value={t.id ?? '__top'}>{t.label}</option>)}
           </select>
-        </label>
+        </label>}
         <button type="button" onClick={() => void act(() => manage.archive(p.id, p.status !== 'archived'))}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
         <button type="button" className="quiet" onClick={() => openDialog({ kind: 'delete', id: p.id })}>Delete…</button>
       </div>
 
+      {(level === 'project' || level === 'book') && <ProductionCard key={p.id} projectId={p.id} projectName={p.name} level={level === 'project' ? 'series' : 'book'} onChanged={() => setWorkTick((n) => n + 1)} />}
       {level === 'project' && <BooksCard p={p} studio={studio} act={act} onSelect={onSelect} openDialog={openDialog} />}
       {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
 
@@ -371,7 +403,7 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog }: { p: P
   );
 }
 
-export function Projects({ studio, overview, error, clearError, act, onGo, selected, onSelect }: Props) {
+export function Projects({ studio, overview, error, clearError, act, onGo, selected, onSelect, series, onLeave }: Props) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [archived, setArchived] = useState(false);
   const [templates, setTemplates] = useState<ManuscriptTemplate[]>([]);
@@ -387,6 +419,14 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
   useEffect(() => {
     void stagesApi.views().then(setStageOf, () => undefined);
   }, [studio]);
+  // The Series header's *+ Book*: pressed here, or pressed in another tool before this page was showing.
+  useEffect(() => {
+    if (!series) return;
+    const open = () => takeAddBook() && setDialog({ kind: 'new', parentId: series });
+    open();
+    window.addEventListener(ADD_BOOK_EVENT, open);
+    return () => window.removeEventListener(ADD_BOOK_EVENT, open);
+  }, [series]);
   // Folders in the Projects folder that the tree does not know yet (made outside Cadrel, or by an older version).
   useEffect(() => {
     void manage.unfiled().then(setUnfiled, () => undefined);
@@ -396,18 +436,26 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
   const current = studio && selected ? getProject(studio.tree, selected) : undefined;
   // If the remembered project is gone (deleted elsewhere), fall back to the first one.
   useEffect(() => {
-    if (studio && selected && !current) onSelect(null);
-  }, [studio, selected, current, onSelect]);
+    if (studio && selected && !current && !series) onSelect(null);
+  }, [studio, selected, current, onSelect, series]);
 
   if (!studio) return <p className="muted">Loading…</p>;
   const active = current ?? (rows[0]?.project as Project | undefined);
 
-  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null) => {
+  const submit = async (name: string, kind: string, template: string | null, workflowId: string | null, plan: { target: string | null; assistant?: boolean } | null) => {
     const d = dialog;
     if (!d) return;
     if (d.kind === 'new') {
       const r = await act(() => manage.create({ name, parentId: d.parentId, kind: kind || undefined, template, workflowId }));
       if (r.ok) {
+        if (plan) {
+          // The project is made either way; a plan the person may not make is said, not undone.
+          await act(async () => {
+            const who = await window.cadrel.work.plan();
+            // the assistant takes what it can do where it may (the service says nothing is queued where it may not: a confidential Series, a role without it)
+            return window.cadrel.work.planProject({ projectId: r.value.id, level: d.parentId ? 'book' : 'series', target: plan.target, assignee: who.available ? who.me : null, ...(plan.assistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
+          });
+        }
         onSelect(r.value.id);
         setDialog(null);
       }
@@ -421,8 +469,8 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
   const delKids = del ? subtreeIds(studio.tree, del.id).length - 1 : 0;
 
   return (
-    <div className="projects">
-      <aside className="tree-pane" aria-label="Projects">
+    <div className={`projects${series ? ' focused' : ''}`}>
+      {!series && <aside className="tree-pane" aria-label="Projects">
         <div className="tree-head">
           <button type="button" className="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>New project</button>
           <label className="inline small muted"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archived</label>
@@ -459,14 +507,14 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
             </ul>
           </div>
         )}
-      </aside>
+      </aside>}
       <section className="detail-pane">
         {error && (
           <div className="banner error" role="alert">
             {error} <button type="button" onClick={clearError}>Dismiss</button>
           </div>
         )}
-        {active ? <Detail p={active} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} openDialog={setDialog} /> : <p className="muted pad">Create a project to begin.</p>}
+        {series && !current ? <p className="muted pad">This series is no longer here.</p> : active ? <Detail p={active} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} openDialog={setDialog} focused={!!series} /> : <p className="muted pad">Create a project to begin.</p>}
       </section>
 
       {dialog && dialog.kind !== 'delete' && (
@@ -481,7 +529,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           workflows={dialog.kind === 'new' && wf?.available ? wf.workflows : undefined}
           forBook={dialog.kind === 'new' && !!dialog.parentId && viewLevel(studio.tree, dialog.parentId) === 'project'}
           action={dialog.kind === 'rename' ? 'Rename' : 'Create'}
-          onSubmit={(n, k, t, w) => void submit(n, k, t, w)}
+          onSubmit={(n, k, t, w, pl) => void submit(n, k, t, w, pl)}
           onCancel={() => setDialog(null)}
         />
       )}
@@ -495,7 +543,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
             <p className="muted small">Archive instead if you may want it back.</p>
             <div className="modal-actions">
               <button type="button" onClick={() => setDialog(null)} autoFocus>Keep it</button>
-              <button type="button" className="danger" onClick={() => void act(() => manage.remove(del.id)).then((r) => r.ok && (setDialog(null), onSelect(null)))}>Delete</button>
+              <button type="button" className="danger" onClick={() => void act(() => manage.remove(del.id)).then((r) => r.ok && (setDialog(null), del.id === series ? onLeave?.() : onSelect(series ?? null)))}>Delete</button>
             </div>
           </div>
         </div>

@@ -50,7 +50,7 @@ export class ProjectStages {
     const wfs = this.workflows();
     if (!wfs || !(await this.isBookSlot(parentId))) return { workflowId: null, stage: null };
     const wf = chosen ? (await wfs.list()).find((w) => w.id === chosen) ?? fail('That workflow is not there.') : await wfs.defaultFor('subproject');
-    if (!wf) return fail('There is no default workflow for new books yet. An administrator sets one under Admin → Workflows.');
+    if (!wf) return fail('There is no default workflow for new books yet. An administrator sets one under Admin → Production template → Advanced: stages and workflows.');
     return { workflowId: wf.id, stage: initialStage(wf) };
   }
 
@@ -76,24 +76,65 @@ export class ProjectStages {
     };
   }
 
-  /** Where the project can go from its stage, and for each move whether it is open to this person now and what is in the way. */
-  async options(projectId: string): Promise<{ workflow: WorkflowRecord; current: ProjectStageView['stage']; options: StageMoveOption[] } | null> {
+  /**
+   * Where the project can go from its stage, and for each move whether it is open to this person now and what is in the way. For a planned Book
+   * (`followsPhases`) only the moves made by hand are listed: on hold, closing, and out of either. The rest happen as its tasks are done.
+   */
+  async options(projectId: string): Promise<{ workflow: WorkflowRecord; current: ProjectStageView['stage']; options: StageMoveOption[]; followsPhases: boolean } | null> {
     const wfs = this.need();
     const p = getProject(await this.studio.tree(), projectId) ?? fail('There is no such project.');
     if (!p.workflowId) return null;
-    const r = await wfs.stageOptions(p.workflowId, p.stage, await this.factsOf(projectId));
+    const [r, followsPhases] = await Promise.all([wfs.stageOptions(p.workflowId, p.stage, await this.factsOf(projectId)), this.isPlanned(projectId)]);
     const category = (key: string): StageCategory => r.workflow.stages.find((s) => s.key === key)?.category ?? 'active';
-    return { workflow: r.workflow, current: r.current && { key: r.current.key, name: r.current.name, color: r.current.color, category: r.current.category }, options: r.options.map(({ key, name, color, allowed, reasons }) => ({ key, name, color, category: category(key), allowed, reasons })) };
+    const byHand = (c: StageCategory | null | undefined) => c === 'hold' || c === 'done';
+    const options = r.options
+      .filter((o) => !followsPhases || byHand(category(o.key)) || byHand(r.current?.category))
+      .map(({ key, name, color, allowed, reasons }) => ({ key, name, color, category: category(key), allowed, reasons }));
+    return { workflow: r.workflow, current: r.current && { key: r.current.key, name: r.current.name, color: r.current.color, category: r.current.category }, options, followsPhases };
   }
 
-  /** Moves the project to another stage if the workflow and the person allow it. Throws with every reason if not. */
+  /** Whether a Book has a production plan: then its stage follows its phases (docs/OVERHAUL-PLAN.md 5.4) rather than being moved by hand. */
+  async isPlanned(projectId: string): Promise<boolean> {
+    const work = this.work();
+    if (!work) return false;
+    return (await work.plans([projectId]).catch(() => [])).some((x) => x.projectId === projectId && x.level === 'book');
+  }
+
+  /**
+   * Moves the project to another stage if the workflow and the person allow it. Throws with every reason if not. A planned Book's stage follows its
+   * phases, so by hand it can only be put on hold, closed (a Done stage), or taken back out of either; where it goes in between is its tasks'.
+   */
   async move(projectId: string, to: string): Promise<void> {
     const wfs = this.need();
     const p = getProject(await this.studio.tree(), projectId) ?? fail('There is no such project.');
     if (!p.workflowId) fail(`“${p.name}” has no workflow yet.`);
     if (p.status === 'archived') fail('That project is archived. Restore it first.');
+    if (await this.isPlanned(projectId)) {
+      const wf = (await wfs.list()).find((w) => w.id === p.workflowId);
+      const cat = (k: string | null) => wf?.stages.find((s) => s.key === k)?.category ?? null;
+      const handMove = (x: StageCategory | null) => x === 'hold' || x === 'done';
+      if (!handMove(cat(to)) && !handMove(cat(p.stage))) fail(`“${p.name}” follows its phases: its stage changes as its tasks are done. It can be put on hold or closed here, and taken out of either.`);
+    }
     await wfs.allowMove(p.workflowId!, p.stage, to, await this.factsOf(projectId));
     await this.studio.setStage(projectId, to);
+  }
+
+  /**
+   * Puts a planned Book in the stage its phase calls for (`to`, from the production view), without the workflow's gates: for a planned Book the
+   * gates are the required tasks of each phase. A Book on hold or closed stays where it was put. Returns whether it moved.
+   */
+  async follow(projectId: string, to: string | null): Promise<boolean> {
+    const wfs = this.workflows();
+    if (!wfs || !to) return false;
+    const tree = await this.studio.tree();
+    const p = getProject(tree, projectId);
+    if (!p?.workflowId || p.status === 'archived' || p.stage === to || viewLevel(tree, projectId) !== 'book') return false;
+    const wf = (await wfs.list().catch(() => [])).find((w) => w.id === p.workflowId);
+    if (!wf?.stages.some((s) => s.key === to)) return false;
+    const now = wf.stages.find((s) => s.key === p.stage)?.category;
+    if (now === 'hold' || now === 'done') return false;
+    await this.studio.setStage(projectId, to);
+    return true;
   }
 
   /** The stage of every project that has one, by project id, with the workflow's name; what the pages and Write show. */

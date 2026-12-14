@@ -1,9 +1,9 @@
 import type { StudioEntry } from '../shared/api';
 
 const WHY: Record<string, string> = {
-  'not-provisioned': 'It has not been built in Cloudflare yet. An administrator does that in Admin → Studio Manager.',
+  'not-provisioned': 'It has not been built in Cloudflare yet. An administrator does that in Settings → Server.',
   provisioning: 'It is being built in Cloudflare.',
-  error: 'Its last set-up failed. Details are in Admin → Studio Manager.',
+  error: 'Its last set-up failed. Details are in Settings → Server.',
   ready: 'Cadrel is not connected to it in this build yet.'
 };
 

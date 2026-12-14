@@ -1,6 +1,7 @@
 import { Crepe, CrepeFeature } from '@milkdown/crepe';
 import { editorViewCtx, editorViewOptionsCtx } from '@milkdown/kit/core';
 import { Selection } from '@milkdown/kit/prose/state';
+import { commandsCtx } from '@milkdown/kit/core';
 import { $prose, callCommand, replaceAll } from '@milkdown/kit/utils';
 import {
   insertHrCommand,
@@ -19,9 +20,12 @@ import { blockLines } from '../shared/lines';
 import { pickScene } from '../shared/sceneBreaks';
 import { LineGutter, lineMarksFromBlocks, type LineMark, type PlacedBlock } from './LineGutter';
 import { alignPlugins, setAlignCommand } from './alignPlugin';
+import { encodeElements } from '../shared/fences';
+import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
 import type { Align } from '../shared/align';
 import { findApiFor, findPlugin } from './findPlugin';
 import { reviewApiFor, reviewPlugin } from './reviewPlugin';
+import { altPlugin } from './altPlugin';
 import type { SceneNav } from './sceneNav';
 
 interface Props {
@@ -79,7 +83,22 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     // a long press that selects far too much), so they are off there; the phone gets a docked format bar instead.
     const crepe = new Crepe({
       root: host.current,
-      defaultValue: mountProps.current.initial,
+      defaultValue: encodeElements(mountProps.current.initial),
+      featureConfigs: {
+        [CrepeFeature.BlockEdit]: {
+          // the book elements, under "/" like every other block
+          buildMenu: (builder) => {
+            const group = builder.addGroup('book', 'Book elements');
+            for (const el of INSERTABLE) {
+              group.addItem(el.name, {
+                label: el.label,
+                icon: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 10h8M8 14h5"/></svg>',
+                onRun: (ctx) => ctx.get(commandsCtx).call(insertElementCommand.key, el.name)
+              });
+            }
+          }
+        }
+      },
       features: {
         [CrepeFeature.AI]: false,
         [CrepeFeature.ImageBlock]: false,
@@ -109,7 +128,9 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     if (mountProps.current.readOnly) crepe.editor.config((ctx) => ctx.update(editorViewOptionsCtx, (prev) => ({ ...prev, editable: () => false })));
     crepe.editor.use($prose(() => findPlugin)); // highlights for Find & Replace
     crepe.editor.use(alignPlugins); // ::: center fences
+    crepe.editor.use(fencePlugins); // ::: stats, ::: verse … fences
     crepe.editor.use($prose(() => reviewPlugin)); // highlights for comments and suggestions
+    crepe.editor.use($prose(() => altPlugin)); // the picture description field, and a flag on pictures with none
     const getView = () => (crepeRef.current ? crepeRef.current.editor.action((ctx) => ctx.get(editorViewCtx)) : null);
     /**
      * Gives each top-level block its source line. While the chapter is unedited that is the file's own
@@ -155,7 +176,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
       crepeRef.current = crepe;
       if (baseline.current === null) baseline.current = crepe.getMarkdown();
       const { restore: draft } = mountProps.current;
-      if (draft !== null) crepe.editor.action(replaceAll(draft));
+      if (draft !== null) crepe.editor.action(replaceAll(encodeElements(draft)));
       // Only now can the parent drive the editor (scene jumps, find & replace).
       scheduleMeasure();
       const run = (cmd: Parameters<typeof callCommand>[0], payload?: unknown) => {
@@ -175,7 +196,8 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           sceneBreak: () => run(insertHrCommand.key),
           undo: () => run(undoCommand.key),
           redo: () => run(redoCommand.key),
-          align: (a) => run(setAlignCommand.key, a)
+          align: (a) => run(setAlignCommand.key, a),
+          insertElement: (name) => run(insertElementCommand.key, name)
         },
         goToLine: (line) => {
           const view = getView();

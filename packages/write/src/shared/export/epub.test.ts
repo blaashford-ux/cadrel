@@ -104,7 +104,7 @@ describe('buildEpub structure (skill rules)', () => {
 
   it('nav lists only real content, with the heading CONTENTS', () => {
     const nav = read(files, 'OEBPS/nav.xhtml');
-    expect(nav).toContain('<nav epub:type="toc" id="toc">');
+    expect(nav).toContain('<nav epub:type="toc" role="doc-toc" id="toc">');
     expect(nav).toContain('<h1>CONTENTS</h1>');
     const labels = [...nav.match(/<nav epub:type="toc"[\s\S]*?<\/nav>/)![0].matchAll(/<a href="[^"]+">([^<]+)<\/a>/g)].map((m) => m[1]);
     expect(labels).toEqual(['Chapter 1: Coming Back', 'Chapter 2: Leaving', 'Epilogue', 'CONTINUE THE STORY', 'ALSO BY A. WRITER', 'ABOUT THE AUTHOR']);
@@ -196,8 +196,8 @@ describe('buildEpub options', () => {
     expect(read(files, 'OEBPS/nav.xhtml')).toContain('>Chapter One: Coming Back</a>');
   });
 
-  it('drop caps only when enabled, and only on h1.chapter + p', () => {
-    expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: true })).toContain('h1.chapter + p::first-letter');
+  it('drop caps only when enabled, and only on the opening paragraph', () => {
+    expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: true })).toContain('p.opener::first-letter');
     expect(epubCss({ fontSize: 11, paragraphStyle: 'blockGap', dropCaps: false })).not.toContain('first-letter');
   });
 
@@ -211,10 +211,10 @@ describe('buildEpub options', () => {
 
   it('font size and family come through (Garamond, 11pt by default)', () => {
     const css = epubCss({ fontSize: 12, paragraphStyle: 'blockGap', dropCaps: true });
-    expect(css).toContain('font-size: 12pt');
+    expect(css).toContain('font-size: 100%');
     expect(css).toContain('Garamond');
     expect(unzip(buildEpub(book())) ['OEBPS/stylesheet.css']).toBeTruthy();
-    expect(read(unzip(buildEpub(book())), 'OEBPS/stylesheet.css')).toContain('font-size: 11pt');
+    expect(read(unzip(buildEpub(book())), 'OEBPS/stylesheet.css')).toContain('font-size: 91.7%');
   });
 
   it('custom scene break glyph', () => {
@@ -355,7 +355,7 @@ describe('buildEpub — alignment', () => {
 
   it('puts the alignment on the blocks of each fence', () => {
     const { html } = page();
-    expect(html).toMatch(/<p class="first">Plain\.<\/p>/);
+    expect(html).toMatch(/<p class="first opener">Plain\.<\/p>/);
     expect(html).toContain('<p class="al-center">Centred.</p>');
     expect(html).toContain('<p class="al-center">Also centred.</p>');
     expect(html).toContain('<blockquote class="al-right">');

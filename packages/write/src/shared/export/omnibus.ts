@@ -29,14 +29,38 @@ export interface OmnibusRecipe {
   bookFront: boolean;
   /** Keep every book's own back-matter chapters (About the Author, Acknowledgements…). Off: only the last book's are kept. */
   allBackMatter: boolean;
+  /**
+   * How the box set's Contents lists the books. `flat`: each book's title page is a chapter-like entry in one list (how an omnibus has always worked).
+   * `nested`: each book is a heading with its chapters indented under it. `books`: one line per book, chapters not listed.
+   */
+  contents: 'flat' | 'nested' | 'books';
+  /** `restart`: each book's chapters keep their own numbers. `runOn`: "Chapter 1…" runs on through the books (headings written with digits). */
+  numbering: 'restart' | 'runOn';
+  /** The book (a path in `files`) whose front and back matter, layout and copyright page the box set uses; empty means the last book. */
+  matterFrom: string;
+  /** A picture (`art:<id>`) above each book's title page, by the book's path. */
+  bookImages: Record<string, string>;
 }
 
+export const BOX_CONTENTS = ['flat', 'nested', 'books'] as const;
+export const BOX_NUMBERING = ['restart', 'runOn'] as const;
+
 export function defaultOmnibusRecipe(seed: Partial<OmnibusRecipe> = {}): OmnibusRecipe {
-  return { title: '', subtitle: '', author: '', isbn: '', coverImage: '', files: [], outputs: { epub: true, pdf: true, docx: false }, numberBooks: true, bookFront: true, allBackMatter: false, ...seed };
+  return { title: '', subtitle: '', author: '', isbn: '', coverImage: '', files: [], outputs: { epub: true, pdf: true, docx: false }, numberBooks: true, bookFront: true, allBackMatter: false, contents: 'flat', numbering: 'restart', matterFrom: '', bookImages: {}, ...seed };
 }
 
 const str = (v: unknown, max: number): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max) : '');
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+
+function bookImagesOf(raw: unknown, files: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const path = k.replace(/\\/g, '/');
+    if (files.includes(path) && typeof v === 'string' && v.trim()) out[path] = v.trim().slice(0, 1000);
+  }
+  return out;
+}
 
 /** A recipe read from a project's metadata. `safe` says whether a relative path is acceptable (no "..", not absolute). Null for anything that is not one. */
 export function sanitizeOmnibusRecipe(raw: unknown, safe: (p: string) => boolean = () => true): OmnibusRecipe | null {
@@ -55,7 +79,11 @@ export function sanitizeOmnibusRecipe(raw: unknown, safe: (p: string) => boolean
     outputs: { epub: bool(o.epub, d.outputs.epub), pdf: bool(o.pdf, d.outputs.pdf), docx: bool(o.docx, d.outputs.docx) },
     numberBooks: bool(r.numberBooks, d.numberBooks),
     bookFront: bool(r.bookFront, d.bookFront),
-    allBackMatter: bool(r.allBackMatter, d.allBackMatter)
+    allBackMatter: bool(r.allBackMatter, d.allBackMatter),
+    contents: BOX_CONTENTS.includes(r.contents as never) ? (r.contents as OmnibusRecipe['contents']) : d.contents,
+    numbering: BOX_NUMBERING.includes(r.numbering as never) ? (r.numbering as OmnibusRecipe['numbering']) : d.numbering,
+    matterFrom: files.includes(String(r.matterFrom ?? '').replace(/\\/g, '/')) ? String(r.matterFrom).replace(/\\/g, '/') : '',
+    bookImages: bookImagesOf(r.bookImages, files)
   };
 }
 
@@ -108,7 +136,8 @@ export const suggestOmnibusTitle = (projectName: string): string => (projectName
  * One Markdown source and one set of Book Details for the omnibus. The books' text is carried over as written (chapters left out by a book's own
  * Book Details stay out); each book is introduced by a title page made like a chapter, so it appears in every output's contents.
  */
-export function composeOmnibus(recipe: OmnibusRecipe, books: OmnibusBook[]): Composed {
+export function composeOmnibus(given: OmnibusRecipe, books: OmnibusBook[]): Composed {
+  const recipe = defaultOmnibusRecipe(given); // a recipe saved before box sets has no contents, numbering or pictures: those take their defaults
   const errors: string[] = [];
   const warnings: string[] = [];
   const parts: OmnibusPart[] = [];
@@ -127,11 +156,17 @@ export function composeOmnibus(recipe: OmnibusRecipe, books: OmnibusBook[]): Com
   if (!author) errors.push('The omnibus needs an author or pen name.');
 
   const style = first.details.export.chapterHeading;
+  const asParts = recipe.contents !== 'flat';
+  const matter = books.find((b) => b.path === recipe.matterFrom) ?? last;
   const chunks: string[] = [];
+  const hide: string[] = [];
+  const imageFor: { title: string; image: string }[] = [];
+  let runOn = 0;
+  let unnumbered = 0;
   books.forEach((b, i) => {
     const doc = splitChapters(b.source, level);
     const excluded = new Set(b.details.export.excludedChapters);
-    const keepBack = recipe.allBackMatter || b === last;
+    const keepBack = recipe.allBackMatter || b === matter;
     let left = 0;
     let words = 0;
     const kept = doc.chapters.filter((c) => {
@@ -150,23 +185,37 @@ export function composeOmnibus(recipe: OmnibusRecipe, books: OmnibusBook[]): Com
     const label = recipe.numberBooks ? (style === 'numberWord' ? `Book ${i + 1}: ${title}` : `Book ${numberToWords(i + 1)}: ${title}`) : title;
     let page = `${'#'.repeat(level)} ${plain(label)}\n\n`;
     let body = '';
-    if (b.details.subtitle.trim()) body += centred(`*${plain(b.details.subtitle)}*`);
-    if (recipe.bookFront && b.details.dedication.enabled && b.details.dedication.text.trim()) body += centred(paragraphs(b.details.dedication.text).map((p) => `*${plain(p)}*`).join('\n\n'));
+    // a book is a part page when the Contents nests (or lists only the books): a fence round the heading and its lines, no inner fences
+    const line = (md: string): string => (asParts ? `${md}\n\n` : centred(md));
+    if (b.details.subtitle.trim()) body += line(`*${plain(b.details.subtitle)}*`);
+    if (recipe.bookFront && b.details.dedication.enabled && b.details.dedication.text.trim()) body += line(paragraphs(b.details.dedication.text).map((p) => `*${plain(p)}*`).join('\n\n'));
     if (recipe.bookFront && b.details.epigraph.enabled && b.details.epigraph.text.trim()) {
-      body += centred(paragraphs(b.details.epigraph.text).map((p) => `*${plain(p)}*`).join('\n\n') + (b.details.epigraph.attribution.trim() ? `\n\n${plain(b.details.epigraph.attribution)}` : ''));
+      body += line(paragraphs(b.details.epigraph.text).map((p) => `*${plain(p)}*`).join('\n\n') + (b.details.epigraph.attribution.trim() ? `\n\n${plain(b.details.epigraph.attribution)}` : ''));
     }
-    page += body || centred(plain(b.details.author.trim() || author));
-    chunks.push(page.trimEnd());
+    page += body || line(plain(b.details.author.trim() || author));
+    chunks.push(asParts ? `::: part\n${page.trimEnd()}\n:::` : page.trimEnd());
+    if (recipe.bookImages[b.path]) imageFor.push({ title: plain(label), image: recipe.bookImages[b.path]! });
     for (const c of kept) {
-      chunks.push(c.raw.trimEnd());
+      let raw = c.raw.trimEnd();
+      const head = /^(#+\s*)(chapter\s+)(\d{1,3})\b/i.exec(raw);
+      if (recipe.numbering === 'runOn') {
+        if (head) raw = raw.replace(/^(#+\s*)(chapter\s+)(\d{1,3})\b/i, (_m, a: string, w: string) => `${a}${w}${++runOn}`);
+        else if (!isBackMatterTitle(c.title)) unnumbered++;
+      }
+      chunks.push(raw);
+      if (recipe.contents === 'books') hide.push(raw.split(/\r?\n/, 1)[0]!.replace(/^#+\s*/, '').trim()); // the title as composed (numbers may have run on)
       words += countWords(c.raw);
     }
     if (left > 0) warnings.push(`${left} chapter${left === 1 ? '' : 's'} of “${title}” ${left === 1 ? 'was' : 'were'} left out (excluded in its Book Details, or back matter of a book that is not the last).`);
     parts.push({ path: b.path, heading: label, chapters: kept.length, words, left });
   });
 
+  if (recipe.numbering === 'runOn' && unnumbered > 0) {
+    warnings.push(`${unnumbered} chapter${unnumbered === 1 ? ' has' : 's have'} no number written in the heading (such as “Chapter 4”), so the numbers cannot run on through the books for ${unnumbered === 1 ? 'it' : 'them'}. Write chapter headings with digits, or choose to restart the numbers in each book.`);
+  }
+  if (recipe.numbering === 'runOn' && runOn === 0 && unnumbered === 0) warnings.push('None of the chapters have a number in the heading, so there is nothing to run on.');
   // the omnibus's own details: its title and author, one set of front and back matter, no book's ISBN, and the layout of the first book
-  const base: BookDetails = structuredClone(last.details);
+  const base: BookDetails = structuredClone(matter.details);
   base.marked = false;
   base.title = recipe.title.trim();
   base.subtitle = recipe.subtitle.trim();
@@ -177,6 +226,11 @@ export function composeOmnibus(recipe: OmnibusRecipe, books: OmnibusBook[]): Com
   base.epigraph = { enabled: false, text: '', attribution: '' };
   base.export = structuredClone(first.details.export);
   base.export.excludedChapters = [];
+  base.export.contentsNested = recipe.contents === 'nested';
+  base.export.chapterOverrides = [
+    ...hide.map((title) => ({ title, hideFromContents: true })),
+    ...imageFor.map((o) => ({ title: o.title, image: o.image }))
+  ];
   base.export.outputs = { ...recipe.outputs };
   base.export.epub.coverImage = recipe.coverImage.trim();
   return { source: chunks.join('\n\n') + '\n', details: base, chapterLevel: level, parts, errors, warnings };
@@ -211,4 +265,16 @@ export function moveItem<T>(list: readonly T[], i: number, delta: -1 | 1): T[] {
   const out = [...list];
   [out[i], out[j]] = [out[j]!, out[i]!];
   return out;
+}
+
+/**
+ * The one change that resolves a box-set problem or note, as a patch to the recipe, or null when the fix is a decision for the person (which books,
+ * what the chapter headings say). Read from the sentences composeOmnibus writes.
+ */
+export function boxSetFix(message: string, projectName: string, authors: string[]): { label: string; patch: Partial<OmnibusRecipe> } | null {
+  if (/needs a title/i.test(message) && suggestOmnibusTitle(projectName)) return { label: `Call it “${suggestOmnibusTitle(projectName)}”`, patch: { title: suggestOmnibusTitle(projectName) } };
+  if (/needs an author/i.test(message) && authors[0]) return { label: `Use ${authors[0]}`, patch: { author: authors[0] } };
+  if (/name different authors/i.test(message) && authors[0]) return { label: `Use ${authors[0]}`, patch: { author: authors[0] } };
+  if (/numbers cannot run on|nothing to run on/i.test(message)) return { label: 'Restart the numbers in each book', patch: { numbering: 'restart' } };
+  return null;
 }

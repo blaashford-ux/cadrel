@@ -19,7 +19,7 @@ export interface McpModule {
   instructions: string;
   /** Registers the module's tools (and prompts) on the server. */
   register(server: McpServer): void;
-  /** True if `register` adds prompts, so the server advertises them. */
+  /** True if `register` adds prompts (and resources), so the server advertises them. */
   prompts?: boolean;
 }
 
@@ -36,7 +36,7 @@ export function composeInstructions(modules: McpModule[]): string {
 
 /** What the server advertises in `initialize`. */
 export function capabilitiesOf(modules: McpModule[]): Record<string, unknown> {
-  return { tools: { listChanged: true }, ...(modules.some((m) => m.prompts) ? { prompts: { listChanged: true } } : {}) };
+  return { tools: { listChanged: true }, ...(modules.some((m) => m.prompts) ? { prompts: { listChanged: true } } : {}), ...(modules.some((m) => m.id === 'assistant') ? { resources: { listChanged: true } } : {}) };
 }
 
 export function createCadrelServer(o: { version?: string; modules: McpModule[] }): McpServer {

@@ -9,6 +9,7 @@ import { admitMember, personForInvite, personIdFor, readTree, ROLELESS } from '.
 import { d1Db, readVersions } from './d1';
 import { exportRecords, importRecords, ownerOf, type ImportRequest } from './import';
 import { isServerRoute, serverRoutes } from './server';
+import { CONNECTOR_PATH, connectorRoute } from './connector';
 
 /** Cloudflare Email Service's send binding, as far as this server uses it. */
 export interface Mailer {
@@ -17,7 +18,7 @@ export interface Mailer {
 
 export interface StudioEnv {
   DB: D1Database;
-  /** Set only when the owner turned invitation email on (Admin → Studio Manager): the send binding and the address it sends from, on a domain they onboarded in Cloudflare Email Service. */
+  /** Set only when the owner turned invitation email on (Settings → Server): the send binding and the address it sends from, on a domain they onboarded in Cloudflare Email Service. */
   EMAIL?: Mailer;
   INVITE_FROM?: string;
   /** The Studio's file store, for the vault's contents. */
@@ -74,7 +75,7 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
-  const isRoute = isServerRoute(path) || path === '/v1/records/import' || path === '/v1/records/export' || path === '/v1/info' || path === '/v1/invites' || path === '/v1/join' || path === '/v1/members' || path === '/v1/devices' || path === '/v1/me' || path === '/v1/version' || /^\/v1\/(members|invites|devices)\/[\w-]+$/.test(path);
+  const isRoute = path === CONNECTOR_PATH || isServerRoute(path) || path === '/v1/records/import' || path === '/v1/records/export' || path === '/v1/info' || path === '/v1/invites' || path === '/v1/join' || path === '/v1/members' || path === '/v1/devices' || path === '/v1/me' || path === '/v1/version' || /^\/v1\/(members|invites|devices)\/[\w-]+$/.test(path);
   if (!isRoute) return null;
 
   let schemaVersion: number;
@@ -84,6 +85,9 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
     // Say what failed instead of a bare 500, so an upgrade that stops here tells the person why.
     return fail(503, `The Studio's database could not be brought up to date: ${e instanceof Error ? e.message : String(e)}`.slice(0, 500));
   }
+
+  // The assistant connector (Claude Duet): its own token, not a device signature.
+  if (path === CONNECTOR_PATH) return connectorRoute(request, env, now);
 
   // Public: what a person joining needs to check they are at the Studio they were told about.
   if (method === 'GET' && path === '/v1/info') {
@@ -175,7 +179,7 @@ export async function studioRoutes(request: Request, env: StudioEnv, now = Date.
   // Emails an invitation the owner has just made, to the address on that person's record and to no one else, so this cannot be used to send
   // anything else to anyone. The code is the proof there is such an invitation: only its hash is kept, so it has to come with the request.
   if (method === 'POST' && path === '/v1/invites/mail') {
-    if (!env.EMAIL || !env.INVITE_FROM) return fail(409, 'This Studio does not send email yet. Turn it on in Admin → Studio Manager.');
+    if (!env.EMAIL || !env.INVITE_FROM) return fail(409, 'This Studio does not send email yet. Turn it on in Settings → Server.');
     const code = typeof data.code === 'string' ? data.code : '';
     if (!code) return fail(400, 'An invitation code is needed.');
     const row = await env.DB.prepare('SELECT i.expires_at AS expiresAt, i.used_at AS usedAt, p.name AS name, p.email AS email FROM invite i LEFT JOIN person p ON p.id = i.person_id WHERE i.code_hash = ?').bind(hex(await sha256(code))).first<{ expiresAt: string; usedAt: string | null; name: string | null; email: string | null }>();

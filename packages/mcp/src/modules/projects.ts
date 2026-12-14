@@ -113,7 +113,7 @@ export function registerProjectsTools(server: McpServer, o: ProjectsToolOptions)
     'studio_stage',
     {
       description:
-        'Where a Book is in its workflow, and moving it. `action` "show" (default) lists the stage it is in and every stage it could go to, with whether the move is open to the person now and, if not, every reason. "move" goes to the stage `to` (its name or key); "close" moves a Book to the first closing (Done) stage the gates allow, after which it is read-only; "reopen" puts a closed Book back into a stage `to` that is not a closing one. Moves go through the workflow\'s gates (open tasks, sign-offs, a manuscript, a role) exactly as on the Projects page. Only a Book has a stage.',
+        'Where a Book is in its workflow, and moving it. `action` "show" (default) lists the stage it is in and every stage it could go to, with whether the move is open to the person now and, if not, every reason. "move" goes to the stage `to` (its name or key); "close" moves a Book to the first closing (Done) stage the gates allow, after which it is read-only; "reopen" puts a closed Book back into a stage `to` that is not a closing one. Moves go through the workflow\'s gates (open tasks, sign-offs, a manuscript, a role) exactly as on the Projects page. A Book with a production plan follows its phases instead: its stage moves on by itself as its required tasks are done, and by hand it can only be put on hold, closed or reopened. Only a Book has a stage.',
       inputSchema: { project: projectRef, action: z.enum(['show', 'move', 'close', 'reopen']).optional(), to: z.string().optional().describe('The stage to move to (for move and reopen).') }
     },
     (a) =>
@@ -149,6 +149,12 @@ export function registerProjectsTools(server: McpServer, o: ProjectsToolOptions)
             if (hit!.category === 'done') say('Choose a stage that is not a closing one.');
           }
           key = hit!.key;
+        }
+        // A planned Book's stage follows its phases (docs/OVERHAUL-PLAN.md 5.4): by hand it only goes on hold, closes, or comes out of either.
+        const planned = (await as().work.plans([p.id]).catch(() => [])).some((x) => x.projectId === p.id && x.level === 'book');
+        const handMove = (c: StageCategory | null | undefined) => c === 'hold' || c === 'done';
+        if (planned && !handMove(info.workflow.stages.find((s) => s.key === key)?.category) && !handMove(info.current?.category)) {
+          say(`"${pathOf(t, p.id)}" has a production plan, so its stage follows its phases: it moves on as its required tasks are done. Finish or tick those tasks (work_set_task) instead; a Book can still be put on hold, closed or reopened here.`);
         }
         await as().workflows.allowMove(info.workflow.id, p.stage, key, await factsOf(t, p.id));
         await o.studio.setStage(p.id, key);

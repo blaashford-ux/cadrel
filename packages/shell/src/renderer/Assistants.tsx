@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AssistantsView } from '../shared/api';
+import { AssistantRunners } from './AssistantRunners';
 
 const api = window.cadrel;
 type App = 'claudeDesktop' | 'claudeCode' | 'codex';
@@ -42,6 +43,8 @@ export function Assistants() {
     <div className="settings assistants">
       {note && <div className="banner info" role="status">{note}</div>}
       {error && <div className="banner error" role="alert">{error}</div>}
+
+      <AssistantRunners />
 
       <section className="card" aria-labelledby="as-chrome">
         <h3 id="as-chrome">Browser extension</h3>

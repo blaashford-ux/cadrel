@@ -7,6 +7,8 @@
  * and editing one chapter never alters the others.
  */
 
+import { isCloser, isVoidElement, openerElement } from './fences';
+
 export interface Chapter {
   /** Heading text, or '' for a preamble. */
   title: string;
@@ -106,6 +108,26 @@ export function splitChapters(source: string, levelIn = 1): MarkdownDoc {
     const open = FENCE_OPEN.exec(line);
     if (open && !(open[1]![0] === '`' && open[2]!.includes('`'))) {
       fence = { char: open[1]![0]!, len: open[1]!.length };
+      continue;
+    }
+
+    // An element fence is read whole: a heading inside it does not start a chapter. A part page does, titled by the heading it holds.
+    const el = openerElement(line);
+    if (el && !isVoidElement(el.name)) {
+      let end = i + 1;
+      while (end < lines.length && !isCloser(lines[end]!.text)) end++;
+      if (el.name === 'part') {
+        let title = el.arg;
+        for (let k = i + 1; k < end; k++) {
+          const h = /^ {0,3}#{1,6}[ \t]+(.*?)[ \t]*$/.exec(lines[k]!.text);
+          if (h) {
+            title = stripClosingHashes(h[1]!);
+            break;
+          }
+        }
+        starts.push({ offset: lines[i]!.start, title });
+      }
+      i = end;
       continue;
     }
 
