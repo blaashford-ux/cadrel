@@ -79,6 +79,9 @@ export interface ExportProgress {
 
 export interface ExportOutput {
   kind: ExportKind;
+  /** The edition this file is (when the book has editions). */
+  edition?: string;
+  editionId?: string;
   path: string;
   bytes: number;
   /** Print PDF only. */
@@ -98,7 +101,7 @@ export interface ExportResult {
 /** What an export would write, and where, before running it. */
 export interface ExportPlan {
   dir: string;
-  outputs: { kind: ExportKind; path: string; exists: boolean }[];
+  outputs: { kind: ExportKind; edition?: string; path: string; exists: boolean }[];
 }
 
 /** One entry of the application menu, as drawn by the in-window menu bar. */

@@ -1,5 +1,7 @@
 import type { CommunityLink } from '../community';
 import type { BookDetails } from './model';
+import type { Channel } from './editions';
+import { resolveStoreUrl, storeOfChannel, STORE_NAMES } from './stores';
 
 /** Format-neutral content for the pages around the chapters. Each builder renders these its own way. */
 export type PageBlock =
@@ -49,12 +51,13 @@ const paragraphsKeepBreaks = (text: string) =>
     )
     .filter(Boolean);
 
-export function buildFrontMatter(d: BookDetails): MatterPage[] {
+export function buildFrontMatter(d: BookDetails, target?: { largePrint: boolean }): MatterPage[] {
   const pages: MatterPage[] = [];
   const c = d.copyright;
 
   const title: PageBlock[] = [{ t: 'title', text: d.title }];
   if (d.subtitle.trim()) title.push({ t: 'subtitle', text: d.subtitle });
+  if (target?.largePrint) title.push({ t: 'subtitle', text: 'Large Print Edition' });
   title.push({ t: 'author', text: d.author });
   pages.push({ id: 'title', blocks: title });
 
@@ -72,6 +75,7 @@ export function buildFrontMatter(d: BookDetails): MatterPage[] {
   if (c.isbn.trim()) cr.push({ t: 'line', text: `ISBN: ${c.isbn.trim()}` });
   for (const l of c.extraLines) if (l.trim()) cr.push({ t: 'line', text: l.trim() });
   if (c.edition.trim()) cr.push({ t: 'line', text: c.edition.trim() });
+  if (target?.largePrint) cr.push({ t: 'line', text: 'Large Print Edition' });
   pages.push({ id: 'copyright', blocks: cr });
 
   if (d.dedication.enabled && d.dedication.text.trim()) {
@@ -96,8 +100,14 @@ export interface AuthorLinks {
   communities: CommunityLink[];
 }
 
-export function buildBackMatter(d: BookDetails, warnings: string[], author?: Partial<AuthorLinks> | null): MatterPage[] {
+export function buildBackMatter(d: BookDetails, warnings: string[], author?: Partial<AuthorLinks> | null, channel: Channel = 'universal'): MatterPage[] {
   const pages: MatterPage[] = [];
+  /** The title's link for this edition's store; a link that belongs to another store is left out and said so. */
+  const forStore = (it: { url: string; stores?: Record<string, string | undefined> }, what: string): string => {
+    const r = resolveStoreUrl(it, channel);
+    if (r.rejected) warnings.push(`The link for “${what}” goes to ${STORE_NAMES[r.rejected.store]}, so it was left out of the ${STORE_NAMES[storeOfChannel(channel) ?? 'amazon']} edition (a store's edition can't link to another store). Add a link for this store to the title.`);
+    return r.url;
+  };
   const checked = (url: string, what: string): string => {
     if (!url.trim()) return '';
     const ok = safeUrl(url);
@@ -111,9 +121,10 @@ export function buildBackMatter(d: BookDetails, warnings: string[], author?: Par
     const blocks: PageBlock[] = [{ t: 'heading', text: heading }];
     for (const p of paragraphsKeepBreaks(links.intro)) blocks.push({ t: 'para', text: p });
     for (const it of links.items) {
-      const url = checked(it.url, it.label || '(unlabelled)');
+      const raw = forStore(it, it.label || '(unlabelled)');
+      const url = checked(raw, it.label || '(unlabelled)');
       if (it.label.trim() && url) blocks.push({ t: 'link', label: it.label.trim(), url });
-      else if (it.label.trim() && !it.url.trim()) blocks.push({ t: 'line', text: it.label.trim() });
+      else if (it.label.trim() && !raw.trim() && !it.url.trim()) blocks.push({ t: 'line', text: it.label.trim() });
     }
     pages.push({ id: 'links', heading, blocks });
   }
@@ -124,7 +135,7 @@ export function buildBackMatter(d: BookDetails, warnings: string[], author?: Par
     const blocks: PageBlock[] = [{ t: 'heading', text: heading }];
     for (const it of also.items) {
       if (!it.title.trim()) continue;
-      const url = checked(it.url, it.title);
+      const url = checked(forStore(it, it.title), it.title);
       blocks.push({ t: 'subheading', text: it.title.trim() });
       if (it.cover) blocks.push({ t: 'image', src: it.cover, alt: `Cover of ${it.title.trim()}` });
       if (url) blocks.push({ t: 'weblink', url });

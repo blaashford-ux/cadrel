@@ -12,6 +12,8 @@ import type { BookDetails, PrintTweak } from '../../src/shared/export/model';
 import type { PrintProblem } from '../../src/shared/export/printProblems';
 import { composeOmnibus, describeBook, type OmnibusBook, type OmnibusBookInfo, type OmnibusRecipe } from '../../src/shared/export/omnibus';
 import { outputFileName, resolveOutputDir } from '../../src/shared/export/outputs';
+import { detailsForEdition, editionFileNames, targetOf } from '../../src/shared/export/editionDetails';
+import type { Edition } from '../../src/shared/export/editions';
 import { joinParts, joinPath } from '../../src/shared/paths';
 import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
 
@@ -23,6 +25,8 @@ export interface ExportDeps {
   mkdirp(dir: string): Promise<void>;
   exists(path: string): Promise<boolean>;
   loadDetails(manuscript: string): Promise<BookDetails>;
+  /** The book's editions. When given (and not empty) an export makes one file per edition; without it, one per kind of output the details switch on. */
+  loadEditions?(manuscript: string): Promise<Edition[]>;
   buildPdf(
     book: BookBuild,
     onProgress: (message: string) => void,
@@ -54,15 +58,28 @@ async function picturesFor(file: string, text: string, deps: Pick<ExportDeps, 'r
 }
 const MAX_COVER_BYTES = 20 * 1024 * 1024;
 
+/** The files an export makes: one per edition (when the book has editions), else one per output kind. */
+export interface ExportJob {
+  kind: ExportKind;
+  fileName: string;
+  edition?: Edition;
+}
+export function exportJobs(d: BookDetails, editions?: readonly Edition[]): ExportJob[] {
+  if (editions && editions.length > 0) {
+    const names = editionFileNames(editions, d.title, (k) => outputFileName(k, d.title));
+    return editions.map((e) => ({ kind: e.kind === 'ebook' ? 'epub' : e.kind === 'word' ? 'docx' : 'pdf', fileName: names.get(e.id)!, edition: e }));
+  }
+  return KINDS.filter((k) => d.export.outputs[k]).map((kind) => ({ kind, fileName: outputFileName(kind, d.title) }));
+}
+
 /** Where an export would write. `unsaved` (the dialog's current edits) is used instead of the saved details if given. */
-export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists'>, unsaved?: BookDetails): Promise<ExportPlan> {
+export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists' | 'loadEditions'>, unsaved?: BookDetails): Promise<ExportPlan> {
   const d = unsaved ?? (await deps.loadDetails(file));
   const dir = resolveOutputDir(file, d.export.outputDir);
   const outputs = [];
-  for (const kind of KINDS) {
-    if (!d.export.outputs[kind]) continue;
-    const p = joinPath(dir, outputFileName(kind, d.title));
-    outputs.push({ kind, path: p, exists: await deps.exists(p) });
+  for (const job of exportJobs(d, await deps.loadEditions?.(file))) {
+    const p = joinPath(dir, job.fileName);
+    outputs.push({ kind: job.kind, path: p, exists: await deps.exists(p), ...(job.edition ? { edition: job.edition.name } : {}) });
   }
   return { dir, outputs };
 }
@@ -173,20 +190,32 @@ export async function runExport(
   say('prepare', 'Reading the manuscript…');
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const details = await deps.loadDetails(file);
-  const wanted = KINDS.filter((k) => details.export.outputs[k]);
-  if (wanted.length === 0) {
+  const jobs = exportJobs(details, await deps.loadEditions?.(file));
+  if (jobs.length === 0) {
     result.errors.push('Choose at least one output to build.');
     return result;
   }
   const text = await deps.readText(file);
-  const images = await picturesFor(file, text, deps, details);
-  const assembled = assembleBook(text, details, { now: deps.now?.(), uuid: deps.uuid, chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), images });
-  if (!assembled.build) {
-    result.errors.push(...assembled.errors);
-    return result;
+  const chapterLevel = await deps.chapterLevel?.(file);
+  const author = await deps.author?.().catch(() => null);
+  const parseCache: ParseCache = new Map();
+  const imageCache = new Map<string, Awaited<ReturnType<typeof picturesFor>>>();
+  const seen = new Set<string>();
+  const warn = (m: string) => {
+    if (seen.has(m)) return;
+    seen.add(m);
+    result.warnings.push(m);
+  };
+  // two print editions with one ISBN is a mistake KDP rejects at upload
+  const printIsbns = new Map<string, string>();
+  for (const j of jobs) {
+    const e = j.edition;
+    const isbn = (e && detailsForEdition(details, e).copyright.isbn.replace(/[^0-9Xx]/g, '').toUpperCase()) || '';
+    if (!e || !isbn || e.kind === 'ebook' || e.kind === 'word') continue;
+    const other = printIsbns.get(isbn);
+    if (other) warn(`“${e.name}” and “${other}” have the same ISBN. KDP needs a different ISBN for each format.`);
+    else printIsbns.set(isbn, e.name);
   }
-  const book = assembled.build;
-  result.warnings.push(...book.warnings);
 
   // Fonts: a family the profile names but this computer no longer has falls back to the default, loudly.
   let installed: string[] | null = null;
@@ -194,34 +223,21 @@ export async function runExport(
     installed ??= (await deps.installedFonts?.().catch(() => [])) ?? [];
     return installed.length === 0 || installed.some((f) => f.toLowerCase() === family.toLowerCase());
   };
-  if (wanted.includes('pdf')) {
-    const family = book.settings.pdf.font;
-    if (!bundledFont(family) && !(await isInstalled(family))) {
-      result.warnings.push(`The font “${family}” isn’t installed on this computer, so the print PDF used ${DEFAULT_FONT} instead.`);
-      book.settings = { ...book.settings, pdf: { ...book.settings.pdf, font: DEFAULT_FONT } };
+
+  // every edition is put together before anything is written, so a missing title or no chapters stops the export with nothing made
+  const prepared: { job: ExportJob; jd: BookDetails; book: BookBuild }[] = [];
+  for (const job of jobs) {
+    const { edition } = job;
+    const jd = edition ? detailsForEdition(details, edition) : details;
+    const imgKey = JSON.stringify([jd.export.design.heading.image, jd.export.chapterOverrides.map((o) => o.image)]);
+    let images = imageCache.get(imgKey);
+    if (!images) imageCache.set(imgKey, (images = await picturesFor(file, text, deps, jd)));
+    const assembled = assembleBook(text, jd, { ...(edition ? { target: targetOf(edition), edition: edition.id } : {}), now: deps.now?.(), uuid: deps.uuid, chapterLevel, author, images, cache: parseCache });
+    if (!assembled.build) {
+      for (const m of assembled.errors) if (!result.errors.includes(m)) result.errors.push(m);
+      return result;
     }
-    const head = book.settings.pdf.headingFont;
-    if (head && !bundledFont(head) && !(await isInstalled(head))) {
-      result.warnings.push(`The heading font “${head}” isn’t installed on this computer, so the print PDF used the body font for headings.`);
-      book.settings = { ...book.settings, pdf: { ...book.settings.pdf, headingFont: '' } };
-    }
-  }
-  let epubFonts: EpubFonts | undefined;
-  if (wanted.includes('epub')) {
-    for (const family of new Set([book.settings.epub.font, headingFamily(book.settings.epub), ...designFontFamilies(book.settings.design)])) {
-      const bundled = bundledFont(family);
-      if (bundled && !embeddableInEbook(bundled)) {
-        result.warnings.push(`“${family}” is licensed for preview and print only, so the EPUB doesn’t embed it and e-readers will use their own font. The print PDF uses it.`);
-      } else if (bundled) {
-        const files = (await deps.loadBundledFont?.(family).catch(() => null)) ?? undefined;
-        if (files) (epubFonts ??= {})[bundled.family.toLowerCase()] = files;
-        else result.warnings.push(`The font files for “${family}” couldn’t be read, so the EPUB doesn’t embed them.`);
-      } else {
-        result.warnings.push(
-          `“${family}” is installed on your computer but isn’t embedded in the EPUB (its licence may not allow it), so e-readers will use their own font unless they have it. Pick one of the bundled fonts to embed it.`
-        );
-      }
-    }
+    prepared.push({ job, jd, book: assembled.build });
   }
 
   const dir = resolveOutputDir(file, details.export.outputDir);
@@ -232,19 +248,37 @@ export async function runExport(
     return result;
   }
 
-  for (const kind of wanted) {
+  for (const { job, jd, book } of prepared) {
+    const { kind, edition } = job;
     if (cancelled()) {
       result.errors.push('The export was cancelled.');
       break;
     }
-    const target = joinPath(dir, outputFileName(kind, book.meta.title));
-    const out: ExportOutput = { kind, path: target, bytes: 0, warnings: [] };
+    const label = edition ? edition.name : kind.toUpperCase();
+    const target = joinPath(dir, job.fileName);
+    const out: ExportOutput = { kind, path: target, bytes: 0, warnings: [], ...(edition ? { edition: edition.name, editionId: edition.id } : {}) };
+    for (const m of book.warnings) warn(m);
     try {
       let bytes: Uint8Array;
       if (kind === 'epub') {
-        say('epub', 'Building the EPUB…');
+        let epubFonts: EpubFonts | undefined;
+        for (const family of new Set([book.settings.epub.font, headingFamily(book.settings.epub), ...designFontFamilies(book.settings.design)])) {
+          const bundled = bundledFont(family);
+          if (bundled && !embeddableInEbook(bundled)) {
+            warn(`“${family}” is licensed for preview and print only, so the EPUB doesn’t embed it and e-readers will use their own font. The print PDF uses it.`);
+          } else if (bundled) {
+            const files = (await deps.loadBundledFont?.(family).catch(() => null)) ?? undefined;
+            if (files) (epubFonts ??= {})[bundled.family.toLowerCase()] = files;
+            else warn(`The font files for “${family}” couldn’t be read, so the EPUB doesn’t embed them.`);
+          } else {
+            warn(
+              `“${family}” is installed on your computer but isn’t embedded in the EPUB (its licence may not allow it), so e-readers will use their own font unless they have it. Pick one of the bundled fonts to embed it.`
+            );
+          }
+        }
+        say('epub', edition ? `Building ${label}…` : 'Building the EPUB…');
         let cover: EpubCover | undefined;
-        const coverPath = details.export.epub.coverImage.trim();
+        const coverPath = jd.export.epub.coverImage.trim();
         if (coverPath) {
           try {
             const data = await deps.readBytes(coverPath, MAX_COVER_BYTES);
@@ -255,11 +289,23 @@ export async function runExport(
             out.warnings.push(`The cover image couldn’t be read (${coverPath}), so it was left out.`);
           }
         }
-        bytes = buildEpub(book, cover, epubFonts);
+        bytes = buildEpub(book, cover, epubFonts, (m) => out.warnings.push(m));
         const problems = verifyEpub(bytes);
         if (problems.length) throw new Error(`the EPUB failed its self-check: ${problems.join('; ')}`);
+        const noAlt = book.imageProblems.filter((p) => p.kind === 'noAlt').length;
+        if (noAlt) out.warnings.push(`${noAlt} picture${noAlt === 1 ? ' has' : 's have'} no alt text, so the EPUB can’t say its pictures are described (readers using a screen reader hear nothing for them).`);
       } else if (kind === 'pdf') {
-        say('pdf', 'Laying out the print interior…');
+        const family = book.settings.pdf.font;
+        if (!bundledFont(family) && !(await isInstalled(family))) {
+          warn(`The font “${family}” isn’t installed on this computer, so the print PDF used ${DEFAULT_FONT} instead.`);
+          book.settings = { ...book.settings, pdf: { ...book.settings.pdf, font: DEFAULT_FONT } };
+        }
+        const head = book.settings.pdf.headingFont;
+        if (head && !bundledFont(head) && !(await isInstalled(head))) {
+          warn(`The heading font “${head}” isn’t installed on this computer, so the print PDF used the body font for headings.`);
+          book.settings = { ...book.settings, pdf: { ...book.settings.pdf, headingFont: '' } };
+        }
+        say('pdf', edition ? `Laying out ${label}…` : 'Laying out the print interior…');
         const r = await deps.buildPdf(book, (m) => say('pdf', m), signal);
         bytes = r.bytes;
         out.pages = r.pages;
@@ -267,7 +313,7 @@ export async function runExport(
         out.warnings.push(...r.warnings);
         if (cancelled()) throw new Error('cancelled');
       } else {
-        say('docx', 'Building the DOCX…');
+        say('docx', edition ? `Building ${label}…` : 'Building the DOCX…');
         bytes = await buildDocx(book);
       }
       say(kind, 'Saving…');
@@ -276,10 +322,10 @@ export async function runExport(
       result.outputs.push(out);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      result.errors.push(cancelled() ? 'The export was cancelled.' : `${kind.toUpperCase()}: ${msg}`);
+      result.errors.push(cancelled() ? 'The export was cancelled.' : `${label}: ${msg}`);
     }
   }
-  result.ok = result.errors.length === 0 && result.outputs.length === wanted.length;
+  result.ok = result.errors.length === 0 && result.outputs.length === jobs.length;
   return result;
 }
 

@@ -37,6 +37,8 @@ export interface RenderEnv {
   headingImage?: string;
   /** Print: footnotes are gathered at the end of the chapter instead of standing at the foot of their page. */
   endnotes?: boolean;
+  /** A Kindle build: boxes are bordered tables (Kindle's reading apps draw those the same everywhere). */
+  kindle?: boolean;
 }
 
 /** The first `n` words of a paragraph's opening text and what follows, or null if it does not open with plain text. */
@@ -130,6 +132,10 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
         );
         break;
       case 'box':
+        if (env.kindle) {
+          out.push(`<table class="box ${b.kind}" role="note"><tbody><tr><td>${blocksHtml(b.blocks, medium, sceneBreak, inner)}</td></tr></tbody></table>`);
+          break;
+        }
         out.push(`<aside class="box ${b.kind}" role="note">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</aside>`);
         break;
       case 'texts':

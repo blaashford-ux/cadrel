@@ -6,6 +6,7 @@ import { imageDataUrl } from './images';
 import type { MatterPage } from './matter';
 import { bundledFont, embeddableInEbook, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
 import type { BodyAlign, ParagraphStyle } from './model';
+import { storeOfChannel, storeOfUrl, STORE_NAMES } from './stores';
 
 /** The files of a bundled font family, to embed. Keys are the family's file names, plus its OFL.txt. */
 export type EpubFamilyFiles = Record<string, Uint8Array>;
@@ -31,7 +32,7 @@ export interface EpubCover {
 const XHTML_NS = 'xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"';
 
 /** The skill's EPUB stylesheet, with the per-book options applied. */
-export function epubCss(opts: { design?: DesignSettings; fontSize: number; paragraphStyle: ParagraphStyle; bodyAlign?: BodyAlign; dropCaps: boolean; font?: string; headingFont?: string; embedFont?: boolean }): string {
+export function epubCss(opts: { design?: DesignSettings; fontSize: number; paragraphStyle: ParagraphStyle; bodyAlign?: BodyAlign; dropCaps: boolean; font?: string; headingFont?: string; embedFont?: boolean; /** The Kindle-safe stylesheet (see `kindleCss`). */ kindle?: boolean }): string {
   const stack = fontStack(opts.font ?? 'EB Garamond');
   const headStack = fontStack(headingFamily({ font: opts.font ?? 'EB Garamond', headingFont: opts.headingFont }));
   const faces = opts.embedFont
@@ -161,6 +162,31 @@ ${designCss(opts.design ?? defaultDesign(), 'ebook', (f) => fontStack(f))}
 #toc ol { list-style-type: none; padding-left: 0; }
 #toc li { margin-bottom: 0.75em; line-height: 1.4; }
 #toc a { text-decoration: none; }
+${opts.kindle ? kindleCss() : ''}`;
+}
+
+/**
+ * What a Kindle build changes. Kindle's readers (KF8 and the older Mobi 7 renderer) ignore or mangle flex and grid layouts, background pictures, viewport units,
+ * `max-width` in percentages on inline blocks and rounded boxes, so the book's own look gives way to plain borders: a text message is an indented, labelled
+ * paragraph with a rule at its left; a box is a bordered table (the HTML makes it one). Nothing here uses `display: flex`, `display: grid` or `url()`.
+ */
+export function kindleCss(): string {
+  return `
+/* Kindle-safe overrides */
+div.texts { margin: 1em 0; }
+div.texts p.msg { border-radius: 0; max-width: none; background: none; border: 0; border-left: 3px solid #999; margin: 0.4em 0; padding: 0.2em 0 0.2em 0.7em; font-family: inherit; font-size: 1em; text-indent: 0; }
+div.texts p.msg.right { margin-left: 2em; border-left-color: #444; }
+div.texts span.who { display: inline; font-size: 1em; font-weight: bold; }
+div.texts span.who:after { content: ": "; }
+table.box { border: 1.5px solid #444; border-collapse: collapse; margin: 1.2em auto; width: 90%; font-family: monospace; }
+table.box.notice { border-style: double; border-width: 4px; }
+table.box td { padding: 0.5em 0.9em; }
+table.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
+figure.img-full-page img, figure.img-full-bleed img { max-height: 100%; }
+@media amzn-kf8 {
+  table.box { width: 90%; }
+  div.texts p.msg { margin-top: 0.5em; }
+}
 `;
 }
 
@@ -189,11 +215,12 @@ export const coverBodyHtml = (src: string): string => `<p class="cover"><img cla
 export const frontPageTitle = (p: MatterPage): string =>
   p.id === 'title' ? 'Title Page' : p.id === 'copyright' ? 'Copyright' : p.id === 'dedication' ? 'Dedication' : 'Epigraph';
 /** A chapter's body: its heading, then its text. */
-export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc'], design: DesignSettings = defaultDesign()): string {
+export function chapterBodyHtml(c: BuiltChapter, sceneBreak: string, imageSrc?: RenderEnv['imageSrc'], design: DesignSettings = defaultDesign(), kindle = false): string {
   const part = c.kind === 'part';
   const env: RenderEnv = {
     chapterId: c.id,
     footnotes: c.footnotes,
+    ...(kindle ? { kindle: true } : {}),
     ...(imageSrc ? { imageSrc } : {}),
     ...(part ? {} : { opener: true, leadInWords: design.firstParagraph.leadIn === 'words' ? design.firstParagraph.leadInWords : 0, ...(design.sceneOrnament ? { sceneOrnament: `ornament:${design.sceneOrnament}` } : {}) })
   };
@@ -223,9 +250,10 @@ interface Item {
 }
 
 /** Builds the EPUB 3 package (with an NCX for older Kindle firmware). Pure: bytes in, bytes out. */
-export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts): Uint8Array {
+export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts, onWarn: (message: string) => void = () => undefined): Uint8Array {
   const s = book.settings;
   const m = book.meta;
+  const kindle = book.target?.channel === 'kdp' && book.target.kind === 'ebook';
   // Embed only when every bundled family the book uses came with all its files and its licence.
   const families = epubFontFamilies(s.epub, designFontFamilies(s.design)).map((fam) => bundledFont(fam)!);
   const embedded = fonts
@@ -235,7 +263,7 @@ export function buildEpub(book: BookBuild, cover?: EpubCover, fonts?: EpubFonts)
       })
     : [];
   const embed = embedded.length > 0 && embedded.length === families.length;
-  const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: embed });
+  const css = epubCss({ design: s.design, fontSize: s.epub.fontSize, paragraphStyle: s.epub.paragraphStyle, bodyAlign: s.epub.bodyAlign, dropCaps: s.epub.dropCaps, font: s.epub.font, headingFont: s.epub.headingFont, embedFont: embed, kindle });
   const lang = m.language;
   const files: Record<string, string> = {};
   const items: Item[] = [];
@@ -296,11 +324,27 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   // --- chapters ---
   const sceneBreak = s.sceneBreak;
   const chapterPage = (c: BuiltChapter) =>
-    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak, epubImageSrc(book), s.design));
+    page(c.heading.plain || c.title || 'Chapter', chapterBodyHtml(c, sceneBreak, epubImageSrc(book), s.design, kindle));
   for (const c of book.chapters) add(c.id, textHref(c.id), chapterPage(c));
 
   // --- back matter ---
   for (const p of book.back) add(`back-${p.id}`, textHref(`back-${p.id}`), page(p.heading || 'Notes', matterPageHtml(p, 'ebook')));
+
+  // --- an edition for one store carries no other store's links: they are taken out of the text, and said ---
+  const ownStore = book.target ? storeOfChannel(book.target.channel) : null;
+  if (ownStore) {
+    const stripped = new Set<string>();
+    for (const [name, text] of Object.entries(files)) {
+      if (!name.endsWith('.xhtml')) continue;
+      files[name] = text.replace(/<a\b([^>]*?)href="(https?:[^"]+)"([^>]*)>([\s\S]*?)<\/a>/g, (all, _a: string, url: string, _b: string, inner: string) => {
+        const owner = storeOfUrl(url.replace(/&amp;/g, '&'));
+        if (!owner || owner === ownStore) return all;
+        stripped.add(`${STORE_NAMES[owner]} (${url.replace(/&amp;/g, '&').slice(0, 60)})`);
+        return inner.replace(/<[^>]+>/g, '').trim() === url.replace(/&amp;/g, '&') ? '' : inner;
+      });
+    }
+    for (const x of stripped) onWarn(`The text links to ${x}, which a ${STORE_NAMES[ownStore]} edition can't carry, so the link was taken out.`);
+  }
 
   // --- stylesheet, NCX, OPF, container ---
   files['OEBPS/stylesheet.css'] = css;
@@ -343,6 +387,7 @@ ${ncxPoints}
   if (m.description.trim()) meta.push(`<dc:description>${esc(m.description)}</dc:description>`);
   meta.push(`<dc:rights>${esc(m.rights)}</dc:rights>`);
   meta.push(`<meta property="dcterms:modified">${esc(m.modified)}</meta>`);
+  meta.push(...accessibilityMeta(book));
   if (cover) meta.push('<meta name="cover" content="cover-image"/>');
 
   for (const img of book.images.values()) items.push({ id: `img-${img.path.replace(/\W+/g, '-')}`, href: img.path, type: img.mime });
@@ -393,6 +438,24 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
     }
   }
   return zipSync(zip);
+}
+
+/**
+ * EPUB Accessibility 1.1 discovery metadata, saying only what is true of what was built: reflowable text with a contents list, landmarks and reading order,
+ * and pictures only when there are some (with their descriptions only when every one has one). It does not claim conformance: that takes a person's review.
+ */
+export function accessibilityMeta(book: BookBuild): string[] {
+  const pictures = [...book.images.values()].filter((i) => !i.path.includes('/orn-')).length;
+  const missing = book.imageProblems.filter((p) => p.kind === 'noAlt').length;
+  const described = pictures > 0 && missing === 0;
+  const out = ['<meta property="schema:accessMode">textual</meta>'];
+  if (pictures > 0) out.push('<meta property="schema:accessMode">visual</meta>');
+  out.push('<meta property="schema:accessModeSufficient">textual</meta>');
+  for (const f of ['displayTransformability', 'readingOrder', 'structuralNavigation', 'tableOfContents', ...(described ? ['alternativeText'] : [])]) out.push(`<meta property="schema:accessibilityFeature">${f}</meta>`);
+  out.push('<meta property="schema:accessibilityHazard">none</meta>');
+  const pic = pictures === 0 ? 'It has no pictures.' : described ? `Its ${pictures} picture${pictures === 1 ? ' has' : 's have'} a text description.` : `${missing} of its ${pictures} picture${pictures === 1 ? ' has' : 's have'} no text description.`;
+  out.push(`<meta property="schema:accessibilitySummary">${esc(`This book is reflowable text: readers can change the type size, font and colours. It has a linked table of contents and landmarks, and its reading order follows the order of the pages. ${pic} It has no audio, video, flashing or motion.`)}</meta>`);
+  return out;
 }
 
 /**
@@ -459,12 +522,28 @@ export function verifyEpub(bytes: Uint8Array): string[] {
   }
   if (!manifest.some((i) => i.href === 'toc.ncx')) problems.push('no toc.ncx (needed by older Kindle firmware)');
   if (!/<meta property="dcterms:modified"/.test(opf)) problems.push('missing dcterms:modified');
+  for (const need of ['schema:accessMode', 'schema:accessModeSufficient', 'schema:accessibilityFeature', 'schema:accessibilityHazard', 'schema:accessibilitySummary']) {
+    if (!opf.includes(`property="${need}"`)) problems.push(`missing accessibility metadata (${need})`);
+  }
+  // reading order: the contents list must visit the pages in the order the spine reads them
+  const spineIds = [...opf.matchAll(/<itemref\s+idref="([^"]+)"/g)].map((m) => m[1]);
+  const hrefToSpine = new Map(manifest.map((i) => [i.href, spineIds.indexOf(i.id)]));
+  if (navItem) {
+    const navDoc = text(base + navItem.href) ?? '';
+    let last = -1;
+    for (const t of ([...navDoc.matchAll(/<nav[^>]*epub:type="toc"[\s\S]*?<\/nav>/g)][0]?.[0].match(/href="([^"#]+)/g) ?? [])) {
+      const at = hrefToSpine.get(t.slice(6)) ?? -1;
+      if (at >= 0 && at < last) problems.push(`the contents list is out of reading order at ${t.slice(6)}`);
+      if (at >= 0) last = at;
+    }
+  }
 
   for (const it of manifest) {
     if (!it.href.endsWith('.xhtml')) continue;
     const doc = text(base + it.href) ?? '';
     const expected = it.href.startsWith('text/') ? '../stylesheet.css' : 'stylesheet.css';
     if (!doc.includes(`href="${expected}"`)) problems.push(`${it.href} must link the stylesheet as ${expected}`);
+    if (!/<html[^>]*\blang="[^"]+"/.test(doc)) problems.push(`${it.href} has no lang attribute`);
   }
   return problems;
 }

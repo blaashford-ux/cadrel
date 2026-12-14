@@ -42,6 +42,7 @@ export function makeNodeExportDeps(
     installedFonts: listInstalledFonts,
     mkdirp: (d) => fsp.mkdir(d, { recursive: true }).then(() => undefined),
     exists: (p) => fsp.lstat(p).then(() => true, () => false),
-    loadDetails: async (p) => (await loadDetails(p, await getDefaults(p))).details
+    loadDetails: async (p) => (await loadDetails(p, await getDefaults(p))).details,
+    loadEditions: async (p) => (await loadDetails(p, await getDefaults(p))).editions
   };
 }

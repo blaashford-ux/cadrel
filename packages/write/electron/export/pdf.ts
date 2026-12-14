@@ -11,7 +11,7 @@ import type { BookBuild } from '../../src/shared/export/assemble';
 import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, type BundledFont } from '../../src/shared/export/fonts';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
 import type { PrintLayout } from '../../src/shared/export/printHtml';
-import { estimatePages, KDP_MAX_PAGES, KDP_MIN_PAGES, trimByKey } from '../../src/shared/export/trim';
+import { estimatePages, HARDCOVER_TRIM_KEYS, pageLimits, trimByKey } from '../../src/shared/export/trim';
 
 /** Where the print pipeline finds its bundled files. */
 export interface PdfResources {
@@ -110,8 +110,13 @@ export async function buildPrintPdf(
   });
 
   const warnings: string[] = [];
-  if (result.pages < KDP_MIN_PAGES) warnings.push(`The interior is ${result.pages} pages; KDP paperbacks need at least ${KDP_MIN_PAGES}.`);
-  if (result.pages > KDP_MAX_PAGES) warnings.push(`The interior is ${result.pages} pages; KDP's maximum is ${KDP_MAX_PAGES}.`);
+  const hard = book.target?.hardcover === true;
+  const limits = pageLimits(hard ? 'hardcover' : 'paperback');
+  const noun = hard ? 'hardcovers' : 'paperbacks';
+  if (result.pages < limits.min) warnings.push(`The interior is ${result.pages} pages; KDP ${noun} need at least ${limits.min}.`);
+  if (result.pages > limits.max) warnings.push(`The interior is ${result.pages} pages; KDP's maximum for ${noun} is ${limits.max}.`);
+  if (hard && !HARDCOVER_TRIM_KEYS.includes(s.trim)) warnings.push(`KDP doesn't offer a ${trim.label} hardcover. Its hardcover sizes are ${HARDCOVER_TRIM_KEYS.map((k) => trimByKey(k).label).join(', ')}.`);
+  if (!hard && s.trim === '8.25x11') warnings.push('KDP offers 8.25 × 11 in only as a hardcover.');
   if (s.gutter !== 'auto' && result.gutter < 0.375) warnings.push('The inside margin is narrower than KDP recommends (0.375 in minimum).');
   const stale = resolveTweaks(book.chapters, s2.printTweaks, book.edition ?? '').stale;
   for (const t of stale) warnings.push(`A print tweak on “${t.chapter}” (“${t.quote.slice(0, 40)}…”) no longer matches its paragraph, so it was not applied.`);

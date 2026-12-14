@@ -23,13 +23,22 @@ export const CONTENT_WARNING_TEXT = 'Add Content Warnings here';
 /** The wording this field had before it became the Content Warning; saved books that still hold it are moved to the new default. */
 const LEGACY_AI_TEXT = 'This book was created using a Human-in-the-Loop Generative AI system.';
 
+/** The stores a title can have its own link for; `url` on the item is the universal one (a Books2Read page, say). */
+export const STORE_KEYS = ['amazon', 'apple', 'kobo', 'google', 'bn'] as const;
+export type StoreKey = (typeof STORE_KEYS)[number];
+export type StoreUrls = Partial<Record<StoreKey, string>>;
+
 export interface LinkItem {
   label: string;
   url: string;
+  /** A link per store. An edition for a store uses its store's link, else `url`. */
+  stores?: StoreUrls;
 }
 export interface TitleItem {
   title: string;
   url: string;
+  /** A link per store. An edition for a store uses its store's link, else `url`. */
+  stores?: StoreUrls;
   /** Optional short description shown under the title. */
   blurb: string;
   /** The cover, as a small image data URL (JPEG or PNG), shown under the title in print. Empty for none. */
@@ -142,6 +151,8 @@ export interface ExportSettings {
     colour: 'bw' | 'colour';
     /** Full-bleed pictures run 0.125 in past the trim. Only for an edition printed with bleed. */
     bleed: boolean;
+    /** Line spacing as a multiple of the type size (1.25 is the default; large print runs looser). */
+    lineHeight: number;
   };
   docx: {
     trim: string;
@@ -208,7 +219,8 @@ export function defaultExportSettings(): ExportSettings {
       orphans: 2,
       footnotes: 'page',
       colour: 'bw',
-      bleed: false
+      bleed: false,
+      lineHeight: 1.25
     },
     docx: { trim: DEFAULT_TRIM, paragraphStyle: 'blockGap', bodyAlign: 'justify', fontSize: 11 }
   };
@@ -262,6 +274,16 @@ const num = (v: unknown, d: number, min: number, max: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d;
 const oneOf = <T extends string>(v: unknown, allowed: readonly T[], d: T): T =>
   typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : d;
+/** A title's per-store links, only the stores that have one. */
+function storesOf(raw: unknown): { stores?: StoreUrls } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: StoreUrls = {};
+  for (const k of STORE_KEYS) {
+    const v = (raw as Record<string, unknown>)[k];
+    if (typeof v === 'string' && v.trim()) out[k] = v.trim().slice(0, 2000);
+  }
+  return Object.keys(out).length ? { stores: out } : {};
+}
 const list = <T>(v: unknown, item: (x: Record<string, unknown>) => T, max = 200): T[] =>
   Array.isArray(v) ? v.filter(isObj).slice(0, max).map(item) : [];
 
@@ -324,12 +346,12 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         enabled: bool(links.enabled, false),
         heading: str(links.heading, d.back.links.heading, 300),
         intro: str(links.intro, ''),
-        items: list(links.items, (x) => ({ label: str(x.label, '', 300), url: str(x.url, '', 2000) }))
+        items: list(links.items, (x) => ({ label: str(x.label, '', 300), url: str(x.url, '', 2000), ...storesOf(x.stores) }))
       },
       alsoBy: {
         enabled: bool(also.enabled, false),
         heading: str(also.heading, '', 300),
-        items: list(also.items, (x) => ({ title: str(x.title, '', 300), url: str(x.url, '', 2000), blurb: str(x.blurb, ''), cover: coverData(x.cover) }))
+        items: list(also.items, (x) => ({ title: str(x.title, '', 300), url: str(x.url, '', 2000), blurb: str(x.blurb, ''), cover: coverData(x.cover), ...storesOf(x.stores) }))
       },
       patreon: { enabled: bool(patreon.enabled, false), heading: str(patreon.heading, '', 300) },
       community: {
@@ -373,7 +395,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         chapterSink: num(pd.chapterSink, e.pdf.chapterSink, 0, 3),
         pageNumbers: bool(pd.pageNumbers, e.pdf.pageNumbers),
         runningHead: oneOf(pd.runningHead, ['none', 'author', 'title', 'authorTitle'] as const, e.pdf.runningHead),
-        fontSize: num(pd.fontSize, e.pdf.fontSize, 8, 16),
+        fontSize: num(pd.fontSize, e.pdf.fontSize, 8, 28),
         paragraphStyle: oneOf(pd.paragraphStyle, PSTYLES, e.pdf.paragraphStyle),
         bodyAlign: oneOf(pd.bodyAlign, BODY_ALIGNS, e.pdf.bodyAlign),
         font: cleanFamily(pd.font, e.pdf.font),
@@ -384,7 +406,8 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         orphans: Math.round(num(pd.orphans, e.pdf.orphans, 1, 4)),
         footnotes: oneOf(pd.footnotes, ['page', 'endnotes'] as const, e.pdf.footnotes),
         colour: oneOf(pd.colour, ['bw', 'colour'] as const, e.pdf.colour),
-        bleed: bool(pd.bleed, e.pdf.bleed)
+        bleed: bool(pd.bleed, e.pdf.bleed),
+        lineHeight: num(pd.lineHeight, e.pdf.lineHeight, 1, 2.2)
       },
       docx: {
         trim: str(dx.trim, e.docx.trim, 20) || e.docx.trim,

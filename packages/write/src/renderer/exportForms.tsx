@@ -1,6 +1,6 @@
 import type { BodyAlign, BookDetails, ParagraphStyle } from '../shared/export/model';
 import { OUTPUT_LABELS, type OutputKind } from '../shared/export/outputs';
-import { TRIM_SIZES } from '../shared/export/trim';
+import { PAPERBACK_TRIMS, trimsFor, type Binding } from '../shared/export/trim';
 import { FontSelect } from './FontSelect';
 import { Field, NumberField, Select, TextArea, Toggle } from './formParts';
 
@@ -13,7 +13,7 @@ export const BODY_ALIGN: { value: BodyAlign; label: string }[] = [
   { value: 'justify', label: 'Justified (flush both sides)' },
   { value: 'left', label: 'Left (ragged right)' }
 ];
-export const TRIM_OPTIONS = TRIM_SIZES.map((t) => ({ value: t.key, label: `${t.label}${t.key === '5.5x8.5' ? ' (default)' : ''}` }));
+export const TRIM_OPTIONS = PAPERBACK_TRIMS.map((t) => ({ value: t.key, label: `${t.label}${t.key === '5.5x8.5' ? ' (default)' : ''}` }));
 export const KINDS: OutputKind[] = ['epub', 'pdf', 'docx'];
 
 /** The rest of a step's settings, folded away: a profile sets them, so most Books never open this. */
@@ -256,3 +256,5 @@ export function TextForm({ details, edit, quotesOnly }: ExportFormProps & { /** 
             </section>
   );
 }
+/** The trims on offer for one binding, in the same shape. */
+export const trimOptionsFor = (b: Binding) => trimsFor(b).map((t) => ({ value: t.key, label: t.label }));

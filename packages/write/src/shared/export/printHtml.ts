@@ -81,7 +81,7 @@ export function printCss(book: BookBuild, layout: PrintLayout): string {
   return `${pageCss(book, layout)}
 
 html { font-family: ${stack}; font-size: ${s.fontSize}pt; }
-body { margin: 0; font-family: ${stack}; font-size: ${s.fontSize}pt; line-height: 1.25; color: #000; hyphens: ${s.hyphenate ? 'manual' : 'none'}; -webkit-hyphens: ${s.hyphenate ? 'manual' : 'none'}; }
+body { margin: 0; font-family: ${stack}; font-size: ${s.fontSize}pt; line-height: ${s.lineHeight}; color: #000; hyphens: ${s.hyphenate ? 'manual' : 'none'}; -webkit-hyphens: ${s.hyphenate ? 'manual' : 'none'}; }
 p { text-align: ${s.bodyAlign === 'left' ? 'left' : 'justify'}; orphans: ${s.orphans}; widows: ${s.widows}; }
 p.tw-tighten { letter-spacing: -0.012em; word-spacing: -0.06em; }
 p.tw-loosen { letter-spacing: 0.012em; word-spacing: 0.06em; }

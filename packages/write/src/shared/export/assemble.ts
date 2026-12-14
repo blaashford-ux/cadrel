@@ -2,6 +2,7 @@ import { formatChapterHeading, type ChapterHeading } from './headings';
 import { ornamentById, ornamentSrc } from './design';
 import type { ImageProblem, ImageStore } from './images';
 import { applySmartQuotes, parseManuscript, type Block, type Footnote, type Inline, type ManuscriptChapter, type ParseCache } from './manuscript';
+import type { EditionTarget } from './editionDetails';
 import { buildBackMatter, buildFrontMatter, type AuthorLinks, type MatterPage } from './matter';
 import type { BookDetails, ExportSettings } from './model';
 import { countWords } from '../words';
@@ -50,6 +51,8 @@ export interface BookBuild {
   settings: ExportSettings;
   /** The edition this build is for (print tweaks can be limited to one). */
   edition?: string;
+  /** The edition's kind and channel, which decide the store links, the large-print labels and the Kindle build. */
+  target?: EditionTarget;
   totalWords: number;
   warnings: string[];
 }
@@ -79,7 +82,7 @@ function withOrnaments(store: ImageStore, ...ids: string[]): ImageStore {
 export function assembleBook(
   source: string,
   details: BookDetails,
-  env: { edition?: string; now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
+  env: { edition?: string; target?: EditionTarget; now?: Date; uuid?: () => string; chapterLevel?: number; /** The author's profile links (Patreon), for the pages that use them. */ author?: Partial<AuthorLinks> | null; /** The pictures found for this book (see `resolveImages`). */ images?: { store: ImageStore; problems: ImageProblem[] }; /** Keeps parsed chapters between calls (the live preview), so only a changed chapter is parsed again. */ cache?: ParseCache } = {}
 ): AssembleResult {
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title (Book Details → Title page).');
@@ -120,8 +123,8 @@ export function assembleBook(
   for (const p of imageProblems) if (p.kind !== 'noAlt') warnings.push(p.message);
   if (nChapter === 0) return { errors: [`There are no chapters to export (only part pages). Every chapter needs a Heading ${env.chapterLevel ?? 1}.`] };
 
-  const front = buildFrontMatter(details);
-  const back = buildBackMatter(details, warnings, env.author);
+  const front = buildFrontMatter(details, env.target);
+  const back = buildBackMatter(details, warnings, env.author, env.target?.channel);
   const now = env.now ?? new Date();
   const year = details.copyright.year.trim() || String(now.getFullYear());
 
@@ -155,6 +158,7 @@ export function assembleBook(
       imageProblems,
       settings: s,
       ...(env.edition !== undefined ? { edition: env.edition } : {}),
+      ...(env.target ? { target: env.target } : {}),
       totalWords: chapters.reduce((n, c) => n + c.words, 0) + countWords(front.map((p) => p.blocks.map((b) => ('text' in b ? b.text : '')).join(' ')).join(' ')),
       warnings
     }

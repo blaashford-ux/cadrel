@@ -160,7 +160,10 @@ describe('print through the app’s layout', () => {
     expect(await readFile(by.paperback!.file!, 'utf8')).toContain('%PDF The Lost King');
     const all = await t.export('The Lost King'); // LitRPG: Kindle, Wide, 6 × 9
     expect(all.results.every((x) => /^made/.test(x.status))).toBe(true);
-    expect(all.results.find((x) => x.note)?.note).toMatch(/Same file as “Kindle eBook”/);
+    // every edition is its own file now: Kindle and Wide are two EPUBs, not one shared file
+    expect(new Set(all.results.map((x) => x.file)).size).toBe(all.results.length);
+    expect(all.results.find((x) => x.edition === 'Kindle eBook')?.file).toMatch(/Kindle eBook\.epub$/);
+    expect(all.results.find((x) => x.edition === 'Wide eBook')?.file).toMatch(/Wide eBook\.epub$/);
   });
   it('previews pages of a print edition, and refuses when there is none', async () => {
     const t = withApp(path.join(dir, 'root'), path.join(dir, 'data'));
