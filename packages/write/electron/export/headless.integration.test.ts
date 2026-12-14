@@ -48,8 +48,9 @@ const book = () => {
 };
 const run = (request: string) => {
   const args = [harness, '--format-export', request, root];
+  // On Linux the sandbox needs a setuid helper CI runners don't have, with or without a display already running (xvfb-run sets one).
   const cmd = linuxNeedsXvfb ? 'xvfb-run' : electronBin;
-  const full = linuxNeedsXvfb ? ['-a', electronBin, '--no-sandbox', ...args] : [...args];
+  const full = linuxNeedsXvfb ? ['-a', electronBin, '--no-sandbox', ...args] : process.platform === 'linux' ? ['--no-sandbox', ...args] : [...args];
   return spawnSync(cmd, full, { encoding: 'utf8', timeout: 120_000 });
 };
 
@@ -83,7 +84,7 @@ describe.skipIf(!haveEnv)('--format-export', () => {
     const file = path.join(p.path, 'The Lost King.md');
     writeFileSync(file, '# Chapter 1: One\n\n"Hi," she said.\n\n# Chapter 2: Two\n\nBye.\n');
     await updateMeta(p.path, { manuscripts: ['The Lost King.md'] });
-    const launch = linuxNeedsXvfb ? { command: 'xvfb-run', args: ['-a', electronBin, '--no-sandbox', harness] } : { command: electronBin, args: [harness] };
+    const launch = linuxNeedsXvfb ? { command: 'xvfb-run', args: ['-a', electronBin, '--no-sandbox', harness] } : { command: electronBin, args: process.platform === 'linux' ? ['--no-sandbox', harness] : [harness] };
     const app = appLayout({ socketPath: path.join(work, 'nobody-listens.sock'), launch });
     const tools = new FormatTools({ root: projects, dataDir: data, fontsDir: path.join(root, 'assets', 'fonts'), buildPdf: (b, say) => app.pdf(b, say), previewPages: app.preview });
     await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
