@@ -66,6 +66,7 @@ export function ArtPage({ studio }: Props) {
         startPicture={designer.startPicture ?? null}
         fields={designer.ctx.fields}
         pictures={designer.ctx.pictures}
+        editions={designer.ctx.editions}
         may={designer.ctx.may}
         onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
       />
@@ -162,6 +163,7 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
                 <button type="button" title={`Save version ${a.latestVersion} as a file wherever you choose`} onClick={() => void act(() => art.exportVersion(a.fileId, a.latestVersion))}>Export…</button>
                 {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
+                {designFor(a.path)?.stale?.length ? <span className="chip warn" title={designFor(a.path)!.stale!.join(' ')}>Cover is stale: the book changed</span> : null}
                 {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
                 <span className="muted small"> {a.projectName !== '' ? `· ${a.projectName}` : ''} · {a.path}</span>
               </li>

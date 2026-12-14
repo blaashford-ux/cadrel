@@ -7,6 +7,7 @@ import { defaultAppDefaults, type AppDefaults } from '../../src/shared/appDefaul
 import { makeNodeExportDeps } from './nodeDeps';
 import { FontLibrary } from '../fontLibrary';
 import type { BundledFont } from '../../src/shared/export/fonts';
+import { locateEpubCheck, runEpubCheck, type EpubCheckOutcome } from './epubcheck';
 
 let assetsRoot: string | null = null;
 /** Where the bundled `fonts/` and `vendor/` folders are, when that is not the app's own `assets` folder (a host app ships them). */
@@ -41,6 +42,16 @@ export function pdfResources(): PdfResources {
   };
 }
 
+/**
+ * The bundled EPUBCheck: in the installer under the app's resources (`epubcheck/` and `jre/`), in a development checkout under `assets/`.
+ * Located on each run, so a missing runtime is reported with its reason instead of failing the export.
+ */
+export async function bundledEpubCheck(bytes: Uint8Array): Promise<EpubCheckOutcome> {
+  const roots = [...(app.isPackaged ? [process.resourcesPath] : []), assetsDir()];
+  const at = locateEpubCheck(roots);
+  return 'found' in at ? runEpubCheck(bytes, at.found) : { status: 'not run', reason: at.reason };
+}
+
 /** The real-file-system implementation of everything the export orchestrator needs. */
 export function makeExportDeps(
   resources: PdfResources = pdfResources(),
@@ -49,6 +60,7 @@ export function makeExportDeps(
 ): ExportDeps {
   return {
     ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
+    epubcheck: bundledEpubCheck,
     buildPreview: (book, pages, onImage) => buildPrintPreview(book, resources, pages, undefined, onImage),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(

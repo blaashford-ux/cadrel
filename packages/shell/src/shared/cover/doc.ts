@@ -127,6 +127,16 @@ export interface TemplateRef {
   back: number | null;
   front: number | null;
 }
+/** The published print edition a paperback wrap was sized for (what Write said the book laid out as), so the cover can say when the book has since changed. */
+export interface EditionRef {
+  bookKey: string;
+  editionId: string;
+  name: string;
+  pages: number;
+  trim: string;
+  paper: string;
+  bleed: boolean;
+}
 export interface Design {
   format: typeof COVER_FORMAT;
   kind: CoverKind;
@@ -136,6 +146,8 @@ export interface Design {
   layers: Layer[];
   guides: Guide[];
   template: TemplateRef | null;
+  /** The edition this wrap was sized for, or null for a wrap sized by hand or from a template. */
+  edition: EditionRef | null;
   /** The fonts the design uses, so a missing one can be named. Kept by `fontsUsed`. */
   fonts: string[];
   /** The picture last saved from this design: where it is and its hash, so the picture is known to be the render of exactly this design. */
@@ -154,7 +166,7 @@ export const solid = (color: string, opacity?: number): Paint => (opacity === un
 export const NO_GRADE: Grade = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, vignette: 0 };
 
 export function newDesign(kind: CoverKind, canvas: { w: number; h: number } = EBOOK_SIZE): Design {
-  return { format: COVER_FORMAT, kind, canvas: { ...canvas }, background: solid('#1b1b2a'), layers: [], guides: [], template: null, fonts: [], render: null };
+  return { format: COVER_FORMAT, kind, canvas: { ...canvas }, background: solid('#1b1b2a'), layers: [], guides: [], template: null, edition: null, fonts: [], render: null };
 }
 
 // ---- reading and writing --------------------------------------------------------------------------------------------------------
@@ -250,9 +262,15 @@ export function parse(text: string): Design {
   const t = rec(d.template);
   const tsrc = refOf(t.src);
   const template: TemplateRef | null = tsrc ? { src: tsrc, opacity: isNum(t.opacity) ? clamp(t.opacity, 0, 1) : 0.35, hidden: t.hidden === true, back: isNum(t.back) ? clamp(t.back, 0, 1) : null, front: isNum(t.front) ? clamp(t.front, 0, 1) : null } : null;
-  const design: Design = { format: COVER_FORMAT, kind, canvas, background: paintOf(d.background, solid('#1b1b2a')), layers, guides, template: kind === 'paperback' ? template : null, fonts: [], render: refOf(d.render) };
+  const design: Design = { format: COVER_FORMAT, kind, canvas, background: paintOf(d.background, solid('#1b1b2a')), layers, guides, template: kind === 'paperback' ? template : null, edition: kind === 'paperback' ? editionRefOf(d.edition) : null, fonts: [], render: refOf(d.render) };
   design.fonts = fontsUsed(design);
   return syncScrims(design);
+}
+
+function editionRefOf(v: unknown): EditionRef | null {
+  const e = rec(v);
+  if (!isStr(e.bookKey) || !isStr(e.editionId) || !isNum(e.pages) || !isStr(e.trim) || !isStr(e.paper)) return null;
+  return { bookKey: e.bookKey.slice(0, 400), editionId: e.editionId.slice(0, 64), name: isStr(e.name) ? e.name.slice(0, 120) : '', pages: Math.round(clamp(e.pages, 1, 5000)), trim: e.trim.slice(0, 20), paper: e.paper.slice(0, 30), bleed: e.bleed === true };
 }
 
 export function fontsUsed(d: Design): string[] {

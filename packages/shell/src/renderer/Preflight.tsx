@@ -97,6 +97,7 @@ function PreflightSection({ studio }: Props) {
   const [state, setState] = useState<PreflightState | null>(null);
   const [file, setFile] = useState('');
   const [edition, setEdition] = useState('');
+  const [packId, setPackId] = useState('');
   const [view, setView] = useState<PreflightRunView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,11 +126,12 @@ function PreflightSection({ studio }: Props) {
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const s = state;
+  const chosenPack = s.packs.find((p) => p.id === packId) ?? s.pack;
   const run = async () => {
     setBusy(true);
     setError(null);
     try {
-      const v = await api.run(chosenFile, chosenEdition || null);
+      const v = await api.run(chosenFile, chosenEdition || null, chosenPack.id);
       setView(v);
       await reload();
     } catch (e) {
@@ -150,7 +152,7 @@ function PreflightSection({ studio }: Props) {
     <div className="preflight">
       <div className="row"><h3 style={{ margin: 0 }}>Preflight</h3><span className="chip" title="The project in view">{s.project.name}</span></div>
       <p className="muted small">Checks an EPUB before it is uploaded: its structure, its navigation, its names against the catalogue, its cover against the approved cover and the retailer's limits. Each result says what was measured and what was expected.</p>
-      <PackNotice pack={s.pack} />
+      <PackNotice pack={chosenPack} />
       {error && <div className="banner error" role="alert">{error}</div>}
       {s.files.length === 0 ? (
         <section className="card"><p className="muted">There is no EPUB in {s.project.name} yet. Export one from Write and check it into the vault.</p></section>
@@ -161,6 +163,7 @@ function PreflightSection({ studio }: Props) {
           )}
           {s.editions.length > 1 && <select aria-label="Edition" value={chosenEdition} onChange={(ev) => setEdition(ev.target.value)}><option value="">Edition…</option>{s.editions.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select>}
           {s.editions.length === 1 && <span className="muted small">{s.editions[0]!.label}</span>}
+          {s.packs.length > 1 && <select aria-label="Store rules" value={chosenPack.id} onChange={(ev) => setPackId(ev.target.value)}>{s.packs.map((p) => <option key={p.id} value={p.id}>{p.title}{p.verified ? '' : ' (limits not verified)'}</option>)}</select>}
           {s.may.run ? <button type="submit" disabled={!chosenFile || busy}>{busy ? 'Checking…' : latest ? 'Check again' : 'Run Preflight'}</button> : <span className="muted small">Your role may read Preflight but not run it.</span>}
         </form>
       )}
@@ -168,8 +171,8 @@ function PreflightSection({ studio }: Props) {
       {view && !view.available && <p className="muted">{view.reason}</p>}
       <details>
         <summary>What this does not check</summary>
-        <ul>{s.pack.notChecked.map((n) => <li key={n}>{n}</li>)}</ul>
-        <p className="muted small">epubcheck, the standard EPUB validator, {s.epubcheck ? 'is installed on this computer and adds its messages to each run.' : 'is not installed on this computer (it needs Java); runs here use Cadrel’s own checks only. Set EPUBCHECK_JAR to its jar to add it.'}</p>
+        <ul>{chosenPack.notChecked.map((n) => <li key={n}>{n}</li>)}</ul>
+        <p className="muted small">EPUBCheck, the standard EPUB validator, {s.epubcheck ? 'ships with Cadrel and adds its messages to each run.' : 'could not be found on this computer (this build did not bundle it, or its Java runtime is missing); a run then says EPUBCheck did not run, which is not the same as it passing. Set EPUBCHECK_JAR to a jar, with Java installed, to use your own.'}</p>
       </details>
     </div>
   );
@@ -197,8 +200,8 @@ function RunResults({ v, onWaive }: { v: RunReady; onWaive: (runId: string, seq:
         {run.suggestions > 0 && <span className="chip">{plural(run.suggestions, 'suggestion')}</span>}
         <span className="muted small">{v.path}, version {run.fileVersion}, checked {day(run.at)} by {v.byName}{v.editionLabel ? ` against ${v.editionLabel}` : ''}{v.coverPath ? `, cover ${v.coverPath} version ${run.coverVersion}` : ', no approved cover'}</span>
       </div>
-      {v.epubcheck === 'used' && <p className="muted small">epubcheck’s messages are included.</p>}
-      {v.epubcheck === 'failed' && <p className="muted small">epubcheck is installed but did not finish; its messages are not included.</p>}
+      {v.epubcheck === 'used' && <p className="muted small">EPUBCheck’s messages are included.</p>}
+      {(v.epubcheck === 'failed' || v.epubcheck === 'not installed') && <p className="muted small" role="status">EPUBCheck did not run, so its checks are not in this result (see the warning below).</p>}
       {results.length === 0 && <p>Nothing found. {run.notChecked.length > 0 ? 'See what this does not check, below.' : ''}</p>}
       {(['error', 'warning', 'suggestion'] as const).map((g) => {
         const rows = results.filter((r) => r.grade === g);

@@ -40,7 +40,15 @@ const modulePreload = (entry, out) =>
 // ---- assets Write's print pipeline reads at run time ----
 const polyfill = path.join(path.dirname(createRequire(path.join(write, 'package.json')).resolve('pagedjs')), '..', 'dist', 'paged.polyfill.js');
 // Write's whole assets folder: fonts, help, branding, icon (vendor/ is generated, so the polyfill is copied from the package itself).
-fs.cpSync(path.join(write, 'assets'), path.join(dist, 'assets'), { recursive: true, filter: (src) => !src.includes(`${path.sep}vendor`) });
+fs.cpSync(path.join(write, 'assets'), path.join(dist, 'assets'), { recursive: true, filter: (src) => !src.includes(`${path.sep}vendor`) && !src.includes(`${path.sep}epubcheck`) && !src.includes(`${path.sep}jre`) });
+// EPUBCheck and its trimmed Java runtime (built by `npm run build:epubcheck` in packages/write) are programs to run, so they go outside the asar, in resources/.
+// A build without them still works: Write then reports "EPUBCheck could not run" and says why, and Preflight marks the check as not run.
+for (const part of ['epubcheck', 'jre']) {
+  const from = path.join(write, 'assets', part);
+  const to = path.join(dist, 'resources', part);
+  fs.mkdirSync(to, { recursive: true });
+  if (fs.existsSync(from)) fs.cpSync(from, to, { recursive: true });
+}
 // ...but the window and installer carry Cadrel's icon, not Write's.
 fs.copyFileSync(path.join(root, 'build', 'icon.png'), path.join(dist, 'assets', 'icon.png'));
 // the Cover Designer's starter fonts (docs/COVER-DESIGNER-PLAN.md), each family with its licence

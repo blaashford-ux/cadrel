@@ -38,6 +38,11 @@ extraResources:
     to: extension
   - from: dist/resources/cadrel-market-extension.zip
     to: cadrel-market-extension.zip
+  # EPUBCheck and its jlink-trimmed Java runtime, which Write runs as a child process
+  - from: dist/resources/epubcheck
+    to: epubcheck
+  - from: dist/resources/jre
+    to: jre
 npmRebuild: false
 nodeGypRebuild: false
 fileAssociations:

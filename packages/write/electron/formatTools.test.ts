@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { unzipSync } from 'fflate';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultTemplates } from '../src/shared/projects';
 import { FormatTools, INGRAM_NOTE } from './formatTools';
 import { createProject, updateMeta } from './projects';
@@ -125,6 +125,9 @@ describe('F5 settings: store, hardcover trims, line height, store links', () => 
   });
 });
 
+// each EPUB export now starts the bundled EPUBCheck (a Java process, a few seconds), so these tests get longer than vitest's 5 s
+vi.setConfig({ testTimeout: 60_000 });
+
 describe('format_export', () => {
   it('makes the EPUB and Word file, and says the print PDF is not made here, in one call that also applies a profile', async () => {
     await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
@@ -136,6 +139,19 @@ describe('format_export', () => {
     expect(by.word!.status).toBe('made');
     expect(by.paperback!.status).toBe('not made');
     expect(by.paperback!.reason).toMatch(/page layout/);
+  });
+  it('reports what the validators found: EPUBCheck’s line, the rule pack’s age and each problem; and `validate` switches them off', async () => {
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    const r = await tools.export('The Lost King', { profile: 'classic', editions: ['kindle'] });
+    const checks = r.results[0]!.checks!;
+    expect(checks.epubcheck).toMatch(/^(ran \(EPUBCheck \d+\.\d+[^)]*\): 0 errors|EPUBCheck could not run: .+)/);
+    expect(checks.rules).toMatch(/Amazon KDP, Kindle eBook \(limits read from the store on 2026-11-19\)/);
+    expect(Array.isArray(checks.problems)).toBe(true);
+    expect((await tools.options()).settable_fields).toHaveProperty('validate');
+    await tools.set('The Lost King', { validate: false });
+    const off = await tools.export('The Lost King', { editions: ['kindle'] });
+    expect(off.results[0]!.checks!.epubcheck).toMatch(/^EPUBCheck could not run: checking is switched off/);
+    expect(off.results[0]!.checks!.problems).toEqual([]);
   });
   it('makes the same EPUB the Format page makes', async () => {
     await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
@@ -208,7 +224,9 @@ describe('print through the app’s layout', () => {
     await t.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
     await t.apply('The Lost King', { editions: ['kindle', 'wide', 'pb-6x9', 'hc-6x9', 'lp-6x9'] });
     const r = await t.export('The Lost King');
-    expect(r.results.map((x) => [x.edition, x.status])).toEqual([['Kindle eBook', 'made'], ['Wide eBook', 'made'], ['Paperback 6 × 9 (KDP)', 'made'], ['Hardcover 6 × 9 (KDP)', 'made'], ['Large print 6 × 9 (KDP)', 'made']]);
+    // the app's layout here is a stand-in whose PDF has no fonts to read, so each print edition says its fonts could not be checked (a warning, not a pass)
+    expect(r.results.map((x) => [x.edition, x.status])).toEqual([['Kindle eBook', 'made'], ['Wide eBook', 'made'], ['Paperback 6 × 9 (KDP)', 'made with warnings'], ['Hardcover 6 × 9 (KDP)', 'made with warnings'], ['Large print 6 × 9 (KDP)', 'made with warnings']]);
+    expect(r.results[2]!.checks!.problems.map((p) => p.message)).toEqual([expect.stringContaining('Whether the fonts are embedded could not be checked')]);
     expect(new Set(r.results.map((x) => x.file)).size).toBe(5);
     expect(r.results.every((x) => !x.note && !/for now/.test(JSON.stringify(x)))).toBe(true);
     expect(r.results.filter((x) => x.pages).map((x) => x.pages)).toEqual([120, 120, 120]);

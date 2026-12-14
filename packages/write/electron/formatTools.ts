@@ -16,7 +16,9 @@ import { createBookLayers, projectDirOf } from './bookLayers';
 import { applyProfile, firstVisit, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
 import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
-import { runExport, runOmnibus, planOmnibus, type ExportDeps } from './export/run';
+import { EPUBCHECK_NOT_RUN, runExport, runOmnibus, planOmnibus, validationMessage, type ExportDeps } from './export/run';
+import { locateEpubCheck, runEpubCheck } from './export/epubcheck';
+import type { ExportValidation } from '../src/shared/api';
 import { BOX_CONTENTS, BOX_NUMBERING, defaultOmnibusRecipe, sanitizeOmnibusRecipe, type OmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { CHANNELS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
@@ -65,6 +67,7 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   language: { path: 'export.epub.language', kind: 'text', note: 'The ebook’s language code, e.g. en' },
   description: { path: 'export.epub.description', kind: 'text', note: 'The ebook’s description' },
   scene_break: { path: 'export.sceneBreak', kind: 'text', note: 'The scene-break symbol' },
+  validate: { path: 'export.validate', kind: 'bool', note: 'Check each export: EPUBCheck, the store’s rules and accessibility on an EPUB; the print preflight on a print PDF (on by default)' },
   contents_nested: { path: 'export.contentsNested', kind: 'bool', note: 'The Contents lists each part (or box-set book) with its chapters indented under it' },
   smart_quotes: { path: 'export.smartQuotes', kind: 'choice', choices: ['auto', 'always', 'never'], note: 'Typographic quotes' },
   drop_caps: { path: 'export.epub.dropCaps', kind: 'bool', note: 'A drop cap on each chapter’s first paragraph (ebook)' },
@@ -77,6 +80,19 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   output_folder: { path: 'export.outputDir', kind: 'text', note: 'Where the files go, relative to the manuscript’s folder' }
 };
 const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed', 'store'] as const;
+
+/**
+ * What the export's validators found, for a tool's answer. EPUBCheck's line says whether it ran: "could not run" is never "passed", and the
+ * pack's `verified` date is empty when its limits were never read from the store's own pages.
+ */
+function checksOf(v: ExportValidation) {
+  const e = v.epubcheck;
+  return {
+    epubcheck: e.status === 'ran' ? `ran (EPUBCheck ${e.version}): ${e.errors} error${e.errors === 1 ? '' : 's'}, ${e.warnings} warning${e.warnings === 1 ? '' : 's'}` : e.status === 'not run' ? `${EPUBCHECK_NOT_RUN}: ${e.reason}` : 'not applicable',
+    ...(v.pack ? { rules: `${v.pack.title}${v.pack.verified ? ` (limits read from the store on ${v.pack.verified})` : ' (limits NOT verified against the store’s pages)'}` } : {}),
+    problems: v.problems.map((p) => ({ grade: p.grade, source: p.source, message: validationMessage(p) }))
+  };
+}
 
 const lower = (s: string) => s.trim().toLowerCase();
 const fail = (m: string): never => {
@@ -501,7 +517,7 @@ export class FormatTools {
     const firstSetup = applied ? null : await firstVisit(this.sources, b.file);
     const defaults = await this.sources.defaultsFor(b.file);
     const loaded = await loadDetails(b.file, defaults);
-    const results: { edition: string; kind: EditionKind; status: 'made' | 'made with warnings' | 'not made'; file?: string; bytes?: number; pages?: number; warnings?: string[]; reason?: string; fix?: string; note?: string }[] = [];
+    const results: { edition: string; kind: EditionKind; status: 'made' | 'made with warnings' | 'not made'; file?: string; bytes?: number; pages?: number; warnings?: string[]; checks?: ReturnType<typeof checksOf>; reason?: string; fix?: string; note?: string }[] = [];
     if (wantsIngram) results.push({ edition: 'IngramSpark print', kind: 'paperback', status: 'not made', reason: INGRAM_NOTE, fix: 'Ask for a KDP paperback or hardcover edition instead.' });
 
     // which editions: the named ones among the Book's, else all of them
@@ -528,6 +544,11 @@ export class FormatTools {
     if (runnable.length === 0) return { book: b.title, applied: applied ?? undefined, results };
     const deps: ExportDeps = {
       ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
+      epubcheck: async (bytes) => {
+        const resourcesPath = (process as { resourcesPath?: string }).resourcesPath;
+        const at = locateEpubCheck([path.dirname(this.o.fontsDir), ...(resourcesPath ? [resourcesPath] : [])]);
+        return 'found' in at ? runEpubCheck(bytes, at.found) : { status: 'not run', reason: at.reason };
+      },
       loadDetails: async () => details,
       loadEditions: async () => runnable,
       buildPdf: this.o.buildPdf ?? (async () => fail('no PDF'))
@@ -536,7 +557,11 @@ export class FormatTools {
     for (const e of runnable) {
       const out = r.outputs.find((o) => o.editionId === e.id);
       if (!out) results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: r.errors.filter((m) => m.startsWith(`${e.name}:`)).join(' ') || r.errors.join(' ') || 'The file was not made.', fix: 'Check format_status for problems.' });
-      else results.push({ edition: e.name, kind: e.kind, status: out.warnings.length ? 'made with warnings' : 'made', file: out.path, bytes: out.bytes, ...(out.pages ? { pages: out.pages } : {}), ...(out.warnings.length ? { warnings: out.warnings } : {}) });
+      else {
+        const checks = out.validation ? checksOf(out.validation) : undefined;
+        const flagged = out.warnings.length > 0 || (checks?.problems.some((p) => p.grade !== 'suggestion') ?? false);
+        results.push({ edition: e.name, kind: e.kind, status: flagged ? 'made with warnings' : 'made', file: out.path, bytes: out.bytes, ...(out.pages ? { pages: out.pages } : {}), ...(out.warnings.length ? { warnings: out.warnings } : {}), ...(checks ? { checks } : {}) });
+      }
     }
     return { book: b.title, applied: applied ?? undefined, ...(firstSetup ? { first_setup: { profile: firstSetup.profile.name, undo: firstSetup.undo } } : {}), results, warnings: r.warnings };
   }

@@ -67,6 +67,18 @@ export interface EpubFacts {
   titlePage: { title: string | null; author: string | null } | null;
   /** The size of the whole EPUB file. */
   bytes: number;
+  /** What the accessibility and store rules need beyond the structure above; absent when the extractor did not read it (those rules then say so). */
+  extra?: EpubExtra;
+}
+
+/** What an EPUB says about itself that the accessibility and store rules measure (docs/FORMAT-PLAN.md, F7). */
+export interface EpubExtra {
+  /** The package's `<meta property="…">` values, by property (schema:accessMode, schema:accessibilityFeature…). */
+  metaProperties: Record<string, string[]>;
+  /** Per content document, in reading order. */
+  documents: { path: string; lang: string | null; imagesWithoutAlt: number; imageCount: number; externalLinks: string[] }[];
+  /** Every image in the package. */
+  images: { path: string; bytes: number; width: number | null; height: number | null }[];
 }
 
 /** What the Studio's records say about the edition being checked. */
@@ -84,6 +96,8 @@ export interface BookFacts {
   /** The blurb and keywords as the Studio's marketing files hold them, or null when there is no such file. */
   blurb: string | null;
   keywords: string[] | null;
+  /** The edition is a Large Print edition (its title should then say so). */
+  largePrint?: boolean;
 }
 /** The approved cover for the edition, as the records hold it, and the image file itself. */
 export interface ApprovedCoverFacts {
@@ -114,6 +128,20 @@ export interface PackSource {
   read: string;
   note?: string;
 }
+export interface StoreRules {
+  /** What the store is called in a message ("Apple Books"). */
+  name: string;
+  /** Link hosts that are this store's own (not a rival's). */
+  ownHosts: string[];
+  /** One image in the package must not be larger than this many bytes. */
+  imageMaxBytes: number | null;
+  /** The longest side of any image in the package, in pixels, above which the store resizes or refuses it. */
+  imageMaxSide: number | null;
+  /** The store wants an ISBN in the file. */
+  requiresIsbn: boolean;
+  /** The store wants the title to say Large Print for a large-print edition. */
+  largePrintLabel: boolean;
+}
 export interface RulePack {
   id: string;
   title: string;
@@ -138,6 +166,8 @@ export interface RulePack {
   };
   metadata: { descriptionMax: number; keywordsMax: number; keywordMaxChars: number; titleWithSubtitleMax: number };
   epub: { maxBytes: number | null };
+  /** A store's own rules (the Apple, Kobo, Google and B&N packs, and KDP's links rule). Absent: none beyond the above. */
+  store?: StoreRules;
   /** What this pack does not check, said on every run. */
   notChecked: string[];
 }
@@ -164,12 +194,45 @@ export const KDP_PACK: RulePack = {
   notChecked: [
     'Print interiors and print covers (spine, bleed)',
     'Whether the text reads correctly on a Kindle (only the file’s structure is checked)',
-    'Accessibility metadata and alt text',
     'Retailers other than Amazon KDP',
     'Anything epubcheck reports, unless epubcheck is installed on this computer'
-  ]
+  ],
+  store: { name: 'KDP', ownHosts: ['amazon.com', 'amzn.to', 'amzn.com', 'kdp.amazon.com', 'read.amazon.com'], imageMaxBytes: null, imageMaxSide: null, requiresIsbn: false, largePrintLabel: true }
 };
-export const PACKS: Record<string, RulePack> = { [KDP_PACK.id]: KDP_PACK };
+
+/**
+ * The other stores' packs (docs/FORMAT-PLAN.md, F7). **None of their limits has been read from the store's pages** (`verified` is empty, and
+ * every source says so): they are what the store's published guidance was understood to say when this was written, with no network to check
+ * against. So a pack with an empty `verified` never grades a limit as an error (see `packGrades`): the page shows them as warnings, labelled
+ * "not verified", and the pack says so on every run. Read each store's page, fill in `verified` and the sources, and the grades apply.
+ */
+const storeCover = { rejectLongestBelow: 500, rejectAbove: 10_000, maxBytes: 50 * 1024 * 1024, formats: ['jpeg', 'png'] as ImageFormat[], warnShortestBelow: 625, warnLongestBelow: 1000, recommended: { width: 1600, height: 2400 }, ratioTolerance: 0.1, recommendedDpi: 300 };
+const storeNotChecked = ['Every limit in this pack is from memory, not read from the store’s pages: nothing here is an error until the pack is verified', 'Whether the store accepts the book (only the file’s structure and metadata are checked)', 'Anything epubcheck reports, unless epubcheck is available'];
+const unverified = (rule: string, name: string): PackSource => ({ rule, url: '', read: '', note: `${name}’s limits were not read from its pages; check them before relying on this.` });
+function storePack(id: string, title: string, name: string, ownHosts: string[], extra: { imageMaxBytes: number | null; imageMaxSide: number | null; requiresIsbn: boolean; descriptionMax: number; epubMaxBytes: number | null }): RulePack {
+  return {
+    id,
+    title,
+    version: '1',
+    verified: '',
+    sources: [unverified('cover, metadata, store', name)],
+    cover: storeCover,
+    metadata: { descriptionMax: extra.descriptionMax, keywordsMax: 0, keywordMaxChars: 0, titleWithSubtitleMax: 255 },
+    epub: { maxBytes: extra.epubMaxBytes },
+    store: { name, ownHosts, imageMaxBytes: extra.imageMaxBytes, imageMaxSide: extra.imageMaxSide, requiresIsbn: extra.requiresIsbn, largePrintLabel: true },
+    notChecked: storeNotChecked
+  };
+}
+export const APPLE_PACK = storePack('apple-ebook', 'Apple Books', 'Apple Books', ['apple.com', 'books.apple.com', 'itunes.apple.com'], { imageMaxBytes: 5 * 1024 * 1024, imageMaxSide: 4096, requiresIsbn: false, descriptionMax: 4000, epubMaxBytes: 2 * 1024 ** 3 });
+export const KOBO_PACK = storePack('kobo-ebook', 'Kobo Writing Life', 'Kobo', ['kobo.com', 'rakuten.com'], { imageMaxBytes: null, imageMaxSide: 4096, requiresIsbn: false, descriptionMax: 4000, epubMaxBytes: 100 * 1024 ** 2 });
+export const GOOGLE_PACK = storePack('google-ebook', 'Google Play Books', 'Google Play Books', ['play.google.com', 'books.google.com', 'google.com'], { imageMaxBytes: null, imageMaxSide: 4096, requiresIsbn: false, descriptionMax: 4000, epubMaxBytes: 100 * 1024 ** 2 });
+export const BN_PACK = storePack('bn-ebook', 'Barnes & Noble Press', 'Barnes & Noble', ['barnesandnoble.com', 'bn.com'], { imageMaxBytes: null, imageMaxSide: null, requiresIsbn: false, descriptionMax: 4000, epubMaxBytes: 650 * 1024 ** 2 });
+export const PACKS: Record<string, RulePack> = Object.fromEntries([KDP_PACK, APPLE_PACK, KOBO_PACK, GOOGLE_PACK, BN_PACK].map((p) => [p.id, p]));
+/** The pack a store's edition is checked against (an Edition's `channel`); null for a channel with no pack. */
+export const PACK_FOR_CHANNEL: Record<string, string> = { kdp: KDP_PACK.id, apple: APPLE_PACK.id, kobo: KOBO_PACK.id, google: GOOGLE_PACK.id, bn: BN_PACK.id };
+/** Hosts of the stores a link to which another store's edition should not carry. */
+export const STORE_HOSTS: Record<string, string[]> = { kdp: KDP_PACK.store!.ownHosts, apple: APPLE_PACK.store!.ownHosts, kobo: KOBO_PACK.store!.ownHosts, google: GOOGLE_PACK.store!.ownHosts, bn: BN_PACK.store!.ownHosts };
+
 
 /** Whole months between the date a pack was verified and now, for "rules last verified N months ago". */
 export function packAgeMonths(p: Pick<RulePack, 'verified'>, now: string): number | null {
@@ -187,7 +250,8 @@ const short = (h: string) => h.slice(0, 12);
 const list = (xs: string[], n = 5) => (xs.length > n ? `${xs.slice(0, n).join(', ')} and ${xs.length - n} more` : xs.join(', '));
 
 export function runPreflight(f: PreflightFacts, pack: RulePack = KDP_PACK): Finding[] {
-  return [...zipRules(f), ...packageRules(f), ...navRules(f), ...documentRules(f), ...matterRules(f), ...consistencyRules(f), ...coverRules(f, pack), ...metadataRules(f, pack)];
+  const all = [...zipRules(f), ...packageRules(f), ...navRules(f), ...documentRules(f), ...matterRules(f), ...consistencyRules(f), ...coverRules(f, pack), ...metadataRules(f, pack), ...accessibilityRules(f), ...storeRules(f, pack)];
+  return packGrades(all, pack);
 }
 
 function zipRules({ epub }: PreflightFacts): Finding[] {
@@ -346,6 +410,8 @@ function metadataRules({ book }: PreflightFacts, pack: RulePack): Finding[] {
   if (book.price === null) out.push({ ruleId: 'meta.price', grade: 'warning', what: 'The edition has no price in the catalogue.', location: 'catalogue', measured: 'none', expected: 'a price' });
   if (book.blurb === null) out.push({ ruleId: 'meta.blurb', grade: 'warning', what: 'No blurb was found for this book.', location: 'Marketing/Blurb.md', measured: 'no file', expected: 'a blurb of at most ' + m.descriptionMax + ' characters' });
   else if (book.blurb.length > m.descriptionMax) out.push({ ruleId: 'meta.blurb', grade: 'error', what: 'The blurb is too long for KDP’s description.', location: 'Marketing/Blurb.md', measured: `${book.blurb.length} characters`, expected: `at most ${m.descriptionMax}` });
+  // a store with no keyword field (keywordsMax 0) has nothing to check here
+  if (m.keywordsMax === 0) return out;
   if (book.keywords === null) out.push({ ruleId: 'meta.keywords', grade: 'warning', what: 'No keywords were found for this book.', location: 'Marketing/Keywords.md', measured: 'no file', expected: `up to ${m.keywordsMax} keywords` });
   else {
     if (book.keywords.length > m.keywordsMax) out.push({ ruleId: 'meta.keywords', grade: 'error', what: 'There are more keywords than KDP takes.', location: 'Marketing/Keywords.md', measured: `${book.keywords.length}`, expected: `at most ${m.keywordsMax}` });
@@ -353,4 +419,97 @@ function metadataRules({ book }: PreflightFacts, pack: RulePack): Finding[] {
     for (const k of book.keywords.filter((x) => x.length > m.keywordMaxChars)) out.push({ ruleId: 'meta.keywordlength', grade: 'error', what: 'A keyword is longer than the Studio’s limit.', location: 'Marketing/Keywords.md', measured: `${k.length} characters: ${k.slice(0, 40)}…`, expected: `at most ${m.keywordMaxChars}` });
   }
   return out;
+}
+
+// ---- accessibility, store and grade rules (F7) -----------------------------------------------------------------------------------
+
+/** EPUB Accessibility 1.1's discovery metadata that a publisher is expected to give. */
+export const ACCESS_PROPERTIES = ['schema:accessMode', 'schema:accessModeSufficient', 'schema:accessibilityFeature', 'schema:accessibilityHazard', 'schema:accessibilitySummary'] as const;
+
+/** What the accessibility and store rules read: the EPUB's package, navigation, size and extras, and the edition's catalogue facts. */
+export interface ChecksInput {
+  epub: Pick<EpubFacts, 'opf' | 'nav' | 'bytes' | 'extra'>;
+  book: BookFacts;
+}
+
+function accessibilityRules({ epub }: ChecksInput): Finding[] {
+  const x = epub.extra;
+  if (!x || !epub.opf) return [];
+  const out: Finding[] = [];
+  const missing = ACCESS_PROPERTIES.filter((p) => !(x.metaProperties[p] ?? []).some((v) => v.trim()));
+  if (missing.length) out.push({ ruleId: 'access.metadata', grade: 'warning', what: 'The EPUB lacks accessibility metadata (EPUB Accessibility 1.1).', location: epub.opf.path, measured: `missing ${missing.join(', ')}`, expected: ACCESS_PROPERTIES.join(', ') });
+  const noLang = x.documents.filter((d) => !d.lang).map((d) => d.path);
+  if (noLang.length) out.push({ ruleId: 'access.lang', grade: 'warning', what: 'Content documents without a language (lang or xml:lang).', location: list(noLang), measured: `${noLang.length} of ${x.documents.length} documents`, expected: 'a language on every document' });
+  const noAlt = x.documents.reduce((n, d) => n + d.imagesWithoutAlt, 0);
+  if (noAlt) out.push({ ruleId: 'access.alt', grade: 'warning', what: 'Pictures with no alt attribute, which a screen reader cannot describe.', location: list(x.documents.filter((d) => d.imagesWithoutAlt).map((d) => d.path)), measured: `${noAlt} picture${noAlt === 1 ? '' : 's'}`, expected: 'alt text on every picture (empty for a decorative one)' });
+  if (epub.nav && epub.nav.hasToc && epub.nav.landmarks.length === 0) out.push({ ruleId: 'access.landmarks', grade: 'suggestion', what: 'The navigation document has no landmarks, so a reader cannot jump to the cover, the start of the text or the contents.', location: epub.nav.path, measured: 'no landmarks nav', expected: 'a nav with epub:type="landmarks"' });
+  // reading order following the spine is the navigation rule `nav.order`, above
+  return out;
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+const hostIs = (host: string, bases: string[]) => bases.some((b) => host === b || host.endsWith('.' + b));
+
+/** The accessibility rules and the store pack's rules alone, for an export (Write) that has these facts but not a full inspection of the file. */
+export function runEpubChecks(f: ChecksInput, pack: RulePack): Finding[] {
+  return packGrades([...accessibilityRules(f), ...storeRules(f, pack)], pack);
+}
+
+function storeRules({ epub, book }: ChecksInput, pack: RulePack): Finding[] {
+  const s = pack.store;
+  if (!s) return [];
+  const out: Finding[] = [];
+  const x = epub.extra;
+  if (x) {
+    // links to a rival store in this store's edition
+    const rivals = Object.entries(STORE_HOSTS).filter(([, hosts]) => !hosts.some((h) => s.ownHosts.includes(h)));
+    const found: string[] = [];
+    for (const d of x.documents) for (const l of d.externalLinks) {
+      const h = hostOf(l);
+      if (h && rivals.some(([, hosts]) => hostIs(h, hosts.filter((b) => b !== 'google.com'))) && !hostIs(h, s.ownHosts)) found.push(`${d.path}: ${h}`);
+    }
+    if (found.length) out.push({ ruleId: 'store.links', grade: 'warning', what: `The file links to another store; ${s.name} does not allow links to rival stores in its edition.`, location: list(found), measured: `${found.length} link${found.length === 1 ? '' : 's'}`, expected: `links to ${s.name} only, or none` });
+    if (s.imageMaxBytes) {
+      const big = x.images.filter((i) => i.bytes > s.imageMaxBytes!);
+      if (big.length) out.push({ ruleId: 'store.imagebytes', grade: 'warning', what: `Pictures larger than ${s.name} accepts.`, location: list(big.map((i) => i.path)), measured: `${big.length} over ${(s.imageMaxBytes / 1048576).toFixed(0)} MB`, expected: `at most ${(s.imageMaxBytes / 1048576).toFixed(0)} MB each` });
+    }
+    if (s.imageMaxSide) {
+      const big = x.images.filter((i) => Math.max(i.width ?? 0, i.height ?? 0) > s.imageMaxSide!);
+      if (big.length) out.push({ ruleId: 'store.imageside', grade: 'warning', what: `Pictures larger than ${s.name} takes.`, location: list(big.map((i) => i.path)), measured: `${big.length} over ${s.imageMaxSide} pixels`, expected: `at most ${s.imageMaxSide} pixels on a side` });
+    }
+  }
+  if (pack.epub.maxBytes && epub.bytes > pack.epub.maxBytes) out.push({ ruleId: 'store.filesize', grade: 'warning', what: `The EPUB is larger than ${s.name} accepts.`, location: '', measured: `${(epub.bytes / 1048576).toFixed(1)} MB`, expected: `at most ${(pack.epub.maxBytes / 1048576).toFixed(0)} MB` });
+  // required metadata
+  const o = epub.opf;
+  if (o) {
+    if (!o.title) out.push({ ruleId: 'store.required', grade: 'error', what: `The EPUB has no title, which ${s.name} requires.`, location: o.path, measured: 'none', expected: 'a title' });
+    if (!o.creators.length) out.push({ ruleId: 'store.required', grade: 'error', what: `The EPUB has no author, which ${s.name} requires.`, location: o.path, measured: 'none', expected: 'an author' });
+    if (!o.language) out.push({ ruleId: 'store.required', grade: 'error', what: `The EPUB has no language, which ${s.name} requires.`, location: o.path, measured: 'none', expected: 'a language' });
+  }
+  if (s.requiresIsbn && !book.isbn) out.push({ ruleId: 'store.isbn', grade: 'warning', what: `${s.name} wants an ISBN for the edition.`, location: 'catalogue', measured: 'none', expected: 'an ISBN' });
+  // Large Print labelling
+  const full = `${book.title} ${book.subtitle}`.toLowerCase();
+  if (s.largePrintLabel && book.largePrint && !full.includes('large print')) out.push({ ruleId: 'store.largeprint', grade: 'warning', what: `This is a Large Print edition but the title does not say so; ${s.name} asks Large Print editions to be labelled.`, location: 'catalogue', measured: book.title, expected: 'Large Print in the title or subtitle' });
+  return out;
+}
+
+/**
+ * A pack that has not been verified against the store's pages (an empty `verified`) never grades a limit as an error: those findings are
+ * warnings, and say so. The file's own structure (the zip, the package, the navigation) is not a store limit and keeps its grade. A store's
+ * required metadata is not either.
+ */
+function packGrades(all: Finding[], pack: RulePack): Finding[] {
+  const name = pack.store?.name ?? '';
+  return all.map((f) => {
+    let what = f.what;
+    if (name && name !== 'KDP') what = what.replace(/KDP’s|KDP/g, (m) => (m === 'KDP’s' ? `${name}’s` : name));
+    if (!pack.verified && f.grade === 'error' && /^(cover\.(size|format|bytes)|meta\.(title|blurb|keywords|keywordlength))/.test(f.ruleId)) return { ...f, what: `${what} (limit not verified against ${name || pack.title})`, grade: 'warning' };
+    return what === f.what ? f : { ...f, what };
+  });
 }

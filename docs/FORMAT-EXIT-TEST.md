@@ -203,3 +203,30 @@ The box set is the existing omnibus, grown: a project's saved recipe lists books
 - The one-line-per-book Contents hides the chapters with a per-title "hide from contents" override, so two chapters with the same title in one box set are both hidden or both shown.
 - Each book's own chapter-heading style and design are not read: the first book's settings apply to all.
 
+
+## F7. Validation and the cover link (EPUBCheck, print preflight, store packs, the edition record, stale covers)
+
+| Check | Where |
+|---|---|
+| **Exit test 1:** Preflight lists the real EPUBCheck errors for a broken EPUB (EPUBCheck 5.4.0 run in a child process, its JSON mapped to findings with the rule id and file) | `packages/shell/test/preflightF7.test.ts` |
+| **Exit test 2:** changing the trim makes the cover stale, in Cover & Art (a "stale" chip and a banner on the design with the reason and a button to size the wrap again) and in Preflight (rule `cover.stale`, an error) | `packages/shell/test/preflightF7.test.ts`, `coverDesigner.test.tsx`, `artPages.test.tsx`, `coverEdition.test.ts` |
+| Bundled EPUBCheck: `npm run build:epubcheck -w @cadrel/write` downloads the pinned 5.4.0 jar (sha256 checked) and builds a trimmed JRE with jlink (about 55 MB); it is packed as `extraResources`. If either is missing the Export step says "EPUBCheck could not run" with the reason, the export still succeeds, and Preflight shows a "did not run" warning, never a pass | `electron/export/f7.test.ts` (real jar on a broken EPUB and on Write's own EPUB, which has no errors), `electron/export/epubcheck.ts` |
+| Rule packs: KDP, Apple Books, Kobo, Google Play and Barnes & Noble, chosen from a "Store rules" menu in Preflight, and by the edition's channel on the Export step. Accessibility rules (metadata, language, alt text, landmarks), store rules (links, picture bytes and sides, file size, required fields, ISBN, large print) | `packages/kernel/test/preflightF7.test.ts` |
+| Print preflight on the Export step: fonts not embedded, picture resolution (warning under 300 dpi, error under 150), colour pictures in a grey-only book, bleed, margins under 0.25 in, gutter, page count | `src/shared/export/printChecks.ts`, `electron/export/f7.test.ts`; the font scan was compared with poppler `pdffonts` on a real Chromium PDF in `pdf.integration.test.ts` (same set of names) |
+| Studio `edition_spec` record (schema 29, worker revision 18): Write publishes a print edition's trim, paper, colour, page count and spine after a print export; the Cover Designer reads it ("Size from the book") and sizes the wrap | `packages/worker/test/studio.test.ts`, `packages/kernel/test/editionSpec.test.ts`, `packages/service/test/editionSpecs.test.ts`, `packages/shell/test/editionSpecsPublish.test.ts` |
+| Every problem carries a fix button on the Export step | `src/renderer/problemFixes.test.ts`, `ExportValidation.test.tsx` |
+| New setting `export.validate` (on by default), in profiles and in MCP `format_set`; `format_export` returns a `checks` block (EPUBCheck line, rules line, problems) | `electron/formatTools.test.ts` |
+
+**Known limits (not built or not verified)**
+- The Apple, Kobo, Google and B&N limits were written from memory, not read from the stores. Those packs are marked as not verified, and their limits only ever produce warnings that say "limit not verified". The KDP paper thickness and spine tolerance were also written from memory.
+- The printed size of a picture is estimated from the layout rules, not measured on the page, so the dpi check is approximate.
+- Only the paperback wrap is sized in the Cover Designer. Hardcover specs are published but there is no hardcover wrap canvas.
+- The bundled EPUBCheck and JRE are a per-platform build step. It was built and run on Linux only. The Windows CI step was added but not run, and no installer was built and tested.
+- Publishing editions from Write to the Studio goes through an IPC hook that is covered by unit tests of what it publishes and by typecheck, not by driving Electron.
+- EPUBCheck adds a few seconds per EPUB (two run at a time, beside later layouts). It has a 120 s limit and then reports "not run".
+- The edition's book key is the project folder plus the manuscript path. Moving the project makes a new record.
+- Preflight judges only covers sized from a published edition. A hand-sized cover gets a warning, and a book with no edition record gets a suggestion.
+- Large print is labelled in Write's export from the edition's kind. Preflight cannot label it, because the catalogue has no large-print format.
+- The alt-text check only sees whether an `alt` attribute is present, not whether the text is any good.
+- Print editions made from fake PDFs (in tests) can't have their fonts read, so they are reported "made with warnings".
+- A Studio upgrade is needed (schema 29, worker revision 18).

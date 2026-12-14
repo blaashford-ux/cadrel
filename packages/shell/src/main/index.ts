@@ -57,6 +57,7 @@ import { migrateVaultFolder } from './vaultMigration';
 import { createFileControl } from './fileLocks';
 import { bookPage, financeAccess, listBooks, saveBook } from './mybooks';
 import { AuthorFigures, publishFigures, type PublishResult } from './bookFinance';
+import { publishPrintEditions } from './editionSpecs';
 import { buildAuthorKit, plainBlurb } from './authorKit';
 import { addFromMarket, catalogueCall, deleteBookEverywhere, catalogueDetail, catalogueList, type Sources } from './catalogueBooks';
 import { BACKUP_EXTENSION, studioBackupSources, studioRestoreTargets, createBackup, describeBackup, findMdeditProjects, importMdeditProject, previewMdeditImport, restoreBackup, restoreProject } from './backup';
@@ -76,6 +77,7 @@ import { Canon } from './canon';
 import { Art } from './art';
 import { CoverDesign } from './coverDesign';
 import { Preflight } from './preflight';
+import { setEpubcheckRoots } from './epubcheck';
 import { Launch, launchLens } from './launch';
 import type { JoinedStudio } from '@cadrel/write/src/shared/review/studioReader';
 import { syncCaptures } from './sharedCaptures';
@@ -645,6 +647,8 @@ async function restartApp(): Promise<void> {
 
 const iconPath = () => (app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(here, 'assets', 'icon.png'));
 const resourcesDir = () => (app.isPackaged ? process.resourcesPath : path.join(here, 'resources'));
+// EPUBCheck and its Java runtime ship in the resources folder (see scripts/build.mjs); Write and Preflight both find them there
+setEpubcheckRoots([resourcesDir()]);
 
 // ---- the window and its views ---------------------------------------------------------------
 
@@ -1337,7 +1341,7 @@ function registerShellIpc(): void {
   manageLike('cover:fonts', async (families: string[]) => cover().fonts(Array.isArray(families) ? families.map(String) : []));
   const preflight = () => new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null);
   manageLike('preflight:state', async (project?: string) => preflight().state(project ? String(project) : undefined));
-  manageLike('preflight:run', async (fileId: string, editionId: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null));
+  manageLike('preflight:run', async (fileId: string, editionId: string | null, packId?: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null, packId ? String(packId) : null));
   manageLike('preflight:get', async (runId: string) => preflight().get(String(runId)));
   const launch = () => new Launch(studio, peopleHost, peopleHost.service ? vaultHost() : null, market.service.status().libraryRoot ? { history: (asin) => market.service.book(asin)?.history ?? [] } : null);
   manageLike('launch:state', async (project?: string, manuscript?: string) => launch().state(project ? String(project) : undefined, manuscript ? String(manuscript) : undefined));
@@ -2039,6 +2043,8 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       fontVault: () => vaultFonts(new VaultHost(peopleHost, vaultWhere()).localVault, projectsFolder()),
       templates: () => admin.templates(),
       projectStages: async () => (await stageByFolder()).all(),
+      // each print edition Write exports is published to the Studio (its final pages, trim, paper and ISBN) for the Cover Designer
+      onPrintEditions: async (bookKey, made) => void (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)),
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),
       assetsDir: path.join(here, 'assets'),

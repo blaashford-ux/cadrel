@@ -5,13 +5,15 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  KDP_PACK, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
+  KDP_PACK, PACKS, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
 } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import type { PackInfo, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
 import type { ArtFiles } from './art';
 import { inspectEpub } from './epubInspect';
-import { epubcheckInstalled, runEpubcheck, type EpubcheckRunner } from './epubcheck';
+import { DESIGN_SUFFIX, parse as parseDesign } from '../shared/cover/doc';
+import { readPrintEditions } from './editionSpecs';
+import { epubcheckInstalled, runEpubcheck, type EpubcheckOutcome, type EpubcheckRunner } from './epubcheck';
 import type { PeopleHost } from './people';
 import type { StudioService } from './studio';
 
@@ -38,6 +40,16 @@ export function keywordsOf(text: string): string[] | null {
 export function blurbOf(text: string): string {
   const cut = text.search(/^\s*(?:-{3,}|#{1,4}\s*(?:tropes|details|structured|metadata|book details)\b.*)$/im);
   return (cut >= 0 ? text.slice(0, cut) : text).replace(/^#{1,6}\s.*$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+/**
+ * What EPUBCheck's outcome adds to a run: its messages when it ran, and when it did not, a warning that says so and why. A check that did not run is
+ * never left looking like a check that passed.
+ */
+export function epubcheckFindings(check: EpubcheckOutcome): Finding[] {
+  if (check.status === 'used') return check.findings;
+  const why = check.status === 'failed' ? check.why : check.why ?? 'EPUBCheck is not installed';
+  return [{ ruleId: 'epubcheck.notrun', grade: 'warning', what: 'EPUBCheck did not run, so the EPUB has not been checked by the standard validator.', location: '', measured: why, expected: 'EPUBCheck run over the file' }];
 }
 
 export class Preflight {
@@ -79,7 +91,7 @@ export class Preflight {
       const rows: PreflightFileRow[] = [];
       for (const f of epubs) rows.push({ fileId: f.fileId, path: f.path, version: f.version, latest: await as.preflight.latest({ fileId: f.fileId }) });
       const editions = await this.editions(as, inside, tree);
-      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may: { read, run }, files: rows, editions, pack: packInfo(this.pack, this.now()), epubcheck: this.installed() };
+      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may: { read, run }, files: rows, editions, pack: packInfo(this.pack, this.now()), packs: Object.values(PACKS).map((p) => packInfo(p, this.now())), epubcheck: this.installed() };
     } catch (e) {
       if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see Preflight for this project.' };
       throw e;
@@ -105,8 +117,10 @@ export class Preflight {
 
   // ---- a run -------------------------------------------------------------------------------------------------------------------
 
-  async run(fileId: string, editionId: string | null): Promise<PreflightRunView> {
+  async run(fileId: string, editionId: string | null, packId: string | null = null): Promise<PreflightRunView> {
     const as = this.need();
+    const pack = packId ? PACKS[packId] : this.pack;
+    if (!pack) throw new PreflightError('That rule pack is not known.');
     if (!this.files) throw new PreflightError('The files of this Studio are kept by its owner.');
     const vault = await this.files.files();
     const file = vault.find((f) => f.fileId === String(fileId));
@@ -122,8 +136,8 @@ export class Preflight {
     const { book, edition, extra } = await this.bookFacts(as, file.projectId, editionId, vault, inside);
     const approved = await this.approvedCover(as, file.projectId);
     const check = await this.epubcheck(bytes);
-    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, this.pack), ...extra, ...(check.status === 'used' ? check.findings : [])];
-    const notChecked = this.pack.notChecked.filter((n) => !(check.status === 'used' && /epubcheck/i.test(n)));
+    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check)];
+    const notChecked = pack.notChecked.filter((n) => !(check.status === 'used' && /epubcheck/i.test(n)));
     const recorded = await as.preflight.record({
       projectId: file.projectId,
       editionId: edition,
@@ -133,13 +147,37 @@ export class Preflight {
       coverAssetId: approved?.assetId ?? null,
       coverVersion: approved?.version ?? null,
       metadataHash: sha(JSON.stringify(book)),
-      packId: this.pack.id,
-      packVersion: this.pack.version,
-      packVerified: this.pack.verified,
+      packId: pack.id,
+      packVersion: pack.version,
+      packVerified: pack.verified,
       notChecked,
       findings: found
     });
     return this.view(recorded.run, recorded.results, check.status === 'used' ? 'used' : check.status === 'failed' ? 'failed' : 'not installed');
+  }
+
+  /**
+   * The covers sized from a print edition that has since changed (docs/FORMAT-PLAN.md, F7): the same comparison the Cover Designer uses to flag a design
+   * stale. Looks at the cover designs in the project; a design that was not sized from an edition, or whose edition is no longer published, is not judged.
+   */
+  private async staleCovers(vault: { fileId: string; path: string; version: number; projectId: string | null }[], inside: string[]): Promise<Finding[]> {
+    if (!this.files) return [];
+    const designs = vault.filter((f) => f.path.endsWith(DESIGN_SUFFIX) && !!f.projectId && inside.includes(f.projectId));
+    if (designs.length === 0) return [];
+    const specs = await readPrintEditions(this.people.service, this.people.me);
+    const out: Finding[] = [];
+    for (const f of designs) {
+      try {
+        const ref = parseDesign(new TextDecoder().decode(await this.files.bytesOf(f.fileId, f.version))).edition;
+        const spec = ref && specs.find((s) => s.bookKey === ref.bookKey && s.editionId === ref.editionId);
+        if (!ref || !spec) continue;
+        const stale = coverStaleFinding({ pages: ref.pages, trim: ref.trim, paper: ref.paper }, spec, f.path);
+        if (stale) out.push(stale);
+      } catch {
+        // a design that cannot be read is reported when it is opened in the Cover Designer
+      }
+    }
+    return out;
   }
 
   private async bookFacts(as: NonNullable<ReturnType<Preflight['as']>>, projectId: string, editionId: string | null, vault: { fileId: string; path: string; version: number; projectId: string | null }[], inside: string[]) {
@@ -196,7 +234,7 @@ export class Preflight {
       const as = this.as();
       if (as) editionLabel = (await this.editions(as, new Set(tree.projects.map((p) => p.id)), tree)).find((e) => e.id === run.editionId)?.label ?? null;
     }
-    return { available: true, run, results, path, editionLabel, pack: packInfo(this.pack, this.now()), may: { run: await this.people.mayOn('preflight.run', run.projectId).catch(() => false) }, byName: run.runBy === this.people.me ? 'you' : names.get(run.runBy) ?? 'someone', coverPath, epubcheck };
+    return { available: true, run, results, path, editionLabel, pack: packInfo(PACKS[run.packId] ?? this.pack, this.now()), may: { run: await this.people.mayOn('preflight.run', run.projectId).catch(() => false) }, byName: run.runBy === this.people.me ? 'you' : names.get(run.runBy) ?? 'someone', coverPath, epubcheck };
   }
 
   async get(runId: string): Promise<PreflightRunView> {

@@ -1,3 +1,4 @@
+import type { EditionSpec } from '@cadrel/kernel';
 import type { BriefKind, BriefRecord, BriefVersion, CompareRow, DataCard, FileRef, FileVersion, ApprovalRecord, DecisionRecord, EditDecisionRecord, PassRecord, QueryCounts, QueryRecord, VerificationRecord, NewApproval, NewTask, TaskPatch, TaskState, AssignmentRecord, PenName, Person, RoleRecord, Team, WorkflowDraft, WorkflowRecord, WorkflowUsage } from '@cadrel/kernel';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
 import type { ThemeSource } from './theme';
@@ -1443,6 +1444,8 @@ export interface CoverDesignRow {
   imagePath: string;
   version: number;
   name: string;
+  /** Why the wrap no longer fits the book it was sized for (empty when it fits, or was not sized from an edition). */
+  stale?: string[];
 }
 export type CoverContext =
   | { available: false; reason: string }
@@ -1453,6 +1456,8 @@ export type CoverContext =
       /** Pictures in this project's files that a design can use. */
       pictures: CoverPicture[];
       designs: CoverDesignRow[];
+      /** The print editions Write has published for this Studio (their final pages, trim and paper), to size a wrap from. */
+      editions: EditionSpec[];
       /** What a title block is filled from, where it can be read. */
       fields: { title: string; series: string; author: string };
     };
@@ -1553,6 +1558,8 @@ export type PreflightState =
       files: PreflightFileRow[];
       editions: PreflightEdition[];
       pack: PackInfo;
+      /** Every rule pack a run can be checked against (KDP, Apple Books, Kobo, Google Play Books, Barnes & Noble). */
+      packs: PackInfo[];
       /** epubcheck is installed on this computer, so a run adds its messages. */
       epubcheck: boolean;
     };
@@ -1562,7 +1569,7 @@ export type PreflightRunView =
 export interface PreflightApi {
   state(project?: string): Promise<PreflightState>;
   /** Checks one version of an EPUB (the newest, by default) against an edition's records and the approved cover, and records the run. */
-  run(fileId: string, editionId: string | null): Promise<PreflightRunView>;
+  run(fileId: string, editionId: string | null, packId?: string | null): Promise<PreflightRunView>;
   get(runId: string): Promise<PreflightRunView>;
   waive(runId: string, seq: number, reason: string): Promise<PreflightRunView>;
 }

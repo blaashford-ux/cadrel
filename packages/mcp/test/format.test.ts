@@ -10,6 +10,9 @@ import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import { createProject, updateMeta } from '@cadrel/write/electron/projects';
 import { defaultTemplates } from '@cadrel/write/src/shared/projects';
 import { createCadrelServer, writeModule } from '../src/index.js';
+import { vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 60_000 }); // the export now runs the real EPUBCheck (a JVM start per EPUB)
 import { formatModule } from '../src/modules/format.js';
 
 const FONTS = path.resolve(__dirname, '../../write/assets/fonts');

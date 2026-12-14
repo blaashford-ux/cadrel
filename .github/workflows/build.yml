@@ -49,12 +49,14 @@ jobs:
         # libreoffice-writer: opens the generated DOCX
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb poppler-utils default-jre-headless libreoffice-writer
+          sudo apt-get install -y --no-install-recommends xvfb poppler-utils default-jdk-headless libreoffice-writer
           pip install epubcheck
       - run: npm ci
       - run: npx playwright install --with-deps chromium # the browser the capture-extension tests drive
       - run: npm run typecheck
       - run: npm run build:electron -w @cadrel/write
+      # EPUBCheck and its trimmed Java runtime, which the packaged app runs (needs the JDK's jlink)
+      - run: npm run build:epubcheck -w @cadrel/write
       - name: Tests
         # CI=true makes the Electron and PDF tests fail, instead of skip, when their environment is missing.
         run: xvfb-run -a npm test
@@ -109,6 +111,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: "${{ github.event_name == 'pull_request' && 'npm' || '' }}" }
       - run: npm ci
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      # EPUBCheck and a jlink-trimmed Java runtime for Windows, shipped beside the app
+      - run: npm run build:epubcheck -w @cadrel/write
       - name: Build the installer
         shell: pwsh
         env:

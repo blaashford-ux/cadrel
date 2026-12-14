@@ -101,6 +101,8 @@ export interface ExportSettings {
   printTweaks: PrintTweak[];
   /** The Contents lists a part's chapters under the part (a box set's books, each with its chapters), indented, instead of one flat list. */
   contentsNested: boolean;
+  /** Check each EPUB with EPUBCheck, the store's rules and accessibility, and each print PDF with the print preflight (on by default). */
+  validate: boolean;
   chapterHeading: ChapterHeadingStyle;
   smartQuotes: SmartQuotes;
   sceneBreak: string;
@@ -196,6 +198,7 @@ export function defaultExportSettings(): ExportSettings {
     chapterOverrides: [],
     printTweaks: [],
     contentsNested: false,
+    validate: true,
     chapterHeading: 'verbatim',
     smartQuotes: 'auto',
     sceneBreak: '•  •  •',
@@ -374,6 +377,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
       chapterOverrides: sanitizeOverrides(ex.chapterOverrides),
       printTweaks: sanitizeTweaks(ex.printTweaks),
       contentsNested: bool(ex.contentsNested, e.contentsNested),
+      validate: bool(ex.validate, e.validate),
       chapterHeading: oneOf(ex.chapterHeading, HEADING_STYLES, e.chapterHeading),
       design: sanitizeDesign(ex.design),
       smartQuotes: oneOf(ex.smartQuotes, ['auto', 'always', 'never'] as const, e.smartQuotes),

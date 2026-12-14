@@ -87,7 +87,30 @@ export interface ExportOutput {
   /** Print PDF only. */
   pages?: number;
   gutter?: number;
+  /** Print PDF only: what this edition laid out as, which the Studio keeps for the Cover Designer (see `EditionSpec` in the kernel). */
+  spec?: { title: string; kind: 'paperback' | 'hardcover' | 'largePrint'; channel: string; trim: string; paper: string; bleed: boolean; isbn: string };
   warnings: string[];
+  /** What the validators found in this file (EPUBCheck, the store's rules, accessibility; for print, the print preflight). */
+  validation?: ExportValidation;
+}
+
+/** One thing a validator found. `chapter` is the chapter title when the problem is in one, so the page can open it. */
+export interface ValidationProblem {
+  source: 'epubcheck' | 'accessibility' | 'store' | 'print';
+  ruleId: string;
+  grade: 'error' | 'warning' | 'suggestion';
+  what: string;
+  location: string;
+  measured?: string;
+  expected?: string;
+  chapter?: string;
+}
+export interface ExportValidation {
+  /** EPUBCheck: 'ran' (with its version), or 'not run' with the reason. Never read "not run" as passed. */
+  epubcheck: { status: 'ran'; version: string; errors: number; warnings: number } | { status: 'not run'; reason: string } | { status: 'not applicable' };
+  /** The rule pack the store and accessibility rules came from, and when its limits were last read from the store ('' when never). */
+  pack?: { id: string; title: string; verified: string };
+  problems: ValidationProblem[];
 }
 
 export interface ExportResult {

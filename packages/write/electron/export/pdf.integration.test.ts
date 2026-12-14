@@ -9,6 +9,7 @@ import { defaultBookDetails, type BookDetails } from '../../src/shared/export/mo
 import { composeOmnibus, defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { ELEMENTS_MD, PNG_BASE64 } from '../../src/shared/export/testing/elementsFixture';
 import { analyzePdf, pdfFonts, type PdfPage } from './pdfAnalyze';
+import { scanPdfFonts } from '../../src/shared/export/printChecks';
 
 const root = path.resolve(__dirname, '../..');
 // The `electron` package's main export is the path to its binary. Resolved through Node so it is found whether npm
@@ -170,6 +171,16 @@ describe.skipIf(!haveEnv)('print PDF (real Electron + Paged.js)', () => {
     expect(fonts.length).toBeGreaterThan(0);
     expect(fonts.every((f) => f.embedded)).toBe(true);
     expect(fonts.map((f) => f.name).join(' ')).toMatch(/EBGaramond-Regular/);
+  });
+
+  it('the shipped font scan (print preflight, F7) agrees with poppler on a real Chromium PDF: it can tell, and every font is embedded', () => {
+    const mine = scanPdfFonts(r.pdf);
+    expect(mine, 'the scan could read the PDF').not.toBeNull();
+    expect(mine!.length).toBeGreaterThan(0);
+    expect(mine!.every((f) => f.embedded)).toBe(true);
+    const theirs = pdfFonts(r.pdf);
+    const norm = (n: string) => n.replace(/^[A-Z]{6}\+/, '').replace(/[-_ ]/g, '');
+    if (theirs) expect([...new Set(mine!.map((f) => norm(f.name)))].sort()).toEqual([...new Set(theirs.map((f) => norm(f.name)))].sort());
   });
 
   it('front matter order and sides: title (recto), copyright (verso), dedication (recto), contents (recto)', () => {

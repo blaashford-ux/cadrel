@@ -2,7 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, t
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import type { DraftRecord, Prefs, Session, ThemeSource } from '../src/shared/api';
+import type { DraftRecord, ExportOutput, Prefs, Session, ThemeSource } from '../src/shared/api';
+import { printEditionsToPublish } from './printEditions';
 import { DraftStore } from './drafts';
 import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
@@ -115,6 +116,11 @@ export interface WriteHost {
    * a book's format settings, editions or design sets and before exporting. Without it (Write on its own) everything is allowed.
    */
   can?: (capability: string) => Promise<boolean>;
+  /**
+   * When set, the host is told after each export which print editions were made and what each laid out as (pages, trim, paper, bleed, ISBN), so it can
+   * keep them for the Cover Designer. `bookKey` is the project's folder name and the manuscript's path in it. A failure here never fails the export.
+   */
+  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
@@ -702,6 +708,16 @@ function registerIpc(): void {
       typeof edition === 'string' ? edition : ''
     );
   });
+  /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
+  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<void> => {
+    if (!host.onPrintEditions) return;
+    try {
+      const found = printEditionsToPublish(file, await projectDirOf(file), outputs, new Date().toISOString());
+      if (found) await host.onPrintEditions(found.bookKey, found.made);
+    } catch {
+      // the Studio is away or the person may not publish; the files were made all the same
+    }
+  };
   handle('export:run', async (e, p: string) => {
     const file = mdPath(p);
     if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], outputs: [] };
@@ -709,6 +725,7 @@ function registerIpc(): void {
     try {
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
+      void tellHostPrintEditions(file, result.outputs);
       return result;
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };

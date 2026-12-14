@@ -15,6 +15,13 @@ import { outputFileName, resolveOutputDir } from '../../src/shared/export/output
 import { detailsForEdition, editionFileNames, targetOf } from '../../src/shared/export/editionDetails';
 import type { Edition } from '../../src/shared/export/editions';
 import { joinParts, joinPath } from '../../src/shared/paths';
+import { PACKS, PACK_FOR_CHANNEL, runEpubChecks, runPrintPreflight, type Finding } from '@cadrel/kernel';
+import type { ExportValidation, ValidationProblem } from '../../src/shared/api';
+import { EPUBCHECK_NOT_RUN, SWITCHED_OFF_REASON, validationMessage } from '../../src/shared/export/validation';
+export { EPUBCHECK_NOT_RUN, validationMessage };
+import { extractChecksInput } from '../../src/shared/export/epubFacts';
+import { printFactsFor } from '../../src/shared/export/printChecks';
+import type { EpubCheckOutcome } from './epubcheck';
 import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
 
 /** Everything the orchestrator needs from the outside world, so it can be tested without Electron. */
@@ -44,6 +51,8 @@ export interface ExportDeps {
   chapterLevel?(file: string): number | Promise<number>;
   /** The author's profile links (their Patreon), for back-matter pages that use them. */
   author?(): Promise<AuthorLinks | null>;
+  /** Runs EPUBCheck over a finished EPUB (the bundled one in the app). Absent: the export says EPUBCheck could not run. */
+  epubcheck?(bytes: Uint8Array): Promise<EpubCheckOutcome>;
   now?(): Date;
   uuid?(): string;
 }
@@ -174,6 +183,74 @@ export async function printPreviewExport(
   return { pages: r.pages, problems: r.problems, staleTweaks: r.staleTweaks, errors: [] };
 }
 
+// ---- validation: EPUBCheck, the store's rules, accessibility and the print preflight (F7) ------------------------------------------------
+
+const problemOf = (source: ValidationProblem['source'], f: Finding, chapter?: string): ValidationProblem => ({ source, ruleId: f.ruleId, grade: f.grade, what: f.what, location: f.location ?? '', ...(f.measured ? { measured: f.measured } : {}), ...(f.expected ? { expected: f.expected } : {}), ...(chapter ? { chapter } : {}) });
+
+/** The chapter an EPUB file belongs to ("OEBPS/text/chapter3.xhtml:12"), by the id the build gave it. */
+function chapterOfLocation(book: BookBuild, location: string): string | undefined {
+  const id = /(?:^|\/)([^/:]+)\.xhtml/.exec(location)?.[1];
+  return id ? book.chapters.find((c) => c.id === id)?.title : undefined;
+}
+
+/** At most two EPUBCheck runs at once, so a book with many store editions does not start a Java process for each. */
+const checkPool = (() => {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <T,>(job: () => Promise<T>): Promise<T> => {
+    if (running >= 2) await new Promise<void>((go) => waiting.push(go));
+    running++;
+    try {
+      return await job();
+    } finally {
+      running--;
+      waiting.shift()?.();
+    }
+  };
+})();
+
+const SWITCHED_OFF: ExportValidation = { epubcheck: { status: 'not run', reason: SWITCHED_OFF_REASON }, problems: [] };
+
+/** Validates a finished EPUB. Never throws, and never reports a check that did not run as passed. */
+async function validateEpub(bytes: Uint8Array, book: BookBuild, jd: BookDetails, edition: Edition | undefined, deps: Pick<ExportDeps, 'epubcheck'>): Promise<ExportValidation> {
+  const problems: ValidationProblem[] = [];
+  let epubcheck: ExportValidation['epubcheck'];
+  try {
+    const r = deps.epubcheck ? await deps.epubcheck(bytes) : ({ status: 'not run', reason: 'this build has no EPUBCheck' } as const);
+    if (r.status === 'ran') {
+      for (const f of r.findings) problems.push(problemOf('epubcheck', f, chapterOfLocation(book, f.location ?? '')));
+      epubcheck = { status: 'ran', version: r.version, errors: r.findings.filter((f) => f.grade === 'error').length, warnings: r.findings.filter((f) => f.grade === 'warning').length };
+    } else epubcheck = { status: 'not run', reason: r.reason };
+  } catch (e) {
+    epubcheck = { status: 'not run', reason: e instanceof Error ? e.message : String(e) };
+  }
+  const packId = PACK_FOR_CHANNEL[edition?.channel ?? 'kdp'];
+  const pack = packId ? PACKS[packId] : undefined;
+  try {
+    const input = extractChecksInput(bytes);
+    if (input) {
+      const m = book.meta;
+      const found = runEpubChecks(
+        { ...input, book: { title: m.title, subtitle: m.subtitle, author: m.author, series: null, seriesNumber: null, isbn: m.isbn.trim() || null, asin: null, language: m.language, price: null, publishedOn: null, blurb: m.description || null, keywords: null, largePrint: edition?.kind === 'largePrint' } },
+        pack ?? { ...PACKS['kdp-ebook']!, store: undefined }
+      );
+      // only the file's own rules run here; the catalogue's (price, keywords, blurb) are Preflight's, which reads the Studio's records
+      for (const f of found) problems.push(problemOf(f.ruleId.startsWith('access.') ? 'accessibility' : 'store', f));
+    }
+  } catch {
+    // a failure to read our own EPUB for these checks is not a problem with the book; the EPUBCheck line above still stands
+  }
+  return { epubcheck, ...(pack ? { pack: { id: pack.id, title: pack.title, verified: pack.verified } } : {}), problems };
+}
+
+/** The print preflight over a laid-out PDF; the page-count and inside-margin rules are left to the layout's own warnings, which say the same. */
+function validatePrint(book: BookBuild, laid: { pages: number; gutter: number; pdf: Uint8Array }, label: string): ExportValidation {
+  const problems = runPrintPreflight(printFactsFor(book, laid, label))
+    .filter((f) => f.ruleId !== 'print.pages' && f.ruleId !== 'print.gutter')
+    .map((f) => problemOf('print', f));
+  return { epubcheck: { status: 'not applicable' }, problems };
+}
+
 /**
  * Runs an export: reads the manuscript as saved on disk and the book's saved details, builds every
  * enabled output, and writes each one atomically. One failing output doesn't stop the others.
@@ -241,6 +318,7 @@ export async function runExport(
     prepared.push({ job, jd, book: assembled.build });
   }
 
+  const checking: Promise<void>[] = [];
   const dir = resolveOutputDir(file, details.export.outputDir);
   try {
     await deps.mkdirp(dir);
@@ -295,6 +373,9 @@ export async function runExport(
         if (problems.length) throw new Error(`the EPUB failed its self-check: ${problems.join('; ')}`);
         const noAlt = book.imageProblems.filter((p) => p.kind === 'noAlt').length;
         if (noAlt) out.warnings.push(`${noAlt} picture${noAlt === 1 ? ' has' : 's have'} no alt text, so the EPUB can’t say its pictures are described (readers using a screen reader hear nothing for them).`);
+        // EPUBCheck starts a Java process (a few seconds each), so the checks run beside the next edition's layout and are all waited for before the export is reported
+        if (jd.export.validate) checking.push(checkPool(() => validateEpub(bytes, book, jd, edition, deps)).then((v) => void (out.validation = v)));
+        else out.validation = SWITCHED_OFF;
       } else if (kind === 'pdf') {
         const family = book.settings.pdf.font;
         if (!bundledFont(family) && !(await isInstalled(family))) {
@@ -311,7 +392,9 @@ export async function runExport(
         bytes = r.bytes;
         out.pages = r.pages;
         out.gutter = r.gutter;
+        out.spec = { title: jd.title, kind: edition && edition.kind !== 'ebook' && edition.kind !== 'word' ? edition.kind : 'paperback', channel: edition?.channel ?? 'kdp', trim: book.settings.pdf.trim, paper: edition?.paper ?? 'white', bleed: book.settings.pdf.bleed, isbn: jd.copyright.isbn.trim() };
         out.warnings.push(...r.warnings);
+        out.validation = jd.export.validate ? validatePrint(book, { pages: r.pages, gutter: r.gutter, pdf: r.bytes }, label) : SWITCHED_OFF;
         if (cancelled()) throw new Error('cancelled');
       } else {
         say('docx', edition ? `Building ${label}…` : 'Building the DOCX…');
@@ -326,6 +409,8 @@ export async function runExport(
       result.errors.push(cancelled() ? 'The export was cancelled.' : `${label}: ${msg}`);
     }
   }
+  if (checking.length) say('epub', 'Finishing the EPUB checks…');
+  await Promise.all(checking);
   result.ok = result.errors.length === 0 && result.outputs.length === jobs.length;
   return result;
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultBookDetails } from '../shared/export/model';
+import { runEpubChecks, runPrintPreflight, APPLE_PACK, KDP_PACK, type EpubExtra, type PrintFacts } from '@cadrel/kernel';
+import { validationMessage } from '../shared/export/validation';
 import { fixFor } from './problemFixes';
 
 describe('fixes for the problems Format shows', () => {
@@ -34,5 +36,36 @@ describe('fixes for the problems Format shows', () => {
   });
   it('shows no button for a sentence it does not know', () => {
     expect(fixFor('Straight quotes were converted to typographic quotes.')).toBeNull();
+  });
+});
+
+describe('fixes for the F7 validators', () => {
+  it('EPUBCheck’s own findings open the chapter or the manuscript, whatever words they quote', () => {
+    const p = (o: object) => ({ source: 'epubcheck' as const, ruleId: 'epubcheck.RSC-001', grade: 'error' as const, what: 'File "OEBPS/gone.xhtml" could not be found.', location: 'OEBPS/gone.xhtml', ...o });
+    expect(fixFor(validationMessage(p({ chapter: 'Chapter 2: Two' })))).toMatchObject({ label: 'Go to the chapter', step: 'book' });
+    expect(fixFor(validationMessage(p({})))).toMatchObject({ label: 'Review the manuscript', step: 'book' });
+    expect(fixFor('EPUBCheck could not run: it did not finish in 120 seconds. The export is made, but it has not been checked.')).toMatchObject({ step: 'export' });
+  });
+  it('every problem the accessibility, store and print rules can raise has a fix', () => {
+    const extra: EpubExtra = {
+      metaProperties: {},
+      documents: [{ path: 'OEBPS/ch1.xhtml', lang: null, imagesWithoutAlt: 2, imageCount: 2, externalLinks: ['https://www.amazon.com/dp/1'] }],
+      images: [{ path: 'big.png', bytes: 20 * 1024 * 1024, width: 9000, height: 9000 }]
+    };
+    const epub = {
+      opf: { path: 'OEBPS/content.opf', wellFormed: true, version: '3.0', title: null, creators: [], language: null, identifiers: [], publisher: null, modified: null, series: null, seriesIndex: null, manifest: [], spine: [], duplicateIds: [] },
+      nav: { path: 'OEBPS/nav.xhtml', hasToc: true, entries: [], landmarks: [] },
+      bytes: 3 * 1024 ** 3,
+      extra
+    };
+    const book = { title: 'T', subtitle: '', author: '', series: null, seriesNumber: null, isbn: null, asin: null, language: null, price: null, publishedOn: null, blurb: null, keywords: null, largePrint: true };
+    const found = [...runEpubChecks({ epub, book }, APPLE_PACK), ...runEpubChecks({ epub, book }, { ...KDP_PACK, store: { ...KDP_PACK.store!, requiresIsbn: true } })];
+    const printed: PrintFacts = { edition: 'P', kind: 'paperback', pages: 300, pageLimits: { min: 24, max: 828 }, colour: 'bw', bleed: true, outerMargin: 0.1, gutter: 0.5, minGutter: 0.5, fonts: [{ name: 'Helvetica', embedded: false }], images: [{ where: 'c', pixelsW: 300, pixelsH: 300, printedW: 3, printedH: 3, colour: true, fullBleed: false }, { where: 'd', pixelsW: 500, pixelsH: 500, printedW: 3, printedH: 3, colour: false, fullBleed: true }] };
+    const all = [...found, ...runPrintPreflight(printed), ...runPrintPreflight({ ...printed, fonts: null, bleed: false }), ...runPrintPreflight({ ...printed, bleed: true, images: [] })];
+    const rules = new Set(all.map((f) => f.ruleId));
+    for (const id of ['access.metadata', 'access.lang', 'access.alt', 'access.landmarks', 'store.links', 'store.imagebytes', 'store.imageside', 'store.filesize', 'store.required', 'store.isbn', 'store.largeprint', 'print.fonts', 'print.dpi', 'print.grey', 'print.bleed', 'print.margin']) expect(rules.has(id), `the test raises ${id}`).toBe(true);
+    const bare = all.filter((f) => f.ruleId !== 'print.bleed' || /Bleed is on|run to the edge/.test(f.what)).map((f) => ({ id: f.ruleId, msg: validationMessage({ source: f.ruleId.startsWith('print') ? 'print' : f.ruleId.startsWith('access') ? 'accessibility' : 'store', ruleId: f.ruleId, grade: f.grade, what: f.what, location: f.location ?? '' }) }));
+    const without = bare.filter((b) => !fixFor(b.msg));
+    expect(without, `problems with no fix: ${without.map((w) => w.msg).join(' | ')}`).toEqual([]);
   });
 });

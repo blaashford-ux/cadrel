@@ -38,6 +38,7 @@ import {
   getPolicy, setPolicy, type PolicyChange, type StudioPolicy,
   ASSISTANT_SKILLS, ASSISTANT_ACTOR, acceptJob, attachInputs, cancelJob, claimJob, digestFor, failJob, getJob, isConfidential, listJobs, listTokens, liveJobOf, logJob, makeToken, queueJob, requeueJob, revokeToken, submitJob, newRecordId,
   type AssistantJob, type AssistantSkill, type AssistantToken, type Digest, type JobFilter, type NewJob, type Runner,
+  listEditionSpecs, publishEditionSpecs, type EditionSpec, type EditionSpecInput,
   bookFinanceMonths, listBookFinance, ownedAsins, publishBookFinance, type BookFinanceSummary, type PublishedMonth,
   briefVersions, createBrief, getBrief, listBriefs, reviseBrief, type BriefFilter, type BriefKind, type BriefRecord, type BriefVersion, type NewBrief,
   type ApprovalRecord, type DecisionRecord, type NewApproval, type NewTask, type TaskFilter, type TaskPatch, type TaskRecord, type TaskState, type TaskStatus, type TaskComment, type CheckItem, type NotificationRecord, type TaskActivity, type ApprovalState,
@@ -1138,6 +1139,21 @@ export class StudioAs {
       if (asins && !asins.includes(a)) throw new PermissionDenied('royalties.read', 'you may see the figures of the books you wrote');
       await this.o.db.run('INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', [this.stamp(), this.personId, 'read.royalties', a, '{}']);
       return bookFinanceMonths(this.o.db, this.o.studioId, a);
+    }
+  };
+
+  /**
+   * What each print edition laid out as after Write exported it (final pages, trim, paper, bleed, ISBN), for the Cover Designer and Launch.
+   * Publishing needs format.export (the person who made the files); reading needs asset.read (the people who design the cover).
+   */
+  readonly editionSpecs = {
+    publish: async (inputs: EditionSpecInput[]): Promise<{ published: number }> => {
+      await this.need('format.export');
+      return publishEditionSpecs(this.o.db, this.ctx(), inputs);
+    },
+    list: async (filter: { bookKey?: string; isbn?: string } = {}): Promise<EditionSpec[]> => {
+      await this.need('asset.read');
+      return listEditionSpecs(this.o.db, this.o.studioId, filter);
     }
   };
 

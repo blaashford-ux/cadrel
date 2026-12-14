@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import type { ExportPlan, ExportProgress, ExportResult, ExportValidation } from '../shared/api';
+import { epubcheckLine, validationMessage } from '../shared/export/validation';
 import { splitChapters } from '../shared/chapters';
 import { formatBytes } from '../shared/export/outputs';
 import { basename } from '../shared/paths';
@@ -316,6 +317,37 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   );
 }
 
+/** What the validators found in one file: EPUBCheck (or that it did not run), the rule pack's age, and each problem with its fix. */
+export function ValidationBlock({ v, fixes }: { v: ExportValidation; fixes?: (message: string) => React.ReactNode }) {
+  const line = epubcheckLine(v);
+  const shown = v.problems.filter((p) => !(p.source === 'epubcheck' && p.grade === 'suggestion'));
+  const failed = v.epubcheck.status === 'not run';
+  const errors = v.problems.some((p) => p.grade === 'error');
+  return (
+    <div className="validation" role="group" aria-label="Checks">
+      {line && (
+        <div className={`small ${failed || errors ? 'warn-text' : 'muted'}`} data-check="epubcheck">
+          {failed || errors ? '⚠ ' : '✓ '}
+          {line} {failed && fixes?.(line)}
+        </div>
+      )}
+      {v.pack && !v.pack.verified && (
+        <div className="muted small" data-check="pack">
+          {v.pack.title}’s limits have not been read from the store’s own pages, so its findings are shown as warnings.
+        </div>
+      )}
+      {shown.map((p, i) => {
+        const m = validationMessage(p);
+        return (
+          <div key={`${p.ruleId}-${i}`} className={p.grade === 'error' ? 'bad small' : 'warn-text small'} data-check={p.source}>
+            {p.grade === 'error' ? '✗' : '⚠'} {m} {fixes?.(m)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** What an export made: each file with Open and Show in folder, then its problems and notes. */
 export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?: (message: string) => React.ReactNode }) {
   return (
@@ -340,6 +372,7 @@ export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?:
                           ⚠ {w} {fixes?.(w)}
                         </div>
                       ))}
+                      {o.validation && <ValidationBlock v={o.validation} fixes={fixes} />}
                     </div>
                     <div className="inline">
                       <button type="button" onClick={() => void window.cadrelWrite.openOutput(o.path)}>

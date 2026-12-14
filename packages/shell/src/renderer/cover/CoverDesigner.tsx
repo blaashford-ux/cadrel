@@ -1,3 +1,5 @@
+import type { EditionSpec } from '@cadrel/kernel';
+import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoverPicture } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
@@ -35,6 +37,8 @@ export interface DesignerProps {
   startPicture?: string | null;
   fields: { title: string; series: string; author: string };
   pictures: CoverPicture[];
+  /** The print editions Write has published: a paperback wrap can be sized from one. */
+  editions?: EditionSpec[];
   may: { write: boolean };
   /** Called when the person leaves; `saved` says whether anything was saved, so the page can reload. */
   onClose: (saved: boolean) => void;
@@ -116,6 +120,16 @@ export function CoverDesigner(props: DesignerProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
+  const verdict = useMemo(() => coverVerdict(design, props.editions ?? []), [design, props.editions]);
+  const useEdition = (e: EditionSpec) => {
+    const next = applyEditionSpec(designRef.current, e);
+    if (!next) {
+      setError('That edition has no page count, trim or paper to size a wrap from.');
+      return;
+    }
+    edit(() => next);
+    setStatus(`The wrap is now ${(next.canvas.w / WRAP_DPI).toFixed(2)} × ${(next.canvas.h / WRAP_DPI).toFixed(2)} in, with the spine marked by two guides.`);
+  };
   const dirty = design !== saved.current;
   const pictures = useMemo(() => [...props.pictures, ...extra].filter((p, i, a) => a.findIndex((q) => q.path === p.path) === i), [props.pictures, extra]);
 
@@ -601,6 +615,35 @@ export function CoverDesigner(props: DesignerProps) {
           {tab === 'cover' && (
             <div className="cv-panel">
               <PaintEditor label="Background" paint={design.background} palette={palette} onChange={(p: Paint, k) => edit((d) => ({ ...d, background: p }), `bg-${k}`)} />
+              {design.kind === 'paperback' && (
+                <section className="cv-section" aria-label="Print edition">
+                  <h4>Size from the book</h4>
+                  {verdict?.stale && (
+                    <div className="banner warn" role="alert" aria-label="This cover no longer fits the book">
+                      <strong>This cover no longer fits the book.</strong>
+                      <ul>{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
+                      <button type="button" onClick={() => useEdition(verdict.edition)}>Size the wrap for {verdict.edition.pages} pages</button>
+                      <p className="muted small">Your layers keep their places as fractions of the wrap, so they stretch with it: look over the spine and the edges after.</p>
+                    </div>
+                  )}
+                  {(props.editions ?? []).length === 0 ? (
+                    <p className="muted small">Export a paperback or hardcover from Write and its pages, trim and paper appear here, so the wrap and spine are the real ones. Until then, import the KDP template below.</p>
+                  ) : (
+                    <>
+                      <p className="muted small">The size comes from the book as Write last laid it out.</p>
+                      <ul className="cv-editions">
+                        {(props.editions ?? []).filter((e) => e.pages).map((e) => (
+                          <li key={`${e.bookKey}|${e.editionId}`}>
+                            <span>{e.title || e.bookKey} · {e.name || e.kind} · {e.pages} pages, {e.trim}, {e.paper}</span>{' '}
+                            <button type="button" aria-label={`Size the wrap for ${e.title || e.bookKey}, ${e.name || e.kind}`} onClick={() => useEdition(e)}>Use this size</button>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                  {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.</p>}
+                </section>
+              )}
               {design.kind === 'paperback' && (
                 <section className="cv-section" aria-label="KDP template">
                   <h4>KDP template</h4>
