@@ -92,8 +92,20 @@ export async function signedText(method: string, path: string, ts: string, body:
 
 export type SignedHeaders = { 'x-cadrel-key': string; 'x-cadrel-ts': string; 'x-cadrel-sig': string };
 
+/**
+ * The last timestamp this process signed with. Ed25519 is deterministic, so two identical requests (a page asking for the same thing twice
+ * as it loads) signed in the same millisecond would carry the same signature, and the Worker refuses a repeated signature as a replay
+ * ("That request was already received."). Each request this process signs therefore gets a timestamp of its own.
+ */
+let lastSignedAt = 0;
+
 export async function signRequest(o: { method: string; path: string; body?: string | Uint8Array; key: KeyPair; now?: number }): Promise<SignedHeaders> {
-  const ts = String(o.now ?? Date.now());
+  let at = o.now;
+  if (at === undefined) {
+    at = Math.max(Date.now(), lastSignedAt + 1);
+    lastSignedAt = at;
+  }
+  const ts = String(at);
   const text = await signedText(o.method, o.path, ts, o.body ?? '');
   const k = await importKey('pkcs8', fromB64u(o.key.privateKey), 'sign');
   const sig = await crypto.subtle.sign(k.algorithm as never, k, enc.encode(text));

@@ -3,9 +3,10 @@
  * planned tasks of the tool's phases (ticked by hand, or closed by the work itself), the documents the phase is made of (premise, outline,
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
+import { parseMarkdown, type Inline } from '../shared/markdownBlocks';
 import { openTask } from './Planner';
 import { PRODUCTION_CHANGED } from './plannerModel';
 
@@ -161,6 +162,29 @@ export function FolderNeeded({ projectId, level, onMade }: { projectId: string; 
   );
 }
 
+const inline = (xs: Inline[]): ReactNode[] => xs.map((x, i) => (x.t === 'text' ? x.v : x.t === 'code' ? <code key={i}>{x.v}</code> : x.t === 'b' ? <strong key={i}>{inline(x.v)}</strong> : <em key={i}>{inline(x.v)}</em>));
+
+/** A document read formatted: headings, lists and emphasis instead of the Markdown marks. */
+export function MarkdownView({ text }: { text: string }) {
+  const blocks = parseMarkdown(text);
+  if (!blocks.length) return <p className="muted small">Nothing written yet.</p>;
+  return (
+    <div className="md-view">
+      {blocks.map((b, i) => {
+        if (b.t === 'h') {
+          const H = `h${Math.min(6, b.level + 2)}` as 'h3';
+          return <H key={i}>{inline(b.v)}</H>;
+        }
+        if (b.t === 'ul') return <ul key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ul>;
+        if (b.t === 'ol') return <ol key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</ol>;
+        if (b.t === 'hr') return <hr key={i} />;
+        if (b.t === 'quote') return <blockquote key={i}>{inline(b.v)}</blockquote>;
+        return <p key={i}>{inline(b.v)}</p>;
+      })}
+    </div>
+  );
+}
+
 /**
  * One document, edited in place: read from the Write folder, saved back (the old copy is kept in the folder's history). Saving tells the plan,
  * so a task the document closes (Blurb, Keywords) closes at once.
@@ -171,15 +195,19 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** Read formatted or edit the Markdown; a document that has something in it opens to reading. */
+  const [mode, setMode] = useState<'read' | 'edit' | null>(null);
   useEffect(() => {
     let live = true;
     setText(null);
+    setMode(null);
     setNote(null);
     api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? '')), (e) => live && (setText(''), setErr(message(e))));
     return () => void (live = false);
   }, [projectId, file]);
   if (text === null) return <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
+  const view = mode ?? (saved.trim() ? 'read' : 'edit');
   const save = async () => {
     setBusy(true);
     setErr(null);
@@ -205,7 +233,11 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
         <span className="muted small">{file}</span>
       </div>
       {hint && <p className="muted small">{hint}</p>}
-      <textarea id={id} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} />
+      <div className="row">
+        <button type="button" className="quiet" aria-pressed={view === 'read'} onClick={() => setMode('read')}>Read</button>
+        <button type="button" className="quiet" aria-pressed={view === 'edit'} onClick={() => setMode('edit')}>Edit</button>
+      </div>
+      {view === 'read' ? <MarkdownView text={text} /> : <textarea id={id} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} />}
       <div className="row">
         <button type="button" disabled={busy || text === saved} onClick={() => void save()}>Save</button>
         {note && <span className="muted small" role="status">{note}</span>}

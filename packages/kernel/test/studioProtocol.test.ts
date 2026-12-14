@@ -16,6 +16,14 @@ describe('studio protocol', () => {
     }
   });
 
+  it('gives identical requests signed at the same moment different signatures, so none is mistaken for a replay', async () => {
+    const k = await generateKeyPair();
+    const sigs = new Set<string>();
+    const stamps = await Promise.all(Array.from({ length: 20 }, () => signRequest({ method: 'GET', path: '/v1/version', key: k })));
+    for (const h of stamps) sigs.add(h['x-cadrel-sig']);
+    expect(sigs.size).toBe(20);
+  });
+
   it('refuses unsigned, stale and foreign-key requests', async () => {
     const a = await generateKeyPair();
     const b = await generateKeyPair();

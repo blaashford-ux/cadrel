@@ -600,6 +600,10 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .checklist-rows li.done > .link { text-decoration: line-through; color: var(--muted); }
 .doc-editor { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .doc-editor textarea { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; padding: 8px 10px; resize: vertical; }
+.md-view { line-height: 1.55; padding: 4px 2px; max-height: 60vh; overflow: auto; }
+.md-view h3, .md-view h4, .md-view h5, .md-view h6 { margin: 14px 0 4px; }
+.md-view p, .md-view ul, .md-view ol { margin: 6px 0; }
+.md-view blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid currentColor; opacity: .8; }
 .folder-needed { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
 .tool-split { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 14px; align-items: start; }
