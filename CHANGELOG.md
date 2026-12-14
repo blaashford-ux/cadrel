@@ -2,15 +2,17 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## 1.1.0 (Formatting and typesetting: editions, designs, print layout, EPUB hardening, Word import)
-
-See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
+## 1.1.1 (Series folder, series files in Develop, and fewer "already received" notices)
 
 - **Fixed: "That request was already received." all over the app.** Two identical requests sent in the same millisecond (a page asking for the same thing twice as it loads) were signed identically, and the Studio refused the second as a replay, so pages such as Develop and Outline showed the notice and sometimes nothing else. Each request now gets a timestamp of its own. No Studio upgrade is needed.
 - **Documents (Premise, Outline, Series arc…) open formatted.** A document with something in it opens to a **Read** view with headings, lists and emphasis; **Edit** shows the Markdown.
 - **Set up a series folder.** A series made before 1.1.0 keeps its bible, characters and worldbuilding in what is now Book 1's folder ("Add first book" moves the folder to the book), so they could not be reached at the series level. Develop → **Series files** now offers **Set up the series folder**: it makes a folder for the series and moves the Series Bible, Characters, Worldbuilding (and locations, magic, factions, style sheet and series arc) out of the book into it. Nothing is copied or overwritten; a name the new folder already has stays in the book and is listed.
 - **Choose an existing file as the series bible or the outline.** On Develop (Series files and Series bible) and on Outline, **Choose an existing file** offers every text file in the series and its books; the choice is kept, shown and edited in place, can be changed or cleared, and a chosen outline with enough words closes the plan's outline task. Nothing is moved.
 - **Develop is the series hub.** A new **Series files** tab shows the series folder as a tree, makes new characters, locations, magic systems, factions, creatures, lore, bible pages and notes from a starting outline, reads and edits them formatted in place, renames, moves and deletes them (a deleted file is kept in the folder's `.cadrel/trash`), and opens the folder in Write. Files the series developer saves at the series level appear here.
+
+## 1.1.0 (Formatting and typesetting: editions, designs, print layout, EPUB hardening, Word import)
+
+See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
 - **Typesetting spec, step T6 (hardening and documentation).** The fixture book's EPUB (both the generic and the Kindle edition), its print HTML and its PDF pages are now compared with committed golden copies, file by file, so a change in any output shows up as a diff. Exports are checked to repeat (EPUB, print HTML and PDF byte for byte; Word in content), no word is lost on the way to the EPUB, print, Word or PDF, and a 673,000-word book builds an EPUB and a Word file in a few seconds. A new `docs/SUPPORTED-INPUT-OUTPUT.md` lists what goes in and out and the known limits in one place. Right-to-left and complex scripts are recorded as unsupported: their text is kept but not laid out, and nothing warns about them.
 - **Typesetting spec, step T5 (EPUB hardening and accessibility).** A picture with no description is now an error in Preflight and on the Export step (before, it exported as if it were decoration and nothing complained). In Write, such a picture is outlined and clicking into it shows a description box with a "Just decoration" switch. The EPUB's stylesheet is audited (no `!important`, no fixed sizes, relative type and spacing, nothing borrowed from print), the text size is now a share of the reader's own, links and filled boxes stay readable in a reader's dark theme, long web addresses wrap on a narrow screen, and the contents list carries its accessibility role. New checks open every page in Chromium at four screen widths, three text sizes and light and dark themes, and run the DAISY Ace accessibility checker where it is installed.
