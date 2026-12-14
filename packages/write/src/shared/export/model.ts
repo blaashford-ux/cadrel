@@ -228,7 +228,7 @@ export function defaultExportSettings(): ExportSettings {
       pageNumbers: true,
       runningHead: 'none',
       fontSize: 11,
-      paragraphStyle: 'blockNoGap',
+      paragraphStyle: 'indent',
       bodyAlign: 'justify',
       font: DEFAULT_FONT,
       headingFont: '',

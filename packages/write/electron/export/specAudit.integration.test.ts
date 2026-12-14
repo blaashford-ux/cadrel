@@ -160,6 +160,32 @@ describe.skipIf(!haveEnv)('T1: composition settings in a real PDF', () => {
     expect(sl[0]!.fixes.some((f) => f.set?.path === 'export.pdf.balanceLastLines')).toBe(true);
   });
 
+  it('T2: the drop cap wraps its paragraph (the first lines are indented past the letter), a wider gap indents them further, and the colour reaches the PDF', async () => {
+    const para = Array.from({ length: 40 }, (_, i) => `word${i} and some more ordinary text`).join(' ') + '.';
+    const md = `# One\n\n${para}\n`;
+    const run = async (name: string, gap: number, colour: string) => {
+      const l = layout(name, (d) => {
+        d.export.pdf.dropCaps = true;
+        d.export.design.firstParagraph.dropLines = 3;
+        d.export.design.firstParagraph.dropGap = gap;
+        d.export.design.firstParagraph.dropColour = colour;
+      }, md);
+      const pg = (await analyzePdf(l.pdf)).find((p) => p.lines.some((x) => /word3/.test(x.text)))!;
+      const body = pg.lines.filter((x) => x.text.length > 30);
+      return { x: body.map((x) => x.x0), pdf: l.pdf };
+    };
+    const tight = await run('g0', 0, '');
+    const wide = await run('g1', 0.4, '#7a1f1f');
+    // lines 1-3 sit beside the letter; from line 4 the text returns to the margin
+    expect(tight.x[0]!).toBeGreaterThan(tight.x[4]! + 10);
+    expect(Math.abs(tight.x[1]! - tight.x[2]!)).toBeLessThan(1);
+    expect(wide.x[1]!).toBeGreaterThan(tight.x[1]! + 2);
+    // 0x7a, 0x1f, 0x1f as PDF fractions
+    const raw = Buffer.from(wide.pdf).toString('latin1');
+    const streams = [...raw.matchAll(/stream\r?\n([\s\S]*?)endstream/g)].map((m) => { try { return require('node:zlib').inflateSync(Buffer.from(m[1]!, 'latin1')).toString('latin1'); } catch { return ''; } }).join('\n');
+    expect(streams).toMatch(/0?\.4784 0?\.1216 0?\.1216 rg/);
+  }, 240_000);
+
   it('the Contents page carries a Roman folio counted from the first page (vii here), and the body counts from 1', () => {
     const lastLine = (p: PdfPage) => p.lines.map((l) => l.text).filter((t) => /^(\d+|[ivxlc]+)$/i.test(t));
     const all = cd.map(lastLine);

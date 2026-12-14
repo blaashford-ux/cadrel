@@ -97,18 +97,6 @@ ${
   opts.dropCaps
     ? `
 /* Drop cap on the opening paragraph of each chapter. ::first-letter, not a wrapping span, for accessibility: a span makes screen readers pronounce the letter apart from the word. */
-p.opener::first-letter {
-  float: left;
-  font-size: ${((opts.design?.firstParagraph.dropLines ?? 3) * 1.07).toFixed(2)}em;
-  line-height: 0.8em;
-  padding-right: 0.08em;
-  padding-top: 0.05em;
-  font-weight: bold;
-}
-
-@media amzn-kf8 {
-  p.opener::first-letter { line-height: 1em; }
-}
 `
     : ''
 }
@@ -158,7 +146,8 @@ a.noteref { font-size: 0.75em; vertical-align: super; line-height: 0; text-decor
 div.footnotes { margin-top: 2em; border-top: 1px solid #999; padding-top: 0.6em; font-size: 0.85em; }
 aside.footnote { text-indent: 0; margin: 0 0 0.4em 0; }
 aside.footnote p { display: inline; text-indent: 0; }
-${designCss(opts.design ?? defaultDesign(), 'ebook', (f) => fontStack(f))}
+${designCss(opts.design ?? defaultDesign(), 'ebook', (f) => fontStack(f), opts.dropCaps)}
+${opts.dropCaps ? '@media amzn-kf8 {\n  p.opener::first-letter { line-height: 1em; }\n}' : ''}
 #toc ol { list-style-type: none; padding-left: 0; }
 #toc li { margin-bottom: 0.75em; line-height: 1.4; }
 #toc li ol { margin-top: 0.5em; padding-left: 1.5em; }

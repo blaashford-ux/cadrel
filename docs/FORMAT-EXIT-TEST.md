@@ -348,3 +348,27 @@ Step T1 of `docs/TYPESETTING-SPEC-PLAN.md`. Built and checked in real Electron (
 - Roman numerals run on the Contents page only; other front matter (title, copyright, dedication) is unnumbered by convention. Back matter keeps the Arabic count.
 - The byte-stability check is on one machine and one Chromium build. Different Chromium or font versions will give different bytes.
 - Part pages and padding blank pages carry no number, as before.
+
+## T2. Design controls the spec lists (drop caps, type details, heading space, theme review)
+
+Step T2 of `docs/TYPESETTING-SPEC-PLAN.md`. All controls are in Format's Design step, in the section they belong to (first paragraph, chapter headings); the drop-cap style and type details sit behind one *Drop cap style and type details* fold. They are design settings, so they travel in design sets and can be overridden for one book (*Make a copy for this book only*) without editing the set.
+
+| Check | Result |
+|---|---|
+| **Drop cap** | Face, size (0.7 to 1.4 times), colour, gap to the text (0 to 0.5 em) and bold, beside the existing height in lines and lead-in words. One rule serves print and ebook (`dropCapRule` in `design.ts`); the cap is a float the paragraph wraps around, not an overlay. Checked in a real PDF: the first three lines are indented past the letter, the fourth returns to the margin, a wider gap indents them further, and the colour is in the PDF's content (`.4784 .1216 .1216 rg`) |
+| **Ebook** | The same rule in the ebook stylesheet; the Kindle line-height override now comes after it; no `!important` |
+| **Type details** | Figures (the font's own, old-style, lining), ligatures and kerning, in print and ebook. Nothing is emitted at the defaults, so existing books are unchanged |
+| **Heading space** | Extra space above and below a chapter heading (0 to 4 em). Print adds it to its chapter rule (with the chapter drop); the ebook to the heading's padding |
+| **Paragraph style** | Already a per-output choice (indent, gap, none). **The new-book print default is now an indent** (it was no indent and no gap, which sets paragraphs off by nothing) |
+| **Live preview** | The Design step's samples are made by the ebook code, so they change as a control changes (tested for the drop-cap colour; the controls change the Book: `DesignStep.test.tsx`) |
+| **Assistant** | `format_set` has `drop_cap_lines`, `drop_cap_size`, `drop_cap_gap`, `drop_cap_colour`, `drop_cap_font`, `heading_space_before`, `heading_space_after`, `figures`, `ligatures`, `kerning` |
+| **Theme review** | `typographyT2.test.ts` holds the bar to the four starter sets: bundled fonts only, paragraphs set off by an indent or a gap, print and ebook fonts the same, body size 10.5 to 12 pt, each set differing from the others in two or more of font, heading design, scene ornament, paragraph style and drop cap, and at least one understated set without a drop cap. **Result:** Classic, Pulp, LitRPG and Romance all pass. One real fault was found and fixed: LitRPG's print used no indent and no gap |
+
+**Known limits (not built or not verified)**
+- **Whether a theme is beautiful is not tested.** The bar is only what a test can see; a designer's eye on the four sets is still needed. No set was dropped or added.
+- **"Where the font has them" is not enforced.** The figure, ligature and kerning settings write the CSS; a font without old-style figures ignores it silently, and the control does not grey out. The bundled fonts' features were not checked.
+- A drop cap's face can be any bundled or library family; the drop cap is not checked for a glyph missing in that family.
+- The ebook drop cap still depends on the reading system: some ignore `::first-letter` floats.
+- The indent is 0.25 in (the spec says about 0.22 in); the size of the indent is not a setting.
+- The print preview and the ebook preview show a changed drop cap at once through the existing refresh; the print preview lays out in the background as before, so a large book takes the usual time. No new slow work was added, so no new progress bar was needed.
+- Chapter heading anatomy options beyond the existing 20-odd heading designs, tracking, case, alignment and size (number-only, title-only and epigraph choices) were already built in F3 and were not changed.

@@ -185,10 +185,9 @@ span.fn { float: footnote; footnote-display: block; text-indent: 0; text-align: 
 ::footnote-call { content: counter(footnote-call, decimal); font-size: 0.7em; vertical-align: super; line-height: 0; }
 ::footnote-marker { content: counter(footnote-marker, decimal) ". "; font-size: 0.8em; }
 
-${s.dropCaps ? `p.opener::first-letter { float: left; font-size: ${(book.settings.design.firstParagraph.dropLines * 1.07).toFixed(2)}em; line-height: 0.8; padding-right: 0.08em; padding-top: 0.05em; font-weight: 700; }` : ''}
-${designCss(book.settings.design, 'print', (f) => fontStack(f))}
+${designCss(book.settings.design, 'print', (f) => fontStack(f), s.dropCaps)}
 h1 { font-family: ${headStack}; text-align: center; font-weight: 700; }
-h1.chapter { font-size: 1.6em; margin: 0 0 2em; padding-top: ${fmt(s.chapterSink)}in; break-after: avoid; }
+h1.chapter { font-size: 1.6em; margin: 0 0 ${fmt(2 + book.settings.design.heading.spaceAfter)}em; padding-top: ${book.settings.design.heading.spaceBefore ? `calc(${fmt(s.chapterSink)}in + ${fmt(book.settings.design.heading.spaceBefore)}em)` : `${fmt(s.chapterSink)}in`}; break-after: avoid; }
 h1.matter { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; break-after: avoid; }
 h1.toc-title { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; }
 

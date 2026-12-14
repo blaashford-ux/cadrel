@@ -94,7 +94,7 @@ describe('design in the outputs', () => {
 
   it('first paragraph: drop-cap height, small-caps lead-in and the opener class', () => {
     const b = bookWith((d) => {
-      d.export.design.firstParagraph = { dropLines: 4, leadIn: 'words', leadInWords: 3, noIndent: true };
+      d.export.design.firstParagraph = { ...d.export.design.firstParagraph, dropLines: 4, leadIn: 'words', leadInWords: 3 };
     });
     const ch = strFromU8(unzipSync(buildEpub(b))['OEBPS/text/chapter1.xhtml']!);
     expect(ch).toContain('<span class="leadin">The night was</span>');

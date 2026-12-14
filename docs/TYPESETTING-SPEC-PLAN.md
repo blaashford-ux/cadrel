@@ -1,6 +1,6 @@
 # Typesetting spec: implementation plan for Format
 
-Status: **T0 and T1 built** (14 December 2026; results and limits in `FORMAT-EXIT-TEST.md`, sections T0 and T1; T1 leaves a font report, a measure check and font-substitution detection unbuilt). T2 to T6 are planned, nothing in them is built. The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
+Status: **T0, T1 and T2 built** (14 December 2026; results and limits in `FORMAT-EXIT-TEST.md`, sections T0 to T2; T1 leaves a font report, a measure check and font-substitution detection unbuilt). T3 to T6 are planned, nothing in them is built. The spec is `docs/TYPESETTING-SPEC.md`. It is the quality target for Format; `docs/FORMAT-PLAN.md` (F1 to F8, built) is what exists. Steps here are named **T0 to T6** so they don't clash with F-steps. The spec's own rule (section 15) applies: assess first, don't rewrite, keep the app runnable after each step.
 
 How the assessment was done: a read of the FORMAT-EXIT-TEST.md limits plus code searches in `packages/write` (`src/shared/export`, `electron/export`). Cells marked *unverified* come from a search and were not run. T0 has turned every one of them into a tested yes or no (see the audit table in FORMAT-EXIT-TEST.md, T0), and the table below is corrected where T0 found it wrong.
 

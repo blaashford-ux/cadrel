@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BOX_BORDERS, HEADING_CASES, HEADING_ALIGNS, HEADING_DESIGNS, LEAD_INS, ORNAMENTS, type BoxBorder } from '../shared/export/design';
+import { FIGURES, BOX_BORDERS, HEADING_CASES, HEADING_ALIGNS, HEADING_DESIGNS, LEAD_INS, ORNAMENTS, type BoxBorder } from '../shared/export/design';
 import { designSample, headingGallery, type SampleKind } from '../shared/export/designSample';
 import { HEADING_STYLES } from '../shared/export/model';
 import type { BookDetails } from '../shared/export/model';
@@ -65,6 +65,7 @@ function HeadingGallery({ details, onPick }: { details: BookDetails; onPick(id: 
   return <div ref={host} className="heading-gallery" />;
 }
 
+const FIGURES_LABEL = { default: 'The font’s own', oldstyle: 'Old-style (text figures)', lining: 'Lining (capital height)' } as const;
 const colour = (v: string) => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#cccccc');
 function Colour({ label, value, onChange, path }: { label: string; value: string; onChange(v: string): void; path?: string }) {
   return (
@@ -176,6 +177,10 @@ export function DesignControls({ details, edit, preview, onShow, canManageFonts 
           <NumberField label="Letter spacing" unit="/1000 em" min={0} max={400} step={10} value={h.tracking} path="export.design.heading.tracking" onChange={(v) => edit((d) => void (d.export.design.heading.tracking = v))} />
         </div>
         <div className="row2">
+          <NumberField label="Extra space above" unit="em" min={0} max={4} step={0.25} value={h.spaceBefore} path="export.design.heading.spaceBefore" onChange={(v) => edit((d) => void (d.export.design.heading.spaceBefore = v))} />
+          <NumberField label="Extra space below" unit="em" min={0} max={4} step={0.25} value={h.spaceAfter} path="export.design.heading.spaceAfter" onChange={(v) => edit((d) => void (d.export.design.heading.spaceAfter = v))} />
+        </div>
+        <div className="row2">
           <Select label="Ornament" value={h.ornament} options={ornOptions} path="export.design.heading.ornament" onChange={(v) => edit((d) => void (d.export.design.heading.ornament = v))} hint="Shown by the designs that have a place for one (above, below, or beside the number)." />
           <Field label="Chapter-head picture" value={h.image} path="export.design.heading.image" placeholder="art:dragon-1" onChange={(v) => edit((d) => void (d.export.design.heading.image = v.trim()))} hint="A picture from Art, shown above every chapter heading. Leave empty for none." />
         </div>
@@ -194,6 +199,23 @@ export function DesignControls({ details, edit, preview, onShow, canManageFonts 
           {fp.leadIn === 'words' && <NumberField label="Words" min={1} max={12} step={1} value={fp.leadInWords} path="export.design.firstParagraph.leadInWords" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.leadInWords = v))} />}
           <Toggle label="No first-line indent on the first paragraph" checked={fp.noIndent} path="export.design.firstParagraph.noIndent" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.noIndent = v))} />
         </div>
+        <More label="Drop cap style and type details">
+          <div className="row3">
+            <FontSelect label="Drop cap face" sameAs={{ label: 'Same as the text', family: e.epub.font }} value={fp.dropFont} path="export.design.firstParagraph.dropFont" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropFont = v))} />
+            <NumberField label="Drop cap size" unit="× normal" min={0.7} max={1.4} step={0.05} value={fp.dropSize} path="export.design.firstParagraph.dropSize" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropSize = v))} />
+            <NumberField label="Gap to the text" unit="em" min={0} max={0.5} step={0.02} value={fp.dropGap} path="export.design.firstParagraph.dropGap" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropGap = v))} />
+          </div>
+          <div className="row3">
+            <Select label="Drop cap colour" value={fp.dropColour ? 'custom' : 'text'} options={[{ value: 'text', label: 'Same as the text' }, { value: 'custom', label: 'A colour' }]} path="export.design.firstParagraph.dropColour" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropColour = v === 'custom' ? '#7a1f1f' : ''))} />
+            {fp.dropColour && <Colour label="Colour" value={fp.dropColour} onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropColour = v))} />}
+            <Toggle label="Bold drop cap" checked={fp.dropBold} path="export.design.firstParagraph.dropBold" onChange={(v) => edit((d) => void (d.export.design.firstParagraph.dropBold = v))} />
+          </div>
+          <div className="row3">
+            <Select label="Figures" value={dz.type.figures} options={FIGURES.map((v) => ({ value: v, label: FIGURES_LABEL[v] }))} path="export.design.type.figures" onChange={(v) => edit((d) => void (d.export.design.type.figures = v))} hint="Where the font has them." />
+            <Toggle label="Ligatures (fi, fl)" checked={dz.type.ligatures} path="export.design.type.ligatures" onChange={(v) => edit((d) => void (d.export.design.type.ligatures = v))} />
+            <Toggle label="Kerning" checked={dz.type.kerning} path="export.design.type.kerning" onChange={(v) => edit((d) => void (d.export.design.type.kerning = v))} />
+          </div>
+        </More>
         {show('class="first opener')}
       </section>
 

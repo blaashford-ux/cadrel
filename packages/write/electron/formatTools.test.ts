@@ -62,6 +62,13 @@ describe('format_set, format_apply, format_undo', () => {
     await tools.undo('The Lost King', r.undo);
   });
 
+  it('sets the T2 drop-cap, type and heading-space fields', async () => {
+    const r = await tools.set('The Lost King', { drop_cap_lines: 4, drop_cap_size: 1.1, drop_cap_colour: '#7a1f1f', figures: 'oldstyle', ligatures: false, heading_space_after: 1 });
+    expect(r.changed).toEqual(['drop_cap_lines = 4', 'drop_cap_size = 1.1', 'drop_cap_colour = #7a1f1f', 'figures = oldstyle', 'ligatures = false', 'heading_space_after = 1']);
+    await expect(tools.set('The Lost King', { figures: 'tabular' })).rejects.toThrow(/oldstyle/);
+    await tools.undo('The Lost King', r.undo);
+  });
+
   it('refuses unknown fields with the valid ones, and sets named fields with an undo', async () => {
     await expect(tools.set('The Lost King', { colour: 'red' })).rejects.toThrow(/no setting “colour”.*scene_break/);
     const r = await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer', scene_break: '***' });

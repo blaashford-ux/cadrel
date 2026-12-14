@@ -125,4 +125,27 @@ describe('FontLibraryPanel', () => {
     await act(async () => root.render(<FontLibraryPanel canManage={false} />));
     expect(host.querySelector('input[type=file]')).toBeNull();
   });
+
+  it('T2: the drop-cap style, type details and heading space controls change the Book, and the sample follows', async () => {
+    await draw();
+    const lab = (label: string) => [...host.querySelectorAll('label')].find((l) => l.textContent?.startsWith(label))!;
+    const set = async (el: HTMLSelectElement | HTMLInputElement, v: string) =>
+      act(async () => {
+        const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v);
+        el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+      });
+    await set(lab('Drop cap size').querySelector('input')!, '1.2');
+    expect(details.export.design.firstParagraph.dropSize).toBeCloseTo(1.2);
+    await set(lab('Gap to the text').querySelector('input')!, '0.2');
+    expect(details.export.design.firstParagraph.dropGap).toBeCloseTo(0.2);
+    await set(lab('Drop cap colour').querySelector('select')!, 'custom');
+    expect(details.export.design.firstParagraph.dropColour).toMatch(/^#[0-9a-f]{6}$/);
+    await set(lab('Figures').querySelector('select')!, 'oldstyle');
+    expect(details.export.design.type.figures).toBe('oldstyle');
+    await act(async () => void (lab('Kerning').querySelector('input') as HTMLInputElement).click());
+    expect(details.export.design.type.kerning).toBe(false);
+    await set(lab('Extra space above').querySelector('input')!, '1');
+    expect(details.export.design.heading.spaceBefore).toBe(1);
+  });
 });

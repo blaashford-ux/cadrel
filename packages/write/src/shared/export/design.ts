@@ -10,6 +10,8 @@ export const HEADING_ALIGNS = ['center', 'left', 'right'] as const;
 export type HeadingAlign = (typeof HEADING_ALIGNS)[number];
 export const LEAD_INS = ['none', 'words', 'line'] as const;
 export type LeadIn = (typeof LEAD_INS)[number];
+export const FIGURES = ['default', 'oldstyle', 'lining'] as const;
+export type Figures = (typeof FIGURES)[number];
 export const BOX_BORDERS = ['solid', 'double', 'dashed', 'none'] as const;
 export type BoxBorder = (typeof BOX_BORDERS)[number];
 
@@ -29,6 +31,9 @@ export interface DesignSettings {
     ornament: string;
     /** A picture from Art (`art:<id>`) shown above each chapter heading; empty for none. */
     image: string;
+    /** Extra space above and below the heading, in ems of the heading's own size (0 keeps the design's own). */
+    spaceBefore: number;
+    spaceAfter: number;
   };
   firstParagraph: {
     /** Height of the drop cap in lines (2 to 5). */
@@ -37,7 +42,15 @@ export interface DesignSettings {
     /** How many words are set in small capitals when `leadIn` is `words`. */
     leadInWords: number;
     noIndent: boolean;
+    /** The drop cap's own look: a family (empty = the heading font if set, else the body), a size scale, a colour (empty = the text colour), the gap to the text in ems, and bold. */
+    dropFont: string;
+    dropSize: number;
+    dropColour: string;
+    dropGap: number;
+    dropBold: boolean;
   };
+  /** OpenType choices for the body text; each applies only where the font has the feature. */
+  type: { figures: Figures; ligatures: boolean; kerning: boolean };
   /** An ornament id for scene breaks; empty keeps the glyph text. */
   sceneOrnament: string;
   elements: {
@@ -59,8 +72,9 @@ export interface DesignSettings {
 }
 
 export const defaultDesign = (): DesignSettings => ({
-  heading: { design: 'classic', case: 'asWritten', tracking: 0, align: 'center', size: 1.6, prefix: '', ornament: '', image: '' },
-  firstParagraph: { dropLines: 3, leadIn: 'none', leadInWords: 3, noIndent: true },
+  heading: { design: 'classic', case: 'asWritten', tracking: 0, align: 'center', size: 1.6, prefix: '', ornament: '', image: '', spaceBefore: 0, spaceAfter: 0 },
+  firstParagraph: { dropLines: 3, leadIn: 'none', leadInWords: 3, noIndent: true, dropFont: '', dropSize: 1, dropColour: '', dropGap: 0.08, dropBold: true },
+  type: { figures: 'default', ligatures: true, kerning: true },
   sceneOrnament: '',
   elements: {
     stats: { border: 'solid', fill: '#e8e8e8', titleBar: true },
@@ -174,7 +188,7 @@ function grey(c: string): string {
 const borderCss = (b: BoxBorder, thin = '1pt', thick = '3pt'): string => (b === 'none' ? 'border: 0;' : b === 'double' ? `border: ${thick} double #000;` : b === 'dashed' ? `border: ${thin} dashed #000;` : `border: ${thin} solid #000;`);
 
 /** The CSS for a book's design. `families` gives the CSS font stack for a family name (it differs between the ebook and print). */
-export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (family: string) => string): string {
+export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (family: string) => string, dropCaps = false): string {
   const h = d.heading;
   const des = headingDesignById(h.design);
   const sel = `h1.chapter.hd-${des.id}`;
@@ -183,6 +197,14 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   const tr = h.tracking ? `letter-spacing: ${(h.tracking / 1000).toFixed(3)}em;` : '';
   const cs = h.case === 'upper' ? 'text-transform: uppercase;' : h.case === 'smallCaps' ? 'font-variant: small-caps;' : '';
   out.push(`h1.chapter { font-size: ${h.size}em; text-align: ${h.align}; ${tr} ${cs} }`);
+  // extra space: print adds it in its own chapter rule (which also has the chapter drop); the ebook has no such rule
+  if (medium === 'ebook' && (h.spaceBefore || h.spaceAfter)) out.push(`h1.chapter { padding-top: ${h.spaceBefore}em; padding-bottom: ${h.spaceAfter}em; }`);
+  const t = d.type;
+  const body: string[] = [];
+  if (t.figures !== 'default') body.push(`font-variant-numeric: ${t.figures === 'oldstyle' ? 'oldstyle-nums' : 'lining-nums'};`);
+  if (!t.ligatures) body.push('font-variant-ligatures: none;');
+  if (!t.kerning) body.push('font-kerning: none;');
+  if (body.length) out.push(`body { ${body.join(' ')} }`);
   if (des.id !== 'classic') {
     out.push(`h1.chapter.hd span { display: block; }`);
     out.push(`h1.chapter.hd .hd-rule { display: none; border-top: 0.75pt solid #000; width: 3em; margin: 0.5em ${h.align === 'center' ? 'auto' : '0'}; height: 0; }`);
@@ -204,6 +226,7 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   // first paragraph
   const f = d.firstParagraph;
   out.push(`p.opener { text-indent: 0; }`);
+  if (dropCaps) out.push(dropCapRule(f, stack));
   if (f.leadIn === 'line') out.push(`p.opener::first-line { font-variant: small-caps; letter-spacing: 0.05em; }`);
   if (f.leadIn === 'words') out.push(`span.leadin { font-variant: small-caps; letter-spacing: 0.05em; }`);
   out.push(`h1.chapter + p.first, p.opener.first { text-indent: ${f.noIndent ? '0' : 'inherit'}; }`);
@@ -226,6 +249,14 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   return out.join('\n');
 }
 
+/** The opening paragraph's drop cap as one rule, so the drop cap is composed with its paragraph (a float the text wraps around), never overlaid. */
+export function dropCapRule(f: DesignSettings['firstParagraph'], stack: (family: string) => string): string {
+  const size = (f.dropLines * 1.07 * f.dropSize).toFixed(2);
+  const face = f.dropFont ? ` font-family: ${stack(f.dropFont)};` : '';
+  const colour = f.dropColour ? ` color: ${f.dropColour};` : '';
+  return `p.opener::first-letter { float: left; font-size: ${size}em; line-height: 0.8; padding-right: ${Number(f.dropGap.toFixed(2))}em; padding-top: 0.05em; font-weight: ${f.dropBold ? 700 : 400};${face}${colour} }`;
+}
+
 // ---- defensive parsing ---------------------------------------------------------------------------------------------------
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -243,6 +274,7 @@ export function sanitizeDesign(raw: unknown): DesignSettings {
   if (!isObj(raw)) return d;
   const h = isObj(raw.heading) ? raw.heading : {};
   const f = isObj(raw.firstParagraph) ? raw.firstParagraph : {};
+  const ty = isObj(raw.type) ? raw.type : {};
   const e = isObj(raw.elements) ? raw.elements : {};
   const st = isObj(e.stats) ? e.stats : {};
   const sy = isObj(e.system) ? e.system : {};
@@ -258,14 +290,22 @@ export function sanitizeDesign(raw: unknown): DesignSettings {
       size: Math.round(num(h.size, d.heading.size, 0.8, 3) * 20) / 20,
       prefix: text(h.prefix, '', 30),
       ornament: ornament(h.ornament),
-      image: img
+      image: img,
+      spaceBefore: Math.round(num(h.spaceBefore, 0, 0, 4) * 20) / 20,
+      spaceAfter: Math.round(num(h.spaceAfter, 0, 0, 4) * 20) / 20
     },
     firstParagraph: {
       dropLines: Math.round(num(f.dropLines, d.firstParagraph.dropLines, 2, 5)),
       leadIn: oneOf(f.leadIn, LEAD_INS, d.firstParagraph.leadIn),
       leadInWords: Math.round(num(f.leadInWords, d.firstParagraph.leadInWords, 1, 8)),
-      noIndent: bool(f.noIndent, d.firstParagraph.noIndent)
+      noIndent: bool(f.noIndent, d.firstParagraph.noIndent),
+      dropFont: family(f.dropFont),
+      dropSize: Math.round(num(f.dropSize, d.firstParagraph.dropSize, 0.7, 1.4) * 20) / 20,
+      dropColour: typeof f.dropColour === 'string' && f.dropColour === '' ? '' : colour(f.dropColour, ''),
+      dropGap: Math.round(num(f.dropGap, d.firstParagraph.dropGap, 0, 0.5) * 100) / 100,
+      dropBold: bool(f.dropBold, d.firstParagraph.dropBold)
     },
+    type: { figures: oneOf(ty.figures, FIGURES, d.type.figures), ligatures: bool(ty.ligatures, d.type.ligatures), kerning: bool(ty.kerning, d.type.kerning) },
     sceneOrnament: ornament(raw.sceneOrnament),
     elements: {
       stats: { border: oneOf(st.border, BOX_BORDERS, d.elements.stats.border), fill: colour(st.fill, d.elements.stats.fill), titleBar: bool(st.titleBar, d.elements.stats.titleBar) },
@@ -283,4 +323,4 @@ export function sanitizeDesign(raw: unknown): DesignSettings {
 }
 
 /** The families a design asks for beyond the book's own fonts (letters, handwriting, system boxes, text bubbles), each once. */
-export const designFontFamilies = (d: DesignSettings): string[] => [...new Set([d.elements.letterFont, d.elements.handwrittenFont, d.elements.systemFont, d.elements.textFont].filter(Boolean))];
+export const designFontFamilies = (d: DesignSettings): string[] => [...new Set([d.firstParagraph.dropFont, d.elements.letterFont, d.elements.handwrittenFont, d.elements.systemFont, d.elements.textFont].filter(Boolean))];

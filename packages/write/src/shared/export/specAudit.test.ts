@@ -56,22 +56,25 @@ describe('T0 spec audit: print design (spec 4)', () => {
     expect(html).toMatch(/@page :left \{ margin: 0\.75in 0\.625in 0\.75in 0\.5in/);
   });
 
-  it('4.1 PARTIAL (T1): hyphenation is now on by default; the base is still 11 pt with no first-line indent (the spec: 10.5-11 pt, 0.22 in indent)', () => {
+  it('4.1 PARTIAL (T1): hyphenation is now on by default; the base is 11 pt with a first-line indent (T2 replaced the no-indent, no-gap default; the spec: 10.5-11 pt, 0.22 in indent)', () => {
     const d = defaultExportSettings().pdf;
     expect(d.fontSize).toBe(11);
-    expect(d.paragraphStyle).toBe('blockNoGap');
+    expect(d.paragraphStyle).toBe('indent');
     expect(d.hyphenate).toBe(true);
     expect(d.wordSpacing).toBe(-0.03);
     // the fiction profile sets an indent (formatProfiles.ts); no profile or design set turns hyphenation on
   });
 
-  it('4.6 PARTIAL: a drop cap has a line count (2 to 5) and nothing else (no face, size, colour, gap or initial word)', () => {
-    expect(Object.keys(defaultDesign().firstParagraph).sort()).toEqual(['dropLines', 'leadIn', 'leadInWords', 'noIndent']);
+  it('4.6 BUILT (T2): a drop cap has lines, face, size, colour, gap and weight, plus the lead-in (initial word) treatment', () => {
+    expect(Object.keys(defaultDesign().firstParagraph).sort()).toEqual(['dropBold', 'dropColour', 'dropFont', 'dropGap', 'dropLines', 'dropSize', 'leadIn', 'leadInWords', 'noIndent']);
   });
 
-  it('4.3 NOT BUILT: no OpenType feature settings (old-style or lining figures, ligatures, kerning); small caps only in headings and lead-ins', () => {
+  it('4.3 BUILT (T2): OpenType figures, ligatures and kerning are design settings; nothing is emitted by default', () => {
     const html = buildPrintHtml(assembleBook(specFixtureMd({ longWords: 100 }), specFixtureDetails()).build!, { trimKey: '5.5x8.5', gutter: 0.625, outer: 0.5, top: 0.75, bottom: 0.75 }, { fontCss: '' });
     expect(html + css).not.toMatch(/font-feature-settings|font-variant-ligatures|oldstyle-nums|onum|font-kerning/);
+    const d = specFixtureDetails();
+    d.export.design.type.figures = 'oldstyle';
+    expect(buildPrintHtml(assembleBook(specFixtureMd({ longWords: 100 }), d).build!, { trimKey: '5.5x8.5', gutter: 0.625, outer: 0.5, top: 0.75, bottom: 0.75 }, { fontCss: '' })).toContain('oldstyle-nums');
   });
 
   it('4.3 NOT BUILT: smart quotes are English-style only; there is no language-aware quotation (« » for French, „ “ for German)', () => {
