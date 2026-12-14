@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased (the overhaul, steps 1 to 7: work inside a Series; People & access; the Planner; the production template; tools shaped to the process; Matter and Format; the assistant as a team member; the clean-up)
+## 1.1.0 (Formatting and typesetting: editions, designs, print layout, EPUB hardening, Word import)
 
 See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 
@@ -65,6 +65,9 @@ See [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md).
 - Every page is reached from the rail, the Series list or the profile; the tests check this.
 - **A planned Book's stage follows its phase.** Once a Book has a production plan, its stage moves on by itself as each phase's required tasks are done: Planning through Book details and Outline, Drafting while writing, Revising while editing, Editing through Publish and Launch, and Published (closed) when everything is done. No gate holds it back: the required tasks are the gate now. By hand it can only be put on hold, closed, or taken out of either. Books without a plan work as before.
 - **Admin → Production template** sets which stage goes with each Book phase, and the **Workflow Builder** has moved under it, as *Advanced: stages and workflows*.
+## 1.0.0 (Cadrel 1.0)
+
+- **First stable release.** No code changes since 0.23.5: this marks Cadrel as 1.0, including the Cover Designer (reopen a design with **Edit design**, start one from an existing picture, darken behind pictures and shapes) and exporting an asset from Art.
 
 ## 0.23.5 (Art: export an asset to a file)
 
