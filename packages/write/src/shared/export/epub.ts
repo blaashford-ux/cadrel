@@ -161,6 +161,8 @@ aside.footnote p { display: inline; text-indent: 0; }
 ${designCss(opts.design ?? defaultDesign(), 'ebook', (f) => fontStack(f))}
 #toc ol { list-style-type: none; padding-left: 0; }
 #toc li { margin-bottom: 0.75em; line-height: 1.4; }
+#toc li ol { margin-top: 0.5em; padding-left: 1.5em; }
+#toc li li { margin-bottom: 0.35em; }
 #toc a { text-decoration: none; }
 ${opts.kindle ? kindleCss() : ''}`;
 }
@@ -239,8 +241,16 @@ export const previewImageSrc = (book: BookBuild) => (src: string): string | null
   return i ? imageDataUrl(i) : null;
 };
 /** The Contents page's list (`href` makes each entry's link). */
-export const tocListHtml = (book: BookBuild, href: (id: string) => string): string =>
-  book.toc.map((t) => `<li><a href="${esc(href(t.id))}">${esc(t.label)}</a></li>`).join('\n');
+export const tocListHtml = (book: BookBuild, href: (id: string) => string): string => {
+  // Each level-1 entry is one <li>; the level-2 entries after it go in a nested <ol> inside it. A flat Contents is one <li> per line, as it always was.
+  const items: { link: string; sub: string[] }[] = [];
+  for (const t of book.toc) {
+    const link = `<a href="${esc(href(t.id))}">${esc(t.label)}</a>`;
+    if (t.level === 2 && items.length) items[items.length - 1]!.sub.push(`<li>${link}</li>`);
+    else items.push({ link, sub: [] });
+  }
+  return items.map((it) => (it.sub.length ? `<li>${it.link}\n<ol>\n${it.sub.join('\n')}\n</ol></li>` : `<li>${it.link}</li>`)).join('\n');
+};
 
 interface Item {
   id: string;
@@ -350,9 +360,21 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   files['OEBPS/stylesheet.css'] = css;
   items.push({ id: 'css', href: 'stylesheet.css', type: 'text/css' });
 
-  const ncxPoints = book.toc
-    .map((t, i) => `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${esc(t.label)}</text></navLabel><content src="${hrefOf(t.id)}"/></navPoint>`)
-    .join('\n');
+  const ncxPoints = (() => {
+    const out: string[] = [];
+    let open = false;
+    book.toc.forEach((t, i) => {
+      const head = `<navPoint id="np${i + 1}" playOrder="${i + 1}"><navLabel><text>${esc(t.label)}</text></navLabel><content src="${hrefOf(t.id)}"/>`;
+      if (t.level === 2 && open) out.push(`${head}</navPoint>`);
+      else {
+        if (open) out.push('</navPoint>');
+        out.push(head);
+        open = true;
+      }
+    });
+    if (open) out.push('</navPoint>');
+    return out.join('\n');
+  })();
   files['OEBPS/toc.ncx'] = `<?xml version="1.0" encoding="UTF-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1" xml:lang="${esc(lang)}">
 <head>

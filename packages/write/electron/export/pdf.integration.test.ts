@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
+import { composeOmnibus, defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { ELEMENTS_MD, PNG_BASE64 } from '../../src/shared/export/testing/elementsFixture';
 import { analyzePdf, pdfFonts, type PdfPage } from './pdfAnalyze';
 
@@ -737,4 +738,50 @@ describe.skipIf(!haveEnv)('hardcover and large print in the real print layout', 
       expect(l.x1, l.text).toBeLessThan(p.width - 20);
     }
   }, 300_000);
+});
+
+
+describe.skipIf(!haveEnv)('a three-book box set in the real print layout', () => {
+  const bookOf = (n: number, title: string, chapters: number) => {
+    const d = defaultBookDetails({ title, author: 'A. Writer', year: 2031 });
+    return { path: `B${n}.md`, source: manuscript(chapters, 8).replace(/# Chapter (\d+)/g, '# Chapter $1'), details: d, chapterLevel: 1 };
+  };
+  it('runs the folios on through the books, numbers the chapters on, and the nested Contents carries the real page numbers', async () => {
+    const books = [bookOf(1, 'Saga One', 3), bookOf(2, 'Saga Two', 3), bookOf(3, 'Saga Three', 2)];
+    const c = composeOmnibus(defaultOmnibusRecipe({ title: 'The Saga', files: books.map((b) => b.path), contents: 'nested', numbering: 'runOn' }), books);
+    expect(c.errors).toEqual([]);
+    const r = await render((d) => Object.assign(d, c.details), c.source);
+    const pageOf = (label: string) => r.pages.findIndex((p, i) => i > 2 && p.lines.some((l) => l.text.startsWith(label))); // after the Contents page
+    const first = pageOf('Book One');
+    expect(first).toBeGreaterThan(0);
+    // the book title pages and every chapter are found, and the chapters count on 1…8
+    for (let n = 1; n <= 8; n++) expect(pageOf(`Chapter ${n}:`), `Chapter ${n} exists`).toBeGreaterThan(0);
+    expect(pageOf('Chapter 9:')).toBe(-1);
+    const bookPages = ['Book One', 'Book Two', 'Book Three'].map((t) => pageOf(t));
+    expect(bookPages.every((x) => x > 0)).toBe(true);
+    expect(bookPages[0]).toBeLessThan(bookPages[1]);
+    expect(bookPages[1]).toBeLessThan(pageOf('Chapter 4:'));
+    // folios run on: every body page's number is its distance from the first page counted (one run, never restarting at a book)
+    const labelled = r.pages.map((p, i) => ({ i, f: footerOf(p) })).filter((x) => x.i >= first && x.f.length);
+    expect(labelled.length).toBeGreaterThan(12);
+    let last = 0;
+    for (const x of labelled) {
+      const n = Number(x.f[0]!.text);
+      expect(n, `physical ${x.i + 1}`).toBeGreaterThan(last);
+      last = n;
+    }
+    const start = (labelled[0]!.i - Number(labelled[0]!.f[0]!.text)) + 1; // physical index where folio 1 would be
+    for (const x of labelled) expect(Number(x.f[0]!.text), `physical ${x.i + 1}`).toBe(x.i - start + 1);
+    // the contents page: books and chapters indented, each with the folio of the page it is on
+    const tocPage = r.pages.find((p) => p.lines.some((l) => /^CONTENTS$/i.test(l.text)))!;
+    const toc = tocPage.lines.map((l) => l.text);
+    for (const [label, at] of [['Book Two', bookPages[1]!], ['Chapter 4:', pageOf('Chapter 4:')], ['Chapter 8:', pageOf('Chapter 8:')]] as const) {
+      const line = toc.find((t) => t.startsWith(label));
+      expect(line, `contents line for ${label}`).toBeTruthy();
+      expect(/(\d+)$/.exec(line!)![1], label).toBe(String(at - start + 1));
+    }
+    const book = tocPage.lines.find((l) => l.text.startsWith('Book Two'))!;
+    const chap = tocPage.lines.find((l) => l.text.startsWith('Chapter 4:'))!;
+    expect(chap.x0).toBeGreaterThan(book.x0 + 8); // nested: the chapter sits to the right of its book
+  }, 280_000);
 });

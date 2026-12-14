@@ -355,7 +355,8 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
       new Paragraph({
         children: [new InternalHyperlink({ anchor: t.id, children: [new TextRun({ text: t.label, font: FONT, size })] })],
         alignment: AlignmentType.LEFT,
-        spacing: { before: 0, after: 160 }
+        spacing: { before: 0, after: 160 },
+        indent: t.level === 2 ? { left: 480 } : undefined
       })
     );
   }

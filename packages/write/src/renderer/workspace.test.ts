@@ -1072,7 +1072,7 @@ describe('Set as Manuscript', () => {
     await ws.openPath(PROJ);
     await ws.setManuscript(A, true);
     await ws.setManuscript(B, true);
-    await ws.saveOmnibus({ title: 'All', subtitle: '', author: '', isbn: '', coverImage: '', files: [relativeTo(PROJ, A), relativeTo(PROJ, B)], outputs: { epub: true, pdf: false, docx: false }, numberBooks: true, bookFront: true, allBackMatter: false });
+    await ws.saveOmnibus({ title: 'All', subtitle: '', author: '', isbn: '', coverImage: '', files: [relativeTo(PROJ, A), relativeTo(PROJ, B)], outputs: { epub: true, pdf: false, docx: false }, numberBooks: true, bookFront: true, allBackMatter: false, contents: 'flat', numbering: 'restart', matterFrom: '', bookImages: {} });
     expect(await ws.renameNode(B, 'Renamed.md')).toBe(true);
     const renamed = relativeTo(PROJ, dirname(B) + '/Renamed.md');
     expect(state().project?.meta.manuscripts).toEqual([relativeTo(PROJ, A), renamed]);

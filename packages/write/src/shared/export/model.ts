@@ -99,6 +99,8 @@ export interface ExportSettings {
   chapterOverrides: ChapterOverride[];
   /** Fixes applied to single paragraphs in the print layout, anchored to the text so the Markdown stays clean. */
   printTweaks: PrintTweak[];
+  /** The Contents lists a part's chapters under the part (a box set's books, each with its chapters), indented, instead of one flat list. */
+  contentsNested: boolean;
   chapterHeading: ChapterHeadingStyle;
   smartQuotes: SmartQuotes;
   sceneBreak: string;
@@ -193,6 +195,7 @@ export function defaultExportSettings(): ExportSettings {
     excludedChapters: [],
     chapterOverrides: [],
     printTweaks: [],
+    contentsNested: false,
     chapterHeading: 'verbatim',
     smartQuotes: 'auto',
     sceneBreak: '•  •  •',
@@ -370,6 +373,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         : [],
       chapterOverrides: sanitizeOverrides(ex.chapterOverrides),
       printTweaks: sanitizeTweaks(ex.printTweaks),
+      contentsNested: bool(ex.contentsNested, e.contentsNested),
       chapterHeading: oneOf(ex.chapterHeading, HEADING_STYLES, e.chapterHeading),
       design: sanitizeDesign(ex.design),
       smartQuotes: oneOf(ex.smartQuotes, ['auto', 'always', 'never'] as const, e.smartQuotes),

@@ -13,7 +13,7 @@ const book = (path: string, title: string, o: Partial<OmnibusBookInfo> = {}): Om
 const BOOKS = [book('Manuscripts/One.md', 'The Lost King', { subtitle: 'Book One' }), book('Manuscripts/Two.md', 'The Found Queen', { subtitle: 'Book Two', words: 60000 }), book('Notes/Draft.md', 'Draft', { hasDetails: false, author: '', chapters: 1, words: 500 })];
 const bridge = {
   omnibusBooks: vi.fn(async (_p: string, files: string[]) => BOOKS.filter((b) => files.includes(b.path))),
-  planOmnibus: vi.fn(async (_p: string, r: OmnibusRecipe) => ({ dir: '/proj/Manuscripts/Exports', outputs: r.outputs.epub ? [{ kind: 'epub' as const, path: `/proj/Manuscripts/Exports/${r.title} - Ebook.epub`, exists: false }] : [], errors: r.files.length < 2 ? ['An omnibus needs at least two manuscripts. Pick the books to put together.'] : r.title.trim() ? [] : ['The omnibus needs a title.'], warnings: [] })),
+  planOmnibus: vi.fn(async (_p: string, r: OmnibusRecipe) => ({ dir: '/proj/Manuscripts/Exports', outputs: r.outputs.epub ? [{ kind: 'epub' as const, path: `/proj/Manuscripts/Exports/${r.title} - Ebook.epub`, exists: false }] : [], errors: r.files.length < 2 ? ['An omnibus needs at least two manuscripts. Pick the books to put together.'] : r.title.trim() ? [] : ['The omnibus needs a title.'], warnings: [] as string[] })),
   runOmnibus: vi.fn(async (_p: string, _r: OmnibusRecipe) => ({ ok: true, errors: [], warnings: ['One chapter was left out.'], outputs: [{ kind: 'epub' as const, path: '/proj/Manuscripts/Exports/Saga - Ebook.epub', bytes: 2048 }] })),
   onExportProgress: vi.fn(() => () => undefined),
   cancelExport: vi.fn(),
@@ -138,7 +138,7 @@ describe('the omnibus dialog', () => {
   });
 
   it('starts from the omnibus last made, keeping only files that are still there', async () => {
-    await show({ saved: { title: 'Old Title', subtitle: '', author: 'Me', isbn: '', coverImage: '', files: ['Manuscripts/Two.md', 'Manuscripts/Gone.md', 'Manuscripts/One.md'], outputs: { epub: false, pdf: true, docx: true }, numberBooks: false, bookFront: false, allBackMatter: true } });
+    await show({ saved: { title: 'Old Title', subtitle: '', author: 'Me', isbn: '', coverImage: '', files: ['Manuscripts/Two.md', 'Manuscripts/Gone.md', 'Manuscripts/One.md'], outputs: { epub: false, pdf: true, docx: true }, numberBooks: false, bookFront: false, allBackMatter: true, contents: 'flat', numbering: 'restart', matterFrom: '', bookImages: {} } });
     expect(byLabel('Omnibus title')!.value).toBe('Old Title');
     expect(rows()).toEqual(['1 The Found Queen', '2 The Lost King']); // the saved order, without the file that is gone
   });
@@ -182,5 +182,33 @@ describe('the omnibus dialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(onClose.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sends the box set options: how the Contents lists the books, whether numbers run on, which book gives the matter, and a picture per book', async () => {
+    await show();
+    await click(byLabel('Include The Lost King'));
+    await click(byLabel('Include The Found Queen'));
+    await settle();
+    const choose = async (label: string, value: string) => {
+      const el = byLabel(label) as unknown as HTMLSelectElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+    await choose('Box set contents', 'nested');
+    await choose('Box set numbering', 'runOn');
+    await choose('Box set matter from', 'Manuscripts/One.md');
+    await type(byLabel('Heading image for The Lost King'), 'art:one');
+    await click(button('Create the omnibus'));
+    await act(async () => undefined);
+    expect(bridge.runOmnibus).toHaveBeenCalledWith('/proj', expect.objectContaining({ contents: 'nested', numbering: 'runOn', matterFrom: 'Manuscripts/One.md', bookImages: { 'Manuscripts/One.md': 'art:one' } }));
+  });
+
+  it('offers the fix for a problem it knows, and applies it', async () => {
+    bridge.planOmnibus.mockImplementationOnce(async () => ({ dir: '/p', outputs: [] as { kind: 'epub'; path: string; exists: boolean }[], errors: [] as string[], warnings: ['2 chapters have no number written in the heading (such as “Chapter 4”), so the numbers cannot run on through the books for them. Write chapter headings with digits, or choose to restart the numbers in each book.'] as string[] }));
+    await show({ saved: { ...({} as OmnibusRecipe), title: 'T', subtitle: '', author: '', isbn: '', coverImage: '', files: ['Manuscripts/One.md', 'Manuscripts/Two.md'], outputs: { epub: true, pdf: false, docx: false }, numberBooks: true, bookFront: true, allBackMatter: false, contents: 'flat', numbering: 'runOn', matterFrom: '', bookImages: {} } });
+    await click(button('Restart the numbers in each book'));
+    expect((byLabel('Box set numbering') as unknown as HTMLSelectElement).value).toBe('restart');
   });
 });

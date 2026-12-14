@@ -16,7 +16,8 @@ import { createBookLayers, projectDirOf } from './bookLayers';
 import { applyProfile, firstVisit, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
 import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
-import { runExport, type ExportDeps } from './export/run';
+import { runExport, runOmnibus, planOmnibus, type ExportDeps } from './export/run';
+import { BOX_CONTENTS, BOX_NUMBERING, defaultOmnibusRecipe, sanitizeOmnibusRecipe, type OmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { CHANNELS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
 import { STARTER_DESIGNS, findByName, starterMatter, type FormatProfile } from '../src/shared/formatProfiles';
@@ -64,6 +65,7 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   language: { path: 'export.epub.language', kind: 'text', note: 'The ebook’s language code, e.g. en' },
   description: { path: 'export.epub.description', kind: 'text', note: 'The ebook’s description' },
   scene_break: { path: 'export.sceneBreak', kind: 'text', note: 'The scene-break symbol' },
+  contents_nested: { path: 'export.contentsNested', kind: 'bool', note: 'The Contents lists each part (or box-set book) with its chapters indented under it' },
   smart_quotes: { path: 'export.smartQuotes', kind: 'choice', choices: ['auto', 'always', 'never'], note: 'Typographic quotes' },
   drop_caps: { path: 'export.epub.dropCaps', kind: 'bool', note: 'A drop cap on each chapter’s first paragraph (ebook)' },
   hyphenate: { path: 'export.pdf.hyphenate', kind: 'bool', note: 'Hyphenate long words in the print PDF (the book’s language needs hyphenation patterns)' },
@@ -357,6 +359,93 @@ export class FormatTools {
     own.add('back.links.items');
     await saveDetails(b.file, details, [...own], defaults);
     return { book: b.title, changed, undo };
+  }
+
+  // ---- format_boxset ---------------------------------------------------------------------------
+
+  private async projectNamed(name: string) {
+    const { projects } = await this.projects.listProjects(this.o.root);
+    const hit = projects.filter((p) => lower(p.name) === lower(name));
+    if (hit.length !== 1) fail(hit.length === 0 ? `No project called “${name}”. Projects: ${projects.map((p) => p.name).join(', ') || 'none'}.` : `More than one project is called “${name}”.`);
+    return hit[0]!;
+  }
+
+  /**
+   * Reads, or changes, a project's box set: the books it links (by title or file name, in reading order), its title and author, how the Contents lists
+   * the books, whether chapter numbers run on, and which book supplies the front and back matter. The books are read each time it is made, so a change
+   * to any book reaches the box set.
+   */
+  async boxSet(project: string, change: { books?: string[]; title?: string; subtitle?: string; author?: string; isbn?: string; contents?: string; numbering?: string; matter_from?: string; outputs?: string[] } = {}) {
+    await this.ready();
+    const p = await this.projectNamed(project);
+    const meta = await this.projects.readMeta(p.path);
+    let recipe: OmnibusRecipe = meta?.omnibus ?? defaultOmnibusRecipe();
+    const changed: string[] = [];
+    const all = (await this.books()).filter((b) => b.project === p.name);
+    const bookRel = (ref: string): string => {
+      const r = lower(ref);
+      const hit = all.filter((b) => lower(b.title) === r || lower(b.rel) === r || lower(path.basename(b.rel, path.extname(b.rel))) === r);
+      if (hit.length !== 1) fail(hit.length === 0 ? `“${ref}” is not a manuscript of ${p.name}. Its manuscripts: ${all.map((b) => `“${b.title}”`).join(', ') || 'none'}.` : `“${ref}” names more than one book; use its file name.`);
+      return hit[0]!.rel;
+    };
+    if (change.books) {
+      recipe = { ...recipe, files: change.books.map(bookRel) };
+      changed.push(`books = ${recipe.files.join(', ')}`);
+    }
+    for (const k of ['title', 'subtitle', 'author', 'isbn'] as const) {
+      if (change[k] !== undefined) {
+        recipe = { ...recipe, [k]: change[k] };
+        changed.push(`${k} = ${change[k]}`);
+      }
+    }
+    if (change.contents !== undefined) {
+      if (!(BOX_CONTENTS as readonly string[]).includes(change.contents)) fail(`contents must be one of ${BOX_CONTENTS.join(', ')} (flat: one list; nested: each book's chapters under it; books: one line per book).`);
+      recipe = { ...recipe, contents: change.contents as OmnibusRecipe['contents'] };
+      changed.push(`contents = ${change.contents}`);
+    }
+    if (change.numbering !== undefined) {
+      if (!(BOX_NUMBERING as readonly string[]).includes(change.numbering)) fail(`numbering must be one of ${BOX_NUMBERING.join(', ')}.`);
+      recipe = { ...recipe, numbering: change.numbering as OmnibusRecipe['numbering'] };
+      changed.push(`numbering = ${change.numbering}`);
+    }
+    if (change.matter_from !== undefined) {
+      recipe = { ...recipe, matterFrom: change.matter_from === '' ? '' : bookRel(change.matter_from) };
+      changed.push(`matter_from = ${recipe.matterFrom || 'the last book'}`);
+    }
+    if (change.outputs) {
+      const bad = change.outputs.filter((o) => !['epub', 'pdf', 'docx'].includes(o));
+      if (bad.length) fail(`No output “${bad.join('”, “')}”. Use epub, pdf or docx.`);
+      recipe = { ...recipe, outputs: { epub: change.outputs.includes('epub'), pdf: change.outputs.includes('pdf'), docx: change.outputs.includes('docx') } };
+      changed.push(`outputs = ${change.outputs.join(', ')}`);
+    }
+    const clean = sanitizeOmnibusRecipe(recipe);
+    if (!clean) fail('That box set could not be read.');
+    if (changed.length) await this.projects.updateMeta(p.path, { omnibus: clean });
+    const plan = clean!.files.length ? await planOmnibus(p.path, clean!, this.exportDepsFor()).catch(() => null) : null;
+    return { project: p.name, boxSet: clean, changed, problems: plan?.errors ?? [], notes: plan?.warnings ?? [], will_make: plan?.outputs.map((o) => o.path) ?? [] };
+  }
+
+  private exportDepsFor(): ExportDeps {
+    return {
+      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
+      buildPdf: this.o.buildPdf ?? (async () => fail('no PDF'))
+    };
+  }
+
+  /** Makes the box set's files from the books as they are now. The print PDF is made only where the app's layout is available. */
+  async boxSetExport(project: string) {
+    const { boxSet, problems } = await this.boxSet(project);
+    const p = await this.projectNamed(project);
+    if (!boxSet || boxSet.files.length < 2) fail('This project has no box set yet. Use format_boxset with books (two or more) and a title first.');
+    if (problems.length) return { project: p.name, made: [], not_made: problems, warnings: [] as string[] };
+    let recipe: OmnibusRecipe = defaultOmnibusRecipe(boxSet ?? {});
+    const skipped: string[] = [];
+    if (recipe.outputs.pdf && !this.o.buildPdf) {
+      recipe = { ...recipe, outputs: { ...recipe.outputs, pdf: false } };
+      skipped.push('The print PDF needs Cadrel’s page layout, which is not available to this connection yet. Make it from the Format page in Cadrel.');
+    }
+    const r = await runOmnibus(p.path, recipe, this.exportDepsFor());
+    return { project: p.name, made: r.outputs.map((o) => ({ file: o.path, bytes: o.bytes, ...(o.pages ? { pages: o.pages } : {}) })), not_made: [...r.errors, ...skipped], warnings: r.warnings };
   }
 
   // ---- format_undo -----------------------------------------------------------------------------

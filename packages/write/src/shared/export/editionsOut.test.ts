@@ -6,6 +6,7 @@ import { detailsForEdition, editionFileNames, LARGE_PRINT, targetOf } from './ed
 import { editionFromTemplate, EDITION_TEMPLATES, type Edition } from './editions';
 import { buildBackMatter, buildFrontMatter } from './matter';
 import { defaultBookDetails } from './model';
+import { composeOmnibus, defaultOmnibusRecipe } from './omnibus';
 import { fillStoreUrls, resolveStoreUrl, storeOfChannel, storeOfUrl } from './stores';
 import { ELEMENTS_MD } from './testing/elementsFixture';
 import { epubcheckAvailable, runEpubcheck } from './testing/epubcheck';
@@ -225,6 +226,28 @@ describe('EPUB accessibility', () => {
       expect(r.ok, `${id}: ${r.output}`).toBe(true);
     }
   }, 120_000);
+});
+
+describe('a box set’s nested Contents', () => {
+  const books = [1, 2, 3].map((n) => ({ path: `B${n}.md`, source: `# Chapter 1: A${n}\n\nText.\n\n# Chapter 2: B${n}\n\nText.\n`, details: defaultBookDetails({ title: `Saga ${n}`, author: 'A. Writer', year: 2031 }), chapterLevel: 1 }));
+  const built = (contents: 'nested' | 'books') => {
+    const c = composeOmnibus(defaultOmnibusRecipe({ title: 'The Saga', files: books.map((b) => b.path), contents, numbering: 'runOn' }), books);
+    return assembleBook(c.source, c.details, { now: new Date('2031-01-01T00:00:00Z'), uuid: () => '123e4567-e89b-12d3-a456-426614174000' }).build!;
+  };
+  it.runIf(epubcheckAvailable)('passes EPUBCheck with no errors or warnings, nested and one line per book', () => {
+    for (const mode of ['nested', 'books'] as const) {
+      const r = runEpubcheck(buildEpub(built(mode)));
+      expect(r.output, mode).toMatch(/No errors or warnings detected/);
+      expect(r.ok, `${mode}: ${r.output}`).toBe(true);
+    }
+  }, 120_000);
+  it('passes the built-in EPUB self-check, and the Word contents indents each book’s chapters', async () => {
+    expect(verifyEpub(buildEpub(built('nested')))).toEqual([]);
+    const { buildDocx } = await import('./docx');
+    const docx = unzipSync(await buildDocx(built('nested')));
+    const xml = strFromU8(docx['word/document.xml']!);
+    expect(xml).toMatch(/w:ind w:left="480"[^>]*\/>[\s\S]*?Chapter 1: A1/);
+  });
 });
 
 /** The package re-zipped with some documents replaced (stored mimetype first, as the check requires). */

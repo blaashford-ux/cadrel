@@ -21,9 +21,24 @@ export interface BuiltChapter {
   footnotes?: Footnote[];
 }
 
+/** When the Contents is nested, a part page (a box set's book) is level 1 and what follows it level 2. */
+function nestLevels(items: { id: string; label: string; kind?: string }[], nested: boolean): TocEntry[] {
+  let underPart = false;
+  return items.map((c) => {
+    if (!nested) return { id: c.id, label: c.label };
+    if (c.kind === 'part') {
+      underPart = true;
+      return { id: c.id, label: c.label, level: 1 as const };
+    }
+    return underPart ? { id: c.id, label: c.label, level: 2 as const } : { id: c.id, label: c.label, level: 1 as const };
+  });
+}
+
 export interface TocEntry {
   id: string;
   label: string;
+  /** 2 for an entry listed under the part before it (only when the Contents is nested). */
+  level?: 1 | 2;
 }
 
 export interface BookBuild {
@@ -130,7 +145,7 @@ export function assembleBook(
 
   const hidden = new Set(s.chapterOverrides.filter((o) => o.hideFromContents).map((o) => o.title));
   const toc: TocEntry[] = [
-    ...chapters.filter((c) => !hidden.has(c.title)).map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)' })),
+    ...nestLevels(chapters.filter((c) => !hidden.has(c.title)).map((c) => ({ id: c.id, label: c.heading.plain || '(untitled)', kind: c.kind })), details.export.contentsNested),
     ...back.filter((p) => p.heading).map((p) => ({ id: `back-${p.id}`, label: p.heading! }))
   ];
 

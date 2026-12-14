@@ -178,3 +178,28 @@ By hand (not automated): in Format → Editions add a *Hardcover 6 × 9 (KDP)* a
 - IngramSpark print is still refused by design. The Editions and Export steps and MCP say so; there is no separate Format help page in Write to repeat it on.
 - Editions made together share one manuscript parse but each lays out separately: five print editions of a long book take five layouts (about 26 s each for the 400k fixture from F4); nothing runs them in parallel.
 
+## F6. Box sets (linked books, nested contents, run-on numbers, matter from one book)
+
+The box set is the existing omnibus, grown: a project's saved recipe lists books by path and they are **read again every time the box set is made**, so a change to any book reaches it. Nothing is copied.
+
+| Check | Where |
+|---|---|
+| Contents: `flat` (as before, one list), `nested` (each book is a part page with its chapters indented under it) or `books` (one line per book, chapters kept in the book but out of the Contents). Nested is a new book setting, `export.contentsNested`, drawn in the EPUB nav (nested `<ol>`) and NCX (nested `navPoint`s), the print Contents (indented lines), Word (indented) and the preview | `src/shared/export/omnibus.test.ts`; `electron/export/run.test.ts` ("a three-book box set") |
+| Numbering: chapter numbers restart in each book or run on through them (headings written with digits are rewritten in the composed text, not in the books); a chapter with no digit is named in a warning with a fix | same |
+| Matter: the box set's front and back matter, layout and copyright page come from a chosen book (default the last); each book's own dedication and epigraph on its title page, or none; every book's own back matter or only that book's | same |
+| A picture above each book's title page (a chapter override on the book's page) | `omnibus.test.ts` |
+| **Exit test:** a three-book box set is rebuilt after book 2 gains a chapter: the nested Contents shows the new chapter, the run-on numbers move book 3's chapter from 5 to 6, and it appears before "Book Three" | `run.test.ts` |
+| EPUBCheck (the real validator) reports **no errors or warnings** for a nested and for a one-line-per-book box set; the built-in EPUB self-check passes with nested lists | `src/shared/export/editionsOut.test.ts` |
+| Real Electron print: three books with run-on numbering and a nested Contents: folios run on without restarting at a book and equal the page's distance from the first page counted, chapters 1 to 8 run on, and each Contents line (book and chapter) carries the real folio of its page; chapter lines sit to the right of their book | `electron/export/pdf.integration.test.ts` ("a three-book box set") |
+| Dialog: contents, numbering, matter-from and a picture per book are sent; a problem with a known fix (no title, no author, differing authors, numbers that cannot run on) shows a button that applies it | `src/renderer/OmnibusDialog.test.tsx`; `omnibus.test.ts` (`boxSetFix`) |
+| MCP: `format_boxset` reads or changes a project's box set (books by title or file, title, author, ISBN, contents, numbering, matter_from, outputs; refuses an unknown book or value), `format_boxset_export` makes the files from the books as they are; `format_set` takes `contents_nested` | `electron/formatTools.test.ts`; `packages/mcp/test/format.test.ts` |
+
+**Known limits (not built or not verified)**
+- A box set is still one composed book, not a Book in its own right: it has no row in the Series frame, no editions of its own (it makes the EPUB, print PDF and Word its recipe switches on) and no Book Details sidecar. Its own title, author, ISBN and cover live in the recipe.
+- Run-on numbering rewrites chapter headings written as digits (`Chapter 4`). Headings written as words (`Chapter Four`) or with no number can't be renumbered; they are named in a warning and the fix is to restart the numbers in each book.
+- "Each book's front matter: its own, shared or none" is covered by: its own dedication and epigraph on its title page (on or off), and one shared set of front and back matter from the chosen book. A book's own title and copyright pages are not repeated inside the box set.
+- The design is the first book's; there is no per-book design. Per-book heading pictures are typed as `art:<id>`; the dialog has no picker for them.
+- A print box set was checked in real Electron with three short books (about 30 pages); a very long one was not laid out.
+- The one-line-per-book Contents hides the chapters with a per-title "hide from contents" override, so two chapters with the same title in one box set are both hidden or both shown.
+- Each book's own chapter-heading style and design are not read: the first book's settings apply to all.
+

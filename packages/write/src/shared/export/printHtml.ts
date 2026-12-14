@@ -191,6 +191,7 @@ h1.toc-title { font-size: 1.4em; margin: 0 0 1.5em; padding-top: 0.5in; }
 
 .toc ol { list-style: none; padding: 0; margin: 0; }
 .toc li { margin: 0 0 0.6em; }
+.toc li.toc-sub { margin-left: 1.5em; margin-bottom: 0.4em; }
 .toc a { display: flex; align-items: baseline; color: inherit; text-decoration: none; }
 .toc .toc-title { flex: none; max-width: 80%; }
 .toc .toc-dots { flex: 1; overflow: hidden; margin: 0 0.4em; white-space: nowrap; }
@@ -232,7 +233,7 @@ export function printSections(book: BookBuild): PrintSection[] {
   // The printed Contents lists the story only: back matter is left out, whether it is a generated page or a Heading 1 in the manuscript.
   const toc = book.toc
     .filter((t) => !t.id.startsWith('back-') && !isBackMatterTitle(t.label))
-    .map((t) => `<li><a href="#${esc(t.id)}" data-toc-target="${esc(t.id)}"><span class="toc-title">${esc(t.label)}</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>`)
+    .map((t) => `<li${t.level === 2 ? ' class="toc-sub"' : ''}><a href="#${esc(t.id)}" data-toc-target="${esc(t.id)}"><span class="toc-title">${esc(t.label)}</span><span class="toc-dots"></span><span class="toc-num">000</span></a></li>`)
     .join('\n');
   out.push({ id: 'contents', kind: 'toc', recto: rectoAll, opener: false, html: `<section class="front toc" id="contents">\n<h1 class="toc-title">CONTENTS</h1>\n<ol>\n${toc}\n</ol>\n</section>` });
 

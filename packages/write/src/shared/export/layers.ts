@@ -21,7 +21,7 @@ export type Origin = 'app' | 'project' | 'set' | 'design';
 /** Identity of one book: never layered (stored beside the overrides). */
 export const IDENTITY_KEYS = ['version', 'marked', 'title', 'subtitle'] as const;
 /** Fields that belong to one book alone: a project or the app never supplies them. */
-export const BOOK_ONLY = new Set(['export.excludedChapters', 'export.chapterOverrides', 'export.printTweaks', 'export.epub.coverImage', 'export.pdf.bleed', 'export.pdf.colour']);
+export const BOOK_ONLY = new Set(['export.excludedChapters', 'export.chapterOverrides', 'export.printTweaks', 'export.contentsNested', 'export.epub.coverImage', 'export.pdf.bleed', 'export.pdf.colour']);
 
 const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 

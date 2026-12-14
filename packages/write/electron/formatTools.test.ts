@@ -234,3 +234,42 @@ describe('starter matter', () => {
     expect(sets.find((s) => s.id === 'starter-back-readers')!.overrides['back.community.enabled']).toBe(true);
   });
 });
+
+
+describe('format_boxset', () => {
+  it('links books by name, keeps the choices with the project, refuses what it cannot read, and makes the files from the books as they are now', async () => {
+    const proj = path.dirname(file);
+    await writeFile(path.join(proj, 'The Found Queen.md'), '# Chapter 1: Three\n\nText.\n');
+    await updateMeta(proj, { manuscripts: ['The Lost King.md', 'The Found Queen.md'] });
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    await tools.set('The Found Queen', { title: 'The Found Queen', author: 'A. Writer' });
+    await expect(tools.boxSet('Nope')).rejects.toThrow(/No project called “Nope”/);
+    await expect(tools.boxSet('Saga Book 1', { books: ['Missing'] })).rejects.toThrow(/not a manuscript of Saga Book 1/);
+    await expect(tools.boxSet('Saga Book 1', { contents: 'sideways' })).rejects.toThrow(/flat, nested, books/);
+    const r = await tools.boxSet('Saga Book 1', { books: ['The Lost King', 'the found queen'], title: 'The Saga', contents: 'nested', numbering: 'runOn', outputs: ['epub'] });
+    expect(r.changed).toHaveLength(5);
+    expect(r.boxSet).toMatchObject({ files: ['The Lost King.md', 'The Found Queen.md'], contents: 'nested', numbering: 'runOn', title: 'The Saga' });
+    expect(r.problems).toEqual([]);
+    expect((await tools.boxSet('Saga Book 1')).changed).toEqual([]); // reading changes nothing
+    const made = await tools.boxSetExport('Saga Book 1');
+    expect(made.not_made).toEqual([]);
+    expect(made.made).toHaveLength(1);
+    const epub = unzipSync(new Uint8Array(await readFile(made.made[0]!.file)));
+    const nav = new TextDecoder().decode(epub['OEBPS/nav.xhtml']);
+    expect(nav).toContain('Book Two: The Found Queen');
+    expect(nav).toContain('Chapter 3: Three'); // run on after book one's two chapters
+    await writeFile(path.join(proj, 'The Found Queen.md'), '# Chapter 1: Three\n\nText.\n\n# Chapter 2: Four\n\nMore.\n');
+    const again = await tools.boxSetExport('Saga Book 1');
+    expect(new TextDecoder().decode(unzipSync(new Uint8Array(await readFile(again.made[0]!.file)))['OEBPS/nav.xhtml'])).toContain('Chapter 4: Four');
+  });
+  it('reports the problems of a box set with no title instead of making it', async () => {
+    const proj = path.dirname(file);
+    await writeFile(path.join(proj, 'B.md'), '# Chapter 1: x\n\nText.\n');
+    await updateMeta(proj, { manuscripts: ['The Lost King.md', 'B.md'] });
+    await tools.set('The Lost King', { title: 'The Lost King', author: 'A. Writer' });
+    await tools.boxSet('Saga Book 1', { books: ['The Lost King', 'B'] });
+    const r = await tools.boxSetExport('Saga Book 1');
+    expect(r.made).toEqual([]);
+    expect(r.not_made.join(' ')).toContain('needs a title');
+  });
+});
