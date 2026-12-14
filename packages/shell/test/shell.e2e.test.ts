@@ -725,11 +725,16 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await write.getByLabel('Author / pen name').fill('Ann Rider');
     await waitFor(async () => (await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.querySelector('#page-title')!.textContent)).includes('Ann Rider'), 'the title page to follow');
     // Only the EPUB, then make it from the last step.
-    await write.getByRole('tab', { name: /Print & Word/ }).click();
-    await write.getByLabel('Print PDF (KDP paperback interior)').uncheck();
+    await write.getByRole('tab', { name: /Editions/ }).click();
+    // The Editions step lists what will be made; take away every edition that is not the ebook.
+    for (let guard = 0; guard < 10; guard++) {
+      const other = write.locator('.output-block.edition').filter({ hasNotText: /ebook|epub|kindle/i }).first();
+      if (!(await other.count())) break;
+      await other.getByRole('button', { name: 'Remove' }).click();
+    }
     await write.getByRole('tab', { name: /^6/ }).click();
     await write.getByLabel('Title, subtitle and author are exactly as they should appear').check();
-    await write.getByRole('button', { name: 'Export EPUB' }).click();
+    await write.getByRole('button', { name: /^Export / }).click();
     await write.getByText('Ember - Ebook.epub').first().waitFor({ timeout: 60_000 });
     expect(fs.existsSync(path.join(root, 'Ember', 'Exports', 'Ember - Ebook.epub'))).toBe(true);
     // Back to Write: the editor, with no page over it.
