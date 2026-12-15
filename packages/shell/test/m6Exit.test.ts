@@ -198,6 +198,7 @@ describe('M6 exit test: a release is planned, executed and reviewed from one rec
     await artPage.deliver(req.id, banner.id, 2);
     expect((await mia.launch.request(req.id))!.fulfilled).toBe(false); // delivered, not approved
     await ada.assets.approve(banner.id, 2);
+    s.advance(); // Mia's last read is kept for a few seconds; the clock moves on so she sees Ada's approval
     expect((await mia.launch.request(req.id))!.fulfilled).toBe(true);
     expect((await item('art')).item.requirement).toMatchObject({ kind: 'asset_request', requestId: req.id });
 

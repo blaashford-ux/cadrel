@@ -538,6 +538,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Outline: start one from the skeleton, write it, save; the task closes itself. Ask for the sign-off from the same page.
     await shell.evaluate(() => (window as any).cadrel.navigate('outline'));
     await shell.getByRole('button', { name: 'New outline' }).click();
+    await shell.locator('.doc-editor .md-view').waitFor(); // a document with something in it opens formatted
+    await shell.getByRole('button', { name: 'Edit', exact: true }).click();
     const outline = shell.locator('.doc-editor textarea');
     await outline.waitFor();
     expect(await outline.inputValue()).toContain('## Act one');
