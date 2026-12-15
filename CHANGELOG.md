@@ -2,6 +2,12 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased
+
+- Format follows the Book chosen in the Series header (and no longer shows its own Book picker there); Back matter's controls stay put and the preview scrolls on its own.
+- Write inside a Series shows just the Series name in place of the project switcher.
+- Notes on Develop and Outline documents sit in a right-hand sidebar like Write's: select a passage to comment on it, resolve, reopen, delete.
+
 ## 1.1.2 (Edit and add notes in place; Open in Write opens the file)
 
 Cadrel Reader 0.15.1 (the shared Write code changed).

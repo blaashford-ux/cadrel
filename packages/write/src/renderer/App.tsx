@@ -1259,7 +1259,7 @@ export function App() {
       <aside className="sidebar">
         <div className="toolbar">
           <ProjectSwitcher
-            name={s.project ? s.project.meta.name : s.root?.name ?? ''}
+            name={wscope?.project && !showAll ? wscope.projectName ?? '' : s.project ? s.project.meta.name : s.root?.name ?? ''}
             isProject={s.project !== null}
             projects={caps.reader || readMode ? sharedAsSummaries(shared) : scopedListing?.projects ?? []}
             currentPath={s.project?.path ?? null}
@@ -1271,6 +1271,7 @@ export function App() {
             onSettings={caps.reader ? undefined : () => s.project && setProjectSettings(s.project.path)}
             onProgress={caps.reader ? undefined : () => setShowProgress(true)}
             onCheckReference={s.root ? () => setShowReference(true) : undefined}
+            scoped={!!wscope?.project && !showAll}
           />
           <button
             onClick={() => void ws.refresh()}

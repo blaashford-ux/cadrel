@@ -21,10 +21,12 @@ interface Props {
   onProgress?(): void;
   /** Opens a file read-only in a floating window, to read while writing in the open one. */
   onCheckReference?(): void;
+  /** Inside Cadrel the shell's header already picks the Series and Book: this menu then keeps only the open project's own actions, with no way to another project. */
+  scoped?: boolean;
 }
 
 /** The sidebar header: the open project's name, with a menu to jump to another project or back to the Projects home. */
-export function ProjectSwitcher({ name, isProject, projects, currentPath, openedOrder, onOpen, onHome, onNew, onOpenFolder, onSettings, onProgress, onCheckReference }: Props) {
+export function ProjectSwitcher({ name, isProject, projects, currentPath, openedOrder, onOpen, onHome, onNew, onOpenFolder, onSettings, onProgress, onCheckReference, scoped }: Props) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -47,7 +49,7 @@ export function ProjectSwitcher({ name, isProject, projects, currentPath, opened
 
   return (
     <div className="switcher" ref={root}>
-      <button type="button" className="switcher-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title="Switch project (Ctrl+K)">
+      <button type="button" className="switcher-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} title={scoped ? undefined : "Switch project (Ctrl+K)"}>
         <Icon name={isProject ? 'book' : 'folder'} size={15} />
         <span className="switcher-name">{name}</span>
         <Icon name="down" size={14} />
@@ -73,13 +75,15 @@ export function ProjectSwitcher({ name, isProject, projects, currentPath, opened
               <div className="mb-sep" />
             </>
           )}
-          {recent.length > 0 && <div className="switcher-label">Switch to</div>}
-          {recent.map((p) => (
+          {!scoped && recent.length > 0 && <div className="switcher-label">Switch to</div>}
+          {!scoped && recent.map((p) => (
             <button key={p.path} type="button" role="menuitem" onClick={() => (setOpen(false), onOpen(p.path))}>
               <span className="grow-text">{p.name}</span>
               {p.meta.stage && <StageChip stage={p.meta.stage} />}
             </button>
           ))}
+          {!scoped && (
+            <>
           <button type="button" role="menuitem" onClick={() => (setOpen(false), onHome())}>
             All projects…
           </button>
@@ -92,6 +96,8 @@ export function ProjectSwitcher({ name, isProject, projects, currentPath, opened
             <button type="button" role="menuitem" onClick={() => (setOpen(false), onOpenFolder())}>
               Open folder…
             </button>
+          )}
+            </>
           )}
         </div>
       )}

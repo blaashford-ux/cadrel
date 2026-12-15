@@ -65,7 +65,7 @@ const click = async (el: Element | null | undefined) => {
   await settle();
 };
 const type = async (el: Element | null, value: string) => {
-  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+  const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   await act(async () => {
     Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value);
     el!.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
@@ -118,9 +118,10 @@ describe('Series files', () => {
     await click(byText('Open this file in Write'));
     expect(bridge.manage.open).toHaveBeenCalledWith('s', 'Characters/Mira.md');
     // a note with nothing selected is attached to the first line
-    expect(host.textContent).toContain('the first line, “Mira”');
-    await type(host.querySelector('input[aria-label="New note"]'), 'Give her a flaw.');
-    await click(byText('Add note'));
+    await click(byText('+ Note'));
+    expect(host.querySelector('.doc-compose blockquote')?.textContent).toBe('Mira');
+    await type(host.querySelector('textarea[aria-label="New note"]'), 'Give her a flaw.');
+    await click(byText('Comment'));
     expect(bridge.docs.addNote).toHaveBeenCalledWith('s', 'Characters/Mira.md', 'Mira', 'Give her a flaw.');
     expect(host.querySelector('.doc-note')?.textContent).toContain('Give her a flaw.');
     await click(byText('Resolve'));
