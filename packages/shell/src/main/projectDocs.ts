@@ -8,7 +8,7 @@
 import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import type { AgentContext } from '@cadrel/write/src/shared/agent/tools';
 import { listProjectFiles, readProjectFile, writeProjectFile, type ProjectFileInfo } from '@cadrel/write/src/shared/agent/projectFiles';
-import { addNotes, listChapters, listFiles, readChapter, withdrawNote, type NoteInput } from '@cadrel/write/src/shared/agent/tools';
+import { addNotes, addNotesAs, getNotes, listChapters, listFiles, readChapter, setPersonNoteStatus, withdrawNote, type NoteInput, type NoteView } from '@cadrel/write/src/shared/agent/tools';
 import { ASSISTANT_SKILLS, type JobNote } from '@cadrel/kernel';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { promises as fsp } from 'node:fs';
@@ -104,6 +104,34 @@ export class ProjectDocs {
     await fsp.mkdir(path.join(dir, '.cadrel'), { recursive: true });
     await fsp.writeFile(path.join(dir, DESIGNATED), JSON.stringify(all, null, 2), 'utf8');
     return this.designations(folder);
+  }
+
+  /** The open notes on one document, as Write's Notes panel shows them. */
+  async notes(folder: string, file: string): Promise<NoteView[]> {
+    const rel = cleanRel(file);
+    if (!rel || !this.dirOf(folder)) return [];
+    return (await getNotes(this.ctx(), folder, { file: rel }).catch(() => [])).filter((n) => n.status === 'open' || n.status === 'resolved');
+  }
+
+  /**
+   * Adds the author's own comment to a document, through the code Write's notes use, so it shows in Write's Notes panel too. It is attached to
+   * `quote` (what the person selected, or the document's first line when nothing was); a quote that cannot be found says so.
+   */
+  async addNote(folder: string, file: string, quote: string, body: string, author: string): Promise<NoteView[]> {
+    const rel = cleanRel(file);
+    const text = String(body ?? '').trim();
+    if (!rel || !this.dirOf(folder) || !/\.(md|markdown)$/i.test(rel)) throw new Error('Notes can be added to Markdown documents.');
+    if (!text) throw new Error('Write the note first.');
+    const name = author.trim() || 'Author';
+    const [r] = await addNotesAs(this.ctx(), folder, { id: `author-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'author'}`, name }, [{ file: rel, kind: 'comment', quote: String(quote ?? '').trim(), body: text }]);
+    if (!r?.ok) throw new Error(r?.error ?? 'The note could not be added.');
+    return this.notes(folder, rel);
+  }
+
+  /** Resolves, reopens or deletes a note made by a person. */
+  async setNote(folder: string, id: string, status: 'open' | 'resolved' | 'deleted'): Promise<void> {
+    if (!this.dirOf(folder)) throw new Error('That is not a project folder.');
+    await setPersonNoteStatus(this.ctx(), folder, String(id), status);
   }
 
   /** Renames or moves a file within a folder. The manuscript and exports folders are never touched, and nothing is overwritten. */

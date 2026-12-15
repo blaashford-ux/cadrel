@@ -89,4 +89,17 @@ describe('project documents', () => {
     const after = JSON.parse(await fsp.readFile(path.join(root, 'Embers', '.cadrel', 'review', 'ai-assistant-developmental.json'), 'utf8'));
     expect(after.items.map((i: { status: string }) => i.status)).toEqual(['deleted', 'deleted']);
   });
+
+  it('adds the author’s own note to a document, lists it with the ones Write shows, and resolves and deletes it', async () => {
+    await docs.save('Embers', 'Series Bible/Bible.md', '# Bible\n\nThe storm is older than the kingdom.\n', true);
+    const made = await docs.addNote('Embers', 'Series Bible/Bible.md', 'The storm is older than the kingdom.', 'Which kingdom?', 'Blake');
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ kind: 'comment', body: 'Which kingdom?', status: 'open', reviewer: 'Blake', quote: 'The storm is older than the kingdom.' });
+    await expect(docs.addNote('Embers', 'Series Bible/Bible.md', 'Not in the text', 'x', 'Blake')).rejects.toThrow();
+    await expect(docs.addNote('Embers', 'Series Bible/Bible.md', 'Bible', '  ', 'Blake')).rejects.toThrow(/Write the note/);
+    await docs.setNote('Embers', made[0]!.id, 'resolved');
+    expect((await docs.notes('Embers', 'Series Bible/Bible.md'))[0]!.status).toBe('resolved');
+    await docs.setNote('Embers', made[0]!.id, 'deleted');
+    expect(await docs.notes('Embers', 'Series Bible/Bible.md')).toEqual([]);
+  });
 });

@@ -2,6 +2,14 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.1.2 (Edit and add notes in place; Open in Write opens the file)
+
+Cadrel Reader 0.15.1 (the shared Write code changed).
+
+- **Notes on the Outline, the series bible and every series file.** Under each of these documents there is now a **Notes** panel: select a passage (in the formatted view or while editing) and add a note about it, resolve, reopen or delete it. With nothing selected the note is attached to the document's first line. They are the same notes Write's Notes panel shows, signed with your name, so a note made in either place is in both.
+- **Open in Write opens that file.** Every document has an **Open in Write** button, and Series files has **Open this file in Write**; Write now opens the project and goes straight to the file instead of only to the project.
+- Outline, the series bible and series files were already editable in place (Read / Edit above each document); **Read** shows it formatted and **Edit** shows the Markdown.
+
 ## 1.1.1 (Series folder, series files in Develop, and fewer "already received" notices)
 
 - **Fixed: "That request was already received." all over the app.** Two identical requests sent in the same millisecond (a page asking for the same thing twice as it loads) were signed identically, and the Studio refused the second as a replay, so pages such as Develop and Outline showed the notice and sometimes nothing else. Each request now gets a timestamp of its own. No Studio upgrade is needed.

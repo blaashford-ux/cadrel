@@ -5,7 +5,7 @@ import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten'
 import { upgradeAnchor } from '../shared/review/anchorV2';
 import { locateAnchor } from '../shared/review/comments';
 import type { FileLock, MenuAction, SyncStatus } from '../shared/api';
-import { basename, dirname, validateName } from '../shared/paths';
+import { basename, dirname, joinPath, validateName } from '../shared/paths';
 import { collectOrphans, findNode } from '../shared/tree';
 import { countWords } from '../shared/words';
 import { applyThemeCustom } from './applyTheme';
@@ -449,6 +449,12 @@ export function App() {
   // ---- lifecycle -------------------------------------------------------------------------
 
   useEffect(() => {
+    // A project Cadrel asked for, and the file in it when it named one.
+    const openRequested = async (project: string) => {
+      const file = (await window.cadrelWrite.takeOpenFile?.().catch(() => null)) ?? null;
+      if (!(await ws.openProject(project)) || !file) return;
+      await ws.openChapter(file.split('/').reduce(joinPath, project), 0);
+    };
     // Restore the last project (or folder), then open any file the app was launched with.
     void (async () => {
       await ws.init({ restoreFolder: false });
@@ -459,7 +465,7 @@ export function App() {
       if (cfg && !cfg.setupDone && !caps.folderPicker) await window.cadrelWrite.setProjectsConfig({ setupDone: true }).then(setPConfig);
       else if (cfg && !cfg.setupDone && caps.manageProjects) setWelcome({ lastFolder });
       else if (cfg && !cfg.setupDone) await window.cadrelWrite.setProjectsConfig({ setupDone: true }).then(setPConfig);
-      else if (pendingOpen) await ws.openProject(pendingOpen);
+      else if (pendingOpen) await openRequested(pendingOpen);
       else if (cfg?.reopenLast && cfg.lastProject) await ws.openProject(cfg.lastProject);
       else if (lastFolder && !cfg?.lastProject) await ws.openPath(lastFolder, true);
       setStarted(true);
@@ -470,7 +476,7 @@ export function App() {
     const stopTheme = window.cadrelWrite.onThemeCustom?.(applyThemeCustom);
     // Cadrel's Projects page asked for a project to be opened here.
     const stopOpen = window.cadrelWrite.onOpenProject?.(() => {
-      void window.cadrelWrite.takeOpenProject?.().then(async (p) => { if (p) await ws.openProject(p); });
+      void window.cadrelWrite.takeOpenProject?.().then(async (p) => { if (p) await openRequested(p); });
     });
     const stopClose = window.cadrelWrite.onCloseRequested(() => {
       void ws.handleCloseRequest().then((ok) => window.cadrelWrite.reportCloseDecision(ok));

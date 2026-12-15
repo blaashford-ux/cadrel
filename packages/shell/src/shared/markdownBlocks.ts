@@ -52,3 +52,21 @@ export function parseMarkdown(md: string): Block[] {
   flush();
   return blocks;
 }
+
+/**
+ * The plain text of a passage of Markdown, as Write matches a note's quote against: the marks (headings, quotes, list bullets, emphasis, code,
+ * link addresses) gone, one line, and not longer than a note can hold. Text the reader selected in the formatted view is already plain.
+ */
+export function plainQuote(md: string, max = 200): string {
+  const line = md.replace(/\r\n?/g, '\n').split('\n').map((l) => l.trim()).find((l) => l && !/^([-*_])(\s*\1){2,}$/.test(l)) ?? '';
+  return line
+    .replace(/^#{1,6}\s+/, '')
+    .replace(/^>\s?/, '')
+    .replace(/^([-*+]|\d+[.)])\s+/, '')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|\*|_|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
+}

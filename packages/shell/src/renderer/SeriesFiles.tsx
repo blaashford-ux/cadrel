@@ -124,7 +124,7 @@ export function ChosenDoc({ projectId, role, sources, onChanged }: { projectId: 
       {!chosen && <p className="muted small">Already have the {label} in a file somewhere in this series? Choose it and it is used here, wherever it is kept; nothing is moved.</p>}
       {(!chosen || changing) && (options.length ? picker : <p className="muted small">There are no text files in the series or its books to choose from yet.</p>)}
       {err && <div className="banner error" role="alert">{err}</div>}
-      {chosen && !changing && <DocEditor key={`${chosen.projectId}|${chosen.file}`} projectId={chosen.projectId} file={chosen.file} label={chosen.file.replace(/\.[^.]+$/, '')} rows={20} />}
+      {chosen && !changing && <DocEditor key={`${chosen.projectId}|${chosen.file}`} projectId={chosen.projectId} file={chosen.file} label={chosen.file.replace(/\.[^.]+$/, '')} rows={20} notes />}
     </section>
   );
 }
@@ -236,7 +236,7 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
           <h3 style={{ margin: 0 }}>Series files</h3>
           <span className="muted small">{list.folder}</span>
           <span className="grow" />
-          <button type="button" onClick={() => void act(() => api.manage.open(seriesId))}>Open in Write</button>
+          <button type="button" title={shown ? `Open ${shown} in Write` : 'Open the series folder in Write'} onClick={() => void act(() => api.manage.open(seriesId, shown ?? undefined))}>{shown ? 'Open this file in Write' : 'Open in Write'}</button>
         </div>
         <p className="muted small">Characters, locations, magic systems and the rest of what the series has agreed, kept at the series level and read by every book. The series developer saves here too.</p>
         <div className="row">
@@ -267,7 +267,7 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                     ) : <button type="button" onClick={() => setConfirmDelete(true)}>Delete</button>}
                   </div>
                   {rename === shown && <RenameRow from={shown} onDone={async (to) => { if (to && (await act(() => api.docs.rename(seriesId, shown, to)))) setOpen(to); setRename(null); }} />}
-                  <DocEditor key={shown} projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} />
+                  <DocEditor key={shown} projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} notes />
                 </>
               ) : <p className="muted small">Choose a file to read or edit it.</p>}
             </div>

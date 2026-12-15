@@ -605,6 +605,10 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .file-tree summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .file-tree li { list-style: none; }
 .file-tree .chip { margin-left: 6px; }
+.doc-notes { border-top: 1px solid rgba(128,128,128,.3); margin-top: 8px; padding-top: 8px; }
+.doc-note { margin: 6px 0; padding: 6px 8px; border-left: 3px solid currentColor; }
+.doc-note.resolved { opacity: .6; }
+.doc-note blockquote { margin: 0 0 4px; }
 .md-view { line-height: 1.55; padding: 4px 2px; max-height: 60vh; overflow: auto; }
 .md-view h3, .md-view h4, .md-view h5, .md-view h6 { margin: 14px 0 4px; }
 .md-view p, .md-view ul, .md-view ol { margin: 6px 0; }

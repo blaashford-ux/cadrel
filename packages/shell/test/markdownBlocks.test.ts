@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMarkdown } from '../src/shared/markdownBlocks';
+import { parseMarkdown, plainQuote } from '../src/shared/markdownBlocks';
 
 describe('markdownBlocks', () => {
   it('reads headings, lists, rules and emphasis, and keeps a list together', () => {
@@ -10,5 +10,10 @@ describe('markdownBlocks', () => {
   });
   it('never makes HTML out of a document', () => {
     expect(JSON.stringify(parseMarkdown('<script>alert(1)</script>'))).toContain('"t":"text"');
+  });
+  it('turns Markdown into the plain first line a note can be matched against', () => {
+    expect(plainQuote('## **Act one** — see [the map](x.md)\n\nmore')).toBe('Act one — see the map');
+    expect(plainQuote('\n---\n- a `bold` _move_')).toBe('a bold move');
+    expect(plainQuote('x'.repeat(500)).length).toBe(200);
   });
 });

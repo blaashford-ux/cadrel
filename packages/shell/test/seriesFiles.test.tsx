@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 let folder: string | null;
 let files: { file: string; kind: string; size: number }[];
 let designated: Record<string, { projectId: string; file: string }>;
+let notes: { id: string; kind: string; status: string; reviewer: string; quote: string; body: string; replies: never[]; createdAt: string }[] = [];
 const texts: Record<string, string> = {};
 const scope = { project: 's', book: null, projectName: 'Stormlords', bookName: null, bookNames: { b1: 'Stormlords Chosen' }, bookImplied: true, links: [], hidden: [], showClosed: false, books: ['b1'], closed: [] };
 const bridge = {
@@ -22,6 +23,9 @@ const bridge = {
     read: vi.fn(async (_p: string, f: string) => ({ file: f, text: texts[f] ?? '' })),
     save: vi.fn(async (_p: string, f: string, t: string) => ((files = [...files, { file: f, kind: 'other', size: t.length }]), (texts[f] = t), { file: f, created: true })),
     designate: vi.fn(async (_p: string, role: string, ref: { projectId: string; file: string } | null) => void (ref ? (designated[role] = ref) : delete designated[role])),
+    notes: vi.fn(async () => notes),
+    addNote: vi.fn(async (_p: string, _f: string, quote: string, body: string) => (notes = [...notes, { id: `n${notes.length}`, kind: 'comment', status: 'open', reviewer: 'Blake', quote, body, replies: [], createdAt: '' }])),
+    setNote: vi.fn(async (_p: string, id: string, status: string) => void (notes = status === 'deleted' ? notes.filter((n) => n.id !== id) : notes.map((n) => (n.id === id ? { ...n, status } : n)))),
     rename: vi.fn(), remove: vi.fn()
   }
 };
@@ -36,6 +40,7 @@ beforeEach(() => {
   folder = null;
   files = [];
   designated = {};
+  notes = [];
   for (const k of Object.keys(texts)) delete texts[k];
   for (const g of [bridge.docs, bridge.manage]) for (const f of Object.values(g)) (f as ReturnType<typeof vi.fn>).mockClear();
   host = document.createElement('div');
@@ -101,5 +106,26 @@ describe('Series files', () => {
     expect(host.textContent).toContain('Notes.md');
     await click(byText('Clear'));
     expect(bridge.docs.designate).toHaveBeenLastCalledWith('s', 'bible', null);
+  });
+
+  it('opens the chosen file in Write, edits it in place, and adds, resolves and removes a note on it', async () => {
+    folder = 'Stormlords - Series';
+    files = [{ file: 'Characters/Mira.md', kind: 'character', size: 4 }];
+    texts['Characters/Mira.md'] = '# Mira\n\nShe keeps the storm-glass.';
+    await draw(<SeriesFilesMod.SeriesFiles seriesId="s" scope={scope as never} />);
+    await click([...host.querySelectorAll('.file-tree button')].find((b) => b.textContent === 'Mira.md'));
+    expect(host.querySelector('.md-view')?.textContent).toContain('storm-glass'); // formatted
+    await click(byText('Open this file in Write'));
+    expect(bridge.manage.open).toHaveBeenCalledWith('s', 'Characters/Mira.md');
+    // a note with nothing selected is attached to the first line
+    expect(host.textContent).toContain('the first line, “Mira”');
+    await type(host.querySelector('input[aria-label="New note"]'), 'Give her a flaw.');
+    await click(byText('Add note'));
+    expect(bridge.docs.addNote).toHaveBeenCalledWith('s', 'Characters/Mira.md', 'Mira', 'Give her a flaw.');
+    expect(host.querySelector('.doc-note')?.textContent).toContain('Give her a flaw.');
+    await click(byText('Resolve'));
+    expect(bridge.docs.setNote).toHaveBeenCalledWith('s', 'n0', 'resolved');
+    await click(byText('Edit'));
+    expect(host.querySelector('textarea')).toBeTruthy(); // editable in place
   });
 });

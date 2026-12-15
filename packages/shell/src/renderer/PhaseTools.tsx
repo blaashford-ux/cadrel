@@ -3,10 +3,11 @@
  * planned tasks of the tool's phases (ticked by hand, or closed by the work itself), the documents the phase is made of (premise, outline,
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
-import { parseMarkdown, type Inline } from '../shared/markdownBlocks';
+import { parseMarkdown, plainQuote, type Inline } from '../shared/markdownBlocks';
+import type { DocNote } from '../shared/api';
 import { openTask } from './Planner';
 import { PRODUCTION_CHANGED } from './plannerModel';
 
@@ -191,7 +192,7 @@ export function MarkdownView({ text }: { text: string }) {
  * One document, edited in place: read from the Write folder, saved back (the old copy is kept in the folder's history). Saving tells the plan,
  * so a task the document closes (Blurb, Keywords) closes at once.
  */
-export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void }) {
+export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved, notes = false }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void; /** Offer notes on the document (the same ones Write's Notes panel shows). */ notes?: boolean }) {
   const [text, setText] = useState<string | null>(null);
   const [saved, setSaved] = useState('');
   const [busy, setBusy] = useState(false);
@@ -199,6 +200,20 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
   const [err, setErr] = useState<string | null>(null);
   /** Read formatted or edit the Markdown; a document that has something in it opens to reading. */
   const [mode, setMode] = useState<'read' | 'edit' | null>(null);
+  const area = useRef<HTMLTextAreaElement | null>(null);
+  const reading = useRef<HTMLDivElement | null>(null);
+  /** What the person last selected in the document: the passage a note is attached to. */
+  const [picked, setPicked] = useState('');
+  useEffect(() => {
+    // a selection in the formatted view (it is already plain text)
+    const on = () => {
+      const sel = window.getSelection();
+      const t = sel?.toString().trim() ?? '';
+      if (t && reading.current && sel?.anchorNode && reading.current.contains(sel.anchorNode)) setPicked(plainQuote(t));
+    };
+    document.addEventListener('selectionchange', on);
+    return () => document.removeEventListener('selectionchange', on);
+  }, []);
   useEffect(() => {
     let live = true;
     setText(null);
@@ -238,14 +253,89 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
       <div className="row">
         <button type="button" className="quiet" aria-pressed={view === 'read'} onClick={() => setMode('read')}>Read</button>
         <button type="button" className="quiet" aria-pressed={view === 'edit'} onClick={() => setMode('edit')}>Edit</button>
+        <span className="grow" />
+        <button type="button" className="quiet" title="Open this file in the Write editor" onClick={() => void api.manage.open(projectId, file).catch((e) => setErr(message(e)))}>Open in Write</button>
       </div>
-      {view === 'read' ? <MarkdownView text={text} /> : <textarea id={id} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} />}
+      {view === 'read' ? (
+        <div ref={reading}><MarkdownView text={text} /></div>
+      ) : (
+        <textarea id={id} ref={area} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} onSelect={(e) => { const t = e.currentTarget; if (t.selectionEnd > t.selectionStart) setPicked(plainQuote(t.value.slice(t.selectionStart, t.selectionEnd))); }} />
+      )}
       <div className="row">
         <button type="button" disabled={busy || text === saved} onClick={() => void save()}>Save</button>
         {note && <span className="muted small" role="status">{note}</span>}
         {err && <span className="banner error" role="alert">{err}</span>}
       </div>
+      {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} />}
     </div>
+  );
+}
+
+/**
+ * The notes on a document: the author's comments, each attached to a passage, shown here and in Write's Notes panel. A note is attached to the
+ * passage last selected in the document (formatted or edited), or to its first line when nothing is.
+ */
+export function DocNotes({ projectId, file, picked, text }: { projectId: string; file: string; picked: string; text: string }) {
+  const [list, setList] = useState<DocNote[]>([]);
+  const [body, setBody] = useState('');
+  const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setList([]);
+    if (api.docs?.notes) api.docs.notes(projectId, file).then((l) => live && setList(l), () => undefined);
+    return () => void (live = false);
+  }, [projectId, file]);
+  if (!api.docs?.notes) return null;
+  const quote = picked || plainQuote(text);
+  const add = async () => {
+    setErr(null);
+    try {
+      setList(await api.docs.addNote(projectId, file, quote, body));
+      setBody('');
+    } catch (e) {
+      setErr(message(e));
+    }
+  };
+  const set = async (id: string, status: 'open' | 'resolved' | 'deleted') => {
+    setErr(null);
+    try {
+      await api.docs.setNote(projectId, id, status);
+      setList(await api.docs.notes(projectId, file));
+    } catch (e) {
+      setErr(message(e));
+    }
+  };
+  const shown = list.filter((n) => n.status === 'open' || open);
+  return (
+    <section className="doc-notes" aria-label="Notes">
+      <div className="row">
+        <strong>Notes</strong>
+        <span className="chip">{list.filter((n) => n.status === 'open').length} open</span>
+        {list.some((n) => n.status === 'resolved') && <label className="inline small muted"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Show resolved</label>}
+      </div>
+      {shown.length === 0 && <p className="muted small">No notes on this document yet. Select a passage and add a note about it.</p>}
+      <ul className="plain">
+        {shown.map((n) => (
+          <li key={n.id} className={`doc-note${n.status === 'resolved' ? ' resolved' : ''}`}>
+            {n.quote && <blockquote className="muted small">{n.quote}</blockquote>}
+            <div>{n.body}</div>
+            {n.replies.map((r, i) => <div key={i} className="muted small">{r.author}: {r.body}</div>)}
+            <div className="row small">
+              <span className="muted">{n.reviewer}</span>
+              {n.status === 'open' ? <button type="button" className="quiet" onClick={() => void set(n.id, 'resolved')}>Resolve</button> : <button type="button" className="quiet" onClick={() => void set(n.id, 'open')}>Reopen</button>}
+              <button type="button" className="quiet" onClick={() => void set(n.id, 'deleted')}>Delete</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">New note on: {picked ? `“${picked}”` : quote ? `the first line, “${quote}”` : 'this document'}</p>
+      <div className="row">
+        <input aria-label="New note" placeholder="Add a note…" value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && body.trim() && void add()} />
+        <button type="button" disabled={!body.trim() || !quote} onClick={() => void add()}>Add note</button>
+      </div>
+      {err && <div className="banner error" role="alert">{err}</div>}
+    </section>
   );
 }
 

@@ -494,6 +494,8 @@ export interface DesktopApi {
   takeLaunchFiles(): Promise<string[]>;
   /** A project the host app (Cadrel's Projects page) asked Write to open, once; null when there is none. */
   takeOpenProject?(): Promise<string | null>;
+  /** A file inside that project (relative, with `/`) the host asked to have opened with it, once; null when there is none. */
+  takeOpenFile?(): Promise<string | null>;
   onOpenProject?(cb: () => void): () => void;
   /** Fires when another launch hands a file to this running instance. */
   onLaunchFiles(cb: () => void): () => void;

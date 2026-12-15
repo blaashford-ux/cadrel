@@ -77,7 +77,7 @@ function BookOutlines({ bookId, bookName, studio }: { bookId: string; bookName: 
                 <li key={o.file}><button type="button" className="quiet" aria-current={o.file === shown} onClick={() => setOpen(o.file)}>{o.file}</button></li>
               ))}
             </ul>
-            {shown && <DocEditor key={shown} projectId={bookId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} minWords={50} />}
+            {shown && <DocEditor key={shown} projectId={bookId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} minWords={50} notes />}
           </div>
         )}
       </section>

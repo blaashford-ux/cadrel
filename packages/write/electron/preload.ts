@@ -146,6 +146,7 @@ const api: WriteApi = {
   saveReport: (kind, name, html) => ipcRenderer.invoke('report:save', kind, name, html),
   takeLaunchFiles: () => ipcRenderer.invoke('app:takeLaunchFiles'),
   takeOpenProject: () => ipcRenderer.invoke('app:takeOpenProject'),
+  takeOpenFile: () => ipcRenderer.invoke('app:takeOpenFile'),
   onOpenProject: (cb) => {
     const handler = () => cb();
     ipcRenderer.on('app:openProject', handler);

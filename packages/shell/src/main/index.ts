@@ -299,7 +299,7 @@ function writeFolders(): WriteFolders {
     updateProject: (p, patch) => write.updateProject(p, patch),
     convertFolder: (p) => write.convertFolder(p),
     addMissingTemplateParts: (p, id) => write.addMissingTemplateParts(p, id),
-    openProject: (p) => write.openProject(p)
+    openProject: (p, f) => write.openProject(p, f)
   };
 }
 
@@ -1457,6 +1457,9 @@ function registerShellIpc(): void {
   manageLike('docs:save', async (projectId: string, file: string, text: string, create?: boolean) => projectDocs.save(await needFolder(projectId), String(file), String(text), create === true));
   manageLike('docs:newOutline', async (projectId: string, title: string) => projectDocs.newOutline(await needFolder(projectId), String(title || 'Untitled')));
   manageLike('docs:rename', async (projectId: string, from: string, to: string) => projectDocs.rename(await needFolder(projectId), String(from), String(to)));
+  manageLike('docs:notes', async (projectId: string, file: string) => projectDocs.notes(await needFolder(projectId), String(file)));
+  manageLike('docs:addNote', async (projectId: string, file: string, quote: string, body: string) => projectDocs.addNote(await needFolder(projectId), String(file), String(quote), String(body), authorName()));
+  manageLike('docs:setNote', async (projectId: string, id: string, status: 'open' | 'resolved' | 'deleted') => projectDocs.setNote(await needFolder(projectId), String(id), status));
   manageLike('docs:remove', async (projectId: string, file: string) => projectDocs.remove(await needFolder(projectId), String(file)));
   manageLike('docs:readFrom', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
   manageLike('docs:designate', async (projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null) => {
@@ -1681,12 +1684,12 @@ function registerShellIpc(): void {
   manageOp('manuscript', (id: string) => manager.manuscript(id));
   manageOp('setManuscript', (id: string, patch: { status?: string; notes?: string }) => manager.setManuscript(id, patch ?? {}));
   manageOp('addMissingParts', (id: string) => manager.addMissingParts(id));
-  manageOp('open', async (id: string) => {
+  manageOp('open', async (id: string, file?: string) => {
     // Write shows only the Project and Book Cadrel is showing, so opening a manuscript from elsewhere first makes it the scope (and shows
     // closed Books when that is what was asked for), or Write would send it straight back to the list.
     const want = viewScopeOf(await studio.tree(), id);
     if (want) await scope.set({ ...want, ...(want.book && (await stages.closedBooks()).has(want.book) ? { showClosed: true } : {}) });
-    await manager.open(id);
+    await manager.open(id, typeof file === 'string' ? file : undefined);
     showPage('write');
   });
   manageOp('reveal', async (id: string) => {

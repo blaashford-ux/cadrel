@@ -411,6 +411,8 @@ async function renameProjectFolder(p: string, name: string): Promise<string> {
 
 /** A project the host asked Write to open, held until Write's page is there to take it. */
 let pendingProject: string | null = null;
+/** A file (relative to the project folder) to open once the project is open: set with the project, taken once. */
+let pendingFile: string | null = null;
 /** Cadrel Reader: an invitation link the app was opened with, until the window collects it. */
 let pendingInvite: string | null = null;
 
@@ -957,6 +959,11 @@ function registerIpc(): void {
     pendingProject = null;
     return p;
   });
+  handle('app:takeOpenFile', () => {
+    const f = pendingFile;
+    pendingFile = null;
+    return f;
+  });
   handle('review:takeInviteLink', () => {
     const link = pendingInvite;
     pendingInvite = null;
@@ -1067,7 +1074,8 @@ export interface WriteModule {
   /** Moves every project from one projects folder to another (used when the host's default folder moves). */
   moveProjects(oldRoot: string, newRoot: string): ReturnType<typeof projects.moveProjects>;
   /** Asks Write to open a project (Write holds the request until its page is ready). */
-  openProject(path: string): void;
+  /** `file` is a path inside the project (with `/`) to open in the editor once the project is open. */
+  openProject(path: string, file?: string): void;
   /** Asks the editor to resolve unsaved edits (save / discard / cancel). Resolves true if the window may close. */
   requestClose(): Promise<boolean>;
   /** Wires up what belongs to Write's page: F1 opens Help, and coming back to the window syncs. */
@@ -1165,8 +1173,9 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
       remote: { status: () => aiRemote.status(), setEnabled: (on) => aiRemote.setEnabled(on === true), resetToken: () => aiRemote.resetToken() }
     },
     moveProjects: (from, to) => projects.moveProjects(path.resolve(from), path.resolve(to)),
-    openProject(p) {
+    openProject(p, file) {
       pendingProject = path.resolve(p);
+      pendingFile = typeof file === 'string' && file && !file.split('/').some((x) => !x || x === '.' || x === '..') ? file : null;
       host.getContents()?.send('app:openProject');
     },
     requestClose,

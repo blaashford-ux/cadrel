@@ -108,8 +108,8 @@ export interface ManageApi {
   manuscript(projectId: string): Promise<{ folder: string; meta: ManuscriptMeta & { templateId: string } } | null>;
   setManuscript(projectId: string, patch: { notes?: string }): Promise<void>;
   addMissingParts(projectId: string): Promise<string[]>;
-  /** Opens the project's manuscript folder in Write. */
-  open(projectId: string): Promise<void>;
+  /** Opens the project's manuscript folder in Write, and with `file` (a path inside it) that file. */
+  open(projectId: string, file?: string): Promise<void>;
   /** Show the folder in the file manager. */
   reveal(projectId: string): Promise<void>;
   unfiled(): Promise<{ projects: { name: string }[]; folders: { name: string }[] }>;
@@ -1248,6 +1248,9 @@ export interface ProductionState {
   stageMoved?: boolean;
 }
 
+/** A note on a document: a comment attached to a passage of it. */
+export interface DocNote { id: string; kind: 'comment' | 'suggestion'; status: string; reviewer: string; quote: string; body: string; replies: { author: string; body: string }[]; createdAt: string }
+
 /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
 export interface DocsApi {
   list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> }>;
@@ -1260,6 +1263,12 @@ export interface DocsApi {
   rename(projectId: string, from: string, to: string): Promise<{ file: string }>;
   /** Deletes a file, keeping a copy in the folder's .cadrel/trash. */
   remove(projectId: string, file: string): Promise<void>;
+  /** The notes on a document, the same ones Write's Notes panel shows. */
+  notes(projectId: string, file: string): Promise<DocNote[]>;
+  /** Adds the author's comment to a document, attached to `quote` (the first line when empty); returns the document's notes. */
+  addNote(projectId: string, file: string, quote: string, body: string): Promise<DocNote[]>;
+  /** Resolves, reopens or deletes a note a person made. */
+  setNote(projectId: string, id: string, status: 'open' | 'resolved' | 'deleted'): Promise<void>;
   /** Reads a file of another project (the Series' or one of its Books'), as the Series' picker offers it. */
   readFrom(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Chooses (or with null, clears) an existing file as this project's series bible or outline. The file may be in the Series' or any of its Books' folders. */

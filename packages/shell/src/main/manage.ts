@@ -27,7 +27,7 @@ export interface WriteFolders {
   updateProject(folder: string, patch: { notes?: string; archived?: boolean }): Promise<unknown>;
   convertFolder(folder: string): Promise<unknown>;
   addMissingTemplateParts(folder: string, templateId: string): Promise<string[]>;
-  openProject(folder: string): void;
+  openProject(folder: string, file?: string): void;
 }
 
 export class ManageError extends Error {}
@@ -262,10 +262,10 @@ export class ProjectManager {
     return this.write.addMissingTemplateParts(m.folder, m.meta.templateId);
   }
 
-  /** Opens the project's folder in Write. */
-  async open(projectId: string): Promise<void> {
+  /** Opens the project's folder in Write, and with `file` (a path inside it) that file. */
+  async open(projectId: string, file?: string): Promise<void> {
     const f = (await this.folderOf(projectId)) ?? fail('That project has no manuscript folder yet. Add one on the Projects page.');
-    this.write.openProject(f.dir);
+    this.write.openProject(f.dir, file);
   }
 
   /**

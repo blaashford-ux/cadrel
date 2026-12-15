@@ -663,6 +663,22 @@ export function withdrawNote(ctx: AgentContext, project: string, noteId: string)
   });
 }
 
+/**
+ * Resolves, reopens or deletes a note written by a person (the author in Cadrel, or an editor). AI notes have `withdrawNote`; this is the
+ * author's own way of closing a note they made, so it never touches an AI reviewer's file.
+ */
+export function setPersonNoteStatus(ctx: AgentContext, project: string, noteId: string, status: 'open' | 'resolved' | 'deleted'): Promise<{ id: string }> {
+  return serial(`${ctx.root}/${project}`, async () => {
+    const dir = await projectDir(ctx, project);
+    const { fileId, file, item } = await findNote(ctx, project, noteId);
+    if (fileId.startsWith('ai-') || item.origin === 'ai') throw new AgentError('This is an AI reviewer’s note. Withdraw it instead.');
+    const now = (ctx.now?.() ?? new Date()).toISOString();
+    const next: ReviewFile = { ...file, items: file.items.map((i) => (i.id === item.id ? { ...i, status, updatedAt: now } : i)) };
+    await makeReviews(ctx.fs).save(dir, fileId, serializeReviewFile(next));
+    return { id: item.id };
+  });
+}
+
 // ---- creating and editing manuscript files -----------------------------------------------------
 // Off unless the person has allowed them in Cadrel's settings. Each call checks the setting afresh.
 
