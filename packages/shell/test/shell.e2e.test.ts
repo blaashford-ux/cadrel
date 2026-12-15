@@ -539,7 +539,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.evaluate(() => (window as any).cadrel.navigate('outline'));
     await shell.getByRole('button', { name: 'New outline' }).click();
     await shell.locator('.doc-editor .md-view').waitFor(); // a document with something in it opens formatted
-    await shell.getByRole('button', { name: 'Edit', exact: true }).click();
+    await shell.locator('.doc-editor').getByRole('button', { name: 'Edit', exact: true }).click();
     const outline = shell.locator('.doc-editor textarea');
     await outline.waitFor();
     expect(await outline.inputValue()).toContain('## Act one');
