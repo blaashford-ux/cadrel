@@ -398,6 +398,17 @@ describe('sharing Market captures through the Studio', () => {
   });
 });
 
+describe('a Studio that stops answering', () => {
+  it('is given up on after the time limit, as unreachable, instead of leaving the caller waiting for ever', async () => {
+    const hang = ((_i: string | URL | Request, init?: RequestInit) =>
+      new Promise<Response>((_res, rej) => init?.signal?.addEventListener('abort', () => rej(init.signal!.reason)))) as typeof fetch;
+    const client = new StudioClient({ url: 'https://studio.example', key: await generateKeyPair(), fetchFn: hang, timeoutMs: 50 });
+    const err = await client.request('GET', '/v1/version').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(StudioOfflineError);
+    expect((err as Error).message).toMatch(/taking too long/);
+  });
+});
+
 describe('what the app knows of who may do what', () => {
   const book = { projects: [{ id: 'pB1', name: 'Book 1', parentId: null, kind: 'Book', status: 'active', order: 0, workflowId: null, stage: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }], links: [] };
   const calls = (paths: string[]) => paths.filter((p) => p === '/v1/call').length;

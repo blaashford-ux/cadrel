@@ -4,6 +4,10 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+## 1.1.5 (A Studio that stops answering no longer leaves pages waiting)
+
+- **Requests to a Studio now give up after 30 seconds (5 minutes for large uploads)** and are treated as the Studio being unreachable, with the message “The Studio is taking too long to answer. Check your internet connection, then try again.” Before, a stalled connection could leave a page on “Loading…” indefinitely.
+
 ## 1.1.4 (Pages load for people with a role on one series; who may do what is decided once)
 
 - **Fixed: Develop, Outline and the other Series pages stayed on “Loading…” for someone whose role is on one series (an Author).** The app builds each page's scope by listing the Studio's workflows, and the Studio refused that to a role held on a project instead of the whole Studio, so the scope never arrived. Reading workflows now works with a role on a project (upgrade the Studio's server to get this), and if the Studio will not say which books are closed or hidden the scope still loads, with every book open. A first scope request that fails is asked for again instead of leaving the page waiting.
