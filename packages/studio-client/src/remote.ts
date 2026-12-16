@@ -3,8 +3,8 @@
  * (see `DoorClient`), which is how the assistant's separate process reaches a server Studio without ever holding the device key.
  * No Electron and no Node: `fetch` is passed in.
  */
-import { VAULT_STORE_METHODS, type CheckInResult, type CheckOutResult, type DataCard, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type AddFileResult, type BetaRead } from '@cadrel/kernel';
-import { decodeError, decodeValue, encodeValue, type StudioService, type WireError } from '@cadrel/service';
+import { VAULT_STORE_METHODS, type ProjectTree, type CheckInResult, type CheckOutResult, type DataCard, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type AddFileResult, type BetaRead } from '@cadrel/kernel';
+import { AccessEvaluator, decodeError, decodeValue, encodeValue, type MyAccess, type StudioService, type WireError } from '@cadrel/service';
 
 /** The service's namespaces and methods a remote caller may use. The server and the door both check a call against these. */
 export const SERVICE_NAMESPACES = ['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing'] as const;
@@ -13,15 +13,33 @@ export const SERVICE_METHODS = ['can', 'canOn', 'canAt', 'explain', 'visibleProj
 export const DOOR_VAULT_METHODS = ['list', 'versions', 'references', 'whereUsed', 'card'] as const;
 
 
-/** The Studio's service, with each call sent to the server. `as(person)` ignores the person: the server uses the one the key belongs to. */
-export function remoteService(client: { rpc<T>(path: string[], args: unknown[]): Promise<T> }): StudioService {
+/**
+ * The Studio's service, with each call sent to the server. `as(person)` ignores the person: the server uses the one the key belongs to.
+ * Where the client can give this person's access (`access`), the questions about who may do what (`can`, `canOn`, `canAt`, `explain`,
+ * `visibleProjects`) are answered here from it, by the same code the server runs, and are not sent. Without it (an older Studio, or a client
+ * that has none) they are sent as before.
+ */
+export function remoteService(client: { rpc<T>(path: string[], args: unknown[]): Promise<T>; access?(): Promise<MyAccess | null> }): StudioService {
   const namespace = (name: string) =>
     new Proxy({}, { get: (_t, method) => (typeof method === 'string' && method !== 'then' ? (...args: unknown[]) => client.rpc([name, method], args) : undefined) });
+  /** One of the permission questions: from the person's access when there is one, otherwise from the server. */
+  const ask = (name: (typeof SERVICE_METHODS)[number]) => async (...args: unknown[]) => {
+    const mine = client.access ? await client.access() : null;
+    if (!mine) return client.rpc([name], args);
+    const ev = AccessEvaluator.of(mine);
+    switch (name) {
+      case 'can': return ev.can(String(args[0]));
+      case 'canOn': return ev.canOn(String(args[0]), (args[1] as string | null | undefined) ?? null);
+      case 'canAt': return ev.canAt(String(args[0]), (args[1] as string | null | undefined) ?? null);
+      case 'explain': return ev.explain(String(args[0]));
+      case 'visibleProjects': return ev.visible(args[0] as ProjectTree)!;
+    }
+  };
   const as = new Proxy({}, {
     get: (_t, name) => {
       if (typeof name !== 'string' || name === 'then') return undefined;
       if ((SERVICE_NAMESPACES as readonly string[]).includes(name)) return namespace(name);
-      if ((SERVICE_METHODS as readonly string[]).includes(name)) return (...args: unknown[]) => client.rpc([name], args);
+      if ((SERVICE_METHODS as readonly string[]).includes(name)) return ask(name as (typeof SERVICE_METHODS)[number]);
       return undefined;
     }
   });

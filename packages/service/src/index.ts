@@ -66,6 +66,8 @@ export interface ProductionView {
 
 import { PermissionDenied } from './errors';
 export { PermissionDenied };
+export { AccessEvaluator, accessOf, type MyAccess } from './evaluate';
+import { AccessEvaluator, accessOf, type MyAccess } from './evaluate';
 export { VaultAs } from './vault';
 export { BetaAs, BETA_METHODS, MAX_BETA_NOTES, type BetaFile, type BetaNotes, type BetaText } from './beta';
 
@@ -160,6 +162,15 @@ export class StudioAs {
   /** The projects this person can see: those they are assigned to (see `projectVisibility`), or all of them for the Owner and Admin. */
   async visibleProjects(tree: ProjectTree): Promise<ProjectVisibility> {
     return projectVisibility(tree, await this.context(), this.o.studioId);
+  }
+
+  /**
+   * This person's own access, in one answer: the assignments that apply to them, the roles those give, and the projects they can see. The app
+   * decides what to offer from it (see AccessEvaluator) and asks again only when the Studio says who may do what has changed. Every call is
+   * still checked here.
+   */
+  async accessSnapshot(): Promise<MyAccess> {
+    return accessOf({ personId: this.personId, studioId: this.o.studioId, ctx: await this.context(), tree: (await this.o.projects?.()) ?? null });
   }
 
   /** Whether this person may do something, and why: the interface greys things out from this and "Explain access" shows the reason. */
@@ -1310,32 +1321,21 @@ export class StudioAs {
    * at the studio, as before. Without a project tree to go by it is always the studio.
    */
   private async needWork(capability: string, projectId?: string | null): Promise<void> {
-    const { tree, v, ctx } = await this.access();
-    if (!tree || v?.all) return this.need(capability);
-    if (!ctx) return this.need(capability);
-    if (projectId) {
-      const d = explain(ctx, capability, { path: this.projectPath(tree, projectId) });
-      if (!d.allowed) throw new PermissionDenied(capability, d.reason);
-      return;
-    }
-    const held = ctx.assignments.some((a) => {
-      if (a.expiresAt && a.expiresAt <= ctx.now) return false;
-      const mine = (a.subject.kind === 'person' && a.subject.id === this.personId) || (a.subject.kind === 'team' && ctx.actor.teamIds.includes(a.subject.id));
-      const role = ctx.roles.get(a.roleId);
-      return mine && !!role && (role.all === true || role.capabilities.includes(capability));
-    });
-    if (!held) throw new PermissionDenied(capability, `no active role grants ${capability} here`);
+    const { ev } = await this.access();
+    if (!ev) return this.need(capability);
+    const d = ev.work(capability, projectId);
+    if (!d.allowed) throw new PermissionDenied(capability, d.reason);
   }
   /**
    * Which projects' records this person may reach with `capability`: those they are assigned to and hold it on. Null when everything is theirs
    * (they see every project, or there is no tree to go by). A project shown to them only as the container of a Book they are on is not theirs.
    */
   private async reach(capability = 'task.read'): Promise<((projectId: string | null | undefined) => boolean) | null> {
-    const { tree, v, ctx } = await this.access();
-    if (!tree || !v || !ctx || v.all) return null;
+    const { tree, v, ctx, ev } = await this.access();
+    if (!tree || !v || !ctx || !ev || v.all) return null;
     let ok = this.reached.get(capability);
     if (!ok) {
-      ok = new Set([...v.assigned].filter((id) => explain(ctx, capability, { path: this.projectPath(tree, id) }).allowed));
+      ok = new Set([...v.assigned].filter((id) => ev.canAt(capability, id)));
       this.reached.set(capability, ok);
     }
     const mine = ok;
@@ -1346,14 +1346,15 @@ export class StudioAs {
    * computer) however many checks the request makes, and again only after a change to who may do what. Without it a page asking for ten things
    * rebuilt the permission context and checked every project ten times over.
    */
-  private kept: Promise<{ tree: ProjectTree | null; v: ProjectVisibility | null; ctx: PermissionContext | null }> | null = null;
+  private kept: Promise<{ tree: ProjectTree | null; v: ProjectVisibility | null; ctx: PermissionContext | null; ev: AccessEvaluator | null }> | null = null;
   private reached = new Map<string, Set<string>>();
-  private access(): Promise<{ tree: ProjectTree | null; v: ProjectVisibility | null; ctx: PermissionContext | null }> {
+  private access(): NonNullable<StudioAs['kept']> {
     return (this.kept ??= (async () => {
       const tree = (await this.o.projects?.()) ?? null;
-      if (!tree) return { tree: null, v: null, ctx: null };
+      if (!tree) return { tree: null, v: null, ctx: null, ev: null };
       const ctx = await this.context();
-      return { tree, v: projectVisibility(tree, ctx, this.o.studioId), ctx };
+      const ev = new AccessEvaluator({ context: () => ctx, tree, studioId: this.o.studioId });
+      return { tree, v: ev.visible(), ctx, ev };
     })());
   }
   /** A change to roles, assignments or anything not a plain read may change what this person may do: the next check starts over. */
