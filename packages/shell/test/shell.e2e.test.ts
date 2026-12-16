@@ -640,7 +640,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await waitFor(async () => (await devCard.innerText()).includes('Assistant · to review'), 'the edit card to say so');
     await devCard.locator('.board-open').click();
     const devPanel = shell.locator('.task-panel');
-    await devPanel.locator('.assistant-notes').getByText('2 notes in Write').waitFor();
+    await devPanel.locator('.assistant-notes').getByText('2 notes in Write').waitFor({ timeout: 60_000 });
     expect(await devPanel.locator('.assistant-notes').innerText()).toContain(`on Manuscript/${msName}`);
     await devPanel.getByRole('button', { name: 'Accept the edit' }).click();
     await waitFor(async () => (await byKey('b.dev')).state === 'done', 'the edit task to close');

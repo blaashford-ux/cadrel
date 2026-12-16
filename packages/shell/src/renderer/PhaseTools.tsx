@@ -243,7 +243,8 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
   };
   const id = `doc-${file.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
   return (
-    <div className="doc-editor">
+    <div className={`doc-editor${notes ? ' with-notes' : ''}`}>
+      <div className="doc-main">
       <div className="row">
         <label htmlFor={id}><strong>{label}</strong></label>
         <span className={`chip${minWords && n >= minWords ? ' ok' : ''}`}>{n.toLocaleString()} words{minWords && n < minWords ? ` · ${minWords} to count` : ''}</span>
@@ -266,7 +267,8 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
         {note && <span className="muted small" role="status">{note}</span>}
         {err && <span className="banner error" role="alert">{err}</span>}
       </div>
-      {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} />}
+      </div>
+      {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} onUsed={() => setPicked('')} />}
     </div>
   );
 }
@@ -275,24 +277,39 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
  * The notes on a document: the author's comments, each attached to a passage, shown here and in Write's Notes panel. A note is attached to the
  * passage last selected in the document (formatted or edited), or to its first line when nothing is.
  */
-export function DocNotes({ projectId, file, picked, text }: { projectId: string; file: string; picked: string; text: string }) {
+export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId: string; file: string; picked: string; text: string; onUsed?(): void }) {
   const [list, setList] = useState<DocNote[]>([]);
   const [body, setBody] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [wholeDoc, setWholeDoc] = useState(false);
   useEffect(() => {
     let live = true;
     setList([]);
     if (api.docs?.notes) api.docs.notes(projectId, file).then((l) => live && setList(l), () => undefined);
     return () => void (live = false);
   }, [projectId, file]);
+  // Selecting a passage opens the composer on it, as in Write.
+  useEffect(() => {
+    if (picked) {
+      setComposing(true);
+      setWholeDoc(false);
+    }
+  }, [picked]);
   if (!api.docs?.notes) return null;
-  const quote = picked || plainQuote(text);
+  const quote = wholeDoc || !picked ? plainQuote(text) : picked;
+  const close = () => {
+    setComposing(false);
+    setWholeDoc(false);
+    setBody('');
+    onUsed?.();
+  };
   const add = async () => {
     setErr(null);
     try {
       setList(await api.docs.addNote(projectId, file, quote, body));
-      setBody('');
+      close();
     } catch (e) {
       setErr(message(e));
     }
@@ -308,14 +325,25 @@ export function DocNotes({ projectId, file, picked, text }: { projectId: string;
   };
   const shown = list.filter((n) => n.status === 'open' || open);
   return (
-    <section className="doc-notes" aria-label="Notes">
+    <aside className="doc-notes" aria-label="Notes">
       <div className="row">
         <strong>Notes</strong>
         <span className="chip">{list.filter((n) => n.status === 'open').length} open</span>
-        {list.some((n) => n.status === 'resolved') && <label className="inline small muted"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Show resolved</label>}
+        <span className="grow" />
+        {!composing && <button type="button" className="quiet" disabled={!text.trim()} title="Select a passage first to comment on it; this comments on the document's opening" onClick={() => (setWholeDoc(true), setComposing(true))}>+ Note</button>}
       </div>
-      {shown.length === 0 && <p className="muted small">No notes on this document yet. Select a passage and add a note about it.</p>}
-      <ul className="plain">
+      {composing && (
+        <div className="doc-compose">
+          {quote && <blockquote className="muted small">{quote}</blockquote>}
+          <textarea aria-label="New note" autoFocus rows={3} placeholder="Write a note…" value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} />
+          <div className="row">
+            <button type="button" disabled={!body.trim() || !quote} onClick={() => void add()}>Comment</button>
+            <button type="button" className="quiet" onClick={close}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {!composing && shown.length === 0 && <p className="muted small">No notes yet. Select a passage to comment on it.</p>}
+      <ul className="plain doc-note-list">
         {shown.map((n) => (
           <li key={n.id} className={`doc-note${n.status === 'resolved' ? ' resolved' : ''}`}>
             {n.quote && <blockquote className="muted small">{n.quote}</blockquote>}
@@ -323,19 +351,16 @@ export function DocNotes({ projectId, file, picked, text }: { projectId: string;
             {n.replies.map((r, i) => <div key={i} className="muted small">{r.author}: {r.body}</div>)}
             <div className="row small">
               <span className="muted">{n.reviewer}</span>
+              <span className="grow" />
               {n.status === 'open' ? <button type="button" className="quiet" onClick={() => void set(n.id, 'resolved')}>Resolve</button> : <button type="button" className="quiet" onClick={() => void set(n.id, 'open')}>Reopen</button>}
               <button type="button" className="quiet" onClick={() => void set(n.id, 'deleted')}>Delete</button>
             </div>
           </li>
         ))}
       </ul>
-      <p className="muted small">New note on: {picked ? `“${picked}”` : quote ? `the first line, “${quote}”` : 'this document'}</p>
-      <div className="row">
-        <input aria-label="New note" placeholder="Add a note…" value={body} maxLength={2000} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && body.trim() && void add()} />
-        <button type="button" disabled={!body.trim() || !quote} onClick={() => void add()}>Add note</button>
-      </div>
+      {list.some((n) => n.status === 'resolved') && <label className="inline small muted"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Show resolved</label>}
       {err && <div className="banner error" role="alert">{err}</div>}
-    </section>
+    </aside>
   );
 }
 

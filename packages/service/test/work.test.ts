@@ -111,8 +111,21 @@ describe('records follow who is assigned to the project', () => {
       await ana.people.grant({ subject: { kind: 'person', id: p.id }, roleId: `role_${roleKey}`, scope: projectId ? { kind: 'project', id: projectId } : STUDIO });
       return p.id;
     };
-    return { svc, ana, assign, ser, b1, b2, secret };
+    return { svc, ana, assign, ser, b1, b2, secret, db, tree: () => tree };
   }
+
+  it('works out who may do what once for a request, however many records it reads', async () => {
+    const { ana, assign, b1, db, tree } = await world();
+    const eve = await assign('Eve', 'editor', b1);
+    await ana.work.createTask({ projectId: b1, title: 'On book 1', assigneeId: eve });
+    const base = dbAccess(db, S);
+    let reads = 0;
+    const counting = new StudioService({ db, studioId: S, access: { ...base, assignments: async () => (reads++, base.assignments()) }, now: NOW, projects: async () => tree() });
+    const me = counting.as(eve).work;
+    await Promise.all([me.tasks({ state: 'any' }), me.approvals(), me.decisions(), me.waitingForMe(), me.approvedLabels(b1)]);
+    await me.tasks({ state: 'any' });
+    expect(reads).toBe(1);
+  });
 
   it('lists, counts and reads only the records of projects the person is assigned to; the Owner reaches all', async () => {
     const { svc, ana, assign, b1, b2, secret } = await world();

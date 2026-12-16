@@ -882,13 +882,13 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 .page-actions { position: sticky; bottom: 0; display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 0; background: var(--bg, var(--panel)); }
 
 /* Cadrel's Format page: the steps on the left, the EPUB as it will be on the right; each side scrolls on its own */
-.book-pages:has(.format-page) { overflow: hidden; }
+.book-pages:has(.format-page) { overflow: hidden; overflow: clip; }
 .format-page { display: flex; flex-direction: column; height: 100%; }
 .format-head { display: flex; align-items: center; gap: 12px; padding: 14px 24px 12px; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); flex: none; }
 .format-page .spacer { flex: 1; }
 .format-title { display: flex; flex-direction: column; }
 .format-title h2 { margin: 0; font-size: 20px; }
-.format-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); }
+.format-body { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); }
 .format-panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border, rgba(127, 127, 127, 0.2)); background: var(--panel); }
 .format-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; flex: none; border-bottom: 1px solid var(--border, rgba(127, 127, 127, 0.2)); }
 .format-steps button { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-width: 0; text-align: left; background: none; padding: 6px 8px; border-radius: 9px; color: var(--muted); }

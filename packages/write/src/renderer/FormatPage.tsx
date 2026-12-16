@@ -20,7 +20,7 @@ import { basename } from '../shared/paths';
 import type { WriteScope } from '../shared/scope';
 import { countWords } from '../shared/words';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
-import { BookPicker, MatterSetBar, NoBooks, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
+import { BookPicker, MatterSetBar, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { KINDS, More, OutputsForm, TextForm } from './exportForms';
@@ -75,16 +75,14 @@ function focusFor(step: Step, p: EpubPreview | null): string | null {
 export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scope: WriteScope | null; chapterLevel: number; dirtyFiles: Set<string>; saveFile(file: string): Promise<boolean> }) {
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
-  const { books, error } = useScopeBooks(scope, version);
+  const { books, error, forBook } = useScopeBooks(scope, version);
   // after a save only the sets are read again: the Book's own settings are already as saved, and reading them again would redraw the page
   const [setsVersion, setSetsVersion] = useState(0);
   const sets = useMatterSets(`${version}:${setsVersion}`);
   const designSets = useDesignSets(`${version}:${setsVersion}`);
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
-  const [file, setFile] = useState<string | null>(null);
-  useEffect(() => {
-    if (books && (!file || !books.some((b) => b.file === file))) setFile(books[0]?.file ?? null);
-  }, [books, file]);
+  // the Book chosen in the Series header is the Book formatted; there is a picker only when the header shows the whole Series
+  const [file, setFile] = useBookFile(books, forBook);
 
   if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
@@ -100,7 +98,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
       version={version}
       onChanged={bump}
       onSaved={refreshSets}
-      picker={<BookPicker books={books} file={file} onPick={setFile} />}
+      picker={scope?.book ? null : <BookPicker books={books} file={file} onPick={setFile} />}
       chapterLevel={chapterLevel}
       manuscriptDirty={dirtyFiles.has(file)}
       saveManuscript={() => saveFile(file)}
@@ -696,7 +694,10 @@ function PreviewFrame({ preview, device, theme, focus, onFocus, selected, onPick
     const target = root.getElementById(`page-${focus.id}`);
     if (!target) return;
     target.classList.add('focus');
-    (target.previousElementSibling ?? target).scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+    // Scroll the preview's own scroller and nothing else: scrollIntoView would also move the page around it (the steps and the header).
+    const scroller = host.current?.closest('.preview-scroll') as HTMLElement | null;
+    const from = (target.previousElementSibling ?? target) as HTMLElement;
+    if (scroller) scroller.scrollTo?.({ top: Math.max(0, scroller.scrollTop + from.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8), behavior: 'smooth' });
   }, [focus, preview]);
   return (
     <div className={`device-frame device-${device.id}`} data-theme={theme.id} style={{ ['--bezel' as string]: `${device.bezel}px`, ['--bezel-colour' as string]: device.bezelColour, ['--bezel-radius' as string]: `${device.radius}px`, width: device.width + device.bezel * 2 }}>
