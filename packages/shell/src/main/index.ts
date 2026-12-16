@@ -990,12 +990,14 @@ function registerShellIpc(): void {
       }
     });
   /** Like manageOp, for any channel name: every refusal reaches the page as text. */
+  /** Calls that only read: they cannot move the scope, so the app does not re-check it after them. */
+  const READ_ONLY = /^(docs:(list|read|readFrom|notes)|work:(state|plan|pulse|mine)|vault:(state|history|detail)|editing:(state|pass|text|planning|later|compare|briefs|briefVersions))$/;
   const manageLike = <A extends unknown[], R>(name: string, fn: (...a: A) => Promise<R>) =>
     ipcMain.handle(`shell:${name}`, async (e, ...a: unknown[]) => {
       if (!fromShell(e)) throw new Error('not allowed');
       try {
         const done = await fn(...(a as A));
-        rescope();
+        if (!READ_ONLY.test(name)) rescope();
         return done;
       } catch (err) {
         return { __error: err instanceof Error ? err.message : String(err) };
