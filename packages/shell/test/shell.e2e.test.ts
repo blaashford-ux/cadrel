@@ -783,6 +783,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
     await shell.locator('.series-bar').getByRole('button', { name: /Studio/ }).click();
     await waitFor(async () => (await current()) === 'home', 'back at the Studio');
+    // the main process reports the page before the window has drawn it: wait for the Series header to go rather than counting it at once
+    await shell.locator('.series-bar').waitFor({ state: 'detached' });
     expect(await shell.locator('.series-bar').count()).toBe(0);
 
     // Read is on the rail only for a member of someone else's Studio (an owner has nobody to read): for an owner it is not a page at all.
