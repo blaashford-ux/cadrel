@@ -2016,10 +2016,14 @@ export class StudioAs {
    * roles) one of those roles held at the studio. Projects live in the project tree, so what a gate sees of a project (`facts`) and how many
    * projects use a workflow (`usage`) are passed in by the caller that holds the tree.
    */
+  /**
+   * Reading workflows needs task.read held anywhere, the way tasks are read (needWork), not at the whole Studio: a role given on one series (an
+   * Author) does not hold there, and the app lists workflows to build every page's scope, so refusing it left that person's pages loading forever.
+   */
   readonly workflows = {
-    list: async (): Promise<WorkflowRecord[]> => (await this.need('task.read'), listWorkflows(this.o.db, this.ctx())),
+    list: async (): Promise<WorkflowRecord[]> => (await this.needWork('task.read'), listWorkflows(this.o.db, this.ctx())),
     /** The workflow a new project (or a new subproject) starts in. */
-    defaultFor: async (level: ProjectLevel): Promise<WorkflowRecord | null> => (await this.need('task.read'), defaultWorkflow(this.o.db, this.ctx(), level)),
+    defaultFor: async (level: ProjectLevel): Promise<WorkflowRecord | null> => (await this.needWork('task.read'), defaultWorkflow(this.o.db, this.ctx(), level)),
     create: async (i: Parameters<typeof createWorkflow>[2]): Promise<WorkflowRecord> => (await this.need('workflow.design'), createWorkflow(this.o.db, this.ctx(), i)),
     save: async (id: string, draft: WorkflowDraft, usage?: WorkflowUsage): Promise<WorkflowRecord> => (await this.need('workflow.design'), saveWorkflow(this.o.db, this.ctx(), id, draft, usage)),
     setDefault: async (id: string, levels?: ProjectLevel[]): Promise<WorkflowRecord> => (await this.need('workflow.design'), setDefaultWorkflow(this.o.db, this.ctx(), id, levels)),
@@ -2027,7 +2031,7 @@ export class StudioAs {
 
     /** Where a project in `current` can go, and for each move whether it is open to this person now and what is in the way. */
     stageOptions: async (workflowId: string, current: string | null, facts: ProjectFacts): Promise<{ workflow: WorkflowRecord; current: Stage | null; options: StageOption[] }> => {
-      await this.need('task.read');
+      await this.needWork('task.read');
       const workflow = (await listWorkflows(this.o.db, this.ctx())).find((w) => w.id === workflowId);
       if (!workflow) throw new Error('That workflow is not there.');
       return { workflow, ...stageOptions(workflow, current, facts, await this.holdsRole()) };

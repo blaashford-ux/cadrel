@@ -14,7 +14,9 @@ function start(): void {
     last = s;
     for (const l of listeners) l(s);
   };
-  void api.get().then(heard, () => undefined);
+  // A first answer that fails is asked for again: the pages show "Loading…" until there is a scope, and it is only otherwise pushed when it changes.
+  const ask = (tries: number) => void api.get().then(heard, () => void (tries < 20 && setTimeout(() => ask(tries + 1), Math.min(30_000, 1_000 * 2 ** tries))));
+  ask(0);
   api.onChange(heard);
 }
 

@@ -40,8 +40,11 @@ export class ScopeHost {
   /** The scope now. */
   async get(): Promise<ScopeView> {
     const tree = await this.o.tree();
-    const r = resolveViewScope(tree, this.want, await this.o.closed());
-    return { ...r, projectName: r.project ? getProject(tree, r.project)?.name ?? null : null, bookName: r.book && !r.bookImplied ? getProject(tree, r.book)?.name ?? null : null, bookNames: Object.fromEntries([...new Set([...r.books, ...r.closed])].map((b) => [b, getProject(tree, b)?.name ?? ''])), links: viewScopeLinks(tree, r), hidden: (await this.o.hidden?.()) ?? [] };
+    // Which Books are closed and which records are hidden only refine the scope: when the Studio will not say (a role that may not read workflows,
+    // a server that cannot be reached) the scope still stands, with every Book open. Failing here left every page waiting for a scope forever.
+    const closed = await this.o.closed().catch(() => new Set<string>() as ReadonlySet<string>);
+    const r = resolveViewScope(tree, this.want, closed);
+    return { ...r, projectName: r.project ? getProject(tree, r.project)?.name ?? null : null, bookName: r.book && !r.bookImplied ? getProject(tree, r.book)?.name ?? null : null, bookNames: Object.fromEntries([...new Set([...r.books, ...r.closed])].map((b) => [b, getProject(tree, b)?.name ?? ''])), links: viewScopeLinks(tree, r), hidden: (await this.o.hidden?.().catch(() => [])) ?? [] };
   }
 
   /**
