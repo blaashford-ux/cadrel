@@ -25,6 +25,16 @@ function world(remember?: (ids: Record<'dragon' | 'b1' | 'b2' | 'lost' | 'only',
 }
 
 describe('the scope the app shows', () => {
+  it('a burst of refreshes reads the tree once more, and the choice is written only when it changes', async () => {
+    const w = world();
+    await Promise.all([w.host.refresh(), w.host.refresh(), w.host.refresh(), w.host.refresh()]);
+    expect(w.saved.length).toBe(1);
+    await w.host.refresh();
+    expect(w.saved.length).toBe(1); // nothing changed, nothing written
+    await w.host.set({ book: w.ids.b2 });
+    expect(w.saved.length).toBe(2);
+  });
+
   it('starts at the first Project with all its Books when nothing was remembered', async () => {
     const w = world();
     expect(await w.host.get()).toMatchObject({ project: w.ids.dragon, book: null, books: [w.ids.b1, w.ids.b2] });

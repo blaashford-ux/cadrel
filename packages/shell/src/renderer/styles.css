@@ -605,7 +605,14 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .file-tree summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
 .file-tree li { list-style: none; }
 .file-tree .chip { margin-left: 6px; }
-.doc-notes { border-top: 1px solid rgba(128,128,128,.3); margin-top: 8px; padding-top: 8px; }
+.doc-editor.with-notes { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.doc-main { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.doc-notes { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--panel, rgba(128,128,128,.08)); position: sticky; top: 8px; max-height: calc(100vh - 120px); overflow: hidden; }
+.doc-note-list { margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.doc-note-list .doc-note { margin: 0; padding: 10px; border-left: 0; border-radius: 12px; background: var(--raised, rgba(128,128,128,.12)); font-size: 13px; }
+.doc-compose { display: flex; flex-direction: column; gap: 6px; }
+.doc-compose textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 900px) { .doc-editor.with-notes { grid-template-columns: minmax(0, 1fr); } .doc-notes { position: static; max-height: none; } }
 .doc-note { margin: 6px 0; padding: 6px 8px; border-left: 3px solid currentColor; }
 .doc-note.resolved { opacity: .6; }
 .doc-note blockquote { margin: 0 0 4px; }

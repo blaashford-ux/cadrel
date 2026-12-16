@@ -3,7 +3,7 @@
  * Read). Matter: the front and back matter of each Book, as saved sets that any Book can use, or the Book's own. Export: one Book put
  * together from its manuscript, front matter, back matter and cover, with every export setting.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MatterBook } from '../shared/api';
 import { getPath, LEAF_PATHS, setPath, type Overrides } from '../shared/export/layers';
 import type { BookDetails } from '../shared/export/model';
@@ -28,6 +28,8 @@ export interface ScopeBook extends MatterBook {
 /** The manuscripts of every Write project linked to the Series (the Book's first), or null while loading. */
 export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
   const [books, setBooks] = useState<ScopeBook[] | null>(null);
+  /** The Book the list was made for (null: all of the Series' Books), so a page can tell the list has caught up with the header. */
+  const [forBook, setForBook] = useState<string | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -50,6 +52,7 @@ export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
         out.sort((a, b) => Number(b.current) - Number(a.current));
         if (live) {
           setBooks(out);
+          setForBook(scope?.book ?? null);
           setError(null);
         }
       } catch (e) {
@@ -60,7 +63,26 @@ export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
       live = false;
     };
   }, [scope, reloadKey]);
-  return { books, error };
+  return { books, error, forBook };
+}
+
+/**
+ * The manuscript a page works on: the Book chosen in Cadrel's Series header (the page follows it when it changes), else the one the person
+ * picked here, else the first. Returns the file and a way to pick another.
+ */
+export function useBookFile(books: ScopeBook[] | null, forBook: string | null | undefined): readonly [string | null, (file: string) => void] {
+  const [file, setFile] = useState<string | null>(null);
+  const followed = useRef<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!books) return;
+    if (forBook !== undefined && followed.current !== forBook) {
+      followed.current = forBook;
+      const mine = forBook ? books.find((b) => b.current) : undefined;
+      if (mine) return void setFile(mine.file);
+    }
+    if (!file || !books.some((b) => b.file === file)) setFile(books[0]?.file ?? null);
+  }, [books, forBook, file]);
+  return [file, setFile] as const;
 }
 
 /** The Studio's saved sets. */
@@ -238,13 +260,10 @@ export function useMatterEditor(layer: LayerEditor | null, link: MatterBook['mat
 export function MatterPage({ scope }: { scope: WriteScope | null }) {
   const [version, setVersion] = useState(0);
   const bump = () => setVersion((v) => v + 1);
-  const { books, error: booksError } = useScopeBooks(scope, version);
+  const { books, error: booksError, forBook } = useScopeBooks(scope, version);
   const sets = useMatterSets(version);
-  const [file, setFile] = useState<string | null>(null);
+  const [file, setFile] = useBookFile(books, forBook);
   const [tab, setTab] = useState<MatterKind>('front');
-  useEffect(() => {
-    if (books && (!file || !books.some((b) => b.file === file))) setFile(books[0]?.file ?? null);
-  }, [books, file]);
 
   if (booksError) return <div className="book-page"><div className="banner error">{booksError}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;

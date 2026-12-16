@@ -139,6 +139,7 @@ export class StudioAs {
     return { path: [{ kind: 'studio', id: this.o.studioId }] };
   }
   private async need(capability: string): Promise<void> {
+    if (!capability.endsWith('.read')) this.forgetAccess();
     const d = explain(await this.context(), capability, this.resource());
     if (!d.allowed) throw new PermissionDenied(capability, d.reason);
   }
@@ -1309,9 +1310,9 @@ export class StudioAs {
    * at the studio, as before. Without a project tree to go by it is always the studio.
    */
   private async needWork(capability: string, projectId?: string | null): Promise<void> {
-    const tree = await this.o.projects?.();
-    if (!tree || (await this.visibleProjects(tree)).all) return this.need(capability);
-    const ctx = await this.context();
+    const { tree, v, ctx } = await this.access();
+    if (!tree || v?.all) return this.need(capability);
+    if (!ctx) return this.need(capability);
     if (projectId) {
       const d = explain(ctx, capability, { path: this.projectPath(tree, projectId) });
       if (!d.allowed) throw new PermissionDenied(capability, d.reason);
@@ -1330,13 +1331,35 @@ export class StudioAs {
    * (they see every project, or there is no tree to go by). A project shown to them only as the container of a Book they are on is not theirs.
    */
   private async reach(capability = 'task.read'): Promise<((projectId: string | null | undefined) => boolean) | null> {
-    const tree = await this.o.projects?.();
-    if (!tree) return null;
-    const v = await this.visibleProjects(tree);
-    if (v.all) return null;
-    const ctx = await this.context();
-    const ok = new Set([...v.assigned].filter((id) => explain(ctx, capability, { path: this.projectPath(tree, id) }).allowed));
-    return (projectId) => !!projectId && ok.has(projectId);
+    const { tree, v, ctx } = await this.access();
+    if (!tree || !v || !ctx || v.all) return null;
+    let ok = this.reached.get(capability);
+    if (!ok) {
+      ok = new Set([...v.assigned].filter((id) => explain(ctx, capability, { path: this.projectPath(tree, id) }).allowed));
+      this.reached.set(capability, ok);
+    }
+    const mine = ok;
+    return (projectId) => !!projectId && mine.has(projectId);
+  }
+  /**
+   * Who this person is and which projects they can see, worked out once for this `StudioAs` (one request on the Worker, one operation on a
+   * computer) however many checks the request makes, and again only after a change to who may do what. Without it a page asking for ten things
+   * rebuilt the permission context and checked every project ten times over.
+   */
+  private kept: Promise<{ tree: ProjectTree | null; v: ProjectVisibility | null; ctx: PermissionContext | null }> | null = null;
+  private reached = new Map<string, Set<string>>();
+  private access(): Promise<{ tree: ProjectTree | null; v: ProjectVisibility | null; ctx: PermissionContext | null }> {
+    return (this.kept ??= (async () => {
+      const tree = (await this.o.projects?.()) ?? null;
+      if (!tree) return { tree: null, v: null, ctx: null };
+      const ctx = await this.context();
+      return { tree, v: projectVisibility(tree, ctx, this.o.studioId), ctx };
+    })());
+  }
+  /** A change to roles, assignments or anything not a plain read may change what this person may do: the next check starts over. */
+  private forgetAccess(): void {
+    this.kept = null;
+    this.reached.clear();
   }
   private async mustReach(projectId: string | null | undefined, capability = 'task.read'): Promise<void> {
     const reach = await this.reach(capability);
@@ -1359,8 +1382,18 @@ export class StudioAs {
   /** The active people work on this project may be given to: those assigned to it (and the Owner and Admin, who hold every project). */
   private async assignable(projectId: string): Promise<{ id: string; name: string }[]> {
     const people = await listPeople(this.o.db, this.ctx());
+    const tree = await this.o.projects?.();
+    if (!tree) return people.map((p) => ({ id: p.id, name: p.name }));
+    // who holds what is read once and checked for each person, not rebuilt for each of them
+    const assignments = await this.o.access.assignments();
+    const roles = new Map((await this.o.access.roles()).map((r) => [r.id, r]));
+    const now = this.stamp();
     const out: { id: string; name: string }[] = [];
-    for (const p of people) if (await this.assignedTo(p.id, projectId)) out.push({ id: p.id, name: p.name });
+    for (const p of people) {
+      const actor: Actor = { personId: p.id, teamIds: (await this.o.access.teams?.(p.id)) ?? [] };
+      const v = projectVisibility(tree, { actor, assignments, roles, now }, this.o.studioId);
+      if (v.all || v.assigned.has(projectId)) out.push({ id: p.id, name: p.name });
+    }
     return out;
   }
 

@@ -62,8 +62,19 @@ export class ScopeHost {
 
   /** Call after the tree may have changed (a project made, archived, moved or deleted): moves the scope if what it named is gone. */
   refresh(): Promise<void> {
-    return this.serial(async () => void (await this.settle()));
+    // A burst of calls (a page asking for several things at once) needs one refresh, not one each: the one waiting has not started yet, so it
+    // will read the tree as it is after all of them.
+    if (this.waiting) return this.waiting;
+    const job = this.serial(async () => {
+      this.waiting = null;
+      await this.settle();
+    });
+    this.waiting = job;
+    return job;
   }
+  private waiting: Promise<void> | null = null;
+  /** The last choice written to the settings file: it is written when it changes, not on every refresh. */
+  private saved = '';
 
   private async settle(): Promise<ScopeView> {
     const r = await this.get();
@@ -71,7 +82,11 @@ export class ScopeHost {
     // scope goes back to all Books instead of staying on the first.
     const chosen = { project: r.project, book: r.bookImplied ? null : r.book, showClosed: r.showClosed };
     this.want = chosen;
-    this.o.remember(chosen);
+    const key = JSON.stringify(chosen);
+    if (key !== this.saved) {
+      this.saved = key;
+      this.o.remember(chosen);
+    }
     if (!this.shown || !sameViewScope(this.shown, r) || this.shown.books.join() !== r.books.join() || this.shown.closed.join() !== r.closed.join() || this.shown.projectName !== r.projectName || this.shown.bookName !== r.bookName || JSON.stringify(this.shown.bookNames) !== JSON.stringify(r.bookNames) || JSON.stringify(this.shown.links) !== JSON.stringify(r.links) || JSON.stringify(this.shown.hidden) !== JSON.stringify(r.hidden)) {
       this.shown = r;
       this.o.announce(r);
