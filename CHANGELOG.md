@@ -4,6 +4,13 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+## 1.1.3 (Lighter page loads, Format follows the chosen Book, notes beside Develop and Outline)
+
+Cadrel Reader 0.15.2 (the shared Write code changed).
+
+- **Pages load lighter, and the app stops lagging when you open the Outline.** Every page call used to end with a full re-check of the project scope that re-read the project tree and workflows and rewrote the settings file; a page that asks for several things at once did that several times over. A burst of calls now shares one check, the settings file is written only when the scope changes, and calls that only read no longer trigger one.
+- **Permission checks are made once per request.** Who may do what, and which projects a person can see, is now worked out once for a request instead of for every task, sign-off and decision it reads, and the list of people a task can be given to no longer rebuilds everyone's access one person at a time. This is what made pages slow for someone who holds a role on one series rather than the whole Studio (an Author). Upgrade the Studio's server to get it on the server side.
+- Checking the production plan no longer makes the app ask the Studio's server for everything again unless it actually closed a task.
 - Format follows the Book chosen in the Series header (and no longer shows its own Book picker there); Back matter's controls stay put and the preview scrolls on its own.
 - Write inside a Series shows just the Series name in place of the project switcher.
 - Notes on Develop and Outline documents sit in a right-hand sidebar like Write's: select a passage to comment on it, resolve, reopen, delete.
