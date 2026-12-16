@@ -114,6 +114,14 @@ describe('records follow who is assigned to the project', () => {
     return { svc, ana, assign, ser, b1, b2, secret, db, tree: () => tree };
   }
 
+  it('reads the workflows and their stages with a role on a project, as the app does to build its scope', async () => {
+    const { svc, assign, b1 } = await world();
+    const al = await assign('Al', 'author', b1);
+    const me = svc.as(al).workflows;
+    expect((await me.list()).length).toBeGreaterThan(0);
+    expect(await me.defaultFor('subproject')).not.toBeUndefined();
+  });
+
   it('works out who may do what once for a request, however many records it reads', async () => {
     const { ana, assign, b1, db, tree } = await world();
     const eve = await assign('Eve', 'editor', b1);

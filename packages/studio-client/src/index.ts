@@ -4,7 +4,7 @@
  * (packages/shell/test/provisioning.test.ts, packages/write-mobile/test).
  */
 import { generateKeyPair, parseInvitation, signRequest, type KeyPair, type ProjectTree } from '@cadrel/kernel';
-import { decodeError, decodeValue, encodeValue, type WireError } from '@cadrel/service';
+import { decodeError, decodeValue, encodeValue, type MyAccess, type WireError } from '@cadrel/service';
 
 export class StudioApiError extends Error {
   /** The HTTP status of the Studio's answer, when there was one (401 and 403 mean this device's key is no longer accepted). */
@@ -48,6 +48,11 @@ export class StudioClient {
 
   private readonly kept = new Map<string, { at: number; value: unknown }>();
   private seen: string | null = null;
+  /** The Studio's counter for who may do what, as of the last check. */
+  private seenAccess: string | null = null;
+  private mine: { stamp: string; value: MyAccess } | null = null;
+  /** A Studio from before the snapshot: its decisions are asked of the server one at a time, as they always were. */
+  private noSnapshot = false;
   private unversioned = false;
   private checkedAt = -Infinity;
   /** Moves when a change is made from here, so an answer that was on its way back when it happened is not kept. */
@@ -72,6 +77,7 @@ export class StudioClient {
       this.kept.clear();
       return;
     }
+    this.seenAccess = v.access ?? null;
     const stamp = `${v.data}`;
     if (stamp !== this.seen) {
       this.kept.clear();
@@ -147,6 +153,41 @@ export class StudioClient {
     const value = await this.wire<T>('/v1/call', { path, args });
     if (generation === this.generation) this.kept.set(key, { at: this.now(), value: structuredClone(value) });
     return value;
+  }
+  /**
+   * This person's own access (their roles, and the projects they can see), as the Studio last said it, for deciding locally what to offer
+   * instead of asking the server "may I?" each time. It is fetched when the Studio opens and again only when the Studio's counter for who may
+   * do what moves; where the Studio cannot be reached the last one is used. Null where the Studio is too old to give one (ask it instead).
+   * The server checks every call it receives either way: this only shapes what the app shows.
+   */
+  access(): Promise<MyAccess | null> {
+    // a page opening asks many questions at once: they share one answer
+    return (this.asking ??= this.loadAccess().finally(() => void (this.asking = null)));
+  }
+  private asking: Promise<MyAccess | null> | null = null;
+  private async loadAccess(): Promise<MyAccess | null> {
+    if (this.noSnapshot || this.unversioned) return null;
+    try {
+      if (this.now() - this.checkedAt >= FRESH_MS) await this.check();
+    } catch (e) {
+      if (e instanceof StudioOfflineError && this.mine) return this.mine.value;
+      throw e;
+    }
+    if (this.unversioned || !this.seenAccess) return null;
+    if (this.mine && this.mine.stamp === this.seenAccess) return this.mine.value;
+    const stamp = this.seenAccess;
+    try {
+      const value = await this.wire<MyAccess>('/v1/call', { path: ['accessSnapshot'], args: [] });
+      this.mine = { stamp, value };
+      return value;
+    } catch (e) {
+      if (e instanceof StudioOfflineError && this.mine) return this.mine.value;
+      if (e instanceof StudioApiError && (e.status === 400 || e.status === 404)) {
+        this.noSnapshot = true; // an older Studio server: it does not know the call
+        return null;
+      }
+      throw e;
+    }
   }
   /** An operation of the Studio's vault, as that person. */
   async vault<T>(method: string, arg?: unknown): Promise<T> {

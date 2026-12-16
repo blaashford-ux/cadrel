@@ -52,6 +52,18 @@ A project is for the people assigned to it. Someone who is not assigned to a pro
 5. For file edits the vault adds the **lock** rule on top: only the holder of a check-out can change that file, and `vault.force` is the only way to break the lock.
 6. Return allow or deny **with the reason** (`allowed by Editor on Book 3 via team Editors`). The same function powers the admin **Explain access** tool.
 
+### Who decides, and when the app asks
+
+The server checks every call it receives; nothing the app decides can widen that. What the app *offers* (a greyed button, a page it does not list) it decides itself, from a snapshot of the person's own access:
+
+- When a Studio is opened, and again only when the Studio's access counter (`access_version`) moves, the app asks for `accessSnapshot`: the assignments that apply to this person, the roles those give, their teams, and the projects they can see. It holds nothing about anyone else.
+- `can`, `canOn`, `canAt`, `explain` and `visibleProjects` are then answered in the app by `AccessEvaluator` (`packages/service/src/evaluate.ts`), the same code the server runs for its own checks, so the two cannot disagree. `service/test/evaluate.test.ts` checks that they give the same answer for every default role at the Studio, on a book and on a series.
+- The clock is read at each decision, so a role with an end date stops applying while the app is open. A role change made while someone is in the Studio reaches them within a few seconds, the time the access counter is trusted for.
+- A Studio server from before the snapshot answers `accessSnapshot` with "not something the Studio does"; the app then asks the server each question, as it did before.
+- On the server, a request works out the person's access once and reuses it for every check it makes; a check for anything but a read discards it.
+
+Records that hang off a project (tasks, sign-offs, decisions, workflows) are read with the capability held on a project or anywhere (`work` in the evaluator), not only at the whole Studio: a role given on one series does not hold at the Studio.
+
 ## 3. Starting out
 
 1. The Worker is deployed with a one-time **setup code** (a secret).

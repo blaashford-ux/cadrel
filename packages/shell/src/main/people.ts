@@ -119,6 +119,8 @@ export class PeopleHost {
     // where a file is given, the editorial records are kept for reading offline and the author's answers wait there for the server
     this.editorial = o.offlineFile ? new EditorialOffline(remoteService(o.client), { file: o.offlineFile }) : null;
     this.svc = this.editorial ? this.editorial.service() : remoteService(o.client);
+    // who may do what is asked of the Studio once, now, and again only when the Studio says it changed
+    void o.client.access().catch(() => undefined);
     await this.refreshPenNames().catch(() => undefined);
     return { ok: true };
   }

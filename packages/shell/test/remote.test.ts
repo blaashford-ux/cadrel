@@ -36,10 +36,10 @@ async function studio() {
   let online = true;
   const fetchFn = (async (i: string | URL | Request, init?: RequestInit) => (online ? cf.fetchFn(i, init) : Promise.reject(new TypeError('offline')))) as typeof fetch;
   const owner = new StudioClient({ url: built.url, key: ownerKey, fetchFn });
-  const person = async (role: string, name: string, grant: { projectId?: string; days?: number } = {}) => {
+  const person = async (role: string, name: string, grant: { projectId?: string; days?: number } = {}, opts: { fetchFn?: typeof fetch; now?: () => number } = {}) => {
     const { link } = await owner.invite(role, name, 'Acme', grant);
     const j = await joinStudio({ link, yourName: name, fetchFn });
-    return new StudioClient({ url: built.url, key: j.key, fetchFn });
+    return new StudioClient({ url: built.url, key: j.key, fetchFn: opts.fetchFn ?? fetchFn, ...(opts.now ? { now: opts.now } : {}) });
   };
   return { cf, owner, ownerKey, person, fetchFn, setOnline: (on: boolean) => (online = on) };
 }
@@ -395,6 +395,56 @@ describe('sharing Market captures through the Studio', () => {
     await expect(guest.getCapture(`${BOOK}/capture.json`)).rejects.toThrow(/not allowed/);
     await expect(guest.captures()).rejects.toThrow(/not allowed/);
     expect(await analyst.getCapture(`${LIST}/capture.json`)).toBeNull();
+  });
+});
+
+describe('what the app knows of who may do what', () => {
+  const book = { projects: [{ id: 'pB1', name: 'Book 1', parentId: null, kind: 'Book', status: 'active', order: 0, workflowId: null, stage: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' }], links: [] };
+  const calls = (paths: string[]) => paths.filter((p) => p === '/v1/call').length;
+
+  it('asks for a member’s access once, decides from it, and asks again only when the Studio says it changed', async () => {
+    const s = await studio();
+    await s.owner.publishTree(book as never);
+    let paths: string[] = [];
+    const counting = (async (i: string | URL | Request, init?: RequestInit) => (paths.push(new URL(String(i instanceof Request ? i.url : i)).pathname), s.fetchFn(i, init))) as typeof fetch;
+    let clock = 1_000_000;
+    const ann = await s.person('author', 'Ann Author', { projectId: 'pB1', days: 30 }, { fetchFn: counting, now: () => clock });
+    const mine = remoteService(ann).as('x');
+    const { defaultRole } = await import('@cadrel/kernel');
+    const only = defaultRole('editor').capabilities.find((c) => !defaultRole('author').capabilities.includes(c))!;
+
+    paths = [];
+    expect(await mine.canOn('task.read', 'pB1')).toBe(true); // a role on the book holds on the book…
+    expect(await mine.can('task.read')).toBe(false); // …and not at the whole Studio
+    expect(await mine.canOn(only, 'pB1')).toBe(false);
+    expect(calls(paths)).toBe(1); // one request for her access, none for the questions
+    for (let i = 0; i < 20; i++) await mine.canOn('task.read', 'pB1');
+    clock += 10_000;
+    for (let i = 0; i < 20; i++) await mine.canOn('task.read', 'pB1');
+    expect(calls(paths)).toBe(1); // later, with nothing changed, still none
+
+    await remoteService(s.owner).as('x').people.grant({ subject: { kind: 'person', id: (await ann.me()).personId }, roleId: 'role_editor', scope: { kind: 'project', id: 'pB1' } });
+    expect(await mine.canOn(only, 'pB1')).toBe(false); // within the few seconds the Studio's counter is trusted for
+    clock += 10_000;
+    expect(await mine.canOn(only, 'pB1')).toBe(true); // then the Studio says who may do what changed, and she is asked again
+    expect(calls(paths)).toBe(2);
+  });
+
+  it('asks the Studio each question as before when its server is too old to give an access snapshot', async () => {
+    const s = await studio();
+    await s.owner.publishTree(book as never);
+    const asked: string[] = [];
+    const old = (async (i: string | URL | Request, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? init.body : '';
+      if (body.includes('accessSnapshot')) return new Response(JSON.stringify({ error: 'That is not something the Studio does.' }), { status: 400, headers: { 'content-type': 'application/json' } });
+      if (body.includes('"canOn"')) asked.push('canOn');
+      return s.fetchFn(i, init);
+    }) as typeof fetch;
+    const ann = await s.person('author', 'Ann Author', { projectId: 'pB1', days: 30 }, { fetchFn: old });
+    const mine = remoteService(ann).as('x');
+    expect(await mine.canOn('task.read', 'pB1')).toBe(true);
+    expect(await mine.canOn('workflow.design', 'pB1')).toBe(false);
+    expect(asked.length).toBe(2); // answered by the server, as they always were
   });
 });
 
