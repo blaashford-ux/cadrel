@@ -119,6 +119,18 @@ export class StudioClient {
   /** A call to the Studio's service, as the person this computer's key belongs to (the server decides who that is, and what they may do). */
   async rpc<T>(path: string[], args: unknown[]): Promise<T> {
     const name = path.join('.');
+    // Checking the production rules changes nothing unless a task closes: only then are the kept answers wrong. Dropping them every time made
+    // each page that checks (a minute at most apart) ask the server for everything again.
+    if (name === 'work.syncProduction') {
+      let closed = true;
+      try {
+        const r = await this.wire<T>('/v1/call', { path, args });
+        closed = !Array.isArray(r) || r.length > 0;
+        return r;
+      } finally {
+        if (closed) this.forget();
+      }
+    }
     if (!READS.has(name) || this.unversioned) {
       try {
         return await this.wire<T>('/v1/call', { path, args });
