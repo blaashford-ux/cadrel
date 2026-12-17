@@ -81,7 +81,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
   const sets = useMatterSets(`${version}:${setsVersion}`);
   const designSets = useDesignSets(`${version}:${setsVersion}`);
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
-  // the Book chosen in the Series header is the Book formatted; there is a picker only when the header shows the whole Series
+  // the Book chosen in the Series header is the Book formatted to begin with, but any manuscript in the Series can be picked here
   const [file, setFile] = useBookFile(books, forBook);
 
   if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
@@ -98,7 +98,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
       version={version}
       onChanged={bump}
       onSaved={refreshSets}
-      picker={scope?.book ? null : <BookPicker books={books} file={file} onPick={setFile} />}
+      picker={<BookPicker books={books} file={file} onPick={setFile} />}
       chapterLevel={chapterLevel}
       manuscriptDirty={dirtyFiles.has(file)}
       saveManuscript={() => saveFile(file)}
