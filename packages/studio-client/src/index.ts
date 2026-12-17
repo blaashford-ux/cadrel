@@ -42,9 +42,13 @@ const READS = new Set([
 export const FRESH_MS = 3_000;
 /** The longest an answer is kept even if nothing changed: a role that ends at a set time changes an answer without any record changing. */
 export const KEEP_MS = 5 * 60_000;
+/** The longest a request may take before the Studio is treated as unreachable, so a stalled connection cannot leave a page loading for ever. */
+export const REQUEST_TIMEOUT_MS = 30_000;
+/** The same for a request carrying a large body (an upload), which legitimately takes longer. */
+export const UPLOAD_TIMEOUT_MS = 5 * 60_000;
 
 export class StudioClient {
-  constructor(protected readonly o: { url: string; key: KeyPair; fetchFn: typeof fetch; now?: () => number }) {}
+  constructor(protected readonly o: { url: string; key: KeyPair; fetchFn: typeof fetch; now?: () => number; timeoutMs?: number }) {}
 
   private readonly kept = new Map<string, { at: number; value: unknown }>();
   private seen: string | null = null;
@@ -94,8 +98,10 @@ export class StudioClient {
   protected async send(method: string, path: string, body: string | Uint8Array, contentType: string): Promise<Response> {
     const headers = { ...(await signRequest({ method, path, body, key: this.o.key })), ...(body.length ? { 'content-type': contentType } : {}) };
     try {
-      return await this.o.fetchFn(`${this.o.url}${path}`, { method, headers, ...(body.length ? { body: body as BodyInit } : {}) });
+      const limit = this.o.timeoutMs ?? (body.length > 1_000_000 ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
+      return await this.o.fetchFn(`${this.o.url}${path}`, { method, headers, signal: AbortSignal.timeout(limit), ...(body.length ? { body: body as BodyInit } : {}) });
     } catch (e) {
+      if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new StudioOfflineError('The Studio is taking too long to answer. Check your internet connection, then try again.', { cause: e });
       throw new StudioOfflineError('Could not reach the Studio. Check your internet connection.', { cause: e });
     }
   }

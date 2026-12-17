@@ -1520,8 +1520,9 @@ function registerShellIpc(): void {
   });
   manageLike('assistant:state', async () => assistantHost.state());
   manageLike('assistant:call', async (name: string, ...args: unknown[]) => assistantHost.call(String(name), args));
-  const assistantTickMs = Number(process.env.CADREL_ASSISTANT_TICK_MS) > 0 ? Number(process.env.CADREL_ASSISTANT_TICK_MS) : 30_000;
-  setInterval(() => void assistantHost.tick(), assistantTickMs).unref();
+  // Two Studio requests per tick (every one is a row written on the Studio's server), so: only while the window is up and visible, and not every few seconds.
+  const assistantTickMs = Number(process.env.CADREL_ASSISTANT_TICK_MS) > 0 ? Number(process.env.CADREL_ASSISTANT_TICK_MS) : 2 * 60_000;
+  setInterval(() => { if (TEST || (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized())) void assistantHost.tick(); }, assistantTickMs).unref();
   setTimeout(() => void assistantHost.tick(), 5_000).unref();
   manageLike('people:state', async () => peopleHost.state());
   manageLike('people:call', async (name: string, ...args: unknown[]) => peopleHost.call(String(name), ...args));
