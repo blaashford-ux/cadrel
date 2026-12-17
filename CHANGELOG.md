@@ -4,6 +4,14 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+## 1.1.6 (Format preview scrolls; a Book never shows another Book's manuscript)
+
+Cadrel Reader 0.15.4 (the shared Write code changed).
+
+- **Fixed: the Format preview would not scroll.** With Structure off, the preview grew past the window instead of scrolling inside its own pane; it now scrolls.
+- **Fixed: Format showed another Book's manuscript.** When a Book chosen in the Series header had no manuscript of its own, Format quietly used the first manuscript in scope (the Series' own), so Oathbinder 1 showed Dragon Coven. It now says the Book has no manuscript set in Write yet and offers a picker.
+- Format shows its Book picker whenever there is more than one manuscript to choose from.
+
 ## 1.1.5 (A Studio that stops answering no longer leaves pages waiting; far fewer requests while nothing is happening)
 
 - **Much less traffic to the Studio's server while nobody is using the app** (it was using up the free database's daily write limit). Every request to a Studio is recorded on its server so it cannot be replayed, and the app was sending about 25 a minute from one computer while idle. Now: the assistant check runs every 2 minutes instead of 30 seconds and only while the window is showing; the Inbox count and Write's review exchange stop while their window is hidden (and run every 3 and 2 minutes); asking the Studio whether anything changed is no longer written down; and the record of recent requests is kept in a smaller table. **Use “Upgrade the server” on each Studio to get the server half of this.**
