@@ -603,7 +603,7 @@ export function App() {
   useEffect(() => {
     if (!caps.review || !projectPath) return;
     void exchange();
-    const t = setInterval(() => void exchange(), 60_000);
+    const t = setInterval(() => { if (!document.hidden) void exchange(); }, 2 * 60_000); // each pass is several requests to the Studio: not while the window is hidden
     return () => clearInterval(t);
   }, [caps.review, projectPath, exchange]);
   const noteStamp = review.items.map((i) => i.updatedAt).join();

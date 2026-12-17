@@ -52,16 +52,21 @@ async function authenticate(request: Request, body: string | Uint8Array, env: St
   const path = new URL(request.url).pathname;
   const v = await verifyRequest({ method: request.method, path, body, headers: (n) => request.headers.get(n), now });
   if (!v.ok) return fail(401, v.reason === 'stale' ? 'The request is too old or your computer’s clock is wrong.' : 'The request was not signed correctly.');
+  // The Studio's change counters are all that GET /v1/version returns (two random values, nothing a person could use), and the app asks for them every
+  // few seconds while it is open, so a repeat of that request is harmless and is not written down: every request recorded here is a row written.
+  const replayHarmless = request.method === 'GET' && path === '/v1/version';
   const nonce = hex(await sha256(v.signature));
   // An old signature is refused as stale before it is looked up, so one that outlives its ten minutes here does no harm.
   if (now - lastSweep >= NONCE_SWEEP_EVERY_MS || now < lastSweep) {
     lastSweep = now;
     await env.DB.prepare('DELETE FROM request_nonce WHERE at < ?').bind(now - NONCE_KEEP_MS).run();
   }
-  try {
-    await env.DB.prepare('INSERT INTO request_nonce (id, at) VALUES (?, ?)').bind(nonce, now).run();
-  } catch {
-    return fail(401, 'That request was already received.');
+  if (!replayHarmless) {
+    try {
+      await env.DB.prepare('INSERT INTO request_nonce (id, at) VALUES (?, ?)').bind(nonce, now).run();
+    } catch {
+      return fail(401, 'That request was already received.');
+    }
   }
   if (v.publicKey === env.OWNER_KEY) return { key: v.publicKey, who: { kind: 'owner', name: 'Owner', role: 'owner' } };
   // A device the owner linked (their phone): it is the owner, signed with its own key, so the owner's key never leaves the owner's computer.
