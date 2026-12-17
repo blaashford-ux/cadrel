@@ -65,12 +65,12 @@ export function App() {
     }
   });
   const studio = useStudio(NEEDS_STUDIO.has(page), page);
-  // The Inbox's badge: counted when the page changes, when the window comes back, when the Inbox reads something, and every minute.
+  // The Inbox's badge: counted when the page changes, when the window comes back, when the Inbox reads something, and every few minutes while the window is showing.
   const [unread, setUnread] = useState(0);
   useEffect(() => {
     const count = () => void window.cadrel.work.unreadCount().then(setUnread, () => undefined);
     count();
-    const t = window.setInterval(count, 60_000);
+    const t = window.setInterval(() => { if (!document.hidden) count(); }, SLOW_REFRESH_MS); // each count is a request to the Studio: not while nobody is looking
     window.addEventListener('focus', count);
     window.addEventListener(INBOX_CHANGED, count);
     return () => (window.clearInterval(t), window.removeEventListener('focus', count), window.removeEventListener(INBOX_CHANGED, count));

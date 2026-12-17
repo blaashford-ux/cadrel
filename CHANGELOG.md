@@ -4,6 +4,17 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+## 1.1.5 (A Studio that stops answering no longer leaves pages waiting; far fewer requests while nothing is happening)
+
+- **Much less traffic to the Studio's server while nobody is using the app** (it was using up the free database's daily write limit). Every request to a Studio is recorded on its server so it cannot be replayed, and the app was sending about 25 a minute from one computer while idle. Now: the assistant check runs every 2 minutes instead of 30 seconds and only while the window is showing; the Inbox count and Write's review exchange stop while their window is hidden (and run every 3 and 2 minutes); asking the Studio whether anything changed is no longer written down; and the record of recent requests is kept in a smaller table. **Use “Upgrade the server” on each Studio to get the server half of this.**
+- **Requests to a Studio now give up after 30 seconds (5 minutes for large uploads)** and are treated as the Studio being unreachable, with the message “The Studio is taking too long to answer. Check your internet connection, then try again.” Before, a stalled connection could leave a page on “Loading…” indefinitely.
+
+## 1.1.4 (Pages load for people with a role on one series; who may do what is decided once)
+
+- **Fixed: Develop, Outline and the other Series pages stayed on “Loading…” for someone whose role is on one series (an Author).** The app builds each page's scope by listing the Studio's workflows, and the Studio refused that to a role held on a project instead of the whole Studio, so the scope never arrived. Reading workflows now works with a role on a project (upgrade the Studio's server to get this), and if the Studio will not say which books are closed or hidden the scope still loads, with every book open. A first scope request that fails is asked for again instead of leaving the page waiting.
+- **Who may do what is worked out once.** The app asks the Studio for a person's own access when the Studio opens, and again only when it changes, and decides what to offer (greyed buttons, listed pages) from that with the same code the server uses, instead of asking the server “may I?” many times for every page. The server still checks every call. A Studio server that has not been upgraded is asked each question as before. See docs/PERMISSIONS.md.
+- A test that checked the Series header disappeared as soon as the app reported the Studio page could fail by a hair; it now waits for the header to go.
+
 ## 1.1.3 (Lighter page loads, Format follows the chosen Book, notes beside Develop and Outline)
 
 Cadrel Reader 0.15.2 (the shared Write code changed).

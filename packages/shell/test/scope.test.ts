@@ -25,6 +25,12 @@ function world(remember?: (ids: Record<'dragon' | 'b1' | 'b2' | 'lost' | 'only',
 }
 
 describe('the scope the app shows', () => {
+  it('still has a scope when the Studio will not say which Books are closed', async () => {
+    const tree = createProject(emptyTree(), { name: 'Dragon Rider', parentId: null }).tree;
+    const host = new ScopeHost({ tree: async () => tree, closed: async () => { throw new Error('You are not allowed to do that (task.read)'); }, hidden: async () => { throw new Error('offline'); }, remembered: () => undefined, remember: () => undefined, announce: () => undefined });
+    expect((await host.get()).project).toBe(tree.projects[0]!.id);
+  });
+
   it('a burst of refreshes reads the tree once more, and the choice is written only when it changes', async () => {
     const w = world();
     await Promise.all([w.host.refresh(), w.host.refresh(), w.host.refresh(), w.host.refresh()]);
