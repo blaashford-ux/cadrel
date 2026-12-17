@@ -4,8 +4,9 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
-## 1.1.5 (A Studio that stops answering no longer leaves pages waiting)
+## 1.1.5 (A Studio that stops answering no longer leaves pages waiting; far fewer requests while nothing is happening)
 
+- **Much less traffic to the Studio's server while nobody is using the app** (it was using up the free database's daily write limit). Every request to a Studio is recorded on its server so it cannot be replayed, and the app was sending about 25 a minute from one computer while idle. Now: the assistant check runs every 2 minutes instead of 30 seconds and only while the window is showing; the Inbox count and Write's review exchange stop while their window is hidden (and run every 3 and 2 minutes); asking the Studio whether anything changed is no longer written down; and the record of recent requests is kept in a smaller table. **Use “Upgrade the server” on each Studio to get the server half of this.**
 - **Requests to a Studio now give up after 30 seconds (5 minutes for large uploads)** and are treated as the Studio being unreachable, with the message “The Studio is taking too long to answer. Check your internet connection, then try again.” Before, a stalled connection could leave a page on “Loading…” indefinitely.
 
 ## 1.1.4 (Pages load for people with a role on one series; who may do what is decided once)
