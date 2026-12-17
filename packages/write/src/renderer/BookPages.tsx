@@ -70,19 +70,23 @@ export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
  * The manuscript a page works on: the Book chosen in Cadrel's Series header (the page follows it when it changes), else the one the person
  * picked here, else the first. Returns the file and a way to pick another.
  */
-export function useBookFile(books: ScopeBook[] | null, forBook: string | null | undefined): readonly [string | null, (file: string) => void] {
+export function useBookFile(books: ScopeBook[] | null, forBook: string | null | undefined): readonly [string | null, (file: string) => void, boolean] {
   const [file, setFile] = useState<string | null>(null);
+  /** A Book is chosen in the header but none of the manuscripts listed belongs to it: never quietly work on another Book's file. */
+  const [missing, setMissing] = useState(false);
   const followed = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (!books) return;
     if (forBook !== undefined && followed.current !== forBook) {
       followed.current = forBook;
       const mine = forBook ? books.find((b) => b.current) : undefined;
-      if (mine) return void setFile(mine.file);
+      setMissing(!!forBook && !mine);
+      return void setFile(mine ? mine.file : forBook ? null : books[0]?.file ?? null);
     }
-    if (!file || !books.some((b) => b.file === file)) setFile(books[0]?.file ?? null);
-  }, [books, forBook, file]);
-  return [file, setFile] as const;
+    if (file && !books.some((b) => b.file === file)) setFile(null);
+    else if (!file && !missing) setFile(books[0]?.file ?? null);
+  }, [books, forBook, file, missing]);
+  return [file, (f: string) => (setMissing(false), setFile(f)), missing] as const;
 }
 
 /** The Studio's saved sets. */
