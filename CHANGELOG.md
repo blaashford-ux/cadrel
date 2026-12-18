@@ -4,7 +4,7 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
-## 1.2.0 (Duet reads Finance and Marketing; faster Print preview)
+## 1.1.7 (Duet reads Finance and Marketing; faster Print preview)
 
 Cadrel Reader 0.15.5 (the shared Write code changed).
 
