@@ -4,7 +4,9 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
-Cadrel Reader (the shared Write code changed).
+## 1.2.0 (Duet reads Finance and Marketing; faster Print preview)
+
+Cadrel Reader 0.15.5 (the shared Write code changed).
 
 - **Claude Duet (the remote connector) can now read Finance and Marketing, not only the assistant queue.** New read-only tools: `finance_books`, `finance_royalties` (royalties by book and month in USD, split into eBook, print and Kindle Unlimited, with a total per book and a list of months that were never published), `finance_month_report`, `business_shares` and `business_credits` (who is owed what share, for working out a split), `marketing_figures`, `marketing_comp_sets`, `marketing_reports`, `marketing_report` and `marketing_decisions`. They run as the person who made the token: an Author sees only the books they wrote, shares and credits need business.read, reads of royalties and business records are logged as they are in the app, and the Studio's assistant switch turns them off too. Nothing can be changed through them. **Use “Upgrade the server” on each Studio, then ask Duet to reconnect, to get these.**
 - **Faster Print preview in Format.** Turning to another spread laid the whole book out again every time. It now takes pictures of the spreads around the current one in a single layout and keeps them, so stepping a few spreads either way is instant; only going past them (or changing a setting) lays the book out again. The proof still follows a moment after a change, even if you turn pages meanwhile.
