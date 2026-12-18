@@ -5,9 +5,10 @@
  *
  * The token is one a person made in Cadrel (Assistants → Claude Duet); only its hash is kept here (decision 12: a per-person token, not OAuth, for
  * now). Every call runs as that person through the same service as the app, so their role, the Studio's assistant policy and confidential Series all
- * apply. Only the assistant queue's tools are served: nothing else of the Studio is reachable through it.
+ * apply. Served: the assistant queue's tools, and read-only tools for Finance and Marketing (royalties by book and month, revenue shares, store
+ * figures, comps, saved reports). Nothing can be changed through the read tools, and nothing else of the Studio is reachable.
  */
-import { ASSISTANT_INSTRUCTIONS, ASSISTANT_TOOLS, STUDIO_WORKER_REVISION, WorkError, getPerson, getProject, personForToken, runAssistantTool, type AssistantToolApi } from '@cadrel/kernel';
+import { ASSISTANT_INSTRUCTIONS, ASSISTANT_TOOLS, STUDIO_READ_INSTRUCTIONS, STUDIO_READ_TOOLS, STUDIO_READ_TOOL_NAMES, STUDIO_WORKER_REVISION, WorkError, getPerson, getProject, personForToken, runAssistantTool, runStudioReadTool, type AssistantToolApi, type StudioReadApi } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import { ensureRecords, readTree, serviceFor, type RecordsEnv } from './records';
 
@@ -63,6 +64,19 @@ export async function connectorRoute(request: Request, env: RecordsEnv, now = Da
     }
   };
 
+  const read: StudioReadApi = {
+    check: () => as.assistant.check(),
+    financeBooks: () => as.finance.books(),
+    financeBook: (asin) => as.finance.book(asin),
+    shares: (f) => as.business.shares(f),
+    credits: (f) => as.business.credits(f),
+    figures: (f) => as.marketing.figures(f),
+    compSets: () => as.marketing.compSets(),
+    reports: (f) => as.marketing.reports(f),
+    report: (id) => as.marketing.report(id),
+    decisions: (f) => as.marketing.decisions(f)
+  };
+
   const one = async (r: RpcRequest): Promise<object | null> => {
     const notification = r.id === undefined;
     const method = typeof r.method === 'string' ? r.method : '';
@@ -75,19 +89,19 @@ export async function connectorRoute(request: Request, env: RecordsEnv, now = Da
             protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0],
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: 'cadrel-assistant', version: String(STUDIO_WORKER_REVISION) },
-            instructions: ASSISTANT_INSTRUCTIONS
+            instructions: `${ASSISTANT_INSTRUCTIONS} ${STUDIO_READ_INSTRUCTIONS}`
           });
         }
         case 'ping':
           return notification ? null : result(r.id, {});
         case 'tools/list':
-          return result(r.id, { tools: ASSISTANT_TOOLS.map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false } })) });
+          return result(r.id, { tools: [...ASSISTANT_TOOLS, ...STUDIO_READ_TOOLS].map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false } })) });
         case 'tools/call': {
           const name = typeof params.name === 'string' ? params.name : '';
-          if (!ASSISTANT_TOOLS.some((t) => t.name === name)) return error(r.id, -32602, `There is no tool called ${name}.`);
+          if (!ASSISTANT_TOOLS.some((t) => t.name === name) && !STUDIO_READ_TOOL_NAMES.has(name)) return error(r.id, -32602, `There is no tool called ${name}.`);
           const args = (params.arguments && typeof params.arguments === 'object' ? params.arguments : {}) as Record<string, unknown>;
           try {
-            const value = await runAssistantTool(api, name, args, 'duet');
+            const value = STUDIO_READ_TOOL_NAMES.has(name) ? await runStudioReadTool(read, name, args) : await runAssistantTool(api, name, args, 'duet');
             return result(r.id, { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }] });
           } catch (e) {
             // A refusal or a mistake the AI can correct is a tool result it reads; anything else is a fault.

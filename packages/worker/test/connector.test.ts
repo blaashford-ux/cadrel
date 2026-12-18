@@ -41,7 +41,13 @@ describe('the assistant connector', () => {
     expect([init.status, init.body.result.protocolVersion, init.body.result.serverInfo.name]).toEqual([200, '2025-06-18', 'cadrel-assistant']);
     expect((await mcp(token, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
     const tools = await mcp(token, { jsonrpc: '2.0', id: 2, method: 'tools/list' });
-    expect(tools.body.result.tools.map((t: { name: string }) => t.name)).toEqual(['assistant_queue', 'assistant_claim', 'assistant_log', 'assistant_submit', 'assistant_fail']);
+    expect(tools.body.result.tools.map((t: { name: string }) => t.name)).toEqual([
+      'assistant_queue', 'assistant_claim', 'assistant_log', 'assistant_submit', 'assistant_fail',
+      'finance_books', 'finance_royalties', 'finance_month_report', 'business_shares', 'business_credits',
+      'marketing_figures', 'marketing_comp_sets', 'marketing_reports', 'marketing_report', 'marketing_decisions'
+    ]);
+    // every tool beyond the queue only reads
+    expect(tools.body.result.tools.slice(5).every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint)).toBe(true);
 
     const tool = async (name: string, args: Record<string, unknown>) => {
       const r = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } });
@@ -53,8 +59,46 @@ describe('the assistant connector', () => {
     expect((await call(owner, ['assistant', 'job'], [job.id])).runner).toBe('duet');
     expect((await tool('assistant_submit', { job: job.id, summary: 'A blurb.', files: [{ path: 'Marketing/Blurb.md', text: 'Storm.' }] })).json().status).toBe('submitted');
     expect((await call(owner, ['work', 'task'], [task.id])).status).toBe('in_review');
-    // anything but the queue's tools is not there
+    // anything but the queue's and the read tools is not there
     expect((await mcp(token, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'studio_projects', arguments: {} } })).body.error.code).toBe(-32602);
+  });
+
+  it('reads Finance and Marketing as the token’s person: royalties by book and month, shares, figures', async () => {
+    const { owner, call, mcp } = await studio();
+    const month = (m: string, usd: number, ebook: number, print: number, kenp: number, units: number) => ({
+      month: m,
+      report: { from: m, to: m, totals: { usd, ebook, print, kenp, units, freeUnits: 0, pages: 100, estimated: 0, pending: 0 }, months: [{ month: m, usd, ebook, print, kenp, units, freeUnits: 0, pages: 100, state: 'final' }], books: [{ asin: 'B000000001', title: 'Anthology One', usd }] }
+    });
+    await call(owner, ['finance', 'publish'], [{ asin: 'B000000001', title: 'Anthology One', months: [month('2026-01', 120.5, 100, 20.25, 0.25, 40), month('2026-03', 80, 60, 15, 5, 25)] }]);
+    await call(owner, ['marketing', 'publish'], [[{ asin: 'B000000001', capturedAt: '2026-02-01T10:00:00Z', title: 'Anthology One', price: 4.99, rank: 1200, ratings: 30, ratingAvg: 4.5 }]]);
+    const { token } = await call(owner, ['assistant', 'makeToken'], ['Duet']);
+    const tool = async (name: string, args: Record<string, unknown> = {}) => {
+      const r = await mcp(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } });
+      return { isError: !!r.body.result.isError, text: r.body.result.content[0].text as string, json: () => JSON.parse(r.body.result.content[0].text) };
+    };
+
+    expect((await tool('finance_books')).json().books).toEqual([expect.objectContaining({ asin: 'B000000001', title: 'Anthology One', months: ['2026-01', '2026-03'] })]);
+    const roy = (await tool('finance_royalties', { from: '2026-01', to: '2026-03' })).json();
+    expect(roy.rows.map((r: { month: string; royalties_usd: number; ebook_usd: number; print_usd: number }) => [r.month, r.royalties_usd, r.ebook_usd, r.print_usd])).toEqual([['2026-01', 120.5, 100, 20.25], ['2026-03', 80, 60, 15]]);
+    expect(roy.totals_by_book.B000000001.royalties_usd).toBe(200.5);
+    expect(roy.months_not_published).toEqual({ B000000001: ['2026-02'] });
+    expect((await tool('finance_royalties', { asin: 'b000000001', from: '2026-03' })).json().rows).toHaveLength(1);
+    expect((await tool('finance_month_report', { asin: 'B000000001', month: '2026-03' })).json().totals.usd).toBe(80);
+    expect((await tool('finance_month_report', { asin: 'B000000001', month: '2026-02' })).isError).toBe(true);
+    expect((await tool('finance_royalties', { from: 'January' })).isError).toBe(true);
+    // royalty reads are logged, as they are in the app
+    const reads = await call(owner, ['people', 'audit'], [{ action: 'read.royalties' }]);
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((r: { target: string }) => r.target === 'B000000001')).toBe(true);
+
+    const figs = (await tool('marketing_figures', { asin: 'B000000001' })).json().figures;
+    expect(figs).toEqual([expect.objectContaining({ price: 4.99, rank: 1200 })]);
+    expect((await tool('business_shares')).json().shares).toEqual([]);
+    expect((await tool('business_shares', { subject_kind: 'book' })).isError).toBe(true);
+    expect((await tool('marketing_comp_sets')).json().comp_sets).toEqual([]);
+    expect((await tool('marketing_reports')).json().reports).toEqual([]);
+    expect((await tool('marketing_report', { id: 'nope' })).isError).toBe(true);
+    expect((await tool('marketing_decisions')).json().decisions).toEqual([]);
   });
 
   it('refuses no token, a wrong or revoked one, a web page, and a GET', async () => {
