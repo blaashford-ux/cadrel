@@ -6,6 +6,13 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 - **Format: a Lorem Ipsum page count for the paperback cover.** The Export step has a new “Page count for the cover” box. Enter a word target (or take the Book's current word count) and Format lays the Book out in print with Lorem Ipsum in place of its manuscript: chapters of 2,500 words, the last holding the remainder, set between the Book's real front and back matter in each print edition's own trim, paper and design. It gives each edition's page count and sends it to Art, which sizes the paperback wrap and spine from it, so a cover can be made before the book is written. No files are made and the manuscript is never touched. The stand-in has paragraphs of mixed length (a third short, like dialogue) and English-length words, so the count is close to a real book's, and the same target always gives the same count. The next real export replaces the count with the true one, and Art flags the cover as stale if it changed. It needs the same permission as an export.
 
+## 1.1.7 (Duet reads Finance and Marketing; faster Print preview)
+
+Cadrel Reader 0.15.5 (the shared Write code changed).
+
+- **Claude Duet (the remote connector) can now read Finance and Marketing, not only the assistant queue.** New read-only tools: `finance_books`, `finance_royalties` (royalties by book and month in USD, split into eBook, print and Kindle Unlimited, with a total per book and a list of months that were never published), `finance_month_report`, `business_shares` and `business_credits` (who is owed what share, for working out a split), `marketing_figures`, `marketing_comp_sets`, `marketing_reports`, `marketing_report` and `marketing_decisions`. They run as the person who made the token: an Author sees only the books they wrote, shares and credits need business.read, reads of royalties and business records are logged as they are in the app, and the Studio's assistant switch turns them off too. Nothing can be changed through them. **Use “Upgrade the server” on each Studio, then ask Duet to reconnect, to get these.**
+- **Faster Print preview in Format.** Turning to another spread laid the whole book out again every time. It now takes pictures of the spreads around the current one in a single layout and keeps them, so stepping a few spreads either way is instant; only going past them (or changing a setting) lays the book out again. The proof still follows a moment after a change, even if you turn pages meanwhile.
+
 ## 1.1.6 (Format preview scrolls; a Book never shows another Book's manuscript)
 
 Cadrel Reader 0.15.4 (the shared Write code changed).

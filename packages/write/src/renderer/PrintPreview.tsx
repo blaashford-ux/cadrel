@@ -16,6 +16,12 @@ export const PROOF_AFTER_MS = 1500;
 
 /** The pages a spread shows: the first page alone on the right, then pairs (left, right). */
 export const spreadPages = (s: number): number[] => (s === 0 ? [1] : [2 * s, 2 * s + 1]);
+/** The pages one layout takes pictures of for a spread: the first page, and the spreads two either side (the most one request may ask for is 12). */
+export const capturePages = (s: number): number[] => {
+  const all = new Set<number>([1]);
+  for (let i = Math.max(0, s - 2); i <= s + 2; i++) spreadPages(i).forEach((p) => all.add(p));
+  return [...all].sort((a, b) => a - b);
+};
 export const spreadOf = (page: number): number => Math.floor(page / 2);
 
 /**
@@ -44,41 +50,54 @@ export function PrintPreview({ file, details, editions, edit, edition, onEdition
     return d;
   }, [details, chosen]);
   const key = useMemo(() => JSON.stringify(forPrint.export) + forPrint.title + forPrint.author, [forPrint]);
-  const wanted = useMemo(() => [...new Set([...spreadPages(0), ...spreadPages(1), ...spreadPages(spread)])], [spread]);
+  // the pictures taken in one layout: the first page and the spreads around this one, so turning a few pages needs no new layout
+  const wanted = useMemo(() => capturePages(spread), [spread]);
+  // the pictures (and the page count) already made, and for which layout: turning to a page that is among them lays nothing out again
+  const cache = useRef<{ tag: string; images: Map<number, string>; blocks: Map<number, PageBlock[]> }>({ tag: '', images: new Map(), blocks: new Map() });
+  const done = useRef<{ tag: string; pages: number }>({ tag: '', pages: 0 });
 
   useEffect(() => {
     const api = window.cadrelWrite.printPreview;
     if (!api || !chosen) return;
+    const mode: 'draft' | 'proof' = proofKey === key ? 'proof' : 'draft';
+    const tag = `${chosen.id}|${mode}|${key}`;
+    // already laid out like this, with the pages of this spread: nothing to do
+    if (done.current.tag === tag && spreadPages(spread).every((n) => n > done.current.pages || cache.current.images.has(n))) return;
     const n = ++seq.current;
     setBusy(true);
-    const mode: 'draft' | 'proof' = proofKey === key ? 'proof' : 'draft';
-    let proofTimer: ReturnType<typeof setTimeout> | undefined;
     const t = setTimeout(() => {
-      const fresh = new Map<number, string>();
-      const freshBlocks = new Map<number, PageBlock[]>();
+      // the same layout asked for more pages keeps the pictures it has; a changed layout starts again
+      const same = cache.current.tag === tag;
+      const fresh = new Map<number, string>(same ? cache.current.images : []);
+      const freshBlocks = new Map<number, PageBlock[]>(same ? cache.current.blocks : []);
       api(file, forPrint, wanted, chosen.id, (page, url, bl) => {
         if (n !== seq.current) return;
         fresh.set(page, url);
         freshBlocks.set(page, bl ?? []);
+        cache.current = { tag, images: fresh, blocks: freshBlocks };
         setImages(new Map(fresh));
         setBlocks(new Map(freshBlocks));
       }, mode).then(
         (r) => {
           if (n !== seq.current) return;
+          done.current = { tag, pages: r.pages };
           setResult(r);
           setShownMode(mode);
           setError(r.errors.join(' ') || null);
           setBusy(false);
-          if (mode === 'draft') proofTimer = setTimeout(() => setProofKey(key), PROOF_AFTER_MS);
         },
         (e) => n === seq.current && (setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e)), setBusy(false))
       );
     }, 500);
-    return () => {
-      clearTimeout(t);
-      if (proofTimer) clearTimeout(proofTimer);
-    };
-  }, [file, key, wanted.join(','), chosen?.id, proofKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => clearTimeout(t);
+  }, [file, key, spread, chosen?.id, proofKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // once nothing has changed for a moment, the draft is followed by the proof (also after turning pages, which must not cancel it)
+  useEffect(() => {
+    if (busy || shownMode !== 'draft' || proofKey === key) return;
+    const t = setTimeout(() => setProofKey(key), PROOF_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [busy, shownMode, key, proofKey]);
 
   if (!chosen) return <section className="format-preview print-preview"><p className="muted pad">This book has no print edition. Add a paperback, hardcover or large-print edition in Editions to see its pages.</p></section>;
   const pages = result?.pages ?? 0;
