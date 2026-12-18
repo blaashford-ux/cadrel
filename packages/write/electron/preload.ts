@@ -132,6 +132,7 @@ const api: WriteApi = {
   pickCoverImage: () => ipcRenderer.invoke('export:pickCover'),
   planExport: (file, unsaved, editions) => ipcRenderer.invoke('export:plan', file, unsaved, editions),
   runExport: (file) => ipcRenderer.invoke('export:run', file),
+  runLorem: (file, words) => ipcRenderer.invoke('export:lorem', file, words),
   omnibusBooks: (project, files) => ipcRenderer.invoke('omnibus:books', project, files),
   planOmnibus: (project, recipe) => ipcRenderer.invoke('omnibus:plan', project, recipe),
   runOmnibus: (project, recipe) => ipcRenderer.invoke('omnibus:run', project, recipe),

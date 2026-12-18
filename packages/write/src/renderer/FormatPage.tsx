@@ -11,7 +11,8 @@ import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import type { ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
+import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords, loremChapterCount } from '../shared/export/lorem';
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
 import type { EpubPreview, PreviewKind } from '../shared/export/preview';
@@ -618,6 +619,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         {plan?.outputs.some((o) => o.kind === 'pdf') && <p className="muted small ingram-note">{INGRAM_NOTE}</p>}
       </section>
       <SettingsReview layer={layer} />
+      <LoremPages file={file} hasPrint={!!plan?.outputs.some((o) => o.kind === 'pdf')} saveAll={saveAll} />
       {problems.length > 0 && (
         <div className="banner error" role="alert">
           {problems.map((p) => (
@@ -646,6 +648,92 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         </button>
       )}
     </>
+  );
+}
+
+/**
+ * A page count from Lorem Ipsum, for the paperback cover in Art: the book laid out in print with stand-in text (chapters of 2,500 words) in place of
+ * the manuscript, between its real front and back matter. Makes no files. The page counts go to Art, which sizes the wrap and spine from them.
+ */
+function LoremPages({ file, hasPrint, saveAll }: { file: string; hasPrint: boolean; saveAll(): Promise<void> }) {
+  const [words, setWords] = useState('80000');
+  const [mine, setMine] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<LoremResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.readBookText?.(file).then((t) => live && setMine(countWords(t)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  const target = clampLoremWords(Number(words.replace(/[,\s]/g, '')));
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      await saveAll();
+      setResult(await window.cadrelWrite.runLorem!(file, target));
+    } catch (e) {
+      setResult({ ok: false, errors: [clean(e)], warnings: [], words: 0, chapters: 0, outputs: [] });
+    }
+    setBusy(false);
+  };
+  if (!window.cadrelWrite.runLorem) return null;
+  return (
+    <section className="lorem-pages" aria-label="Page count from Lorem Ipsum">
+      <h4>Page count for the cover</h4>
+      <p className="muted small">
+        No manuscript yet, or no wish to lay the whole book out? Fill the book with Lorem Ipsum to a word count, in chapters of {LOREM_CHAPTER_WORDS.toLocaleString()} words, to get its page count with your front and back matter. Art uses it to size the paperback wrap and spine. No files are made.
+      </p>
+      <div className="inline">
+        <label>
+          Words{' '}
+          <input inputMode="numeric" aria-label="Words of Lorem Ipsum" value={words} onChange={(ev) => setWords(ev.target.value)} disabled={busy} />
+        </label>
+        {mine ? (
+          <button type="button" disabled={busy} onClick={() => setWords(String(mine))}>
+            Use this book’s {mine.toLocaleString()}
+          </button>
+        ) : null}
+        <button type="button" disabled={busy || !hasPrint} title={!hasPrint ? 'Add a print edition (Editions) first' : undefined} onClick={() => void run()}>
+          {busy ? 'Counting pages…' : 'Count pages'}
+        </button>
+      </div>
+      <p className="muted small">
+        {target.toLocaleString()} words is {loremChapterCount(target)} chapter{loremChapterCount(target) === 1 ? '' : 's'} ({LOREM_MIN_WORDS.toLocaleString()} to {LOREM_MAX_WORDS.toLocaleString()} words allowed).
+      </p>
+      {result && (
+        <div aria-live="polite">
+          {result.errors.length > 0 && (
+            <div className="banner error" role="alert">
+              {result.errors.map((m) => (
+                <div key={m}>{m}</div>
+              ))}
+            </div>
+          )}
+          {result.outputs.length > 0 && (
+            <>
+              <ul className="plan" aria-label="Page counts">
+                {result.outputs.map((o) => (
+                  <li key={o.editionId ?? o.path}>
+                    <strong>{o.edition ?? 'Print PDF'}:</strong> {o.pages?.toLocaleString() ?? '?'} pages{o.spec ? ` (${o.spec.trim} in, ${o.spec.paper} paper)` : ''}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                {result.chapters} chapters of Lorem Ipsum, {result.words.toLocaleString()} words. Sent to Art. It stands until you next export the real book, which replaces it with the true count.
+              </p>
+            </>
+          )}
+          {result.warnings.map((m) => (
+            <p key={m} className="warn-text small">
+              {m}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

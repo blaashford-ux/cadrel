@@ -1,4 +1,4 @@
-import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult } from '../../src/shared/api';
+import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../../src/shared/api';
 import { assembleBook, type BookBuild } from '../../src/shared/export/assemble';
 import { resolveImages } from '../../src/shared/export/images';
 import { parseManuscript, type ParseCache } from '../../src/shared/export/manuscript';
@@ -24,6 +24,7 @@ import { printFactsFor } from '../../src/shared/export/printChecks';
 import type { EpubCheckOutcome } from './epubcheck';
 import { outline, type OutlineChapter, type PageBlock } from '../../src/shared/export/structure';
 import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
+import { clampLoremWords, loremManuscript } from '../../src/shared/export/lorem';
 
 /** Everything the orchestrator needs from the outside world, so it can be tested without Electron. */
 export interface ExportDeps {
@@ -422,6 +423,42 @@ export async function runExport(
   return result;
 }
 
+
+// ---- Lorem Ipsum: a page count from stand-in text ---------------------------------------------------------------------------------
+
+/**
+ * Lays the book out in print with Lorem Ipsum in place of its manuscript, to learn how many pages it would be: the stand-in is `words` words in
+ * chapters of 2,500, set between the book's real front and back matter, in each print edition's own trim, paper and design. Nothing is written
+ * to disk (no PDF, no output folder), and the manuscript and settings are untouched. The editions' `spec` is filled in as a real export's would
+ * be, so the caller can hand the page counts to the Cover Designer.
+ */
+export async function runLorem(
+  file: string,
+  words: number,
+  deps: ExportDeps,
+  onProgress: (p: ExportProgress) => void = () => undefined,
+  signal?: AbortSignal
+): Promise<LoremResult> {
+  const target = clampLoremWords(words);
+  const level = (await deps.chapterLevel?.(file)) ?? 1;
+  const lorem = loremManuscript({ words: target, chapterLevel: level });
+  const isPrint = (e: Edition) => e.kind !== 'ebook' && e.kind !== 'word';
+  const pdfOnly = (d: BookDetails): BookDetails => ({ ...d, export: { ...d.export, validate: false, outputs: { epub: false, pdf: true, docx: false } } });
+  const stand: ExportDeps = {
+    ...deps,
+    readText: (p) => (p === file ? Promise.resolve(lorem.markdown) : deps.readText(p)),
+    loadDetails: async (p) => pdfOnly(await deps.loadDetails(p)),
+    // only the print editions are laid out; a book with none gets the one print PDF its settings describe
+    loadEditions: async (p) => ((await deps.loadEditions?.(p)) ?? []).filter(isPrint),
+    // the pages are counted, not kept: no file and no folder
+    mkdirp: () => Promise.resolve(),
+    writeBytes: () => Promise.resolve(),
+    exists: () => Promise.resolve(false)
+  };
+  const r = await runExport(file, stand, onProgress, signal);
+  const warnings = r.warnings.filter((w) => !/ISBN/.test(w));
+  return { ok: r.ok, errors: r.errors, warnings, words: lorem.words, chapters: lorem.chapters, outputs: r.outputs };
+}
 
 // ---- an omnibus: several manuscripts as one book ----------------------------------------------------------------------------------
 

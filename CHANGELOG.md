@@ -4,6 +4,8 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+- **Format: a Lorem Ipsum page count for the paperback cover.** The Export step has a new “Page count for the cover” box. Enter a word target (or take the Book's current word count) and Format lays the Book out in print with Lorem Ipsum in place of its manuscript: chapters of 2,500 words, the last holding the remainder, set between the Book's real front and back matter in each print edition's own trim, paper and design. It gives each edition's page count and sends it to Art, which sizes the paperback wrap and spine from it, so a cover can be made before the book is written. No files are made and the manuscript is never touched. The stand-in has paragraphs of mixed length (a third short, like dialogue) and English-length words, so the count is close to a real book's, and the same target always gives the same count. The next real export replaces the count with the true one, and Art flags the cover as stale if it changed. It needs the same permission as an export.
+
 ## 1.1.6 (Format preview scrolls; a Book never shows another Book's manuscript)
 
 Cadrel Reader 0.15.4 (the shared Write code changed).

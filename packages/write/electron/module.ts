@@ -9,7 +9,7 @@ import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './f
 import { sanitizeBookDetails } from '../src/shared/export/model';
 import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
 import { FontLibrary, FontRefused, FONT_LIBRARY_DIR, type FontSyncResult, type FontVault } from './fontLibrary';
-import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runOmnibus } from './export/run';
+import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runLorem, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
 import { DesignStore } from './designSets';
@@ -758,6 +758,24 @@ function registerIpc(): void {
       return result;
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };
+    } finally {
+      exportAbort = null;
+    }
+  });
+  /**
+   * A page count from Lorem Ipsum: the book laid out in print with stand-in text of this many words (chapters of 2,500) between its real front and
+   * back matter. Writes no files, and tells the Studio the page counts so Art can size the paperback cover from them.
+   */
+  handle('export:lorem', async (e, p: string, words: unknown) => {
+    const file = mdPath(p);
+    if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], words: 0, chapters: 0, outputs: [] };
+    exportAbort = new AbortController();
+    try {
+      const result = await runLorem(file, typeof words === 'number' ? words : 0, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
+      if (result.ok) void tellHostPrintEditions(file, result.outputs);
+      return result;
+    } catch (err) {
+      return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], words: 0, chapters: 0, outputs: [] };
     } finally {
       exportAbort = null;
     }
