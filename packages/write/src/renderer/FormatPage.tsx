@@ -11,7 +11,7 @@ import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
+import type { ArtCoverChoice, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
 import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords, loremChapterCount } from '../shared/export/lorem';
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
@@ -32,6 +32,9 @@ import { Field, Select, Toggle } from './formParts';
 import { setChapterOverride } from '../shared/export/printFixes';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
+import { FileLockBar } from './FileLockBar';
+import { useFileLocks } from './useFileLocks';
+import type { FileLock } from '../shared/api';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -440,14 +443,15 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
               >
                 {e.epub.coverImage ? 'Change…' : 'Choose…'}
               </button>
+              <ArtCoverPicker file={file} current={e.epub.coverImage} onPick={(src) => edit((d) => void (d.export.epub.coverImage = src))} />
               {e.epub.coverImage && (
                 <button type="button" onClick={() => edit((d) => void (d.export.epub.coverImage = ''))}>
                   Remove
                 </button>
               )}
             </div>
-            {e.epub.coverImage && <div className="muted small path">{basename(e.epub.coverImage)}</div>}
-            <p className="muted small">The ebook cover, a JPG or PNG; it opens the EPUB. The paperback cover is uploaded to KDP on its own.</p>
+            {e.epub.coverImage && <div className="muted small path">{/^art:/i.test(e.epub.coverImage) ? 'From Art' : basename(e.epub.coverImage)}</div>}
+            <p className="muted small">The ebook cover; it opens the EPUB. Choose a file, or a picture from Art (it need not be exported). The EPUB always gets a JPEG, because Amazon will not take a PNG: a PNG is converted when the files are made. The paperback cover is uploaded to KDP on its own.</p>
           </div>
         </div>
       </section>
@@ -529,6 +533,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   useEffect(() => window.cadrelWrite.onExportProgress?.((p) => setProgress((prev) => [...prev, p])), []);
   useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
 
+  const outputPaths = useMemo(() => (plan ? plan.outputs.filter((o) => o.exists).map((o) => o.path) : []), [plan]);
   const problems = [...previewErrors];
   if (plan ? plan.outputs.length === 0 : !KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
 
@@ -569,6 +574,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     return (
       <section aria-live="polite">
         <ExportOutcome result={result} fixes={(m) => <FixButton message={m} onFix={onFix} />} />
+        <FormatFiles manuscript={file} outputs={result.outputs.map((o) => o.path)} saveManuscript={saveManuscript} refreshKey={phase} />
         <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
         <button type="button" onClick={() => setPhase('form')}>
           Back to the checks
@@ -618,6 +624,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         )}
         {plan?.outputs.some((o) => o.kind === 'pdf') && <p className="muted small ingram-note">{INGRAM_NOTE}</p>}
       </section>
+      <FormatFiles manuscript={file} outputs={outputPaths} saveManuscript={saveManuscript} refreshKey={phase} />
       <SettingsReview layer={layer} />
       <LoremPages file={file} hasPrint={!!plan?.outputs.some((o) => o.kind === 'pdf')} saveAll={saveAll} />
       {problems.length > 0 && (
@@ -648,6 +655,118 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         </button>
       )}
     </>
+  );
+}
+
+/**
+ * Check out and check in from the Format page, where the files are kept in a Studio's vault: the manuscript, and the EPUB an export made. A file is
+ * read-only until it is checked out, and a check-in is what makes a version, so a finished EPUB can be checked in here, beside the export that made it.
+ * Nothing is shown for a file the vault does not hold.
+ */
+function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manuscript: string; outputs: string[]; saveManuscript(): Promise<boolean>; refreshKey: unknown }) {
+  const api = window.cadrelWrite.fileLock;
+  const files = useMemo(() => [...new Set([manuscript, ...outputs])], [manuscript, outputs]);
+  const locks = useFileLocks(api, files);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ file: string; message: string } | null>(null);
+  useEffect(() => void locks.refresh(), [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api) return null;
+  const act = async (file: string, job: (a: NonNullable<typeof api>) => Promise<FileLock>, before?: () => Promise<boolean>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (before && !(await before())) throw new Error('Saving the file failed, so it was not checked in.');
+      await locks.act(file, () => job(api));
+    } catch (e) {
+      setProblem({ file, message: clean(e) });
+      void locks.refresh(file);
+    }
+    setBusy(false);
+  };
+  const shown = files.filter((f) => {
+    const l = locks.lock(f);
+    return l && l.kind !== 'unmanaged';
+  });
+  if (shown.length === 0) return null;
+  return (
+    <section className="format-files" aria-label="Check out and check in">
+      <h4>Check out and check in</h4>
+      {shown.map((f) => (
+        <FileLockBar
+          key={f}
+          lock={locks.lock(f)!}
+          name={basename(f)}
+          busy={busy}
+          error={problem?.file === f ? problem.message : null}
+          onCheckOut={(keep) => void act(f, (a) => a.checkOut(f, { keepChanges: keep }))}
+          onCheckIn={(comment) => void act(f, (a) => a.checkIn(f, comment), f === manuscript ? saveManuscript : undefined)}
+          onUndo={() => void act(f, (a) => a.undoCheckOut(f))}
+          onRelease={api.release ? (reason) => void act(f, (a) => a.release!(f, reason)) : undefined}
+        />
+      ))}
+    </section>
+  );
+}
+
+/**
+ * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
+ * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
+ */
+function ArtCoverPicker({ file, current, onPick }: { file: string; current: string; onPick(src: string): void }) {
+  const [open, setOpen] = useState(false);
+  const [choices, setChoices] = useState<ArtCoverChoice[] | null>(null);
+  const api = window.cadrelWrite;
+  useEffect(() => {
+    if (!open || choices) return;
+    let live = true;
+    void api.artCovers?.(file).then((c) => live && setChoices(c), () => live && setChoices([]));
+    return () => {
+      live = false;
+    };
+  }, [open, choices, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api.artCovers) return null;
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        From Art…
+      </button>
+      {open && (
+        <div className="art-cover-picker" role="dialog" aria-label="Pictures in Art">
+          {!choices && <p className="muted small">Looking in Art…</p>}
+          {choices && choices.length === 0 && <p className="muted small">Art has no PNG or JPEG pictures for this book’s project yet, or this book is not linked to a project in the Studio.</p>}
+          {choices && choices.length > 0 && (
+            <ul className="art-cover-list">
+              {choices.map((c) => (
+                <li key={c.assetId}>
+                  <ArtCoverTile file={file} choice={c} selected={current.toLowerCase() === `art:${c.assetId}`.toLowerCase()} onPick={() => (onPick(`art:${c.assetId}`), setOpen(false))} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ArtCoverTile({ file, choice, selected, onPick }: { file: string; choice: ArtCoverChoice; selected: boolean; onPick(): void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.artCoverPicture?.(file, choice.assetId).then((p) => live && setSrc(p.dataUrl), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file, choice.assetId]);
+  return (
+    <button type="button" className={`art-cover-tile${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={onPick}>
+      {src ? <img src={src} alt="" /> : <span className="art-cover-blank">{choice.format.toUpperCase()}</span>}
+      <span className="art-cover-name">{choice.name}</span>
+      <span className="muted small">
+        {choice.kind} · v{choice.version} · {choice.approved ? 'approved' : 'not approved'}
+        {choice.width && choice.height ? ` · ${choice.width}×${choice.height}` : ''}
+      </span>
+    </button>
   );
 }
 

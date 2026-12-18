@@ -55,6 +55,10 @@ export interface ExportDeps {
   author?(): Promise<AuthorLinks | null>;
   /** Runs EPUBCheck over a finished EPUB (the bundled one in the app). Absent: the export says EPUBCheck could not run. */
   epubcheck?(bytes: Uint8Array): Promise<EpubCheckOutcome>;
+  /** A picture from Art, by asset id, for a book's cover (`art:<id>`): its approved version, else the newest. Absent where Art is not reachable. */
+  artImage?(file: string, assetId: string): Promise<{ bytes: Uint8Array; version: number | null; approved: boolean; name: string } | null>;
+  /** Re-encodes a PNG as a JPEG (white behind any transparency). Null when it cannot be done here. An ebook cover is always a JPEG: Amazon will not take a PNG. */
+  toJpeg?(png: Uint8Array): Promise<Uint8Array | null>;
   now?(): Date;
   uuid?(): string;
 }
@@ -95,6 +99,36 @@ export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetai
   return { dir, outputs };
 }
 
+const isArtCover = (src: string): boolean => /^art:/i.test(src);
+
+/**
+ * The ebook cover a book names: a file, or a picture from Art (`art:<assetId>`, as it stands in Art, exported or not). It is always made a JPEG,
+ * because Amazon will not take a PNG: a PNG is converted, and where it cannot be the cover is left out and the book says why.
+ */
+export async function loadCover(file: string, src: string, deps: Pick<ExportDeps, 'readBytes' | 'artImage' | 'toJpeg'>): Promise<{ cover?: EpubCover; warnings: string[] }> {
+  const warnings: string[] = [];
+  let data: Uint8Array;
+  if (isArtCover(src)) {
+    const id = src.replace(/^art:/i, '').trim();
+    const got = await deps.artImage?.(file, id).catch(() => null);
+    if (!got) return { warnings: [`The cover picture from Art (${id}) couldn’t be read, so it was left out. Check that it is still in Art and that you may see it.`] };
+    if (!got.approved) warnings.push(`The cover “${got.name}” from Art is not approved yet${got.version ? ` (version ${got.version} is used)` : ''}.`);
+    data = got.bytes;
+  } else {
+    try {
+      data = await deps.readBytes(src, MAX_COVER_BYTES);
+    } catch {
+      return { warnings: [`The cover image couldn’t be read (${src}), so it was left out.`] };
+    }
+  }
+  const ext = detectCover(data);
+  if (!ext) return { warnings: [...warnings, 'The cover image isn’t a JPEG or PNG, so it was left out.'] };
+  if (ext === 'jpg') return { cover: { bytes: data, ext: 'jpg' }, warnings };
+  const jpeg = await deps.toJpeg?.(data).catch(() => null);
+  if (!jpeg) return { warnings: [...warnings, 'The cover is a PNG, and Amazon only takes a JPEG cover. It couldn’t be converted here, so it was left out. Choose a JPEG, or export from the Cadrel app.'] };
+  return { cover: { bytes: jpeg, ext: 'jpg' }, warnings: [...warnings, 'The PNG cover was converted to a JPEG, which is what Amazon takes.'] };
+}
+
 function detectCover(bytes: Uint8Array): EpubCover['ext'] | null {
   if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'png';
   if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'jpg';
@@ -113,18 +147,16 @@ const coverCache = new Map<string, { at: number; src: string | null; warning?: s
 const COVER_CACHE_MS = 15_000;
 
 /** The cover as a data: URL for the preview (read again at most every few seconds, so typing in the form does not re-read it). */
-async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: number): Promise<{ src: string | null; warning?: string }> {
-  const hit = coverCache.get(path);
+async function coverSrc(file: string, path: string, deps: Pick<ExportDeps, 'readBytes' | 'artImage'>, now: number): Promise<{ src: string | null; warning?: string }> {
+  const key = `${file}\u0000${path}`;
+  const hit = coverCache.get(key);
   if (hit && now - hit.at < COVER_CACHE_MS) return hit;
   let got: { src: string | null; warning?: string };
-  try {
-    const data = await deps.readBytes(path, MAX_COVER_BYTES);
-    const ext = detectCover(data);
-    got = ext ? { src: `data:image/${ext === 'png' ? 'png' : 'jpeg'};base64,${Buffer.from(data).toString('base64')}` } : { src: null, warning: 'The cover image isn’t a JPEG or PNG, so it would be left out.' };
-  } catch {
-    got = { src: null, warning: `The cover image couldn’t be read (${path}), so it would be left out.` };
-  }
-  coverCache.set(path, { at: now, ...got });
+  // the preview shows the picture as it is; the EPUB itself is always made with a JPEG
+  const c = await loadCover(file, path, { readBytes: deps.readBytes, artImage: deps.artImage, toJpeg: async (b) => b });
+  if (c.cover) got = { src: `data:image/${detectCover(c.cover.bytes) === 'png' ? 'png' : 'jpeg'};base64,${Buffer.from(c.cover.bytes).toString('base64')}` };
+  else got = { src: null, warning: c.warnings[0] };
+  coverCache.set(key, { at: now, ...got });
   return got;
 }
 
@@ -135,7 +167,7 @@ async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: 
 /** Parsed chapters of each book being previewed, so a keystroke re-parses only the chapter it changed. */
 const previewCaches = new Map<string, ParseCache>();
 
-export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts'>, details: BookDetails, edition?: Edition): Promise<PreviewResult> {
+export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'artImage'>, details: BookDetails, edition?: Edition): Promise<PreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title.');
@@ -149,7 +181,7 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
   const coverPath = details.export.epub.coverImage.trim();
-  const cover = coverPath ? await coverSrc(coverPath, deps, Date.now()) : { src: null };
+  const cover = coverPath ? await coverSrc(file, coverPath, deps, Date.now()) : { src: null };
   if (cover.warning) warnings.push(cover.warning);
   return { preview: buildEpubPreview(assembled.build, cover.src), errors, warnings };
 }
@@ -367,14 +399,9 @@ export async function runExport(
         let cover: EpubCover | undefined;
         const coverPath = jd.export.epub.coverImage.trim();
         if (coverPath) {
-          try {
-            const data = await deps.readBytes(coverPath, MAX_COVER_BYTES);
-            const ext = detectCover(data);
-            if (ext) cover = { bytes: data, ext };
-            else out.warnings.push('The cover image isn’t a JPEG or PNG, so it was left out.');
-          } catch {
-            out.warnings.push(`The cover image couldn’t be read (${coverPath}), so it was left out.`);
-          }
+          const c = await loadCover(file, coverPath, deps);
+          cover = c.cover;
+          out.warnings.push(...c.warnings);
         }
         bytes = buildEpub(book, cover, epubFonts, (m) => out.warnings.push(m));
         const problems = verifyEpub(bytes);

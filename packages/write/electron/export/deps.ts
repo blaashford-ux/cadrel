@@ -1,5 +1,5 @@
 import type { AuthorLinks } from '../../src/shared/export/matter';
-import { app } from 'electron';
+import { app, nativeImage } from 'electron';
 import path from 'node:path';
 import { buildPrintPdf, buildPrintPreview, type PdfResources } from './pdf';
 import type { ExportDeps } from './run';
@@ -53,6 +53,25 @@ export async function bundledEpubCheck(bytes: Uint8Array): Promise<EpubCheckOutc
   return 'found' in at ? runEpubCheck(bytes, at.found) : { status: 'not run', reason: at.reason };
 }
 
+/** A PNG as a JPEG at quality 92, with any transparency flattened onto white (Amazon takes a JPEG cover, and a JPEG has no transparency). Null if it cannot be read. */
+export async function pngToJpeg(png: Uint8Array): Promise<Uint8Array | null> {
+  const img = nativeImage.createFromBuffer(Buffer.from(png));
+  if (img.isEmpty()) return null;
+  const { width, height } = img.getSize();
+  const px = img.toBitmap(); // BGRA, premultiplied
+  for (let i = 0; i < px.length; i += 4) {
+    const a = px[i + 3]!;
+    if (a === 255) continue;
+    const back = 255 - a; // white behind it
+    px[i] = Math.min(255, px[i]! + back);
+    px[i + 1] = Math.min(255, px[i + 1]! + back);
+    px[i + 2] = Math.min(255, px[i + 2]! + back);
+    px[i + 3] = 255;
+  }
+  const jpeg = nativeImage.createFromBitmap(px, { width, height }).toJPEG(92);
+  return jpeg.length ? new Uint8Array(jpeg) : null;
+}
+
 /** The real-file-system implementation of everything the export orchestrator needs. */
 export function makeExportDeps(
   resources: PdfResources = pdfResources(),
@@ -62,6 +81,7 @@ export function makeExportDeps(
   return {
     ...makeNodeExportDeps(resources.fontsDir, getDefaults, author, resources.libraryFonts),
     epubcheck: bundledEpubCheck,
+    toJpeg: pngToJpeg,
     buildPreview: (book, pages, onImage, mode) => buildPrintPreview(book, resources, pages, undefined, onImage, mode),
     buildPdf: (book, say, signal) =>
       buildPrintPdf(

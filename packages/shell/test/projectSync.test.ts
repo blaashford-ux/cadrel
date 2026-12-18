@@ -42,8 +42,8 @@ afterEach(async () => {
 
 describe('what is the Studio’s business', () => {
   it('leaves Cadrel’s own folders, exports, scratch files and loose files alone, except a project’s notes', () => {
-    for (const p of ['Book/.cadrel/project.json', 'Book/Exports/book.epub', 'Book/Manuscript/~$ch1.docx', 'Book/ch1.md.tmp', 'Book/Thumbs.db', 'Book/.git/config', 'Book/Manuscript/Book.export.json']) expect(neverTracked(p), p).toBe(true);
-    for (const p of ['Book/Manuscript/Chapter 1.md', 'Book/Art/cover.psd', 'Book/Research/notes.txt']) expect(neverTracked(p), p).toBe(false);
+    for (const p of ['Book/.cadrel/project.json', 'Book/Exports/book.pdf', 'Book/Exports/book.docx', 'Book/Trash/book.epub', 'Book/.cadrel/book.epub', 'Book/Manuscript/~$ch1.docx', 'Book/ch1.md.tmp', 'Book/Thumbs.db', 'Book/.git/config', 'Book/Manuscript/Book.export.json']) expect(neverTracked(p), p).toBe(true);
+    for (const p of ['Book/Manuscript/Chapter 1.md', 'Book/Art/cover.psd', 'Book/Research/notes.txt', 'Book/Exports/book.epub', 'Book/export/Book - Ebook.EPUB']) expect(neverTracked(p), p).toBe(false);
     expect(isNotesFile('Book/.cadrel/review/owner.json')).toBe(true);
     expect(isNotesFile('Book/.cadrel/project.json')).toBe(false);
     expect(vaultIgnores('Book/.cadrel/review/owner.json')).toBe(false);
@@ -57,12 +57,13 @@ describe('the Projects folder and the vault are one thing, and a file is changed
     await put('Dragon Rider/Manuscript/Chapter 1.md', 'one');
     await put('Dragon Rider/.cadrel/project.json', '{}');
     await put('Dragon Rider/Exports/book.epub', 'x');
+    await put('Dragon Rider/Exports/book.pdf', 'x');
     await put('loose.md', 'not in a project');
     const r = await sync().sync();
     expect(r.state).toBe('idle');
-    expect(r.summary).toMatchObject({ added: 1, unprotected: [] });
+    expect(r.summary).toMatchObject({ added: 2, unprotected: [] });
     const list = await vault().list();
-    expect(list.map((e) => [e.path, e.status])).toEqual([['Dragon Rider/Manuscript/Chapter 1.md', 'checked-out-by-me'], ['loose.md', 'untracked']]);
+    expect(list.map((e) => [e.path, e.status])).toEqual([['Dragon Rider/Exports/book.epub', 'checked-out-by-me'], ['Dragon Rider/Manuscript/Chapter 1.md', 'checked-out-by-me'], ['loose.md', 'untracked']]); // the EPUB is kept, the PDF is not
     expect((await vault().card('Dragon Rider/Manuscript/Chapter 1.md')).projectId).toBe('p1');
     expect((await fsp.readdir(projects)).sort()).toEqual(['Dragon Rider', 'loose.md']); // the vault keeps its notes elsewhere
   });

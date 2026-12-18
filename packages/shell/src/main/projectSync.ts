@@ -28,6 +28,9 @@ export const MAX_FILE_BYTES = 95 * 1024 * 1024;
 const NEVER_NAMES = /^(thumbs\.db|desktop\.ini|\.ds_store)$/i;
 const NEVER_EXT = /\.(tmp|temp|bak|swp|crdownload|part|lock)$|~$|\.export\.json$/i; // a book's export settings stay a plain, writable file beside it: no check-out
 const NEVER_FOLDERS = new Set(['exports', 'export', 'trash', 'node_modules']);
+const EXPORT_FOLDERS = new Set(['exports', 'export']);
+/** What an Exports folder holds that is kept in the vault: the EPUB (the PDF and the Word file stay out of it). */
+const KEPT_EXPORT = /\.epub$/i;
 /** The least time between two saves of the same notes file, so notes made in a flurry are one version, not twenty. */
 const NOTES_EVERY_MS = 2 * 60_000;
 
@@ -43,7 +46,9 @@ export function neverTracked(rel: string): boolean {
   const parts = rel.split('/');
   const name = parts[parts.length - 1] ?? '';
   if (NEVER_NAMES.test(name) || NEVER_EXT.test(name) || name.startsWith('~$') || name.startsWith('.~')) return true;
-  return parts.some((p, i) => p.startsWith('.') || (i < parts.length - 1 && NEVER_FOLDERS.has(p.toLowerCase())));
+  // a book's finished EPUB is the person's file, kept and checked in like the rest, even though it sits in an Exports folder
+  const keptExport = KEPT_EXPORT.test(name);
+  return parts.some((p, i) => p.startsWith('.') || (i < parts.length - 1 && NEVER_FOLDERS.has(p.toLowerCase()) && !(keptExport && EXPORT_FOLDERS.has(p.toLowerCase()))));
 }
 
 /** What the vault is not to look at when it walks the folder: everything `neverTracked` says, except the way to a project's notes and the notes. */

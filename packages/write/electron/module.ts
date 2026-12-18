@@ -7,6 +7,7 @@ import { printEditionsToPublish } from './printEditions';
 import { DraftStore } from './drafts';
 import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
+import type { ExportDeps } from './export/run';
 import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
 import { FontLibrary, FontRefused, FONT_LIBRARY_DIR, type FontSyncResult, type FontVault } from './fontLibrary';
 import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runLorem, runOmnibus } from './export/run';
@@ -147,6 +148,14 @@ export interface WriteHost {
   author?: () => Promise<AuthorKit | null>;
   /** The cover and blurb of one of the author's books, for the Also By page. */
   bookCard?: (asin: string) => Promise<import('../src/shared/api').BookCard | null>;
+  /**
+   * Art, for a book's cover: the pictures in the Studio's Art that could be it, and the bytes of one (its approved version, else the newest), whether
+   * or not it was ever exported from Art. `file` is the manuscript's absolute path. The Cadrel shell gives it; Write on its own has none.
+   */
+  art?: {
+    covers(file: string): Promise<import('../src/shared/api').ArtCoverChoice[]>;
+    image(file: string, assetId: string): Promise<{ bytes: Uint8Array; version: number | null; approved: boolean; name: string } | null>;
+  };
 }
 
 export let settings: SettingsStore;
@@ -615,7 +624,10 @@ function registerIpc(): void {
     const profile = host.author ? (await host.author().catch(() => null))?.profile : null;
     return { patreonUrl: profile?.patreonUrl ?? '', patreonCta: profile?.patreonCta ?? '', communities: await communities.list() };
   };
-  const exportDeps = () => makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks);
+  const exportDeps = (): ExportDeps => {
+    const art = host.art;
+    return { ...makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks), ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
+  };
   handle('community:list', () => communities.list());
   handle('community:save', (_e, links: unknown) => communities.save(links));
   // --- saved text blocks and the author's profile, for the Book Details form ---
@@ -747,11 +759,36 @@ function registerIpc(): void {
       // the Studio is away or the person may not publish; the files were made all the same
     }
   };
+  handle('art:covers', async (_e, p: string) => (host.art ? await host.art.covers(mdPath(p)).catch(() => []) : []));
+  handle('art:coverPicture', async (_e, p: string, id: unknown) => {
+    const got = host.art && typeof id === 'string' ? await host.art.image(mdPath(p), id).catch(() => null) : null;
+    if (!got) return { dataUrl: null, version: null, approved: false };
+    const b = got.bytes;
+    const mime = b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : null;
+    return { dataUrl: mime && b.length <= 12 * 1024 * 1024 ? `data:${mime};base64,${Buffer.from(b).toString('base64')}` : null, version: got.version, approved: got.approved };
+  });
+  /** Checks out each existing export file the vault keeps (the EPUB) before an export replaces it. Returns the reason the export must not go on, or null. */
+  const checkOutExports = async (file: string): Promise<string | null> => {
+    const files = host.files;
+    if (!files) return null;
+    const plan = await planExport(file, exportDeps());
+    for (const o of plan.outputs) {
+      if (!o.exists) continue;
+      const st = await files.state(o.path).catch(() => ({ kind: 'unmanaged' }) as FileLock);
+      if (st.kind === 'other') return `${path.basename(o.path)} is checked out by ${st.by}, so it can’t be replaced until they check it in.`;
+      if (st.kind === 'free' || st.kind === 'unprotected') await files.checkOut(o.path, { keepChanges: st.kind === 'unprotected' }).catch(() => undefined);
+    }
+    return null;
+  };
   handle('export:run', async (e, p: string) => {
     const file = mdPath(p);
     if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], outputs: [] };
     exportAbort = new AbortController();
     try {
+      // an EPUB that is already in the Studio's vault is read-only until checked out: take it, so the new file is a change to a checked-out file and
+      // not an unprotected one. One someone else holds is not overwritten.
+      const held = await checkOutExports(file);
+      if (held) return { ok: false, errors: [held], warnings: [], outputs: [] };
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
       void tellHostPrintEditions(file, result.outputs);

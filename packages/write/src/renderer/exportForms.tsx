@@ -91,7 +91,7 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                       </More>
                       {!template && !noCover && (
                       <div className="field">
-                        <span className="field-label">Cover image (optional, JPEG or PNG)</span>
+                        <span className="field-label">Cover image (optional, JPEG or PNG; the EPUB gets a JPEG)</span>
                         <div className="inline">
                           <button
                             type="button"
