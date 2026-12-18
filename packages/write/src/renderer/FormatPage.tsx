@@ -525,6 +525,8 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   const [progress, setProgress] = useState<ExportProgress[]>([]);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [askDirty, setAskDirty] = useState(false);
+  const [checkIn, setCheckIn] = useState(() => remembered('format.checkInAfterExport') === '1');
+  const [filed, setFiled] = useState<string[]>([]);
   const edit = layer.edit;
   useEffect(() => {
     const t = setTimeout(() => void window.cadrelWrite.planExport(file, details, editions).then(setPlan, () => setPlan(null)), 250);
@@ -542,10 +544,13 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     if (saveFirst && !(await saveManuscript())) return;
     setProgress([]);
     setResult(null);
+    setFiled([]);
     setPhase('running');
     try {
       await saveAll();
-      setResult(await window.cadrelWrite.runExport(file));
+      const made = await window.cadrelWrite.runExport(file);
+      setResult(made);
+      setFiled(checkIn ? await checkInMade(made.outputs.map((o) => o.path)) : []);
     } catch (e) {
       setResult({ ok: false, errors: [clean(e)], warnings: [], outputs: [] });
     }
@@ -574,7 +579,14 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     return (
       <section aria-live="polite">
         <ExportOutcome result={result} fixes={(m) => <FixButton message={m} onFix={onFix} />} />
-        <FormatFiles manuscript={file} outputs={result.outputs.map((o) => o.path)} saveManuscript={saveManuscript} refreshKey={phase} />
+        {filed.length > 0 && (
+          <ul className="plan" aria-label="Checked in">
+            {filed.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        )}
+        <FormatFiles manuscript={file} outputs={result.outputs.map((o) => o.path)} saveManuscript={saveManuscript} refreshKey={`${phase}:${filed.length}`} />
         <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
         <button type="button" onClick={() => setPhase('form')}>
           Back to the checks
@@ -636,6 +648,16 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
           ))}
         </div>
       )}
+      {window.cadrelWrite.fileLock && (
+        <Toggle
+          label="Check the new files in to the Studio when they are made"
+          checked={checkIn}
+          onChange={(v) => {
+            setCheckIn(v);
+            remember('format.checkInAfterExport', v ? '1' : '0');
+          }}
+        />
+      )}
       {askDirty ? (
         <div className="confirm-row">
           <span className="muted">The manuscript has unsaved changes.</span>
@@ -656,6 +678,57 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
       )}
     </>
   );
+}
+
+/** The choice made last time, kept on this computer. */
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // a choice that cannot be remembered still works
+  }
+}
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Checks in the files an export just made, where the files are kept in a Studio's vault. A file made for the first time is taken into the vault by its
+ * next look at the folder (a few seconds), so one the vault does not hold yet is asked about again for a while. Returns one line for each file:
+ * what was done, or why not (a file someone else holds is not touched; one that is not in the vault is left for the check-out bar).
+ */
+export async function checkInMade(paths: string[], pause = 1500): Promise<string[]> {
+  const api = window.cadrelWrite.fileLock;
+  if (!api) return [];
+  return Promise.all(paths.map((f) => checkInOne(api, f, pause)));
+}
+
+async function checkInOne(api: NonNullable<typeof window.cadrelWrite.fileLock>, f: string, pause: number): Promise<string> {
+  const lines: string[] = [];
+  {
+    const name = basename(f);
+    try {
+      let st = await api.state(f);
+      for (let i = 0; i < 8 && st.kind === 'unmanaged'; i++) {
+        await wait(pause);
+        st = await api.state(f);
+      }
+      if (st.kind === 'unmanaged') lines.push(`${name}: not in the Studio’s vault (a PDF or Word file outside a project, or the vault is off), so not checked in.`);
+      else if (st.kind === 'mine') {
+        const done = await api.checkIn(f, 'Exported from Format');
+        lines.push(`${name}: checked in${done.kind === 'free' ? ` (version ${done.version})` : ''}.`);
+      } else if (st.kind === 'other') lines.push(`${name}: checked out by ${st.by}, so not checked in.`);
+      else lines.push(`${name}: already checked in.`);
+    } catch (e) {
+      lines.push(`${name}: could not be checked in (${clean(e)}).`);
+    }
+  }
+  return lines[0]!;
 }
 
 /**
