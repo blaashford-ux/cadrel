@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased
+
+- **Claude Duet's connector can read Launch and shape it.** New tools on the Studio's remote connector: `launch_plans`, `launch_outstanding` and `arc_status` (counts only, never names or emails); `launch_brief_read` and `launch_brief_draft` (a new brief or a new version, for a person to keep or revert); the 1.1.8 tools `launch_templates`, `launch_checklist_read`, `launch_template_save`, `launch_template_archive`, `launch_plan_item_add`, `launch_plan_add_checklist`, `launch_plan_item_update` and `launch_plan_item_remove`; and `preflight_checks`, `preflight_check_save` and `preflight_check_remove`. They run as the person who made the token, so they need `assistant.use` and the Studio's assistant switch on, `launch.read` to read and `launch.manage` to change anything, and each call is audited. The three that retire something (a template, a plan item, a check) are marked destructive so a client can ask first. Nothing here approves a plan, applies a change of date or changes an ARC reader. **Use “Upgrade the server” on each Studio to get them.**
+
 ## 1.1.8 (Editable launch plans, templates and Preflight checks; Format picks covers from Art)
 
 - **Launch: your prelaunch checklist can be a launch plan, and every plan, template and check is editable.** A new shipped template, **Prelaunch checklist** (community links in the back matter, Also by and series links, preorder set up, preorder posts scheduled, newsletter and reader-group announcements, launch-week and launch-day posts, a thank-you), appears in every Studio next to Ebook launch and Series launch; one you have already changed or renamed is left alone. A new **Templates** tab on Launch lists them: **Edit** changes titles, timing (days before or after the release), required, who it is for, what makes an item done by itself (cover approved, Preflight clear, a sign-off, ARC readers, a brief, a campaign asset) and what it waits for, and saves a new version (a plan keeps the version it was made from); **Archive**, **New template**, and **New from a checklist…**.
