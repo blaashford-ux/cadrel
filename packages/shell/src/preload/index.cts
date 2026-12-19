@@ -204,7 +204,7 @@ const api: CadrelApi = {
     market: (project) => studioCall('shell:launch:market', project), call: (name, ...args) => studioCall('shell:launch:call', name, ...args), deliver: (r, a, v) => studioCall('shell:launch:deliver', r, a, v),
     publishFigures: (project) => studioCall('shell:launch:publishFigures', project), decisionWindow: (id, days) => studioCall('shell:launch:window', id, days)
   },
-  preflight: { state: (project) => studioCall('shell:preflight:state', project), run: (fileId, editionId, packId) => studioCall('shell:preflight:run', fileId, editionId, packId ?? null), get: (id) => studioCall('shell:preflight:get', id), waive: (id, seq, reason) => studioCall('shell:preflight:waive', id, seq, reason) },
+  preflight: { state: (project) => studioCall('shell:preflight:state', project), run: (fileId, editionId, packId) => studioCall('shell:preflight:run', fileId, editionId, packId ?? null), get: (id) => studioCall('shell:preflight:get', id), waive: (id, seq, reason) => studioCall('shell:preflight:waive', id, seq, reason), checks: () => studioCall('shell:preflight:checks'), checkCall: (name, ...args) => studioCall('shell:preflight:checkCall', name, ...args) },
   policy: {
     state: () => studioCall('shell:policy:state'),
     set: (change) => studioCall('shell:policy:set', change)

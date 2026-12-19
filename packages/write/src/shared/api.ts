@@ -78,6 +78,32 @@ export interface ExportProgress {
   message: string;
 }
 
+/** A picture in Art that could be a book's cover: the image assets of the book's project (and the series above it), exported or not. */
+export interface ArtCoverChoice {
+  assetId: string;
+  name: string;
+  /** Art's kind for it (cover, interior…). Covers are listed first. */
+  kind: string;
+  /** Art's state: draft, in_review, approved. */
+  state: string;
+  /** The version that would be used: the approved one, else the newest. */
+  version: number;
+  approved: boolean;
+  format: string;
+  width: number | null;
+  height: number | null;
+}
+
+/** What a Lorem Ipsum page count found: one print output (no file made) for each print edition. */
+export interface LoremResult {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  words: number;
+  chapters: number;
+  outputs: ExportOutput[];
+}
+
 export interface ExportOutput {
   kind: ExportKind;
   /** The edition this file is (when the book has editions). */
@@ -339,6 +365,15 @@ export interface ExportApi {
   planExport(file: string, details?: BookDetails, editions?: import('./export/editions').Edition[]): Promise<ExportPlan>;
   /** Builds the enabled outputs from the book's saved details and the manuscript as saved on disk. */
   runExport(file: string): Promise<ExportResult>;
+  /**
+   * Lays the book out in print with Lorem Ipsum in place of its manuscript (chapters of 2,500 words, up to `words`), between its real front and back
+   * matter, and gives each print edition's page count. Writes no files. The page counts go to the Studio, where Art sizes the paperback cover from them.
+   */
+  runLorem?(file: string, words: number): Promise<LoremResult>;
+  /** The pictures in Art that could be this book's cover. Absent where Art is not reachable (Write on its own). */
+  artCovers?(file: string): Promise<ArtCoverChoice[]>;
+  /** A picture of one Art asset, to show in the picker. `dataUrl` is null when it is too large or not an image the page can show. */
+  artCoverPicture?(file: string, assetId: string): Promise<{ dataUrl: string | null; version: number | null; approved: boolean }>;
   cancelExport(): void;
   onExportProgress(cb: (p: ExportProgress) => void): () => void;
   /** Show / open a file the last export produced. */

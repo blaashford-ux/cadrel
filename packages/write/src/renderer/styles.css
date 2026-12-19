@@ -1034,3 +1034,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .alt-panel .alt-input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--raised); }
 .alt-panel .alt-deco { flex: none; }
 .alt-panel.missing .alt-input { box-shadow: 0 0 0 2px var(--gold, #c9a227); }
+
+/* the Format page's "From Art…" cover picker */
+.art-cover-picker { flex-basis: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--border, rgba(127, 127, 127, 0.4)); border-radius: 6px; max-height: 320px; overflow: auto; }
+.art-cover-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.art-cover-tile { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; padding: 6px; text-align: left; }
+.art-cover-tile.selected { outline: 2px solid var(--accent, #2a6df4); }
+.art-cover-tile img, .art-cover-blank { width: 100%; height: 140px; object-fit: contain; background: var(--shell); border-radius: 3px; display: grid; place-items: center; }
+.art-cover-name { font-weight: 600; overflow-wrap: anywhere; }

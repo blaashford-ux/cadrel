@@ -4,7 +4,8 @@ import type { ExportProgress } from '../../src/shared/api';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
 import { editionFromTemplate, EDITION_TEMPLATES, type Edition } from '../../src/shared/export/editions';
 import { storeOfUrl } from '../../src/shared/export/stores';
-import { omnibusBooks, planExport, planOmnibus, runExport, runOmnibus, type ExportDeps } from './run';
+import { loadCover, omnibusBooks, planExport, planOmnibus, runExport, runLorem, runOmnibus, type ExportDeps } from './run';
+import { printEditionsToPublish } from '../printEditions';
 import { defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { verifyEpub } from '../../src/shared/export/epub';
 
@@ -135,9 +136,13 @@ describe('runExport', () => {
   it('embeds a valid cover; warns (and skips it) for a missing or non-image cover', async () => {
     const good = setup((d) => (d.export.epub.coverImage = '/covers/c.png'));
     good.files.set('/covers/c.png', PNG);
+    good.deps.toJpeg = async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xdb, 0, 0, 0, 0]);
     const r = await runExport(MD, good.deps);
-    expect(r.outputs[0].warnings).toEqual([]);
-    expect(Object.keys(unzipSync(good.files.get(r.outputs[0].path) as Uint8Array))).toContain('OEBPS/images/cover.png');
+    // a PNG is converted: the EPUB's cover is a JPEG, and the person is told
+    expect(r.outputs[0].warnings).toEqual(['The PNG cover was converted to a JPEG, which is what Amazon takes.']);
+    const names = Object.keys(unzipSync(good.files.get(r.outputs[0].path) as Uint8Array));
+    expect(names).toContain('OEBPS/images/cover.jpg');
+    expect(names).not.toContain('OEBPS/images/cover.png');
 
     const bad = setup((d) => (d.export.epub.coverImage = '/covers/c.gif'));
     bad.files.set('/covers/c.gif', Uint8Array.from([0x47, 0x49, 0x46, 0x38, 0, 0, 0, 0, 0, 0]));
@@ -390,10 +395,11 @@ describe('an omnibus', () => {
       if (!(v instanceof Uint8Array)) throw new Error('ENOENT');
       return v;
     };
+    deps.toJpeg = async () => Uint8Array.from([0xff, 0xd8, 0xff, 0xdb, 0, 0, 0, 0]);
     const r = await runOmnibus('/proj', { ...recipe, coverImage: 'C:/art/omni.png' }, deps);
     expect(r.ok).toBe(true);
     const epub = unzipSync(files.get(r.outputs[0]!.path) as Uint8Array);
-    expect(Object.keys(epub).some((n) => /cover\.(png|jpg)$/i.test(n))).toBe(true);
+    expect(Object.keys(epub).some((n) => /cover\.jpg$/i.test(n))).toBe(true);
     expect(written.every((p) => !p.includes('.omnibus.md'))).toBe(true);
   });
 });
@@ -550,5 +556,117 @@ describe('one run, every edition', () => {
     expect(r.ok).toBe(false);
     expect(r.errors).toEqual(['Hardcover 6 × 9 (KDP): layout window crashed']);
     expect(r.outputs.length).toBe(4);
+  });
+});
+
+describe('runLorem', () => {
+  const tpl = (id: string) => editionFromTemplate(EDITION_TEMPLATES.find((t) => t.id === id)!, []);
+
+  it('lays out Lorem Ipsum in place of the manuscript, writes nothing, and leaves the manuscript alone', async () => {
+    const { deps, files, dirs } = setup((d) => (d.export.outputs = { epub: true, pdf: false, docx: false }));
+    const before = new Map(files);
+    const seen: { chapters: string[]; title: string }[] = [];
+    deps.buildPdf = async (book) => {
+      seen.push({ chapters: book.chapters.map((c) => c.title), title: book.meta.title });
+      return { bytes: new Uint8Array([37]), pages: 250, gutter: 0.4, warnings: [] };
+    };
+    const r = await runLorem(MD, 80_000, deps);
+    expect(r.errors).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect([r.words, r.chapters]).toEqual([80_000, 32]);
+    // the front and back matter come from the book's settings; the chapters are the stand-in's
+    expect(seen).toHaveLength(1);
+    expect(seen[0].title).toBe('The Lost King');
+    expect(seen[0].chapters.filter((t) => /^Chapter \d+$/.test(t))).toHaveLength(32);
+    expect(r.outputs).toHaveLength(1);
+    expect(r.outputs[0]).toMatchObject({ kind: 'pdf', pages: 250 });
+    // no file, no folder, and the real manuscript is as it was
+    expect(dirs).toEqual([]);
+    expect(files).toEqual(before);
+  });
+
+  it('counts each print edition in its own trim and paper, and not the ebooks', async () => {
+    const { deps } = setup();
+    deps.loadEditions = async () => [tpl('kindle'), tpl('pb-5x8'), tpl('pb-6x9')];
+    deps.buildPdf = async (book) => ({ bytes: new Uint8Array([37]), pages: book.settings.pdf.trim === '5x8' ? 400 : 300, gutter: 0.4, warnings: [] });
+    const r = await runLorem(MD, 100_000, deps);
+    expect(r.outputs.map((o) => [o.edition, o.pages, o.spec?.trim, o.spec?.paper])).toEqual([
+      ['Paperback 5 × 8 (KDP)', 400, '5x8', 'cream'],
+      ['Paperback 6 × 9 (KDP)', 300, '6x9', 'cream']
+    ]);
+  });
+
+  it('gives what the Studio publishes for the cover: the pages, trim and paper of each print edition', async () => {
+    const { deps } = setup();
+    deps.loadEditions = async () => [tpl('pb-6x9')];
+    deps.buildPdf = async () => ({ bytes: new Uint8Array([37]), pages: 312, gutter: 0.4, warnings: [] });
+    const r = await runLorem(MD, 90_000, deps);
+    const found = printEditionsToPublish(MD, '/proj', r.outputs, '2031-05-06T07:08:09Z');
+    expect(found?.bookKey).toBe('proj/Novels/book.md');
+    expect(found?.made).toMatchObject([{ editionId: 'pb-6x9', pages: 312, spec: { trim: '6x9', paper: 'cream', kind: 'paperback' } }]);
+  });
+
+  it('makes the print PDF even when the book has it switched off, and does not run the print preflight', async () => {
+    const { deps, pdfCalls } = setup((d) => (d.export.outputs = { epub: true, pdf: false, docx: false }));
+    const r = await runLorem(MD, 5000, deps);
+    expect(pdfCalls).toHaveLength(1);
+    expect(r.outputs[0].validation?.problems ?? []).toEqual([]);
+  });
+
+  it('reports a book that cannot be laid out, and makes a bad word count a sensible one', async () => {
+    const { deps } = setup((d) => (d.title = ''));
+    const bad = await runLorem(MD, 80_000, deps);
+    expect(bad.ok).toBe(false);
+    expect(bad.errors.length).toBeGreaterThan(0);
+    const { deps: ok } = setup();
+    expect((await runLorem(MD, Number.NaN, ok)).words).toBe(2500);
+  });
+});
+
+describe('the ebook cover is always a JPEG', () => {
+  const JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
+  const AS_JPG = Uint8Array.from([0xff, 0xd8, 0xff, 0xdb, 1, 2, 3, 4]);
+  const io = (bytes: Uint8Array | null) => ({ readBytes: async () => { if (!bytes) throw new Error('ENOENT'); return bytes; } });
+
+  it('leaves a JPEG as it is', async () => {
+    const r = await loadCover(MD, '/c.jpg', { ...io(JPG), toJpeg: async () => { throw new Error('not needed'); } });
+    expect(r.cover).toEqual({ bytes: JPG, ext: 'jpg' });
+    expect(r.warnings).toEqual([]);
+  });
+  it('converts a PNG and says so', async () => {
+    const r = await loadCover(MD, '/c.png', { ...io(PNG), toJpeg: async () => AS_JPG });
+    expect(r.cover).toEqual({ bytes: AS_JPG, ext: 'jpg' });
+    expect(r.warnings.join(' ')).toMatch(/converted to a JPEG/);
+  });
+  it('leaves the cover out, with the reason, when a PNG cannot be converted (never puts a PNG in the book)', async () => {
+    for (const toJpeg of [undefined, async () => null, async () => { throw new Error('x'); }]) {
+      const r = await loadCover(MD, '/c.png', { ...io(PNG), ...(toJpeg ? { toJpeg } : {}) });
+      expect(r.cover).toBeUndefined();
+      expect(r.warnings.join(' ')).toMatch(/only takes a JPEG/);
+    }
+  });
+  it('reads a picture from Art by id, converts it, and warns when it is not approved', async () => {
+    const art = async (_f: string, id: string) => (id === 'a1' ? { bytes: PNG, version: 3, approved: false, name: 'Front cover' } : null);
+    const r = await loadCover(MD, 'art:a1', { ...io(null), artImage: art, toJpeg: async () => AS_JPG });
+    expect(r.cover?.ext).toBe('jpg');
+    expect(r.warnings.join(' ')).toMatch(/“Front cover” from Art is not approved yet \(version 3 is used\)/);
+    const none = await loadCover(MD, 'art:gone', { ...io(null), artImage: art, toJpeg: async () => AS_JPG });
+    expect(none.cover).toBeUndefined();
+    expect(none.warnings[0]).toMatch(/couldn’t be read/);
+    const noArt = await loadCover(MD, 'art:a1', { ...io(null), toJpeg: async () => AS_JPG });
+    expect(noArt.cover).toBeUndefined();
+  });
+  it('puts the JPEG in the EPUB when the cover is a PNG from Art', async () => {
+    const { deps } = setup((d) => {
+      d.export.outputs = { epub: true, pdf: false, docx: false };
+      d.export.epub.coverImage = 'art:a1';
+    });
+    deps.artImage = async () => ({ bytes: PNG, version: 1, approved: true, name: 'Cover' });
+    deps.toJpeg = async () => AS_JPG;
+    const r = await runExport(MD, deps);
+    expect(r.errors).toEqual([]);
+    const zip = unzipSync(deps.readBytes ? (await (async () => { const o = r.outputs[0]; return (await deps.readBytes(o.path, 1e9)); })()) : new Uint8Array());
+    expect(Object.keys(zip)).toContain('OEBPS/images/cover.jpg');
+    expect(Object.keys(zip)).not.toContain('OEBPS/images/cover.png');
   });
 });

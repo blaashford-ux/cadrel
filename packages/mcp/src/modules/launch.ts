@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { WorkError, ProjectError, ancestorsOf, getProject, pathOf, subtreeIds, type ProjectTree } from '@cadrel/kernel';
+import { WorkError, ProjectError, ancestorsOf, getProject, mergeItems, parseChecklist, pathOf, subtreeIds, type CheckRule, type ProjectTree, type Requirement, type TemplateItem } from '@cadrel/kernel';
 import { PermissionDenied, type StudioService } from '@cadrel/service';
 import type { Studio } from '@cadrel/studio';
 import { agentFromClient } from '@cadrel/write/mcp/server';
@@ -10,6 +10,8 @@ import { STUDIO_HINT } from '@cadrel/write/src/shared/agent/tools';
 export const LAUNCH_INSTRUCTIONS =
   'These tools are for the studio\'s release plans and the Market figures behind them. launch_plans lists the plans; launch_outstanding says what is still to do for a release date, with whose it is and why each item is blocked (it is worked out from the studio\'s records, so do not tick anything off yourself). ' +
   'arc_status gives counts only (never names or emails). market_figures and market_comps give published figures with the date each was captured: always say that date. launch_brief_read and launch_brief_draft read and write marketing and campaign briefs (a draft is a new version a person reads and keeps or reverts), and report_save keeps a market report. ' +
+  'You can also shape the launch itself: launch_templates and launch_checklist_read (turns a pasted checklist into items without saving), launch_template_save and launch_template_archive for the templates plans are made from, and launch_plan_item_add, launch_plan_add_checklist, launch_plan_item_update and launch_plan_item_remove for a plan that exists (a change after a plan was approved shows as "changed since approval" until a person approves it again). ' +
+  'preflight_checks, preflight_check_save and preflight_check_remove are the studio\'s own Preflight checks: a link or a heading to look for in the EPUB, a catalogue field to be filled in, or something a person confirms by hand. Cadrel ships some; change them rather than adding a duplicate. ' +
   'You cannot approve a plan, apply a change of date, change an ARC reader, or publish figures: those are people\'s decisions, made in Cadrel. Say whether a figure is measured (from a capture) or reported (typed by the studio), and never say a change caused a movement in rank.';
 
 export interface LaunchToolOptions {
@@ -252,6 +254,333 @@ export function registerLaunchTools(server: McpServer, o: LaunchToolOptions): vo
         const r = await as().marketing.saveReport({ projectId: resolveProject(tree, a.project), kind: a.kind, title: a.title, asOf: a.asOf, payload: a.payload });
         await viaAssistant('report_save', r.id);
         return { report: r.id, asOf: r.asOf };
+      })
+  );
+
+  // ---- shaping templates and plans ---------------------------------------------------------------------------------------------
+  const NEEDS = ['nothing', 'cover_approved', 'preflight_clear', 'sign_off', 'arc_readers', 'launch_brief', 'campaign_brief', 'campaign_asset'] as const;
+  const itemShape = z.object({
+    title: z.string().min(1).max(200),
+    daysFromRelease: z.number().int().min(-730).max(730).describe('Negative is before the release date, 0 the day itself, positive after.'),
+    key: z.string().max(40).optional().describe('A short name, letters digits and underscores; made from the title when left out.'),
+    required: z.boolean().optional(),
+    role: z.string().max(40).optional().describe('Who it is for: author, marketing, art, director.'),
+    waitsFor: z.array(z.string()).optional().describe('Keys of earlier items that must be done first.'),
+    needs: z.enum(NEEDS).optional().describe('What makes it done without anyone ticking it. "nothing" (the default) means someone ticks it.'),
+    arcReaders: z.number().int().min(1).optional().describe('With needs "arc_readers": how many readers must have the file.'),
+    signOff: z.string().max(100).optional().describe('With needs "sign_off": the sign-off\'s label.'),
+    deadline: z.boolean().optional().describe('A fixed date that cannot slip silently (the release, the upload).')
+  });
+  type ItemInput = z.infer<typeof itemShape>;
+  const requirementOf = (i: Pick<ItemInput, 'needs' | 'arcReaders' | 'signOff'>): Requirement | undefined => {
+    switch (i.needs) {
+      case undefined: return undefined;
+      case 'nothing': return { kind: 'manual' };
+      case 'cover_approved': return { kind: 'cover_approved' };
+      case 'preflight_clear': return { kind: 'preflight_clear' };
+      case 'sign_off': return { kind: 'approval', label: i.signOff || 'Ready to publish' };
+      case 'arc_readers': return { kind: 'arc', minReaders: i.arcReaders ?? 10 };
+      case 'launch_brief': return { kind: 'brief', briefKind: 'launch' };
+      case 'campaign_brief': return { kind: 'brief', briefKind: 'campaign' };
+      case 'campaign_asset': return { kind: 'asset_request' };
+    }
+  };
+  const needsOf = (r: Requirement): string => (r.kind === 'manual' ? 'nothing' : r.kind === 'approval' ? `sign_off (${r.label})` : r.kind === 'arc' ? `arc_readers (${r.minReaders})` : r.kind === 'brief' ? `${r.briefKind}_brief` : r.kind === 'asset_request' ? 'campaign_asset' : r.kind);
+  const templateItem = (i: ItemInput): TemplateItem => ({ key: i.key ?? '', title: i.title, offsetDays: i.daysFromRelease, required: i.required !== false, ...(i.role ? { role: i.role } : {}), ...(i.waitsFor?.length ? { dependsOn: i.waitsFor } : {}), requirement: requirementOf(i) ?? { kind: 'manual' }, ...(i.deadline ? { deadline: true } : {}) });
+  const showItem = (i: TemplateItem) => ({ key: i.key, title: i.title, daysFromRelease: i.offsetDays, required: i.required, role: i.role, waitsFor: i.dependsOn, needs: needsOf(i.requirement ?? { kind: 'manual' }), deadline: i.deadline || undefined });
+  const withKeys = (items: TemplateItem[]): TemplateItem[] => {
+    const used = new Set<string>(items.map((x) => x.key).filter(Boolean));
+    return items.map((x) => {
+      if (x.key) return x;
+      const base = x.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30).replace(/_+$/, '') || 'item';
+      let k = base;
+      for (let n = 2; used.has(k); n++) k = `${base}_${n}`;
+      used.add(k);
+      return { ...x, key: k };
+    });
+  };
+  const findTemplate = async (ref: string) => {
+    const all = await as().launch.templates();
+    const hit = all.find((t) => t.id === ref) ?? all.find((t) => t.key === ref) ?? all.find((t) => t.name.toLowerCase() === ref.trim().toLowerCase());
+    if (hit) return hit;
+    const like = all.filter((t) => t.name.toLowerCase().includes(ref.trim().toLowerCase()));
+    if (like.length === 1) return like[0]!;
+    throw new Error(like.length ? `More than one template matches "${ref}". Use its id (launch_templates shows them).` : `There is no template "${ref}". Use launch_templates.`);
+  };
+
+  server.registerTool(
+    'launch_templates',
+    {
+      description: 'The release templates plans are made from, each with its version and every item: the days from the release date it falls on (negative is before), who it is for, what it waits for, and what makes it done by itself. Cadrel ships Ebook launch, Series launch and Prelaunch checklist; the studio may have changed or added to them.',
+      inputSchema: {},
+      annotations: readOnly
+    },
+    () =>
+      guarded(async () => {
+        await allowed();
+        return (await as().launch.templates()).map((t) => ({ id: t.id, name: t.name, shipped: t.key ?? undefined, version: t.version, items: t.items.map(showItem) }));
+      })
+  );
+
+  server.registerTool(
+    'launch_checklist_read',
+    {
+      description: 'Reads a pasted prelaunch checklist (one item a line, with timing like "2 weeks before launch", "launch day" or "30 days after", or under a heading that carries the timing) into launch items, and says what it had to guess. It saves nothing: look the result over, correct it, then use launch_template_save or launch_plan_add_checklist.',
+      inputSchema: { checklist: z.string().min(1).max(20000) },
+      annotations: readOnly
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const r = await as().launch.parseChecklist(a.checklist);
+        return { items: r.items.map(showItem), notes: r.notes };
+      })
+  );
+
+  server.registerTool(
+    'launch_template_save',
+    {
+      description: 'Makes a release template, or changes one as a new version (plans already made keep the version they were made from). Give the items, or a pasted `checklist` to read them from. With `template` set it revises that template: `mode` "add" (the default) adds the new items to it and skips ones with the same title; "replace" swaps all its items for these. Without `template` it makes a new one named `name`.',
+      inputSchema: {
+        template: z.string().optional().describe('The id or name of the template to change.'),
+        name: z.string().min(1).max(100).optional(),
+        items: z.array(itemShape).max(60).optional(),
+        checklist: z.string().max(20000).optional(),
+        mode: z.enum(['add', 'replace']).optional(),
+        note: z.string().max(500).optional().describe('What changed, for a new version.')
+      },
+      annotations: writes
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const read = a.checklist ? await as().launch.parseChecklist(a.checklist) : null;
+        const given = withKeys([...(a.items ?? []).map(templateItem), ...(read?.items ?? [])]);
+        if (given.length === 0 && !a.name) throw new Error('Give the items, or a checklist to read them from.');
+        if (!a.template) {
+          if (!a.name) throw new Error('A new template needs a name.');
+          if (given.length === 0) throw new Error('A new template needs items.');
+          const t = await as().launch.createTemplate({ name: a.name, items: given });
+          await viaAssistant('launch_template_save', t.id);
+          return { template: t.id, name: t.name, version: t.version, items: t.items.map(showItem), notes: read?.notes };
+        }
+        const t = await findTemplate(a.template);
+        const merged = (a.mode ?? 'add') === 'replace' ? { items: given, skipped: [] as string[] } : mergeItems(t.items, given);
+        const r = await as().launch.reviseTemplate(t.id, { items: merged.items, name: a.name, note: a.note, basedOn: t.version });
+        await viaAssistant('launch_template_save', r.id);
+        return { template: r.id, name: r.name, version: r.version, items: r.items.map(showItem), skippedBecauseTheyWereThere: merged.skipped.length ? merged.skipped : undefined, notes: read?.notes };
+      })
+  );
+
+  server.registerTool(
+    'launch_template_archive',
+    {
+      description: 'Takes a release template out of the list a plan is made from. Plans already made from it are not changed.',
+      inputSchema: { template: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const t = await findTemplate(a.template);
+        await as().launch.archiveTemplate(t.id);
+        await viaAssistant('launch_template_archive', t.id);
+        return { archived: t.name };
+      })
+  );
+
+  const planItemRow = (i: { item: { key: string; offsetDays: number; required: boolean; role: string; requirement: Requirement }; task: { title: string; due: string | null } }) => ({ key: i.item.key, title: i.task.title, due: i.task.due, daysFromRelease: i.item.offsetDays, required: i.item.required, role: i.item.role || undefined, needs: needsOf(i.item.requirement) });
+  const planItemTools = (what: string) => `A change to a plan that was approved shows as "changed since approval" until a person approves it again; it never changes ${what}.`;
+
+  server.registerTool(
+    'launch_plan_item_add',
+    {
+      description: `Adds one item to a release plan that is already made: a task due that many days from the release date, in the Planner like the rest. ${planItemTools('an approval')}`,
+      inputSchema: { plan: z.string().describe('The plan\'s id, or part of its name.'), project: z.string().optional(), item: itemShape, assignTo: z.string().optional().describe('A person\'s name or id to give it to.') },
+      annotations: writes
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const v = await findPlan(a.plan, a.project);
+        let assigneeId: string | null = null;
+        if (a.assignTo) {
+          const names = await people();
+          const p = names.find((x) => x.id === a.assignTo) ?? names.find((x) => x.name.toLowerCase() === a.assignTo!.trim().toLowerCase());
+          if (!p) throw new Error(`There is no person "${a.assignTo}". Use studio_people.`);
+          assigneeId = p.id;
+        }
+        const i = a.item;
+        const added = await as().launch.addItem(v.plan.id, { title: i.title, offsetDays: i.daysFromRelease, key: i.key, required: i.required, role: i.role, dependsOn: i.waitsFor, requirement: requirementOf(i), deadline: i.deadline, assigneeId });
+        await viaAssistant('launch_plan_item_add', v.plan.id);
+        return { plan: v.plan.name, added: { key: added.key, title: i.title, daysFromRelease: added.offsetDays, needs: needsOf(added.requirement) } };
+      })
+  );
+
+  server.registerTool(
+    'launch_plan_add_checklist',
+    {
+      description: `Reads a pasted checklist (as launch_checklist_read does) and adds each item to a release plan that is already made. Items whose title the plan already has are skipped. ${planItemTools('an approval')}`,
+      inputSchema: { plan: z.string(), project: z.string().optional(), checklist: z.string().min(1).max(20000) },
+      annotations: writes
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const v = await findPlan(a.plan, a.project);
+        const read = await as().launch.parseChecklist(a.checklist);
+        const have = new Set(v.items.map((i) => i.task.title.trim().toLowerCase()));
+        const added: string[] = [];
+        const skipped: string[] = [];
+        for (const i of read.items) {
+          if (have.has(i.title.trim().toLowerCase())) {
+            skipped.push(i.title);
+            continue;
+          }
+          const { key: _k, dependsOn: _d, ...rest } = i;
+          await as().launch.addItem(v.plan.id, rest);
+          have.add(i.title.trim().toLowerCase());
+          added.push(i.title);
+        }
+        await viaAssistant('launch_plan_add_checklist', v.plan.id);
+        return { plan: v.plan.name, added, skippedBecauseThePlanHadThem: skipped.length ? skipped : undefined, notes: read.notes };
+      })
+  );
+
+  server.registerTool(
+    'launch_plan_item_update',
+    {
+      description: `Changes an open item of a release plan: its title, how many days from the release date it is due, whether it is required, who it is for, what makes it done, or what it waits for. Give only what changes. ${planItemTools('an approval')}`,
+      inputSchema: {
+        plan: z.string(),
+        project: z.string().optional(),
+        item: z.string().describe('The item\'s key (launch_outstanding with all shows them).'),
+        title: z.string().min(1).max(200).optional(),
+        daysFromRelease: z.number().int().min(-730).max(730).optional(),
+        required: z.boolean().optional(),
+        role: z.string().max(40).optional(),
+        waitsFor: z.array(z.string()).optional().describe('Replaces the keys of the items it waits for.'),
+        needs: z.enum(NEEDS).optional(),
+        arcReaders: z.number().int().min(1).optional(),
+        signOff: z.string().max(100).optional()
+      },
+      annotations: writes
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const v = await findPlan(a.plan, a.project);
+        const r = await as().launch.updateItem(v.plan.id, a.item, { title: a.title, offsetDays: a.daysFromRelease, required: a.required, role: a.role, dependsOn: a.waitsFor, requirement: requirementOf(a) });
+        await viaAssistant('launch_plan_item_update', v.plan.id);
+        return { plan: v.plan.name, item: { key: r.key, daysFromRelease: r.offsetDays, required: r.required, role: r.role || undefined, needs: needsOf(r.requirement) } };
+      })
+  );
+
+  server.registerTool(
+    'launch_plan_item_remove',
+    {
+      description: `Takes an item out of a release plan: its task is cancelled and no longer counts. An item already done cannot be removed. ${planItemTools('an approval')}`,
+      inputSchema: { plan: z.string(), project: z.string().optional(), item: z.string().describe('The item\'s key.') },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const v = await findPlan(a.plan, a.project);
+        await as().launch.removeItem(v.plan.id, a.item);
+        await viaAssistant('launch_plan_item_remove', v.plan.id);
+        return { plan: v.plan.name, removed: a.item };
+      })
+  );
+
+  // ---- the studio's own Preflight checks ----------------------------------------------------------------------------------------
+  const ruleShape = {
+    kind: z.enum(['link', 'heading', 'catalogue_field', 'manual']).describe('link: the EPUB links to one of `values`; heading: a chapter or contents heading contains one of `values`; catalogue_field: the edition has `field` filled in; manual: a person confirms it.'),
+    values: z.array(z.string().min(1).max(100)).max(20).optional(),
+    atLeast: z.number().int().min(1).max(50).optional().describe('With kind "link": how many such links are needed (1 by default).'),
+    field: z.enum(['isbn', 'asin', 'subtitle', 'series', 'blurb', 'keywords', 'price']).optional()
+  };
+  const ruleOf = (a: { kind?: 'link' | 'heading' | 'catalogue_field' | 'manual'; values?: string[]; atLeast?: number; field?: string }): CheckRule | undefined => {
+    switch (a.kind) {
+      case undefined: return undefined;
+      case 'link': return { type: 'link_host', hosts: a.values ?? [], ...(a.atLeast && a.atLeast > 1 ? { min: a.atLeast } : {}) };
+      case 'heading': return { type: 'heading', texts: a.values ?? [] };
+      case 'catalogue_field': return { type: 'book_field', field: a.field as never };
+      case 'manual': return { type: 'manual' };
+    }
+  };
+  const showCheck = (c: { id: string; key: string; name: string; description: string; rule: CheckRule; grade: string; enabled: boolean; shipped: boolean }) => ({
+    id: c.id, key: c.key, name: c.name, description: c.description || undefined, grade: c.grade, on: c.enabled, shipped: c.shipped || undefined,
+    kind: c.rule.type === 'link_host' ? 'link' : c.rule.type === 'heading' ? 'heading' : c.rule.type === 'book_field' ? 'catalogue_field' : 'manual',
+    values: c.rule.type === 'link_host' ? c.rule.hosts : c.rule.type === 'heading' ? c.rule.texts : undefined,
+    atLeast: c.rule.type === 'link_host' ? c.rule.min : undefined,
+    field: c.rule.type === 'book_field' ? c.rule.field : undefined
+  });
+  const findCheck = async (ref: string) => {
+    const all = await as().preflight.checks();
+    const hit = all.find((c) => c.id === ref || c.key === ref) ?? all.find((c) => c.name.toLowerCase() === ref.trim().toLowerCase());
+    if (!hit) throw new Error(`There is no check "${ref}". Use preflight_checks.`);
+    return hit;
+  };
+
+  server.registerTool(
+    'preflight_checks',
+    {
+      description: 'The studio\'s own Preflight checks, run with every EPUB check after the store\'s rules: each with what it looks for, its grade (error, warning, suggestion), and whether it is on. An error keeps a launch plan\'s "Preflight clear" item from being met. Cadrel ships some (community links, Also by page, About the author, preorder posts, launch newsletter).',
+      inputSchema: {},
+      annotations: readOnly
+    },
+    () =>
+      guarded(async () => {
+        await allowed();
+        return (await as().preflight.checks()).map(showCheck);
+      })
+  );
+
+  server.registerTool(
+    'preflight_check_save',
+    {
+      description: 'Adds a Preflight check, or changes one (give `check`, its key, id or name; give only what changes). Use it to turn a prelaunch requirement into a check: for example a link to Discord or Patreon in the back matter (kind link, values ["discord","patreon.com"]), an Also by heading, or a manual check for something only a person can confirm. Prefer changing a shipped check to adding a copy.',
+      inputSchema: { check: z.string().optional(), name: z.string().min(1).max(120).optional(), description: z.string().max(500).optional(), grade: z.enum(['error', 'warning', 'suggestion']).optional(), on: z.boolean().optional(), ...ruleShape, kind: ruleShape.kind.optional() },
+      annotations: writes
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        let rule = ruleOf(a);
+        if (a.check) {
+          const c = await findCheck(a.check);
+          if (!rule && (a.values || a.field || a.atLeast)) {
+            // no kind given: the values, field or count change the check's own kind
+            const kind = c.rule.type === 'link_host' ? 'link' : c.rule.type === 'heading' ? 'heading' : c.rule.type === 'book_field' ? 'catalogue_field' : null;
+            if (!kind) throw new Error('That check is confirmed by hand, so it has no values to change. Give a kind to change what it looks for.');
+            rule = ruleOf({ kind, values: a.values ?? (c.rule.type === 'link_host' ? c.rule.hosts : c.rule.type === 'heading' ? c.rule.texts : undefined), atLeast: a.atLeast ?? (c.rule.type === 'link_host' ? c.rule.min : undefined), field: a.field ?? (c.rule.type === 'book_field' ? c.rule.field : undefined) });
+          }
+          const r = await as().preflight.updatePreflightCheck(c.id, { name: a.name, description: a.description, grade: a.grade, enabled: a.on, rule });
+          await viaAssistant('preflight_check_save', r.id);
+          return showCheck(r);
+        }
+        if (!a.name || !rule) throw new Error('A new check needs a name and a kind.');
+        const r = await as().preflight.createPreflightCheck({ name: a.name, description: a.description, grade: a.grade, enabled: a.on, rule });
+        await viaAssistant('preflight_check_save', r.id);
+        return showCheck(r);
+      })
+  );
+
+  server.registerTool(
+    'preflight_check_remove',
+    {
+      description: 'Takes a Preflight check away (a shipped one too; it is not put back). Runs already made keep what it found. To stop a check without removing it, use preflight_check_save with on false.',
+      inputSchema: { check: z.string() },
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false }
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const c = await findCheck(a.check);
+        await as().preflight.archivePreflightCheck(c.id);
+        await viaAssistant('preflight_check_remove', c.id);
+        return { removed: c.name };
       })
   );
 }

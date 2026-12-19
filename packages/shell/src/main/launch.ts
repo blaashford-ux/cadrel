@@ -160,7 +160,7 @@ export class Launch {
         manuscript,
         may,
         plans: summaries,
-        templates: templates.map((t) => ({ id: t.id, name: t.name, version: t.version, items: t.items.length })),
+        templates: templates.map((t) => ({ id: t.id, key: t.key, name: t.name, version: t.version, items: t.items.length, list: t.items })),
         editions,
         people: pool,
         briefs,
@@ -368,6 +368,11 @@ export class Launch {
       case 'decide': return as.marketing.decide(a[0]);
       case 'createTemplate': return as.launch.createTemplate(a[0]);
       case 'reviseTemplate': return as.launch.reviseTemplate(String(a[0]), a[1]);
+      case 'archiveTemplate': return as.launch.archiveTemplate(String(a[0]));
+      case 'parseChecklist': return as.launch.parseChecklist(String(a[0] ?? ''));
+      case 'addItem': return as.launch.addItem(String(a[0]), a[1]);
+      case 'updateItem': return as.launch.updateItem(String(a[0]), String(a[1]), a[2]);
+      case 'removeItem': return as.launch.removeItem(String(a[0]), String(a[1]));
     }
   }
 

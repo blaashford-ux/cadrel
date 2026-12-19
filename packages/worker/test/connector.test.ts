@@ -26,7 +26,26 @@ async function studio() {
     const r = await worker.fetch(new Request('https://studio.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(body) }), env);
     return { status: r.status, body: r.status === 202 ? null : ((await r.json()) as any) };
   };
-  return { owner, call, mcp };
+  const publishTree = async () => {
+    const body = JSON.stringify({ projects: [{ id: 'pS', name: 'Dragon Rider', parentId: null, kind: 'Series' }, { id: 'pB1', name: 'Book 1', parentId: 'pS', kind: 'Book' }], links: [] });
+    vi.setSystemTime(now);
+    await worker.fetch(new Request('https://studio.test/v1/tree', { method: 'PUT', headers: await signRequest({ method: 'PUT', path: '/v1/tree', body, key: owner, now }), body }), env);
+    now += 1;
+  };
+  /** A member who joined by invitation with a role, and the connector token they made. */
+  const member = async (role: string, name: string) => {
+    const key = await generateKeyPair();
+    const invBody = JSON.stringify({ role, label: name });
+    vi.setSystemTime(now);
+    const inv = (await (await worker.fetch(new Request('https://studio.test/v1/invites', { method: 'POST', headers: await signRequest({ method: 'POST', path: '/v1/invites', body: invBody, key: owner, now }), body: invBody }), env)).json()) as { code: string };
+    now += 1;
+    const joinBody = JSON.stringify({ code: inv.code, name });
+    vi.setSystemTime(now);
+    await worker.fetch(new Request('https://studio.test/v1/join', { method: 'POST', headers: await signRequest({ method: 'POST', path: '/v1/join', body: joinBody, key, now }), body: joinBody }), env);
+    now += 1;
+    return { key, token: (await call(key, ['assistant', 'makeToken'], [name])).token as string };
+  };
+  return { owner, call, mcp, publishTree, member };
 }
 
 describe('the assistant connector', () => {
@@ -44,10 +63,15 @@ describe('the assistant connector', () => {
     expect(tools.body.result.tools.map((t: { name: string }) => t.name)).toEqual([
       'assistant_queue', 'assistant_claim', 'assistant_log', 'assistant_submit', 'assistant_fail',
       'finance_books', 'finance_royalties', 'finance_month_report', 'business_shares', 'business_credits',
-      'marketing_figures', 'marketing_comp_sets', 'marketing_reports', 'marketing_report', 'marketing_decisions'
+      'marketing_figures', 'marketing_comp_sets', 'marketing_reports', 'marketing_report', 'marketing_decisions',
+      'launch_plans', 'launch_outstanding', 'arc_status', 'launch_brief_read', 'launch_brief_draft',
+      'launch_templates', 'launch_checklist_read', 'launch_template_save', 'launch_template_archive', 'launch_plan_item_add', 'launch_plan_add_checklist', 'launch_plan_item_update', 'launch_plan_item_remove',
+      'preflight_checks', 'preflight_check_save', 'preflight_check_remove'
     ]);
-    // every tool beyond the queue only reads
-    expect(tools.body.result.tools.slice(5).every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint)).toBe(true);
+    // beyond the queue, only the launch writing tools write, and the ones that retire something say so
+    const writing = tools.body.result.tools.slice(5).filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint).map((t: { name: string }) => t.name);
+    expect(writing).toEqual(['launch_brief_draft', 'launch_template_save', 'launch_template_archive', 'launch_plan_item_add', 'launch_plan_add_checklist', 'launch_plan_item_update', 'launch_plan_item_remove', 'preflight_check_save', 'preflight_check_remove']);
+    expect(tools.body.result.tools.filter((t: { annotations: { destructiveHint: boolean } }) => t.annotations.destructiveHint).map((t: { name: string }) => t.name)).toEqual(['launch_template_archive', 'launch_plan_item_remove', 'preflight_check_remove']);
 
     const tool = async (name: string, args: Record<string, unknown>) => {
       const r = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } });
@@ -113,5 +137,80 @@ describe('the assistant connector', () => {
     expect((await mcp(token, ping)).status).toBe(401);
     const get = await worker.fetch(new Request('https://studio.test/mcp'), { ENVIRONMENT: 'studio', DB: fakeD1(), FILES: {} as R2Bucket, STUDIO_ID: 'st1', OWNER_KEY: (await generateKeyPair()).publicKey });
     expect(get.status).toBe(405);
+  });
+
+  it('serves the launch tools as the person: briefs are drafted as versions, and a role without launch.manage is refused', async () => {
+    const { owner, call, mcp, publishTree, member } = await studio();
+    await publishTree();
+    const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+      const r = await mcp(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } });
+      return { isError: !!r.body.result?.isError, text: (r.body.result?.content?.[0]?.text ?? '') as string, json: () => JSON.parse(r.body.result.content[0].text) };
+    };
+    const { token } = await call(owner, ['assistant', 'makeToken'], ['Duet']);
+    expect((await tool(token, 'launch_plans')).json()).toEqual([]);
+    const draft = (await tool(token, 'launch_brief_draft', { project: 'Dragon Rider / Book 1', title: 'Launch brief', body: 'Lead with the storm.' })).json();
+    expect(draft).toMatchObject({ version: 1, comps: 0 });
+    expect((await tool(token, 'launch_brief_draft', { project: 'Dragon Rider / Book 1', brief: draft.brief, body: 'Lead with the sea.', note: 'new angle' })).json().version).toBe(2);
+    const read = (await tool(token, 'launch_brief_read', { brief: draft.brief })).json();
+    expect([read.version, read.brief, read.earlier.map((v: { version: number }) => v.version)]).toEqual([2, 'Lead with the sea.', [1]]);
+    // the call is audited as the assistant's
+    const audit = (await call(owner, ['people', 'audit'], [{}])) as { action: string }[];
+    expect(audit.filter((r) => r.action === 'assistant').length).toBeGreaterThanOrEqual(3);
+
+    // an Author may use the assistant but not write a launch brief (launch.manage), and an unknown project is not found
+    const ann = await member('author', 'Ann Author');
+    expect((await tool(ann.token, 'launch_brief_draft', { project: 'pB1', title: 'T', body: 'B' })).isError).toBe(true);
+    expect((await tool(token, 'launch_outstanding', { plan: 'nope' })).text).toContain('There is no plan');
+  });
+
+  it('shapes templates, checklists and Preflight checks as the person, and refuses a role that may not manage launches', async () => {
+    const { owner, call, mcp, member, publishTree } = await studio();
+    const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+      const r = await mcp(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } });
+      return { isError: !!r.body.result?.isError, text: (r.body.result?.content?.[0]?.text ?? '') as string, json: () => JSON.parse(r.body.result.content[0].text) };
+    };
+    const { token } = await call(owner, ['assistant', 'makeToken'], ['Duet']);
+    const CHECKLIST = '2 weeks before launch\n- Schedule preorder posts\n- Send the newsletter (optional)\nlaunch day\n- Post in the reader group';
+
+    // a pasted checklist is read without saving, then saved as a new template and added to
+    const read = (await tool(token, 'launch_checklist_read', { checklist: CHECKLIST })).json();
+    expect(read.items.map((i: { title: string; daysFromRelease: number }) => [i.title, i.daysFromRelease])).toEqual([['Schedule preorder posts', -14], ['Send the newsletter', -14], ['Post in the reader group', 0]]);
+    const made = (await tool(token, 'launch_template_save', { name: 'My launch', checklist: CHECKLIST })).json();
+    expect([made.name, made.version, made.items.length]).toEqual(['My launch', 1, 3]);
+    const added = (await tool(token, 'launch_template_save', { template: 'My launch', items: [{ title: 'Thank the readers', daysFromRelease: 3 }, { title: 'Post in the reader group', daysFromRelease: 0 }] })).json();
+    expect([added.version, added.items.length, added.skippedBecauseTheyWereThere]).toEqual([2, 4, ['Post in the reader group']]);
+    expect((await tool(token, 'launch_templates')).json().map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['My launch']));
+    expect((await tool(token, 'launch_template_archive', { template: 'My launch' })).json()).toEqual({ archived: 'My launch' });
+    expect((await tool(token, 'launch_template_save', { template: 'My launch', items: [{ title: 'x', daysFromRelease: 0, needs: 'magic' }] })).isError).toBe(true);
+
+    // a plan that exists takes new items, a changed one, a pasted checklist, and loses one
+    await publishTree();
+    const templates = (await tool(token, 'launch_templates')).json();
+    const plan = await call(owner, ['launch', 'create'], [{ projectId: 'pB1', templateId: templates.find((t: { name: string }) => t.name === 'Ebook launch').id, releaseDate: '2027-03-01' }]);
+    const item = (await tool(token, 'launch_plan_item_add', { plan: plan.plan.id, item: { title: 'Ask for blurbs', daysFromRelease: -30, key: 'blurbs' } })).json();
+    expect(item.added).toMatchObject({ key: 'blurbs', daysFromRelease: -30, needs: 'nothing' });
+    expect((await tool(token, 'launch_plan_item_update', { plan: plan.plan.id, item: 'blurbs', daysFromRelease: -21, needs: 'sign_off', signOff: 'Blurbs in' })).json().item).toMatchObject({ daysFromRelease: -21, needs: 'sign_off (Blurbs in)' });
+    const more = (await tool(token, 'launch_plan_add_checklist', { plan: plan.plan.id, checklist: '2 weeks before launch\n- Ask for blurbs\n- Book the newsletter slot' })).json();
+    expect([more.added, more.skippedBecauseThePlanHadThem]).toEqual([['Book the newsletter slot'], ['Ask for blurbs']]);
+    expect((await tool(token, 'launch_plan_item_remove', { plan: plan.plan.id, item: 'blurbs' })).json().removed).toBe('blurbs');
+
+    // Preflight: the shipped checks are there, one is changed in place, a new one is added and then removed
+    const checks = (await tool(token, 'preflight_checks')).json();
+    expect(checks.length).toBeGreaterThan(0);
+    const shipped = checks.find((c: { kind: string }) => c.kind === 'link');
+    const off = (await tool(token, 'preflight_check_save', { check: shipped.key, on: false })).json();
+    expect([off.id, off.on]).toEqual([shipped.id, false]);
+    const mine = (await tool(token, 'preflight_check_save', { name: 'Has a blurb', kind: 'catalogue_field', field: 'blurb', grade: 'warning' })).json();
+    expect([mine.kind, mine.field, mine.grade]).toEqual(['catalogue_field', 'blurb', 'warning']);
+    expect((await tool(token, 'preflight_check_save', { name: 'No kind' })).isError).toBe(true);
+    expect((await tool(token, 'preflight_check_remove', { check: 'Has a blurb' })).json()).toEqual({ removed: 'Has a blurb' });
+    expect((await tool(token, 'preflight_check_remove', { check: 'Has a blurb' })).isError).toBe(true);
+
+    // an Author may use the assistant and read the checks, but changing them needs launch.manage
+    const ann = await member('author', 'Ann Author');
+    expect((await tool(ann.token, 'preflight_checks')).isError).toBe(false);
+    expect((await tool(ann.token, 'preflight_check_save', { check: shipped.key, on: true })).isError).toBe(true);
+    expect((await tool(ann.token, 'launch_template_save', { name: 'Hers', checklist: CHECKLIST })).isError).toBe(true);
+    expect((await tool(ann.token, 'launch_template_archive', { template: 'Ebook launch' })).isError).toBe(true);
   });
 });

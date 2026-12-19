@@ -47,7 +47,7 @@ describe('the format tools', () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_store_links', 'format_boxset', 'format_boxset_export', 'format_undo', 'format_cleanup', 'format_review', 'format_store_copy']) expect(names).toContain(n);
+    for (const n of ['format_options', 'format_status', 'format_apply', 'format_set', 'format_preview', 'format_export', 'format_store_links', 'format_boxset', 'format_boxset_export', 'format_undo', 'format_cleanup', 'format_review', 'format_store_copy', 'format_lorem']) expect(names).toContain(n);
     expect(client.getInstructions()).toContain('using the LitRPG profile');
   });
   it('lists the profiles and refuses an unknown one with the real ones', async () => {
@@ -76,6 +76,13 @@ describe('the format tools', () => {
     const r = await call('format_preview', { book: 'The Lost King' });
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/need the Cadrel app/);
+  });
+  it('says plainly that a Lorem Ipsum page count needs the app when the layout is not reachable, and keeps to the word limits', async () => {
+    const { call } = await connect();
+    const r = await call('format_lorem', { book: 'The Lost King', words: 80000 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/page layout/);
+    expect((await call('format_lorem', { book: 'The Lost King', words: 100 })).isError).toBe(true);
   });
   it('F8: cleanup finds the plain-line elements and changes nothing; the review needs the app; store copy lists the stores and checks a draft', async () => {
     const { call } = await connect();
