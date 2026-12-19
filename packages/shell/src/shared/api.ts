@@ -5,7 +5,7 @@ import type { ThemeSource } from './theme';
 import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile, AssistantJob, AssistantSkill, AssistantToken, Digest } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, TemplateItem, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
@@ -1648,7 +1648,7 @@ export type LaunchState =
       manuscript: string | null;
       may: LaunchMay;
       plans: PlanSummary[];
-      templates: { id: string; name: string; version: number; items: number }[];
+      templates: { id: string; key: string | null; name: string; version: number; items: number; /** The items, to edit them. */ list: TemplateItem[] }[];
       /** The editions of the books in view, to choose a plan's edition from. */
       editions: { id: string; label: string; asin: string | null; projectId: string | null }[];
       /** People who may be given a plan's work (assigned to the book). */
@@ -1708,7 +1708,7 @@ export type LaunchMarketView =
 export const LAUNCH_CALLS = [
   'createPlan', 'updatePlan', 'assign', 'mark', 'approve', 'goLive', 'cancel', 'proposeDate', 'applyDate', 'rejectDate', 'ask', 'cancelRequest', 'createCampaign', 'reportReviews', 'closeCampaign',
   'addReader', 'setReader', 'eraseReader', 'openReview', 'refreshReview', 'writeReview', 'finishReview', 'createBrief', 'reviseBrief', 'pinComps', 'createCompSet', 'saveReport', 'decide',
-  'createTemplate', 'reviseTemplate'
+  'createTemplate', 'reviseTemplate', 'archiveTemplate', 'parseChecklist', 'addItem', 'updateItem', 'removeItem'
 ] as const;
 export type LaunchCallName = (typeof LAUNCH_CALLS)[number];
 export interface LaunchApi {

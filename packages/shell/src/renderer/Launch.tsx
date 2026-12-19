@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
+import { AddItems, ItemEdit, TemplatesTab } from './LaunchEditors';
 import type { ArcReader, DecisionWindow } from '@cadrel/kernel';
 import type { LaunchBriefView, LaunchItemRow, LaunchMarketView, LaunchPlanView, LaunchState, PlanSummary, StudioState } from '../shared/api';
 
@@ -33,7 +34,7 @@ export function LaunchPage({ studio }: Props) {
   const [picked, setPicked] = useState<{ fileId: string; projectId: string } | null>(null);
   const project = picked?.projectId ?? scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<LaunchState | null>(null);
-  const [tab, setTab] = useState<'plans' | 'briefs' | 'requests' | 'market'>('plans');
+  const [tab, setTab] = useState<'plans' | 'briefs' | 'requests' | 'market' | 'templates'>('plans');
   const [open, setOpen] = useState<{ kind: 'plan' | 'brief'; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const pickedFile = picked?.fileId;
@@ -87,7 +88,7 @@ export function LaunchPage({ studio }: Props) {
       ) : (
         <>
           <div className="tabs" role="tablist" aria-label="Launch">
-            {([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market']] as const).map(([k, label]) => (
+            {([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market'], ['templates', `Templates (${state.templates.length})`]] as const).map(([k, label]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
@@ -95,6 +96,7 @@ export function LaunchPage({ studio }: Props) {
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
           {tab === 'requests' && <RequestsTab s={state} act={act} />}
           {tab === 'market' && <MarketTab project={project} />}
+          {tab === 'templates' && <TemplatesTab s={state} act={act} />}
         </>
       )}
     </div>
@@ -174,7 +176,7 @@ function PlanDetail({ id, onBack, act }: { id: string; onBack: () => void; act: 
   return <PlanBody v={v} onBack={onBack} run={run} />;
 }
 
-function ItemRow({ r, v, run }: { r: LaunchItemRow; v: PlanReady; run: Run }) {
+function ItemRow({ r, v, run, edit = false }: { r: LaunchItemRow; v: PlanReady; run: Run; edit?: boolean }) {
   const { item, task, status, reasons, daysLate } = r.view;
   const manual = item.requirement.kind === 'manual';
   return (
@@ -186,6 +188,7 @@ function ItemRow({ r, v, run }: { r: LaunchItemRow; v: PlanReady; run: Run }) {
       {manual && (v.may.manage || task.assigneeId !== null) && status !== 'cancelled' && v.plan.state !== 'cancelled' && (
         <button type="button" onClick={() => void run(() => api.call('mark', v.plan.id, item.key, status !== 'done'))}>{status === 'done' ? 'Reopen' : 'Mark done'}</button>
       )}
+      {edit && v.may.manage && <ItemEdit r={r} v={v} run={run} />}
     </li>
   );
 }
@@ -246,9 +249,11 @@ function PlanBody({ v, onBack, run }: { v: PlanReady; onBack: () => void; run: R
         <h4>Every item</h4>
         {(['Before the release', 'Release day', 'After the release'] as const).map((ph) => {
           const rows = v.items.filter((r) => phase(r) === ph);
-          return rows.length === 0 ? null : <div key={ph}><h5>{ph}</h5><ul className="plain work-list">{rows.map((r) => <ItemRow key={r.view.item.id} r={r} v={v} run={run} />)}</ul></div>;
+          return rows.length === 0 ? null : <div key={ph}><h5>{ph}</h5><ul className="plain work-list">{rows.map((r) => <ItemRow key={r.view.item.id} r={r} v={v} run={run} edit />)}</ul></div>;
         })}
       </section>
+
+      {v.may.manage && live && <AddItems v={v} run={run} />}
 
       <Arc v={v} run={run} />
       <PlanRequests v={v} run={run} />
