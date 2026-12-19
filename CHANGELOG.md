@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.1.8 (Editable launch plans, templates and Preflight checks; Format picks covers from Art)
 
 - **Launch: your prelaunch checklist can be a launch plan, and every plan, template and check is editable.** A new shipped template, **Prelaunch checklist** (community links in the back matter, Also by and series links, preorder set up, preorder posts scheduled, newsletter and reader-group announcements, launch-week and launch-day posts, a thank-you), appears in every Studio next to Ebook launch and Series launch; one you have already changed or renamed is left alone. A new **Templates** tab on Launch lists them: **Edit** changes titles, timing (days before or after the release), required, who it is for, what makes an item done by itself (cover approved, Preflight clear, a sign-off, ARC readers, a brief, a campaign asset) and what it waits for, and saves a new version (a plan keeps the version it was made from); **Archive**, **New template**, and **New from a checklist…**.
 - **Paste a checklist.** One item a line, with its timing in the line (“2 weeks before launch”, “launch day”, “30 days after”, “T-14”) or in a heading above a group of lines; “(optional)” makes an item not required. Cadrel guesses who each is for (author, marketing, art) and what it waits for, says what it had to guess, and nothing is saved until you have looked it over. It can be added to a template, made into a new one, or added straight to a plan.
