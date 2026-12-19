@@ -268,3 +268,78 @@ describe('the Launch page', () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toBe('That file does not meet what was asked for (1200 × 628 pixels). Found 800 × 600 pixels; wanted 1200 pixels wide.');
   });
 });
+
+describe('editing templates and plans', () => {
+  const list = [
+    { key: 'cover', title: 'Cover approved', offsetDays: -56, required: true, role: 'art', requirement: { kind: 'cover_approved' } },
+    { key: 'upload', title: 'Upload', offsetDays: -10, required: true, role: 'marketing', dependsOn: ['cover'], deadline: true }
+  ];
+  const withList = () => state({ templates: [{ id: 't1', key: 'ebook_launch', name: 'Ebook launch', version: 3, items: 2, list }] });
+
+  it('a manager edits a template and saves it as a new version on the version they opened; changing the timing and a title', async () => {
+    bridge.launch.call.mockResolvedValue({});
+    await draw(withList());
+    await click(byText(/^Templates/));
+    expect(host.textContent).toContain('version 3');
+    expect(host.textContent).toContain('shipped with Cadrel');
+    await click(host.querySelector('button[aria-label="Edit Ebook launch"]'));
+    await type(host.querySelector('input[aria-label="Item 2 title"]'), 'Upload to every retailer');
+    await type(host.querySelector('input[aria-label="Item 2 days"]'), '7');
+    await click(byText('Save as a new version'));
+    const call = bridge.launch.call.mock.calls.find((c) => c[0] === 'reviseTemplate')!;
+    expect(call[1]).toBe('t1');
+    expect(call[2]).toMatchObject({ basedOn: 3, name: 'Ebook launch' });
+    expect(call[2].items.map((i: { key: string; title: string; offsetDays: number }) => [i.key, i.title, i.offsetDays])).toEqual([['cover', 'Cover approved', -56], ['upload', 'Upload to every retailer', -7]]);
+  });
+
+  it('a pasted checklist is read by the Studio, shown with what was guessed, and added to a new template', async () => {
+    bridge.launch.call.mockImplementation(async (name: string) => (name === 'parseChecklist'
+      ? { items: [{ key: 'links', title: 'Add Discord link', offsetDays: -35, required: true, role: 'author', requirement: { kind: 'manual' } }], notes: ['Line 2 “Thing” had no timing.'] }
+      : {}));
+    await draw(withList());
+    await click(byText(/^Templates/));
+    await click(byText('New from a checklist…'));
+    await type(host.querySelector('textarea[aria-label="Pasted checklist"]'), 'Add Discord link - 5 weeks before');
+    await click(byText('Read the checklist'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('parseChecklist', 'Add Discord link - 5 weeks before');
+    expect((host.querySelector('input[aria-label="Item 1 title"]') as HTMLInputElement).value).toBe('Add Discord link');
+    expect(host.textContent).toContain('had no timing');
+    await type(host.querySelector('input[aria-label="Template name"]'), 'My checklist');
+    await click(byText('Save the template'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('createTemplate', { name: 'My checklist', items: [expect.objectContaining({ key: 'links', offsetDays: -35 })] });
+  });
+
+  it('a reader of plans can see the templates but not change them', async () => {
+    await draw(state({ may: may({ manage: false }), templates: [{ id: 't1', key: null, name: 'Mine', version: 1, items: 2, list }] }));
+    await click(byText(/^Templates/));
+    expect(host.textContent).toContain('Mine');
+    expect(byText('New template')).toBeUndefined();
+    expect(host.querySelector('button[aria-label="Edit Mine"]')).toBeNull();
+  });
+
+  it('on a plan, a manager adds an item, edits one and removes one; nothing is offered on a cancelled plan', async () => {
+    bridge.launch.plan.mockResolvedValue(planView());
+    bridge.launch.call.mockResolvedValue({});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await draw(state());
+    await click(byText('Ebook launch, 2027-03-31', 'button'));
+    await type(host.querySelector('input[aria-label="New item title"]'), 'Post in the reader group');
+    await type(host.querySelector('input[aria-label="New item timing days"]'), '4');
+    await click(byText('Add the item'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('addItem', 'p1', { title: 'Post in the reader group', offsetDays: -4, role: undefined, required: true });
+    await click(host.querySelector('button[aria-label="Edit Upload and set the preorder"]'));
+    await type(host.querySelector('.card[aria-label="Edit Upload and set the preorder"] input[aria-label="Title"]'), 'Upload everywhere');
+    await click(byText('Save the item'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('updateItem', 'p1', 'upload', expect.objectContaining({ title: 'Upload everywhere', offsetDays: -10, required: true, dependsOn: [] }));
+    await click(host.querySelector('button[aria-label="Remove Cover approved"]'));
+    expect(bridge.launch.call).toHaveBeenCalledWith('removeItem', 'p1', 'cover');
+  });
+
+  it('a plan that is cancelled offers no editing', async () => {
+    bridge.launch.plan.mockResolvedValue(planView({ plan: plan({ state: 'cancelled' }) }));
+    await draw(state());
+    await click(byText('Ebook launch, 2027-03-31', 'button'));
+    expect(host.querySelector('button[aria-label="Edit Cover approved"]')).toBeNull();
+    expect(host.querySelector('input[aria-label="New item title"]')).toBeNull();
+  });
+});

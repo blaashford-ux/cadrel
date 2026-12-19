@@ -59,6 +59,7 @@ import { createFileControl } from './fileLocks';
 import { bookPage, financeAccess, listBooks, saveBook } from './mybooks';
 import { AuthorFigures, publishFigures, type PublishResult } from './bookFinance';
 import { publishPrintEditions } from './editionSpecs';
+import { ArtCovers } from './artCovers';
 import { buildAuthorKit, plainBlurb } from './authorKit';
 import { addFromMarket, catalogueCall, deleteBookEverywhere, catalogueDetail, catalogueList, type Sources } from './catalogueBooks';
 import { BACKUP_EXTENSION, studioBackupSources, studioRestoreTargets, createBackup, describeBackup, findMdeditProjects, importMdeditProject, previewMdeditImport, restoreBackup, restoreProject } from './backup';
@@ -1350,6 +1351,8 @@ function registerShellIpc(): void {
   const preflight = () => new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null);
   manageLike('preflight:state', async (project?: string) => preflight().state(project ? String(project) : undefined));
   manageLike('preflight:run', async (fileId: string, editionId: string | null, packId?: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null, packId ? String(packId) : null));
+  manageLike('preflight:checks', async () => preflight().checks());
+  manageLike('preflight:checkCall', async (name: string, ...args: unknown[]) => preflight().checkCall(String(name), args));
   manageLike('preflight:get', async (runId: string) => preflight().get(String(runId)));
   const launch = () => new Launch(studio, peopleHost, peopleHost.service ? vaultHost() : null, market.service.status().libraryRoot ? { history: (asin) => market.service.book(asin)?.history ?? [] } : null);
   manageLike('launch:state', async (project?: string, manuscript?: string) => launch().state(project ? String(project) : undefined, manuscript ? String(manuscript) : undefined));
@@ -2081,6 +2084,11 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       templates: () => admin.templates(),
       projectStages: async () => (await stageByFolder()).all(),
       // each print edition Write exports is published to the Studio (its final pages, trim, paper and ISBN) for the Cover Designer
+      // Art's pictures for a book's cover, read from the vault as they stand (no export from Art needed)
+      art: (() => {
+        const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder);
+        return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id) };
+      })(),
       onPrintEditions: async (bookKey, made) => void (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)),
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),

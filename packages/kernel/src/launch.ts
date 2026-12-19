@@ -13,7 +13,7 @@
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
-import { WorkError, createTask, getTask, setTaskState, updateTask, type TaskRecord } from './work';
+import { WorkError, addDependency, createTask, getTask, removeDependency, setTaskState, updateTask, type TaskRecord } from './work';
 
 export type Requirement =
   | { kind: 'manual' }
@@ -117,6 +117,24 @@ export const DEFAULT_TEMPLATES: { key: string; name: string; items: TemplateItem
       { key: 'newsletter', title: 'Newsletter and swaps go out', offsetDays: -3, required: false, role: 'marketing', dependsOn: ['upload'] },
       { key: 'launch', title: 'Launch day', offsetDays: 0, required: true, role: 'marketing', dependsOn: ['signoff'], deadline: true },
       { key: 'review', title: 'Post-launch review', offsetDays: 30, required: false, role: 'marketing', dependsOn: ['launch'] }
+    ]
+  },
+  {
+    key: 'prelaunch_checklist',
+    name: 'Prelaunch checklist',
+    items: [
+      { key: 'backmatter', title: 'Add community links (Discord, Patreon, reader group) to the back matter', offsetDays: -35, required: true, role: 'author' },
+      { key: 'alsoby', title: 'Update the Also by and series links in every book', offsetDays: -28, required: true, role: 'author', dependsOn: ['backmatter'] },
+      { key: 'preflight', title: 'EPUB passes Preflight', offsetDays: -21, required: true, role: 'marketing', dependsOn: ['alsoby'], requirement: { kind: 'preflight_clear' } },
+      { key: 'preorder', title: 'Set up the preorder on every retailer', offsetDays: -21, required: true, role: 'marketing', dependsOn: ['preflight'] },
+      { key: 'preorder_posts', title: 'Schedule the preorder announcement posts on social media', offsetDays: -20, required: true, role: 'marketing', dependsOn: ['preorder'] },
+      { key: 'preorder_site', title: 'Add the preorder link to the website and newsletter footer', offsetDays: -20, required: false, role: 'marketing', dependsOn: ['preorder'] },
+      { key: 'reader_group', title: 'Announce to the reader group and community', offsetDays: -14, required: false, role: 'marketing', dependsOn: ['preorder'] },
+      { key: 'newsletter', title: 'Schedule the launch newsletter and swaps', offsetDays: -7, required: true, role: 'marketing', dependsOn: ['preorder'] },
+      { key: 'week_posts', title: 'Schedule the launch-week social posts', offsetDays: -3, required: true, role: 'marketing', dependsOn: ['preorder_posts'] },
+      { key: 'launch', title: 'Launch day', offsetDays: 0, required: true, role: 'marketing', dependsOn: ['preorder'], deadline: true },
+      { key: 'launch_posts', title: 'Post the launch-day announcements', offsetDays: 0, required: true, role: 'marketing', dependsOn: ['launch'] },
+      { key: 'thanks', title: 'Thank readers and ask for reviews', offsetDays: 3, required: false, role: 'marketing', dependsOn: ['launch'] }
     ]
   }
 ];
@@ -697,6 +715,129 @@ export async function assignItem(db: Db, c: Ctx, planId: string, key: string, pe
   const it = (await itemsOf(db, planId)).find((x) => x.key === key);
   if (!it) return fail('not-found', 'That item is not in the plan.');
   await updateTask(db, c, it.taskId, { assigneeId: personId });
+}
+
+// ---- editing a plan's items ---------------------------------------------------------------------------------------------------------
+
+export interface NewPlanItem {
+  title: string;
+  /** Days from the release date; negative is before. */
+  offsetDays: number;
+  /** A short name for it; made from the title when left out. */
+  key?: string;
+  required?: boolean;
+  role?: string;
+  /** The keys of items in this plan that must be done first. */
+  dependsOn?: string[];
+  requirement?: Requirement;
+  deadline?: boolean;
+  assigneeId?: string | null;
+}
+const EDITABLE = ['draft', 'approved', 'live'];
+async function editablePlan(db: Db, c: Ctx, planId: string): Promise<ReleasePlan> {
+  const plan = await getPlan(db, c, planId);
+  if (!plan) return fail('not-found', 'That plan is not there.');
+  if (!EDITABLE.includes(plan.state)) return fail('conflict', `That plan is ${plan.state}, so its items can no longer be changed.`);
+  return plan;
+}
+const keyFromTitle = (t: string): string => t.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'item';
+const cleanOffset = (v: unknown, what: string): number => {
+  const n = Number(v);
+  return Number.isInteger(n) && n >= -730 && n <= 730 ? n : fail('invalid', `${what} is a whole number of days from the release date, within two years.`);
+};
+
+/** Adds an item to a plan that already exists: a task due that many days from the date, in the Planner like the rest. The plan then shows as changed since it was approved. */
+export async function addPlanItem(db: Db, c: Ctx, planId: string, i: NewPlanItem): Promise<PlanItem> {
+  const plan = await editablePlan(db, c, planId);
+  const title = clean(i?.title, 'The title', 200);
+  const offset = cleanOffset(i.offsetDays, 'The timing');
+  const items = await itemsOf(db, planId);
+  const taken = new Set(items.map((x) => x.key));
+  let key = i.key ? clean(i.key, 'The key', 40).toLowerCase() : keyFromTitle(title);
+  if (!/^[a-z0-9_]+$/.test(key)) return fail('invalid', 'A key uses letters, digits and underscores.');
+  if (i.key && taken.has(key)) return fail('exists', `The plan already has an item called “${key}”.`);
+  for (let n = 2; taken.has(key); n++) key = `${key.replace(/_\d+$/, '')}_${n}`;
+  const deps: string[] = [];
+  for (const d of [...new Set(i.dependsOn ?? [])]) {
+    const t = items.find((x) => x.key === d);
+    if (!t) return fail('invalid', `“${d}” is not an item of this plan.`);
+    deps.push(t.taskId);
+  }
+  const requirement = cleanRequirement(i.requirement);
+  const role = i.role ? clean(i.role, 'The role', 40).toLowerCase() : '';
+  const task = await createTask(db, c, {
+    projectId: plan.projectId,
+    title,
+    kind: i.deadline ? 'deadline' : 'task',
+    due: addDays(plan.releaseDate, offset),
+    assigneeId: i.assigneeId || null,
+    notes: `Part of the release plan “${plan.name}”.`,
+    dependsOn: deps
+  });
+  const id = newRecordId();
+  await db.batch([
+    { sql: 'INSERT INTO release_item (id, plan_id, key, task_id, offset_days, required, role, requirement) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', params: [id, planId, key, task.id, offset, i.required === false ? 0 : 1, role, JSON.stringify(requirement)] },
+    audit(c, 'launch.item_add', planId, { key, title, offset })
+  ]);
+  return (await itemsOf(db, planId)).find((x) => x.id === id)!;
+}
+
+export interface PlanItemPatch {
+  title?: string;
+  offsetDays?: number;
+  required?: boolean;
+  role?: string;
+  requirement?: Requirement;
+  /** Replaces the items this one waits for (their keys). */
+  dependsOn?: string[];
+}
+/** Changes an item of a plan: its words, timing, whether it is required, who it is for, what it needs, or what it waits for. Only an open item can change. */
+export async function updatePlanItem(db: Db, c: Ctx, planId: string, key: string, patch: PlanItemPatch): Promise<PlanItem> {
+  const plan = await editablePlan(db, c, planId);
+  const items = await itemsOf(db, planId);
+  const it = items.find((x) => x.key === key);
+  if (!it) return fail('not-found', 'That item is not in the plan.');
+  const task = await getTask(db, c, it.taskId);
+  if (!task) return fail('not-found', 'That item has no task.');
+  if (task.state !== 'open') return fail('conflict', task.state === 'done' ? 'That item is done. Reopen it to change it.' : 'That item was removed.');
+  const p = patch ?? {};
+  const offset = p.offsetDays === undefined ? it.offsetDays : cleanOffset(p.offsetDays, 'The timing');
+  const requirement = p.requirement === undefined ? it.requirement : cleanRequirement(p.requirement);
+  const role = p.role === undefined ? it.role : p.role ? clean(p.role, 'The role', 40).toLowerCase() : '';
+  const required = p.required === undefined ? it.required : !!p.required;
+  let wanted: string[] | undefined;
+  if (p.dependsOn !== undefined) {
+    wanted = [];
+    for (const d of [...new Set(p.dependsOn)]) {
+      const t = items.find((x) => x.key === d);
+      if (!t) return fail('invalid', `“${d}” is not an item of this plan.`);
+      if (t.key === key) return fail('invalid', 'An item cannot wait for itself.');
+      wanted.push(t.taskId);
+    }
+  }
+  if (p.title !== undefined || p.offsetDays !== undefined) await updateTask(db, c, task.id, { ...(p.title !== undefined ? { title: p.title } : {}), ...(p.offsetDays !== undefined ? { due: addDays(plan.releaseDate, offset) } : {}) });
+  if (wanted) {
+    for (const d of task.dependsOn) if (!wanted.includes(d)) await removeDependency(db, c, task.id, d);
+    for (const d of wanted) if (!task.dependsOn.includes(d)) await addDependency(db, c, task.id, d);
+  }
+  await db.batch([
+    { sql: 'UPDATE release_item SET offset_days = ?, required = ?, role = ?, requirement = ? WHERE id = ?', params: [offset, required ? 1 : 0, role, JSON.stringify(requirement), it.id] },
+    audit(c, 'launch.item_update', planId, { key, ...p })
+  ]);
+  return (await itemsOf(db, planId)).find((x) => x.id === it.id)!;
+}
+
+/** Takes an item out of a plan: its task is cancelled (kept for the record, no longer counted), and anything that waited for it is freed. */
+export async function removePlanItem(db: Db, c: Ctx, planId: string, key: string): Promise<void> {
+  await editablePlan(db, c, planId);
+  const it = (await itemsOf(db, planId)).find((x) => x.key === key);
+  if (!it) return fail('not-found', 'That item is not in the plan.');
+  const task = await getTask(db, c, it.taskId);
+  if (!task) return fail('not-found', 'That item has no task.');
+  if (task.state === 'cancelled') return;
+  if (task.state === 'done') return fail('conflict', 'That item is done. Reopen it before removing it.');
+  await setTaskState(db, c, task.id, 'cancelled');
+  await db.run('INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', [c.now, c.actor, 'launch.item_remove', planId, JSON.stringify({ key })]);
 }
 
 /** What a workflow gate sees: for the live plans of these projects, how many required items are late or blocked. */

@@ -11,7 +11,8 @@ import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import type { ArtCoverChoice, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
+import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords, loremChapterCount } from '../shared/export/lorem';
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
 import type { EpubPreview, PreviewKind } from '../shared/export/preview';
@@ -31,6 +32,9 @@ import { Field, Select, Toggle } from './formParts';
 import { setChapterOverride } from '../shared/export/printFixes';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
+import { FileLockBar } from './FileLockBar';
+import { useFileLocks } from './useFileLocks';
+import type { FileLock } from '../shared/api';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -439,14 +443,15 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
               >
                 {e.epub.coverImage ? 'Change…' : 'Choose…'}
               </button>
+              <ArtCoverPicker file={file} current={e.epub.coverImage} onPick={(src) => edit((d) => void (d.export.epub.coverImage = src))} />
               {e.epub.coverImage && (
                 <button type="button" onClick={() => edit((d) => void (d.export.epub.coverImage = ''))}>
                   Remove
                 </button>
               )}
             </div>
-            {e.epub.coverImage && <div className="muted small path">{basename(e.epub.coverImage)}</div>}
-            <p className="muted small">The ebook cover, a JPG or PNG; it opens the EPUB. The paperback cover is uploaded to KDP on its own.</p>
+            {e.epub.coverImage && <div className="muted small path">{/^art:/i.test(e.epub.coverImage) ? 'From Art' : basename(e.epub.coverImage)}</div>}
+            <p className="muted small">The ebook cover; it opens the EPUB. Choose a file, or a picture from Art (it need not be exported). The EPUB always gets a JPEG, because Amazon will not take a PNG: a PNG is converted when the files are made. The paperback cover is uploaded to KDP on its own.</p>
           </div>
         </div>
       </section>
@@ -520,6 +525,8 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   const [progress, setProgress] = useState<ExportProgress[]>([]);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [askDirty, setAskDirty] = useState(false);
+  const [checkIn, setCheckIn] = useState(() => remembered('format.checkInAfterExport') === '1');
+  const [filed, setFiled] = useState<string[]>([]);
   const edit = layer.edit;
   useEffect(() => {
     const t = setTimeout(() => void window.cadrelWrite.planExport(file, details, editions).then(setPlan, () => setPlan(null)), 250);
@@ -528,6 +535,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   useEffect(() => window.cadrelWrite.onExportProgress?.((p) => setProgress((prev) => [...prev, p])), []);
   useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
 
+  const outputPaths = useMemo(() => (plan ? plan.outputs.filter((o) => o.exists).map((o) => o.path) : []), [plan]);
   const problems = [...previewErrors];
   if (plan ? plan.outputs.length === 0 : !KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
 
@@ -536,10 +544,13 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     if (saveFirst && !(await saveManuscript())) return;
     setProgress([]);
     setResult(null);
+    setFiled([]);
     setPhase('running');
     try {
       await saveAll();
-      setResult(await window.cadrelWrite.runExport(file));
+      const made = await window.cadrelWrite.runExport(file);
+      setResult(made);
+      setFiled(checkIn ? await checkInMade(made.outputs.map((o) => o.path)) : []);
     } catch (e) {
       setResult({ ok: false, errors: [clean(e)], warnings: [], outputs: [] });
     }
@@ -568,6 +579,14 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     return (
       <section aria-live="polite">
         <ExportOutcome result={result} fixes={(m) => <FixButton message={m} onFix={onFix} />} />
+        {filed.length > 0 && (
+          <ul className="plan" aria-label="Checked in">
+            {filed.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        )}
+        <FormatFiles manuscript={file} outputs={result.outputs.map((o) => o.path)} saveManuscript={saveManuscript} refreshKey={`${phase}:${filed.length}`} />
         <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
         <button type="button" onClick={() => setPhase('form')}>
           Back to the checks
@@ -617,7 +636,9 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         )}
         {plan?.outputs.some((o) => o.kind === 'pdf') && <p className="muted small ingram-note">{INGRAM_NOTE}</p>}
       </section>
+      <FormatFiles manuscript={file} outputs={outputPaths} saveManuscript={saveManuscript} refreshKey={phase} />
       <SettingsReview layer={layer} />
+      <LoremPages file={file} hasPrint={!!plan?.outputs.some((o) => o.kind === 'pdf')} saveAll={saveAll} />
       {problems.length > 0 && (
         <div className="banner error" role="alert">
           {problems.map((p) => (
@@ -626,6 +647,16 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
             </div>
           ))}
         </div>
+      )}
+      {window.cadrelWrite.fileLock && (
+        <Toggle
+          label="Check the new files in to the Studio when they are made"
+          checked={checkIn}
+          onChange={(v) => {
+            setCheckIn(v);
+            remember('format.checkInAfterExport', v ? '1' : '0');
+          }}
+        />
       )}
       {askDirty ? (
         <div className="confirm-row">
@@ -646,6 +677,255 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         </button>
       )}
     </>
+  );
+}
+
+/** The choice made last time, kept on this computer. */
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // a choice that cannot be remembered still works
+  }
+}
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Checks in the files an export just made, where the files are kept in a Studio's vault. A file made for the first time is taken into the vault by its
+ * next look at the folder (a few seconds), so one the vault does not hold yet is asked about again for a while. Returns one line for each file:
+ * what was done, or why not (a file someone else holds is not touched; one that is not in the vault is left for the check-out bar).
+ */
+export async function checkInMade(paths: string[], pause = 1500): Promise<string[]> {
+  const api = window.cadrelWrite.fileLock;
+  if (!api) return [];
+  return Promise.all(paths.map((f) => checkInOne(api, f, pause)));
+}
+
+async function checkInOne(api: NonNullable<typeof window.cadrelWrite.fileLock>, f: string, pause: number): Promise<string> {
+  const lines: string[] = [];
+  {
+    const name = basename(f);
+    try {
+      let st = await api.state(f);
+      for (let i = 0; i < 8 && st.kind === 'unmanaged'; i++) {
+        await wait(pause);
+        st = await api.state(f);
+      }
+      if (st.kind === 'unmanaged') lines.push(`${name}: not in the Studio’s vault (a PDF or Word file outside a project, or the vault is off), so not checked in.`);
+      else if (st.kind === 'mine') {
+        const done = await api.checkIn(f, 'Exported from Format');
+        lines.push(`${name}: checked in${done.kind === 'free' ? ` (version ${done.version})` : ''}.`);
+      } else if (st.kind === 'other') lines.push(`${name}: checked out by ${st.by}, so not checked in.`);
+      else lines.push(`${name}: already checked in.`);
+    } catch (e) {
+      lines.push(`${name}: could not be checked in (${clean(e)}).`);
+    }
+  }
+  return lines[0]!;
+}
+
+/**
+ * Check out and check in from the Format page, where the files are kept in a Studio's vault: the manuscript, and the EPUB an export made. A file is
+ * read-only until it is checked out, and a check-in is what makes a version, so a finished EPUB can be checked in here, beside the export that made it.
+ * Nothing is shown for a file the vault does not hold.
+ */
+function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manuscript: string; outputs: string[]; saveManuscript(): Promise<boolean>; refreshKey: unknown }) {
+  const api = window.cadrelWrite.fileLock;
+  const files = useMemo(() => [...new Set([manuscript, ...outputs])], [manuscript, outputs]);
+  const locks = useFileLocks(api, files);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ file: string; message: string } | null>(null);
+  useEffect(() => void locks.refresh(), [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api) return null;
+  const act = async (file: string, job: (a: NonNullable<typeof api>) => Promise<FileLock>, before?: () => Promise<boolean>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (before && !(await before())) throw new Error('Saving the file failed, so it was not checked in.');
+      await locks.act(file, () => job(api));
+    } catch (e) {
+      setProblem({ file, message: clean(e) });
+      void locks.refresh(file);
+    }
+    setBusy(false);
+  };
+  const shown = files.filter((f) => {
+    const l = locks.lock(f);
+    return l && l.kind !== 'unmanaged';
+  });
+  if (shown.length === 0) return null;
+  return (
+    <section className="format-files" aria-label="Check out and check in">
+      <h4>Check out and check in</h4>
+      {shown.map((f) => (
+        <FileLockBar
+          key={f}
+          lock={locks.lock(f)!}
+          name={basename(f)}
+          busy={busy}
+          error={problem?.file === f ? problem.message : null}
+          onCheckOut={(keep) => void act(f, (a) => a.checkOut(f, { keepChanges: keep }))}
+          onCheckIn={(comment) => void act(f, (a) => a.checkIn(f, comment), f === manuscript ? saveManuscript : undefined)}
+          onUndo={() => void act(f, (a) => a.undoCheckOut(f))}
+          onRelease={api.release ? (reason) => void act(f, (a) => a.release!(f, reason)) : undefined}
+        />
+      ))}
+    </section>
+  );
+}
+
+/**
+ * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
+ * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
+ */
+function ArtCoverPicker({ file, current, onPick }: { file: string; current: string; onPick(src: string): void }) {
+  const [open, setOpen] = useState(false);
+  const [choices, setChoices] = useState<ArtCoverChoice[] | null>(null);
+  const api = window.cadrelWrite;
+  useEffect(() => {
+    if (!open || choices) return;
+    let live = true;
+    void api.artCovers?.(file).then((c) => live && setChoices(c), () => live && setChoices([]));
+    return () => {
+      live = false;
+    };
+  }, [open, choices, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api.artCovers) return null;
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        From Art…
+      </button>
+      {open && (
+        <div className="art-cover-picker" role="dialog" aria-label="Pictures in Art">
+          {!choices && <p className="muted small">Looking in Art…</p>}
+          {choices && choices.length === 0 && <p className="muted small">Art has no PNG or JPEG pictures for this book’s project yet, or this book is not linked to a project in the Studio.</p>}
+          {choices && choices.length > 0 && (
+            <ul className="art-cover-list">
+              {choices.map((c) => (
+                <li key={c.assetId}>
+                  <ArtCoverTile file={file} choice={c} selected={current.toLowerCase() === `art:${c.assetId}`.toLowerCase()} onPick={() => (onPick(`art:${c.assetId}`), setOpen(false))} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ArtCoverTile({ file, choice, selected, onPick }: { file: string; choice: ArtCoverChoice; selected: boolean; onPick(): void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.artCoverPicture?.(file, choice.assetId).then((p) => live && setSrc(p.dataUrl), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file, choice.assetId]);
+  return (
+    <button type="button" className={`art-cover-tile${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={onPick}>
+      {src ? <img src={src} alt="" /> : <span className="art-cover-blank">{choice.format.toUpperCase()}</span>}
+      <span className="art-cover-name">{choice.name}</span>
+      <span className="muted small">
+        {choice.kind} · v{choice.version} · {choice.approved ? 'approved' : 'not approved'}
+        {choice.width && choice.height ? ` · ${choice.width}×${choice.height}` : ''}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A page count from Lorem Ipsum, for the paperback cover in Art: the book laid out in print with stand-in text (chapters of 2,500 words) in place of
+ * the manuscript, between its real front and back matter. Makes no files. The page counts go to Art, which sizes the wrap and spine from them.
+ */
+function LoremPages({ file, hasPrint, saveAll }: { file: string; hasPrint: boolean; saveAll(): Promise<void> }) {
+  const [words, setWords] = useState('80000');
+  const [mine, setMine] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<LoremResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.readBookText?.(file).then((t) => live && setMine(countWords(t)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  const target = clampLoremWords(Number(words.replace(/[,\s]/g, '')));
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      await saveAll();
+      setResult(await window.cadrelWrite.runLorem!(file, target));
+    } catch (e) {
+      setResult({ ok: false, errors: [clean(e)], warnings: [], words: 0, chapters: 0, outputs: [] });
+    }
+    setBusy(false);
+  };
+  if (!window.cadrelWrite.runLorem) return null;
+  return (
+    <section className="lorem-pages" aria-label="Page count from Lorem Ipsum">
+      <h4>Page count for the cover</h4>
+      <p className="muted small">
+        No manuscript yet, or no wish to lay the whole book out? Fill the book with Lorem Ipsum to a word count, in chapters of {LOREM_CHAPTER_WORDS.toLocaleString()} words, to get its page count with your front and back matter. Art uses it to size the paperback wrap and spine. No files are made.
+      </p>
+      <div className="inline">
+        <label>
+          Words{' '}
+          <input inputMode="numeric" aria-label="Words of Lorem Ipsum" value={words} onChange={(ev) => setWords(ev.target.value)} disabled={busy} />
+        </label>
+        {mine ? (
+          <button type="button" disabled={busy} onClick={() => setWords(String(mine))}>
+            Use this book’s {mine.toLocaleString()}
+          </button>
+        ) : null}
+        <button type="button" disabled={busy || !hasPrint} title={!hasPrint ? 'Add a print edition (Editions) first' : undefined} onClick={() => void run()}>
+          {busy ? 'Counting pages…' : 'Count pages'}
+        </button>
+      </div>
+      <p className="muted small">
+        {target.toLocaleString()} words is {loremChapterCount(target)} chapter{loremChapterCount(target) === 1 ? '' : 's'} ({LOREM_MIN_WORDS.toLocaleString()} to {LOREM_MAX_WORDS.toLocaleString()} words allowed).
+      </p>
+      {result && (
+        <div aria-live="polite">
+          {result.errors.length > 0 && (
+            <div className="banner error" role="alert">
+              {result.errors.map((m) => (
+                <div key={m}>{m}</div>
+              ))}
+            </div>
+          )}
+          {result.outputs.length > 0 && (
+            <>
+              <ul className="plan" aria-label="Page counts">
+                {result.outputs.map((o) => (
+                  <li key={o.editionId ?? o.path}>
+                    <strong>{o.edition ?? 'Print PDF'}:</strong> {o.pages?.toLocaleString() ?? '?'} pages{o.spec ? ` (${o.spec.trim} in, ${o.spec.paper} paper)` : ''}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                {result.chapters} chapters of Lorem Ipsum, {result.words.toLocaleString()} words. Sent to Art. It stands until you next export the real book, which replaces it with the true count.
+              </p>
+            </>
+          )}
+          {result.warnings.map((m) => (
+            <p key={m} className="warn-text small">
+              {m}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

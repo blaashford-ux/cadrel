@@ -19,7 +19,7 @@ import { createBookLayers, projectDirOf } from './bookLayers';
 import { applyProfile, firstVisit, bookState, defaultProfileFor, findProfile, NeedsConfirmation, undoFormat, type FormatSources } from './formatApply';
 import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
-import { EPUBCHECK_NOT_RUN, runExport, runOmnibus, planOmnibus, validationMessage, type ExportDeps } from './export/run';
+import { EPUBCHECK_NOT_RUN, runExport, runLorem, runOmnibus, planOmnibus, validationMessage, type ExportDeps } from './export/run';
 import { locateEpubCheck, runEpubCheck } from './export/epubcheck';
 import type { ExportValidation } from '../src/shared/api';
 import { BOX_CONTENTS, BOX_NUMBERING, defaultOmnibusRecipe, sanitizeOmnibusRecipe, type OmnibusRecipe } from '../src/shared/export/omnibus';
@@ -531,6 +531,38 @@ export class FormatTools {
     const { b, chosen, book } = await this.printLayout(ref, req.edition);
     const out = await this.o.previewPages!(book, req.pages?.length ? req.pages : [1]);
     return { book: b.title, edition: chosen.name, pageCount: out.pages, shown: (req.pages?.length ? req.pages : [1]).slice(0, out.images.length), images: out.images, problems: (out.problems ?? []).slice(0, 100), staleTweaks: out.staleTweaks ?? [] };
+  }
+
+  // ---- format_lorem ----------------------------------------------------------------------------
+
+  /**
+   * A page count from Lorem Ipsum: each print edition laid out with stand-in chapters of 2,500 words (up to `words`) between the Book's real front and
+   * back matter. Nothing is written and the manuscript is untouched. The counts are returned, not sent to Art: the Format page's “Count pages” does that.
+   */
+  async lorem(ref: string, req: { words: number }) {
+    await this.ready();
+    const buildPdf = this.o.buildPdf;
+    if (!buildPdf) fail('Page counts need Cadrel’s page layout, which is not available to this connection. Open Cadrel and use “Page count for the cover” on the Format page.');
+    const b = await this.locate(ref);
+    const loaded = await loadDetails(b.file, await this.sources.defaultsFor(b.file));
+    const details = structuredClone(loaded.details);
+    if (!details.title.trim() || !details.author.trim()) fail('The book needs a title and an author before it can be laid out. Use format_set.');
+    const deps: ExportDeps = {
+      ...makeNodeExportDeps(this.o.fontsDir, (f) => this.sources.defaultsFor(f), undefined, () => new FontLibrary(path.join(this.o.dataDir, FONT_LIBRARY_DIR)).families()),
+      loadDetails: async () => details,
+      loadEditions: async () => loaded.editions,
+      buildPdf: buildPdf ?? (async () => fail('no PDF'))
+    };
+    const r = await runLorem(b.file, req.words, deps);
+    if (!r.ok) fail(r.errors.join(' ') || 'The book could not be laid out.');
+    return {
+      book: b.title,
+      lorem_words: r.words,
+      chapters: r.chapters,
+      editions: r.outputs.map((o) => ({ edition: o.edition ?? 'Print PDF', pages: o.pages, trim: o.spec?.trim, paper: o.spec?.paper })),
+      note: 'Stand-in text in chapters of 2,500 words with the book’s real front and back matter; no file was made. To give these counts to Art for the paperback cover, use “Page count for the cover” on the Format page.',
+      ...(r.warnings.length ? { warnings: r.warnings } : {})
+    };
   }
 
   // ---- format_review (F8) ----------------------------------------------------------------------

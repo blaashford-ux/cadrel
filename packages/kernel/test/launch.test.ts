@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  DEFAULT_TEMPLATES, NO_FACTS, WorkError, addDays, applyDateProposal, approvePlan, archiveTemplate, assignItem, cancelPlan, cleanTemplateItems, createPerson, createPlan, createTemplate, daysBetween,
+  DEFAULT_TEMPLATES, NO_FACTS, WorkError, addDays, addPlanItem, removePlanItem, updatePlanItem, applyDateProposal, approvePlan, archiveTemplate, assignItem, cancelPlan, cleanTemplateItems, createPerson, createPlan, createTemplate, daysBetween,
   dateProposalsOf, ensureDefaultTemplates, getPlan, getTask, goLive, hashText, itemsOf, launchFactsOf, linkItemRequest, listPlans, listTemplates, markItem, planRevision, planView, proposeDate,
   rejectDateProposal, requirementMet, unmetConditions, CONDITION_KINDS, cleanConditions, type ProjectFacts, reviseTemplate, setTaskState, syncItems, updatePlan, type Ctx, type Db, type PlanFacts
 } from '../src';
@@ -42,10 +42,10 @@ describe('dates and revisions', () => {
 });
 
 describe('release templates', () => {
-  it('ships two, once, however often they are ensured; their items wait only for earlier items', async () => {
+  it('ships three, once, however often they are ensured; their items wait only for earlier items', async () => {
     await ensureDefaultTemplates(db, at());
     const all = await listTemplates(db, at());
-    expect(all.map((t) => t.name)).toEqual(['Ebook launch', 'Series launch']);
+    expect(all.map((t) => t.name)).toEqual(['Ebook launch', 'Prelaunch checklist', 'Series launch']);
     for (const t of DEFAULT_TEMPLATES) expect(() => cleanTemplateItems(t.items)).not.toThrow();
   });
 
@@ -288,3 +288,59 @@ describe('the launch gate condition', () => {
   });
 });
 
+
+describe('editing the items of a plan', () => {
+  it('adds an item as a task due that many days from the date, and the plan then shows as changed since approval', async () => {
+    const { plan } = await make('2026-12-31');
+    const v0 = await view(plan.id);
+    await approvePlan(db, at(), plan.id, v0.revision, await pairs(plan.id));
+    const it = await addPlanItem(db, at(), plan.id, { title: 'Add the Discord link to the back matter', offsetDays: -30, role: 'Author', dependsOn: ['cover'] });
+    expect(it).toMatchObject({ key: 'add_the_discord_link_to_the_ba', offsetDays: -30, role: 'author', required: true, requirement: { kind: 'manual' } });
+    const task = (await getTask(db, at(), it.taskId))!;
+    expect(task).toMatchObject({ due: '2026-12-01', title: 'Add the Discord link to the back matter' });
+    expect(task.dependsOn).toHaveLength(1);
+    expect((await view(plan.id)).changedSinceApproval).toBe(true);
+  });
+
+  it('refuses an unknown dependency, a repeated key, a bad offset and a finished plan; a made-up key gets a number', async () => {
+    const { plan } = await make();
+    expect(await code(addPlanItem(db, at(), plan.id, { title: 'X', offsetDays: -1, dependsOn: ['nope'] }))).toBe('invalid');
+    expect(await code(addPlanItem(db, at(), plan.id, { title: 'X', offsetDays: 1.5 }))).toBe('invalid');
+    expect(await code(addPlanItem(db, at(), plan.id, { title: 'X', offsetDays: -1, key: 'cover' }))).toBe('exists');
+    const a = await addPlanItem(db, at(), plan.id, { title: 'Same words', offsetDays: -2 });
+    const b = await addPlanItem(db, at(), plan.id, { title: 'Same words', offsetDays: -2 });
+    expect([a.key, b.key]).toEqual(['same_words', 'same_words_2']);
+    await cancelPlan(db, at(), plan.id, 'Dropped');
+    expect(await code(addPlanItem(db, at(), plan.id, { title: 'Late', offsetDays: 0 }))).toBe('conflict');
+  });
+
+  it('changes an item: its words, timing (the task moves too), requirement and what it waits for', async () => {
+    const { plan } = await make('2026-12-31');
+    const it = await updatePlanItem(db, at(), plan.id, 'newsletter', { title: 'Newsletter goes out', offsetDays: -5, required: true, role: 'author', requirement: { kind: 'arc', minReaders: 3 }, dependsOn: ['cover'] });
+    expect(it).toMatchObject({ offsetDays: -5, required: true, role: 'author', requirement: { kind: 'arc', minReaders: 3 } });
+    const task = (await getTask(db, at(), it.taskId))!;
+    expect(task).toMatchObject({ title: 'Newsletter goes out', due: '2026-12-26' });
+    const cover = (await itemsOf(db, plan.id)).find((x) => x.key === 'cover')!;
+    expect(task.dependsOn).toEqual([cover.taskId]);
+    expect(await code(updatePlanItem(db, at(), plan.id, 'newsletter', { dependsOn: ['newsletter'] }))).toBe('invalid');
+    expect(await code(updatePlanItem(db, at(), plan.id, 'ghost', { title: 'X' }))).toBe('not-found');
+  });
+
+  it('refuses to change a done item', async () => {
+    const { plan } = await make();
+    await markItem(db, at(), plan.id, 'brief', true);
+    expect(await code(updatePlanItem(db, at(), plan.id, 'brief', { title: 'Other' }))).toBe('conflict');
+    expect(await code(removePlanItem(db, at(), plan.id, 'brief'))).toBe('conflict');
+  });
+
+  it('removes an item by cancelling its task, so it no longer counts and what waited for it is free', async () => {
+    const { plan } = await make();
+    const before = await view(plan.id);
+    await removePlanItem(db, at(), plan.id, 'cover');
+    await removePlanItem(db, at(), plan.id, 'cover');
+    const after = await view(plan.id);
+    expect(after.items.find((v) => v.item.key === 'cover')!.status).toBe('cancelled');
+    expect(after.outstanding.length).toBe(before.outstanding.length - 1);
+    expect(await code(updatePlanItem(db, at(), plan.id, 'cover', { title: 'Back' }))).toBe('conflict');
+  });
+});

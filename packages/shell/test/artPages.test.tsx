@@ -11,7 +11,7 @@ const scopeListeners: ((s: unknown) => void)[] = [];
 const scopeOf = (project: string | null, book: string | null = null) => ({ project, book, projectName: project && 'Dragon Rider', bookName: book && 'Book Four', bookImplied: false, links: [], hidden: [] });
 const bridge = {
   art: { state: vi.fn(), asset: vi.fn(), brief: vi.fn(), call: vi.fn(), preview: vi.fn(), exportVersion: vi.fn() },
-  preflight: { state: vi.fn(), run: vi.fn(), get: vi.fn(), waive: vi.fn() },
+  preflight: { state: vi.fn(), run: vi.fn(), get: vi.fn(), waive: vi.fn(), checks: vi.fn(), checkCall: vi.fn() },
   cover: { context: vi.fn(), open: vi.fn(), image: vi.fn(), importPicture: vi.fn(), save: vi.fn(), fonts: vi.fn() },
   scope: { get: vi.fn(async () => scopeOf('s')), onChange: (f: (s: unknown) => void) => void scopeListeners.push(f), set: vi.fn(), openMenu: vi.fn() }
 };
@@ -30,6 +30,7 @@ beforeEach(() => {
   for (const m of [...Object.values(bridge.art), ...Object.values(bridge.preflight), ...Object.values(bridge.cover)]) m.mockReset();
   bridge.cover.context.mockResolvedValue({ available: false, reason: 'No designer in this test.' });
   bridge.cover.fonts.mockResolvedValue([]);
+  bridge.preflight.checks.mockResolvedValue({ available: false, reason: 'No checks in this test.' });
   bridge.art.preview.mockResolvedValue({ kind: 'none', reason: 'No picture in this test.' });
   scopeListeners.forEach((f) => f(scopeOf('s')));
   host = document.createElement('div');
@@ -331,5 +332,61 @@ describe('the Preflight page', () => {
     expect(host.querySelector('select[aria-label="EPUB"]')).toBeTruthy();
     expect((byText('Run Preflight') as HTMLButtonElement).disabled).toBe(true);
     expect(host.textContent).toContain('2 errors');
+  });
+});
+
+const choose = async (el: Element | null, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, value);
+    el!.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+
+describe('the Studio’s own Preflight checks', () => {
+  const check = (o: object = {}) => ({ id: 'c1', key: 'community_links', name: 'Community links', description: 'Link your community.', rule: { type: 'link_host', hosts: ['discord', 'patreon.com'] }, grade: 'warning', enabled: true, shipped: true, archived: false, updatedAt: T, updatedBy: 'x', ...o });
+  const withChecks = (checks: object[], manage = true) => bridge.preflight.checks.mockResolvedValue({ available: true, checks, may: { manage } });
+
+  it('lists the checks with what each looks for; a manager switches one off, edits one and adds one', async () => {
+    withChecks([check(), check({ id: 'c2', key: 'posts', name: 'Preorder posts', shipped: false, rule: { type: 'manual' }, grade: 'suggestion' })]);
+    bridge.preflight.checkCall.mockResolvedValue({});
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await drawPre(pstate());
+    const t = host.textContent!;
+    expect(t).toContain('Community links');
+    expect(t).toContain('A link to discord, patreon.com');
+    expect(t).toContain('Marked done by a person');
+    await click(host.querySelector('button[aria-label="Switch off Community links"]'));
+    expect(bridge.preflight.checkCall).toHaveBeenCalledWith('update', 'c1', { enabled: false });
+    await click(host.querySelector('button[aria-label="Edit Community links"]'));
+    await type(host.querySelector('input[aria-label="Link addresses"]'), 'discord, kit.com');
+    await click(byText('Save the check'));
+    expect(bridge.preflight.checkCall).toHaveBeenCalledWith('update', 'c1', { name: 'Community links', description: 'Link your community.', grade: 'warning', rule: { type: 'link_host', hosts: ['discord', 'kit.com'] } });
+    await click(byText('Add a check'));
+    await type(host.querySelector('input[aria-label="Check name"]'), 'Has a blurb');
+    await choose(host.querySelector('select[aria-label="Check kind"]'), 'book_field');
+    await choose(host.querySelector('select[aria-label="Catalogue field"]'), 'blurb');
+    await click(byText('Add the check'));
+    expect(bridge.preflight.checkCall).toHaveBeenCalledWith('create', { name: 'Has a blurb', description: '', grade: 'warning', rule: { type: 'book_field', field: 'blurb' } });
+    await click(host.querySelector('button[aria-label="Remove Preorder posts"]'));
+    expect(bridge.preflight.checkCall).toHaveBeenCalledWith('archive', 'c2');
+  });
+
+  it('a reader sees the checks and cannot change them', async () => {
+    withChecks([check()], false);
+    await drawPre(pstate());
+    expect(host.textContent).toContain('Community links');
+    expect(host.querySelector('button[aria-label="Edit Community links"]')).toBeNull();
+    expect(byText('Add a check')).toBeUndefined();
+  });
+
+  it('a manual check in a run is cleared with one click, recorded as done', async () => {
+    withChecks([]);
+    bridge.preflight.run.mockResolvedValue(runView({ errors: 0, suggestions: 1, ready: true }, { ruleId: 'custom.posts', grade: 'suggestion', what: 'Preorder posts are scheduled.', location: '', measured: 'not confirmed yet', expected: 'someone marks it done' }));
+    bridge.preflight.waive.mockResolvedValue(runView({ errors: 0, ready: true }, { ruleId: 'custom.posts', grade: 'suggestion', state: 'waived', waivedReason: 'Done' }));
+    await drawPre(pstate());
+    await click(byText('Run Preflight'));
+    await click(byText('Mark done'));
+    expect(bridge.preflight.waive).toHaveBeenCalledWith('r1', 1, 'Done');
+    expect(host.textContent).toContain('done');
   });
 });

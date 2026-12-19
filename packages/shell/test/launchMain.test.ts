@@ -36,7 +36,7 @@ afterEach(() => f.close());
 describe('the Launch page: what it assembles', () => {
   it('offers the shipped templates and the book’s edition, and none of the series’ other books', async () => {
     const s = await ready();
-    expect(s.templates.map((t) => t.name)).toEqual(['Ebook launch', 'Series launch']);
+    expect(s.templates.map((t) => t.name)).toEqual(['Ebook launch', 'Prelaunch checklist', 'Series launch']);
     expect(s.editions.map((e) => e.label)).toEqual([`Dragon Rider, ebook (${ASIN})`]);
     expect(s.may).toEqual({ read: true, manage: true, approve: true, capture: true });
     expect(s.plans).toEqual([]);
