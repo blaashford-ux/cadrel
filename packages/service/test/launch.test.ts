@@ -106,6 +106,28 @@ describe('release plans: who may do what, and what is computed', () => {
   });
 });
 
+describe('editing a plan and reading a checklist', () => {
+  it('Marketing adds, changes and removes plan items and reads a pasted checklist; the Author may not; a template can be saved from the checklist', async () => {
+    const { person } = await studio();
+    const mia = await person('Mia Marketing', 'role_marketing', 'series');
+    const ann = await person('Ann Author', 'role_author', 'b4');
+    const tpl = (await mia.as.launch.templates()).find((t) => t.key === 'prelaunch_checklist')!;
+    expect(tpl.items.length).toBeGreaterThan(8);
+    const { plan } = await mia.as.launch.create({ projectId: 'b4', templateId: tpl.id, releaseDate: '2027-03-31' });
+    expect(await kind(ann.as.launch.addItem(plan.id, { title: 'X', offsetDays: -1 }))).toBe('denied');
+    const it = await mia.as.launch.addItem(plan.id, { title: 'Post in the reader group', offsetDays: -4, role: 'marketing' });
+    expect((await mia.as.launch.plan(plan.id))!.items.some((v) => v.item.key === it.key)).toBe(true);
+    await mia.as.launch.updateItem(plan.id, it.key, { offsetDays: -6, required: false });
+    await mia.as.launch.removeItem(plan.id, it.key);
+    expect((await mia.as.launch.plan(plan.id))!.items.find((v) => v.item.key === it.key)!.status).toBe('cancelled');
+    const parsed = await mia.as.launch.parseChecklist('- Add Discord link to back matter, 5 weeks before\n- Schedule preorder posts, 3 weeks before');
+    expect(parsed.items.map((i) => i.offsetDays)).toEqual([-35, -21]);
+    const saved = await mia.as.launch.createTemplate({ name: 'My checklist', items: parsed.items });
+    expect(saved.items).toHaveLength(2);
+    expect(await kind(ann.as.launch.createTemplate({ name: 'Nope', items: parsed.items }))).toBe('denied');
+  });
+});
+
 describe('campaign asset requests', () => {
   it('Marketing asks Art for a banner; the Artist’s wrong-sized file is refused with what was found; the right one is fulfilled once approved, and ticks the plan', async () => {
     const { person } = await studio();

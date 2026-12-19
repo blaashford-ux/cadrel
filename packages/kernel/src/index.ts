@@ -33,6 +33,7 @@ export * from './sql';
 export * from './viewScope';
 export * from './visibility';
 export * from './launch';
+export * from './checklist';
 export * from './arc';
 export * from './marketing';
 export * from './policy';

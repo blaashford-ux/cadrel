@@ -7,7 +7,7 @@
  * once a book is linked to a project; until then they do not reach catalogue calls, which is the safe way round.
  */
 import {
-  addContribution, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
+  addContribution, addPlanItem, removePlanItem, updatePlanItem, parseChecklist, type NewPlanItem, type PlanItemPatch, type ParsedChecklist, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
   acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, setTaskStatus, addComment, editComment, deleteComment, commentAuthor, listComments, listChecklist, checklistCounts, addCheckItem, setCheckItem, removeCheckItem, checkItemTask, listWatchers, setWatching, listNotifications, unreadCount, markNotificationsRead, taskActivity, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
   deleteRole, deleteTeam, effectiveCapabilities, explain, listAudit, type AuditFilter, type AuditRow, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
@@ -926,6 +926,22 @@ export class StudioAs {
       if (personId) await this.mustBeAssigned([personId], p.projectId, 'a release item');
       return assignItem(this.o.db, this.ctx(), p.id, key, personId);
     },
+    /** Adds an item to a plan that is already made, edits one, or takes one out. Each changes the plan's revision, so an approved plan shows as changed. */
+    addItem: async (id: string, i: NewPlanItem): Promise<PlanItem> => {
+      const p = await this.planToManage(id);
+      if (i?.assigneeId) await this.mustBeAssigned([i.assigneeId], p.projectId, 'a release item');
+      return addPlanItem(this.o.db, this.ctx(), p.id, i);
+    },
+    updateItem: async (id: string, key: string, patch: PlanItemPatch): Promise<PlanItem> => {
+      const p = await this.planToManage(id);
+      return updatePlanItem(this.o.db, this.ctx(), p.id, key, patch);
+    },
+    removeItem: async (id: string, key: string): Promise<void> => {
+      const p = await this.planToManage(id);
+      return removePlanItem(this.o.db, this.ctx(), p.id, key);
+    },
+    /** Reads a pasted checklist into template items to look over. Nothing is saved. */
+    parseChecklist: async (text: string): Promise<ParsedChecklist> => (await this.needWork('launch.read'), parseChecklist(text)),
     /** Ticks a manual item (or reopens it). The person it is assigned to may as well as a manager. */
     mark: async (id: string, key: string, done: boolean): Promise<void> => {
       const p = await getPlan(this.o.db, this.ctx(), id);
