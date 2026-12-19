@@ -3,7 +3,8 @@ import { useScope } from './useScope';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { ProjectDoc, ToolChecklist, toolTarget, useDocs } from './PhaseTools';
 import { PRODUCTION_CHANGED } from './plannerModel';
-import type { PackInfo, PreflightRunView, PreflightState, StudioState } from '../shared/api';
+import type { CheckRule, PreflightCheck } from '@cadrel/kernel';
+import type { PackInfo, PreflightChecksView, PreflightRunView, PreflightState, StudioState } from '../shared/api';
 
 const api = window.cadrel.preflight;
 type Ready = Extract<PreflightState, { available: true }>;
@@ -16,6 +17,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 const day = (iso: string) => iso.slice(0, 10);
 /** Limits older than this many months are shown as possibly out of date. */
 const STALE_MONTHS = 6;
+/** The reason a person's own manual check is cleared with. */
+const DONE = 'Done';
 
 interface Props {
   /** Changes elsewhere reload the page. */
@@ -169,6 +172,7 @@ function PreflightSection({ studio }: Props) {
       )}
       {view && view.available && <RunResults v={view} onWaive={waive} />}
       {view && !view.available && <p className="muted">{view.reason}</p>}
+      <ChecksPanel studio={studio} />
       <details>
         <summary>What this does not check</summary>
         <ul>{chosenPack.notChecked.map((n) => <li key={n}>{n}</li>)}</ul>
@@ -214,7 +218,12 @@ function RunResults({ v, onWaive }: { v: RunReady; onWaive: (runId: string, seq:
                 <li key={r.seq} className={r.state === 'waived' ? 'muted' : ''}>
                   <strong>{r.what}</strong>
                   <div className="small">{r.location && <>In <code>{r.location}</code>. </>}{r.measured && <>Found: {r.measured}. </>}{r.expected && <>Expected: {r.expected}.</>}</div>
-                  {r.state === 'waived' ? <div className="small"><span className="chip">waived</span> {r.waivedReason}{r.carried ? ' (waived on an earlier check of this file)' : ''}</div> : v.may.run && waiving !== r.seq && <button type="button" onClick={() => (setWaiving(r.seq), setWhy(''))}>Waive…</button>}
+                  {r.state === 'waived' ? <div className="small"><span className="chip">{r.ruleId.startsWith('custom.') && r.waivedReason === DONE ? 'done' : 'waived'}</span> {r.waivedReason}{r.carried ? ' (waived on an earlier check of this file)' : ''}</div> : v.may.run && waiving !== r.seq && (
+                    <>
+                      {r.ruleId.startsWith('custom.') && r.measured === 'not confirmed yet' && <button type="button" onClick={() => void onWaive(run.id, r.seq, DONE)}>Mark done</button>}
+                      <button type="button" onClick={() => (setWaiving(r.seq), setWhy(''))}>Waive…</button>
+                    </>
+                  )}
                   {waiving === r.seq && (
                     <form className="row" onSubmit={(ev) => { ev.preventDefault(); void onWaive(run.id, r.seq, why).then(() => setWaiving(null)); }}>
                       <input aria-label="Reason to waive" placeholder="Why this is acceptable" value={why} onChange={(ev) => setWhy(ev.target.value)} />
@@ -228,6 +237,97 @@ function RunResults({ v, onWaive }: { v: RunReady; onWaive: (runId: string, seq:
           </div>
         );
       })}
+    </section>
+  );
+}
+
+// ---- the Studio's own checks ----------------------------------------------------------------------------------------------------------
+
+const RULE_NAME: Record<CheckRule['type'], string> = { link_host: 'A link to look for', heading: 'A heading to look for', book_field: 'A catalogue field that is filled in', manual: 'Someone confirms it by hand' };
+const FIELD_NAME: Record<string, string> = { isbn: 'ISBN', asin: 'ASIN', subtitle: 'Subtitle', series: 'Series', blurb: 'Blurb', keywords: 'Keywords', price: 'Price' };
+const GRADE_ONE: Record<string, string> = { error: 'error', warning: 'warning', suggestion: 'suggestion' };
+const rulePhrase = (r: CheckRule): string => (r.type === 'link_host' ? `${r.min && r.min > 1 ? `${r.min} links` : 'A link'} to ${r.hosts.join(', ')}` : r.type === 'heading' ? `A heading with ${r.texts.map((t) => `“${t}”`).join(' or ')}` : r.type === 'book_field' ? `The edition’s ${FIELD_NAME[r.field] ?? r.field} is filled in` : 'Marked done by a person');
+const wordsOf = (t: string) => t.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+
+interface CheckDraft {
+  id: string | null;
+  name: string;
+  description: string;
+  grade: PreflightCheck['grade'];
+  type: CheckRule['type'];
+  values: string;
+  min: number;
+  field: string;
+}
+const blank = (): CheckDraft => ({ id: null, name: '', description: '', grade: 'warning', type: 'link_host', values: '', min: 1, field: 'isbn' });
+const draftOf = (c: PreflightCheck): CheckDraft => ({ id: c.id, name: c.name, description: c.description, grade: c.grade, type: c.rule.type, values: c.rule.type === 'link_host' ? c.rule.hosts.join(', ') : c.rule.type === 'heading' ? c.rule.texts.join(', ') : '', min: c.rule.type === 'link_host' ? (c.rule.min ?? 1) : 1, field: c.rule.type === 'book_field' ? c.rule.field : 'isbn' });
+const ruleOf = (d: CheckDraft): CheckRule => (d.type === 'link_host' ? { type: 'link_host', hosts: wordsOf(d.values), ...(d.min > 1 ? { min: d.min } : {}) } : d.type === 'heading' ? { type: 'heading', texts: wordsOf(d.values) } : d.type === 'book_field' ? { type: 'book_field', field: d.field as never } : { type: 'manual' });
+
+/** What every Preflight run also checks, beyond the store's rules: the ones Cadrel ships and the Studio's own. Anyone who may read Preflight sees them; managers change them. */
+function ChecksPanel({ studio }: { studio: StudioState | null }) {
+  const [view, setView] = useState<PreflightChecksView | null>(null);
+  const [draft, setDraft] = useState<CheckDraft | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = useCallback(() => Promise.resolve(api.checks?.()).then((v) => v && setView(v), () => undefined), []);
+  useEffect(() => void reload(), [reload, studio]);
+  if (!view || !view.available) return null;
+  const may = view.may.manage;
+  const act = async (job: () => Promise<unknown>): Promise<boolean> => {
+    setError(null);
+    try {
+      await job();
+      await reload();
+      return true;
+    } catch (e) {
+      setError(message(e));
+      return false;
+    }
+  };
+  const save = async (d: CheckDraft) => {
+    const body = { name: d.name, description: d.description, grade: d.grade, rule: ruleOf(d) };
+    if (await act(() => (d.id ? api.checkCall('update', d.id, body) : api.checkCall('create', body)))) setDraft(null);
+  };
+  return (
+    <section className="card" aria-label="Your checks">
+      <h4>Your checks</h4>
+      <p className="muted small">Added to every run, after the store’s rules. A check looks for a link or a heading in the book, or for a catalogue field; a check marked by hand stays open until someone says it is done (for this file, from then on). An error here keeps “Preflight clear” from being met on a launch plan.</p>
+      {error && <div className="banner error" role="alert">{error}</div>}
+      <ul className="plain work-list">
+        {view.checks.map((c) => (
+          <li key={c.id} className={c.enabled ? '' : 'muted'}>
+            <strong>{c.name}</strong> <span className="chip">{GRADE_ONE[c.grade]}</span>{!c.enabled && <span className="chip">off</span>}{c.shipped && <span className="chip">shipped</span>}
+            <div className="small muted">{rulePhrase(c.rule)}{c.description ? `. ${c.description}` : ''}</div>
+            {may && (
+              <div className="row">
+                <button type="button" aria-label={`${c.enabled ? 'Switch off' : 'Switch on'} ${c.name}`} onClick={() => void act(() => api.checkCall('update', c.id, { enabled: !c.enabled }))}>{c.enabled ? 'Switch off' : 'Switch on'}</button>
+                <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setDraft(draftOf(c))}>Edit</button>
+                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => { if (window.confirm(`Remove “${c.name}”? Runs already made keep what it found.`)) void act(() => api.checkCall('archive', c.id)); }}>Remove</button>
+              </div>
+            )}
+          </li>
+        ))}
+        {view.checks.length === 0 && <li className="muted small">No checks of your own.</li>}
+      </ul>
+      {may && !draft && <button type="button" onClick={() => setDraft(blank())}>Add a check</button>}
+      {may && draft && (
+        <form className="card" aria-label="Check" onSubmit={(ev) => { ev.preventDefault(); void save(draft); }}>
+          <div className="row">
+            <input aria-label="Check name" placeholder="Name" value={draft.name} onChange={(ev) => setDraft({ ...draft, name: ev.target.value })} />
+            <select aria-label="Check grade" value={draft.grade} onChange={(ev) => setDraft({ ...draft, grade: ev.target.value as PreflightCheck['grade'] })}>{(['error', 'warning', 'suggestion'] as const).map((g) => <option key={g} value={g}>{g}</option>)}</select>
+          </div>
+          <input aria-label="Check description" placeholder="What it asks for (shown with the result)" style={{ width: '100%' }} value={draft.description} onChange={(ev) => setDraft({ ...draft, description: ev.target.value })} />
+          <div className="row">
+            <select aria-label="Check kind" value={draft.type} onChange={(ev) => setDraft({ ...draft, type: ev.target.value as CheckRule['type'] })}>{(Object.keys(RULE_NAME) as CheckRule['type'][]).map((t) => <option key={t} value={t}>{RULE_NAME[t]}</option>)}</select>
+            {(draft.type === 'link_host' || draft.type === 'heading') && <input aria-label={draft.type === 'link_host' ? 'Link addresses' : 'Heading words'} style={{ flex: 1 }} placeholder={draft.type === 'link_host' ? 'discord, patreon.com, facebook.com/groups' : 'also by, other books'} value={draft.values} onChange={(ev) => setDraft({ ...draft, values: ev.target.value })} />}
+            {draft.type === 'link_host' && <label className="small">at least <input aria-label="Links needed" type="number" min={1} style={{ width: '4em' }} value={draft.min} onChange={(ev) => setDraft({ ...draft, min: Math.max(1, Math.round(Number(ev.target.value) || 1)) })} /></label>}
+            {draft.type === 'book_field' && <select aria-label="Catalogue field" value={draft.field} onChange={(ev) => setDraft({ ...draft, field: ev.target.value })}>{Object.entries(FIELD_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
+          </div>
+          <div className="row">
+            <button type="submit" disabled={!draft.name.trim() || ((draft.type === 'link_host' || draft.type === 'heading') && wordsOf(draft.values).length === 0)}>{draft.id ? 'Save the check' : 'Add the check'}</button>
+            <button type="button" onClick={() => setDraft(null)}>Cancel</button>
+          </div>
+        </form>
+      )}
     </section>
   );
 }

@@ -41,6 +41,7 @@ export * from './request';
 export * from './preview';
 export * from './imageInfo';
 export * from './preflight';
+export * from './preflightChecks';
 export * from './preflightRules';
 export * from './preflightPrint';
 export * from './epubcheckReport';

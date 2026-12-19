@@ -5,7 +5,7 @@ import type { ThemeSource } from './theme';
 import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile, AssistantJob, AssistantSkill, AssistantToken, Digest } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, TemplateItem, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, TemplateItem, PreflightCheck, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
@@ -1591,7 +1591,12 @@ export interface PreflightApi {
   run(fileId: string, editionId: string | null, packId?: string | null): Promise<PreflightRunView>;
   get(runId: string): Promise<PreflightRunView>;
   waive(runId: string, seq: number, reason: string): Promise<PreflightRunView>;
+  /** The Studio's own checks: those Cadrel ships and those added. */
+  checks(): Promise<PreflightChecksView>;
+  /** `create` (a check), `update` (an id and a patch) or `archive` (an id). Needs launch.manage. */
+  checkCall(name: 'create' | 'update' | 'archive', ...args: unknown[]): Promise<unknown>;
 }
+export type PreflightChecksView = { available: false; reason: string } | { available: true; checks: PreflightCheck[]; may: { manage: boolean } };
 
 
 // ---- launch and market (docs/M6-PLAN.md) -----------------------------------------------------------------------------------------

@@ -128,6 +128,24 @@ describe('editing a plan and reading a checklist', () => {
   });
 });
 
+describe('the Studio’s own Preflight checks', () => {
+  it('whoever reads Preflight sees the shipped checks; Marketing changes them; the Author may not', async () => {
+    const { person } = await studio();
+    const mia = await person('Mia Marketing', 'role_marketing', 'series');
+    const ann = await person('Ann Author', 'role_author', 'b4');
+    const shipped = await ann.as.preflight.checks();
+    expect(shipped.map((c) => c.key)).toContain('community_links');
+    expect(await kind(ann.as.preflight.updatePreflightCheck(shipped[0]!.id, { enabled: false }))).toBe('denied');
+    expect(await kind(ann.as.preflight.createPreflightCheck({ name: 'X', rule: { type: 'manual' } }))).toBe('denied');
+    const made = await mia.as.preflight.createPreflightCheck({ name: 'Has a Discord link', rule: { type: 'link_host', hosts: ['discord'] }, grade: 'error' });
+    await mia.as.preflight.updatePreflightCheck(shipped[0]!.id, { enabled: false });
+    await mia.as.preflight.archivePreflightCheck(made.id);
+    const now = await ann.as.preflight.checks();
+    expect(now.find((c) => c.key === 'community_links')!.enabled).toBe(false);
+    expect(now.some((c) => c.id === made.id)).toBe(false);
+  });
+});
+
 describe('campaign asset requests', () => {
   it('Marketing asks Art for a banner; the Artist’s wrong-sized file is refused with what was found; the right one is fulfilled once approved, and ticks the plan', async () => {
     const { person } = await studio();

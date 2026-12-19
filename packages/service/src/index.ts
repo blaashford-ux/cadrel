@@ -7,7 +7,7 @@
  * once a book is linked to a project; until then they do not reach catalogue calls, which is the safe way round.
  */
 import {
-  addContribution, addPlanItem, removePlanItem, updatePlanItem, parseChecklist, type NewPlanItem, type PlanItemPatch, type ParsedChecklist, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
+  addContribution, addPlanItem, archivePreflightCheck, createPreflightCheck, ensureDefaultPreflightChecks, listPreflightChecks, updatePreflightCheck, type NewPreflightCheck, type PreflightCheck, removePlanItem, updatePlanItem, parseChecklist, type NewPlanItem, type PlanItemPatch, type ParsedChecklist, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
   acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, setTaskStatus, addComment, editComment, deleteComment, commentAuthor, listComments, listChecklist, checklistCounts, addCheckItem, setCheckItem, removeCheckItem, checkItemTask, listWatchers, setWatching, listNotifications, unreadCount, markNotificationsRead, taskActivity, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
   deleteRole, deleteTeam, effectiveCapabilities, explain, listAudit, type AuditFilter, type AuditRow, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
@@ -870,6 +870,15 @@ export class StudioAs {
       await this.mustHoldFileIn(i.fileId, i.projectId);
       return recordRun(this.o.db, this.ctx(), i);
     },
+    /** The Studio's own checks, shipped ones included (put in on first read). Anyone who may read Preflight sees them; changing them needs launch.manage. */
+    checks: async (o: { archived?: boolean } = {}): Promise<PreflightCheck[]> => {
+      await this.needWork('preflight.read');
+      await ensureDefaultPreflightChecks(this.o.db, this.ctx()).catch(() => undefined);
+      return listPreflightChecks(this.o.db, this.ctx(), o);
+    },
+    createPreflightCheck: async (i: NewPreflightCheck): Promise<PreflightCheck> => (await this.needWork('launch.manage'), createPreflightCheck(this.o.db, this.ctx(), i)),
+    updatePreflightCheck: async (id: string, patch: Parameters<typeof updatePreflightCheck>[3]): Promise<PreflightCheck> => (await this.needWork('launch.manage'), updatePreflightCheck(this.o.db, this.ctx(), id, patch)),
+    archivePreflightCheck: async (id: string): Promise<void> => (await this.needWork('launch.manage'), archivePreflightCheck(this.o.db, this.ctx(), id)),
     waive: async (runId: string, seq: number, reason: string): Promise<{ run: PreflightRun; results: PreflightResult[] }> => {
       const g = await getRun(this.o.db, this.ctx(), runId);
       if (!g) throw new Error('That run is not there.');

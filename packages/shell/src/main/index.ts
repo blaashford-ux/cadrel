@@ -1351,6 +1351,8 @@ function registerShellIpc(): void {
   const preflight = () => new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null);
   manageLike('preflight:state', async (project?: string) => preflight().state(project ? String(project) : undefined));
   manageLike('preflight:run', async (fileId: string, editionId: string | null, packId?: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null, packId ? String(packId) : null));
+  manageLike('preflight:checks', async () => preflight().checks());
+  manageLike('preflight:checkCall', async (name: string, ...args: unknown[]) => preflight().checkCall(String(name), args));
   manageLike('preflight:get', async (runId: string) => preflight().get(String(runId)));
   const launch = () => new Launch(studio, peopleHost, peopleHost.service ? vaultHost() : null, market.service.status().libraryRoot ? { history: (asin) => market.service.book(asin)?.history ?? [] } : null);
   manageLike('launch:state', async (project?: string, manuscript?: string) => launch().state(project ? String(project) : undefined, manuscript ? String(manuscript) : undefined));

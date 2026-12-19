@@ -5,10 +5,10 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  KDP_PACK, PACKS, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
+  KDP_PACK, PACKS, evaluateChecks, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
 } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
-import type { PackInfo, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
+import type { PackInfo, PreflightChecksView, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
 import type { ArtFiles } from './art';
 import { inspectEpub } from './epubInspect';
 import { DESIGN_SUFFIX, parse as parseDesign } from '../shared/cover/doc';
@@ -136,7 +136,8 @@ export class Preflight {
     const { book, edition, extra } = await this.bookFacts(as, file.projectId, editionId, vault, inside);
     const approved = await this.approvedCover(as, file.projectId);
     const check = await this.epubcheck(bytes);
-    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check)];
+    const own = evaluateChecks(await as.preflight.checks().catch(() => []), { epub, book });
+    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check), ...own];
     const notChecked = pack.notChecked.filter((n) => !(check.status === 'used' && /epubcheck/i.test(n)));
     const recorded = await as.preflight.record({
       projectId: file.projectId,
@@ -247,6 +248,29 @@ export class Preflight {
     } catch (e) {
       if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see Preflight for this project.' };
       throw e;
+    }
+  }
+
+  /** The Studio's own checks (the shipped ones and the ones added), and whether this person may change them. */
+  async checks(): Promise<PreflightChecksView> {
+    const as = this.as();
+    if (!as) return { available: false, reason: 'Preflight for this Studio is managed by its owner.' };
+    try {
+      const [checks, manage] = await Promise.all([as.preflight.checks(), this.people.mayOn('launch.manage').catch(() => false)]);
+      return { available: true, checks, may: { manage } };
+    } catch (e) {
+      if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see Preflight.' };
+      throw e;
+    }
+  }
+  /** Adds, changes or removes one of the Studio's own checks (the service checks who may). */
+  async checkCall(name: string, a: unknown[]): Promise<unknown> {
+    const as = this.need();
+    switch (name) {
+      case 'create': return as.preflight.createPreflightCheck(a[0] as never);
+      case 'update': return as.preflight.updatePreflightCheck(String(a[0]), a[1] as never);
+      case 'archive': return as.preflight.archivePreflightCheck(String(a[0]));
+      default: throw new PreflightError('That is not something the checks list can do.');
     }
   }
 
