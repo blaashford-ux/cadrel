@@ -61,6 +61,13 @@ describe('parseChecklist', () => {
     expect(() => cleanTemplateItems(r.items)).not.toThrow();
   });
 
+  it('takes "launch day" as a time only when it stands apart, not when it begins the title', () => {
+    const r = by('Launch day posts - launch day\nLaunch day: send the newsletter\nLaunch day posts');
+    expect(r['Launch day posts']).toMatchObject({ offsetDays: 0 });
+    expect(Object.keys(r)).toEqual(expect.arrayContaining(['Send the newsletter']));
+    expect(r['Send the newsletter']!.offsetDays).toBe(0);
+  });
+
   it('copes with nothing', () => {
     expect(parseChecklist('  \n \n').items).toEqual([]);
     expect(parseChecklist('').notes[0]).toContain('No checklist');

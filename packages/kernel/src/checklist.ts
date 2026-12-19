@@ -27,7 +27,8 @@ const TIMING: { re: RegExp; sign: -1 | 1 | 0; unitless?: number }[] = [
   { re: new RegExp(`\\b(?:the\\s+)?()(day|week|month)\\s+after\\b${REF}`, 'i'), sign: 1 },
   { re: /\b[TDL]\s?-\s?(\d{1,3})\b/i, sign: -1, unitless: 1 },
   { re: /\b[TDL]\s?\+\s?(\d{1,3})\b/i, sign: 1, unitless: 1 },
-  { re: /\b(?:launch|release|publication|publish|go[- ]?live)\s+(?:day|morning|date)\b|\bday of (?:the\s+)?(?:launch|release)\b|\bon (?:the\s+)?(?:launch|release)\b/i, sign: 0 },
+  // "launch day" is a time only when it stands apart (a heading, after a dash or in brackets), not when it begins the title ("Launch day posts")
+  { re: /(?<=^|[-–—:(,;]\s*)(?:(?:launch|release|publication|publish|go[- ]?live)\s+(?:day|morning|date)|day of (?:the\s+)?(?:launch|release)|on (?:the\s+)?(?:launch|release))(?=\s*(?:$|[-–—:),;]))/i, sign: 0 },
   { re: /\bpost[- ]?(?:launch|release)\b/i, sign: 1, unitless: 7 },
   { re: /\bpre[- ]?(?:launch|release)\b/i, sign: -1, unitless: 14 }
 ];
