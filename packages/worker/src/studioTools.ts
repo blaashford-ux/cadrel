@@ -12,7 +12,7 @@
  * a saved market report. Nothing here approves, publishes, pays or changes a figure.
  */
 import { PermissionDenied, type StudioService } from '@cadrel/service';
-import { WorkError, pathOf, subtreeIds, visibleTree, getProject, ancestorsOf, type ProjectTree } from '@cadrel/kernel';
+import { WorkError, pathOf, subtreeIds, visibleTree, getProject, ancestorsOf, mergeItems, type CheckRule, type ProjectTree, type Requirement, type TemplateItem } from '@cadrel/kernel';
 
 export interface StudioToolDef {
   name: string;
@@ -20,6 +20,8 @@ export interface StudioToolDef {
   description: string;
   inputSchema: { type: 'object'; properties: Record<string, unknown>; required?: string[]; additionalProperties: false };
   readOnly: boolean;
+  /** Removes or retires something (a template, a plan item, a check), so a client can ask before it runs. */
+  destructive?: boolean;
   /** Which part of Cadrel it reads, and what the person's role needs to hold (for the instructions and the tests). */
   module: 'marketing';
   needs: string;
@@ -32,6 +34,8 @@ const project = str('The Series or Book, as its id, its name, or a path such as 
 export const STUDIO_INSTRUCTIONS =
   'Launch: launch_plans and launch_outstanding say what is still to do for a release date and why each item is blocked (it is worked out from the studio’s records, so do not tick anything off yourself); arc_status gives ARC counts only, never names or emails; ' +
   'launch_brief_read reads marketing and campaign briefs and launch_brief_draft writes one as a new version, for a person to keep or revert. ' +
+  'You can also shape the launch: launch_templates and launch_checklist_read (turns a pasted checklist into items without saving), launch_template_save and launch_template_archive for the templates plans are made from, and launch_plan_item_add, launch_plan_add_checklist, launch_plan_item_update and launch_plan_item_remove for a plan that exists (a change after a plan was approved shows as “changed since approval” until a person approves it again). ' +
+  'preflight_checks, preflight_check_save and preflight_check_remove are the studio’s own Preflight checks: a link or a heading to look for in the EPUB, a catalogue field to be filled in, or something a person confirms by hand. Cadrel ships some; change them rather than adding a duplicate. ' +
   'You cannot approve a plan, change a date, or change an ARC reader: those are people’s decisions, made in Cadrel. A tool that says the person’s role does not allow it is telling you the truth: say so and carry on.';
 
 export const STUDIO_TOOLS: StudioToolDef[] = [
@@ -74,6 +78,48 @@ export const STUDIO_TOOLS: StudioToolDef[] = [
   }
 ];
 
+const NEEDS = ['nothing','cover_approved','preflight_clear','sign_off','arc_readers','launch_brief','campaign_brief','campaign_asset'] as const;
+const itemSchema = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', minLength: 1, maxLength: 200 },
+    daysFromRelease: { type: 'integer', minimum: -730, maximum: 730, description: 'Negative is before the release date, 0 the day itself, positive after.' },
+    key: str('A short name, letters digits and underscores; made from the title when left out.'),
+    required: { type: 'boolean' },
+    role: str('Who it is for: author, marketing, art, director.'),
+    waitsFor: { type: 'array', items: { type: 'string' }, description: 'Keys of earlier items that must be done first.' },
+    needs: { type: 'string', enum: [...NEEDS], description: 'What makes it done without anyone ticking it. “nothing” (the default) means someone ticks it.' },
+    arcReaders: { type: 'integer', minimum: 1, description: 'With needs “arc_readers”: how many readers must have the file.' },
+    signOff: str('With needs “sign_off”: the sign-off’s label.'),
+    deadline: { type: 'boolean', description: 'A fixed date that cannot slip silently (the release, the upload).' }
+  },
+  required: ['title', 'daysFromRelease'], additionalProperties: false
+};
+const planRef = str('The plan’s id, or part of its name.');
+const approvalNote = 'A change to a plan that was approved shows as “changed since approval” until a person approves it again; it never changes an approval.';
+const ruleProps = {
+  kind: { type: 'string', enum: ['link', 'heading', 'catalogue_field', 'manual'], description: 'link: the EPUB links to one of `values`; heading: a chapter or contents heading contains one of `values`; catalogue_field: the edition has `field` filled in; manual: a person confirms it.' },
+  values: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 100 } },
+  atLeast: { type: 'integer', minimum: 1, maximum: 50, description: 'With kind “link”: how many such links are needed (1 by default).' },
+  field: { type: 'string', enum: ['isbn', 'asin', 'subtitle', 'series', 'blurb', 'keywords', 'price'] }
+};
+const writeDef = (name: string, title: string, description: string, properties: Record<string, unknown>, required: string[] = [], needs = 'launch.manage', destructive = false): StudioToolDef => ({ name, title, description, readOnly: false, destructive, module: 'marketing', needs, inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false } });
+const readDef = (name: string, title: string, description: string, properties: Record<string, unknown> = {}, required: string[] = [], needs = 'launch.read'): StudioToolDef => ({ name, title, description, readOnly: true, module: 'marketing', needs, inputSchema: { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false } });
+
+STUDIO_TOOLS.push(
+  readDef('launch_templates', 'Release templates', 'The release templates plans are made from, each with its version and every item: the days from the release date it falls on (negative is before), who it is for, what it waits for, and what makes it done by itself. Cadrel ships Ebook launch, Series launch and Prelaunch checklist; the studio may have changed or added to them.'),
+  readDef('launch_checklist_read', 'Read a pasted checklist', 'Reads a pasted prelaunch checklist (one item a line, with timing like “2 weeks before launch”, “launch day” or “30 days after”, or under a heading that carries the timing) into launch items, and says what it had to guess. It saves nothing: look the result over, correct it, then use launch_template_save or launch_plan_add_checklist.', { checklist: { type: 'string', minLength: 1, maxLength: 20000 } }, ['checklist']),
+  writeDef('launch_template_save', 'Make or change a release template', 'Makes a release template, or changes one as a new version (plans already made keep the version they were made from). Give the items, or a pasted `checklist` to read them from. With `template` set it revises that template: `mode` “add” (the default) adds the new items to it and skips ones with the same title; “replace” swaps all its items for these. Without `template` it makes a new one named `name`.', { template: str('The id or name of the template to change.'), name: { type: 'string', minLength: 1, maxLength: 100 }, items: { type: 'array', maxItems: 60, items: itemSchema }, checklist: { type: 'string', maxLength: 20000 }, mode: { type: 'string', enum: ['add', 'replace'] }, note: { type: 'string', maxLength: 500, description: 'What changed, for a new version.' } }),
+  writeDef('launch_template_archive', 'Retire a release template', 'Takes a release template out of the list a plan is made from. Plans already made from it are not changed.', { template: { type: 'string' } }, ['template'], 'launch.manage', true),
+  writeDef('launch_plan_item_add', 'Add an item to a release plan', `Adds one item to a release plan that is already made: a task due that many days from the release date, in the Planner like the rest. ${approvalNote}`, { plan: planRef, project, item: itemSchema, assignTo: str('A person’s name or id to give it to.') }, ['plan', 'item']),
+  writeDef('launch_plan_add_checklist', 'Add a pasted checklist to a plan', `Reads a pasted checklist (as launch_checklist_read does) and adds each item to a release plan that is already made. Items whose title the plan already has are skipped. ${approvalNote}`, { plan: planRef, project, checklist: { type: 'string', minLength: 1, maxLength: 20000 } }, ['plan', 'checklist']),
+  writeDef('launch_plan_item_update', 'Change an item of a release plan', `Changes an open item of a release plan: its title, how many days from the release date it is due, whether it is required, who it is for, what makes it done, or what it waits for. Give only what changes. ${approvalNote}`, { plan: planRef, project, item: str('The item’s key (launch_outstanding with all shows them).'), title: { type: 'string', minLength: 1, maxLength: 200 }, daysFromRelease: { type: 'integer', minimum: -730, maximum: 730 }, required: { type: 'boolean' }, role: str('Who it is for.'), waitsFor: { type: 'array', items: { type: 'string' }, description: 'Replaces the keys of the items it waits for.' }, needs: { type: 'string', enum: [...NEEDS] }, arcReaders: { type: 'integer', minimum: 1 }, signOff: str('The sign-off’s label.') }, ['plan', 'item']),
+  writeDef('launch_plan_item_remove', 'Remove an item from a release plan', `Takes an item out of a release plan: its task is cancelled and no longer counts. An item already done cannot be removed. ${approvalNote}`, { plan: planRef, project, item: str('The item’s key.') }, ['plan', 'item'], 'launch.manage', true),
+  readDef('preflight_checks', 'The studio’s Preflight checks', 'The studio’s own Preflight checks, run with every EPUB check after the store’s rules: each with what it looks for, its grade (error, warning, suggestion), and whether it is on. An error keeps a launch plan’s “Preflight clear” item from being met. Cadrel ships some (community links, Also by page, About the author, preorder posts, launch newsletter).', {}, [], 'preflight.read'),
+  writeDef('preflight_check_save', 'Add or change a Preflight check', 'Adds a Preflight check, or changes one (give `check`, its key, id or name; give only what changes). Use it to turn a prelaunch requirement into a check: for example a link to Discord or Patreon in the back matter (kind link, values [“discord”,“patreon.com”]), an Also by heading, or a manual check for something only a person can confirm. Prefer changing a shipped check to adding a copy.', { check: { type: 'string' }, name: { type: 'string', minLength: 1, maxLength: 120 }, description: { type: 'string', maxLength: 500 }, grade: { type: 'string', enum: ['error', 'warning', 'suggestion'] }, on: { type: 'boolean' }, ...ruleProps }, [], 'launch.manage'),
+  writeDef('preflight_check_remove', 'Remove a Preflight check', 'Takes a Preflight check away (a shipped one too; it is not put back). Runs already made keep what it found. To stop a check without removing it, use preflight_check_save with on false.', { check: { type: 'string' } }, ['check'], 'launch.manage', true)
+);
+
 export const isStudioTool = (name: string): boolean => STUDIO_TOOLS.some((t) => t.name === name);
 
 type As = ReturnType<StudioService['as']>;
@@ -85,6 +131,9 @@ export interface StudioToolContext {
   /** Names the connection in the audit log. */
   agent: string;
 }
+
+/** What an item of a template or plan is given as. */
+interface ItemInput { title: string; daysFromRelease: number; key?: string; required?: boolean; role?: string; waitsFor?: string[]; needs?: (typeof NEEDS)[number]; arcReaders?: number; signOff?: string; deadline?: boolean }
 
 /** Throws an Error with a message meant for the AI (the connector hands it back as a tool result). */
 const refuse = (m: string): never => {
@@ -137,6 +186,67 @@ export async function runStudioTool(c: StudioToolContext, name: string, a: Recor
     const all = [...(await as.briefs.list({ kind: 'launch' })), ...(await as.briefs.list({ kind: 'campaign' }))].filter((b) => b.title.toLowerCase().includes(ref.trim().toLowerCase()));
     if (all.length !== 1) return refuse(all.length ? `More than one brief matches “${ref}”. Use its id.` : `There is no marketing or campaign brief “${ref}”, or your role cannot see it.`);
     return all[0]!;
+  };
+
+  // ---- templates, plan items and Preflight checks (kept in step with the local MCP server's launch tools) ----------------------------
+  const requirementOf = (i: Pick<ItemInput, 'needs' | 'arcReaders' | 'signOff'>): Requirement | undefined => {
+    switch (i.needs) {
+      case undefined: return undefined;
+      case 'nothing': return { kind: 'manual' };
+      case 'cover_approved': return { kind: 'cover_approved' };
+      case 'preflight_clear': return { kind: 'preflight_clear' };
+      case 'sign_off': return { kind: 'approval', label: i.signOff || 'Ready to publish' };
+      case 'arc_readers': return { kind: 'arc', minReaders: i.arcReaders ?? 10 };
+      case 'launch_brief': return { kind: 'brief', briefKind: 'launch' };
+      case 'campaign_brief': return { kind: 'brief', briefKind: 'campaign' };
+      case 'campaign_asset': return { kind: 'asset_request' };
+      default: return refuse(`“${String(i.needs)}” is not something an item can wait for. Use one of: ${NEEDS.join(', ')}.`);
+    }
+  };
+  const needsOf = (r: Requirement): string => (r.kind === 'manual' ? 'nothing' : r.kind === 'approval' ? `sign_off (${r.label})` : r.kind === 'arc' ? `arc_readers (${r.minReaders})` : r.kind === 'brief' ? `${r.briefKind}_brief` : r.kind === 'asset_request' ? 'campaign_asset' : r.kind);
+  const templateItem = (i: ItemInput): TemplateItem => ({ key: i.key ?? '', title: i.title, offsetDays: i.daysFromRelease, required: i.required !== false, ...(i.role ? { role: i.role } : {}), ...(i.waitsFor?.length ? { dependsOn: i.waitsFor } : {}), requirement: requirementOf(i) ?? { kind: 'manual' }, ...(i.deadline ? { deadline: true } : {}) });
+  const showItem = (i: TemplateItem) => ({ key: i.key, title: i.title, daysFromRelease: i.offsetDays, required: i.required, role: i.role, waitsFor: i.dependsOn, needs: needsOf(i.requirement ?? { kind: 'manual' }), deadline: i.deadline || undefined });
+  const withKeys = (items: TemplateItem[]): TemplateItem[] => {
+    const used = new Set<string>(items.map((x) => x.key).filter(Boolean));
+    return items.map((x) => {
+      if (x.key) return x;
+      const base = x.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30).replace(/_+$/, '') || 'item';
+      let k = base;
+      for (let n = 2; used.has(k); n++) k = `${base}_${n}`;
+      used.add(k);
+      return { ...x, key: k };
+    });
+  };
+  const findTemplate = async (ref: string) => {
+    const all = await as.launch.templates();
+    const hit = all.find((t) => t.id === ref) ?? all.find((t) => t.key === ref) ?? all.find((t) => t.name.toLowerCase() === ref.trim().toLowerCase());
+    if (hit) return hit;
+    const like = all.filter((t) => t.name.toLowerCase().includes(ref.trim().toLowerCase()));
+    if (like.length === 1) return like[0]!;
+    return refuse(like.length ? `More than one template matches “${ref}”. Use its id (launch_templates shows them).` : `There is no template “${ref}”. Use launch_templates.`);
+  };
+  const ruleOf = (r: { kind?: unknown; values?: unknown; atLeast?: unknown; field?: unknown }): CheckRule | undefined => {
+    const values = Array.isArray(r.values) ? (r.values as string[]) : [];
+    switch (r.kind) {
+      case undefined: return undefined;
+      case 'link': return { type: 'link_host', hosts: values, ...(typeof r.atLeast === 'number' && r.atLeast > 1 ? { min: r.atLeast } : {}) };
+      case 'heading': return { type: 'heading', texts: values };
+      case 'catalogue_field': return { type: 'book_field', field: r.field as never };
+      case 'manual': return { type: 'manual' };
+      default: return refuse('A check’s kind is link, heading, catalogue_field or manual.');
+    }
+  };
+  const showCheck = (c: { id: string; key: string; name: string; description: string; rule: CheckRule; grade: string; enabled: boolean; shipped: boolean }) => ({
+    id: c.id, key: c.key, name: c.name, description: c.description || undefined, grade: c.grade, on: c.enabled, shipped: c.shipped || undefined,
+    kind: c.rule.type === 'link_host' ? 'link' : c.rule.type === 'heading' ? 'heading' : c.rule.type === 'book_field' ? 'catalogue_field' : 'manual',
+    values: c.rule.type === 'link_host' ? c.rule.hosts : c.rule.type === 'heading' ? c.rule.texts : undefined,
+    atLeast: c.rule.type === 'link_host' ? c.rule.min : undefined,
+    field: c.rule.type === 'book_field' ? c.rule.field : undefined
+  });
+  const findCheck = async (ref: string) => {
+    const all = await as.preflight.checks();
+    const hit = all.find((x) => x.id === ref || x.key === ref) ?? all.find((x) => x.name.toLowerCase() === ref.trim().toLowerCase());
+    return hit ?? refuse(`There is no check “${ref}”. Use preflight_checks.`);
   };
 
   switch (name) {
@@ -204,6 +314,111 @@ export async function runStudioTool(c: StudioToolContext, name: string, a: Recor
       if (comps.length) await as.marketing.pinComps(id, version, comps.map((code) => ({ asin: code.toUpperCase() })));
       await note(id);
       return { brief: id, version, comps: comps.length, note: 'A person reads it and keeps it or goes back to the earlier version in Cadrel.' };
+    }
+    case 'launch_templates':
+      await note('*');
+      return (await as.launch.templates()).map((t) => ({ id: t.id, name: t.name, shipped: t.key ?? undefined, version: t.version, items: t.items.map(showItem) }));
+    case 'launch_checklist_read': {
+      const r = await as.launch.parseChecklist(String(a.checklist ?? ''));
+      return { items: r.items.map(showItem), notes: r.notes };
+    }
+    case 'launch_template_save': {
+      const read = text(a, 'checklist') ? await as.launch.parseChecklist(text(a, 'checklist')!) : null;
+      const given = withKeys([...(Array.isArray(a.items) ? (a.items as ItemInput[]).map(templateItem) : []), ...(read?.items ?? [])]);
+      if (given.length === 0 && !text(a, 'name')) refuse('Give the items, or a checklist to read them from.');
+      if (!text(a, 'template')) {
+        if (!text(a, 'name')) refuse('A new template needs a name.');
+        if (given.length === 0) refuse('A new template needs items.');
+        const t = await as.launch.createTemplate({ name: text(a, 'name')!, items: given });
+        await note(t.id);
+        return { template: t.id, name: t.name, version: t.version, items: t.items.map(showItem), notes: read?.notes };
+      }
+      const t = await findTemplate(text(a, 'template')!);
+      const merged = a.mode === 'replace' ? { items: given, skipped: [] as string[] } : mergeItems(t.items, given);
+      const r = await as.launch.reviseTemplate(t.id, { items: merged.items, name: text(a, 'name'), note: text(a, 'note'), basedOn: t.version });
+      await note(r.id);
+      return { template: r.id, name: r.name, version: r.version, items: r.items.map(showItem), skippedBecauseTheyWereThere: merged.skipped.length ? merged.skipped : undefined, notes: read?.notes };
+    }
+    case 'launch_template_archive': {
+      const t = await findTemplate(String(a.template ?? ''));
+      await as.launch.archiveTemplate(t.id);
+      await note(t.id);
+      return { archived: t.name };
+    }
+    case 'launch_plan_item_add': {
+      const v = await findPlan(String(a.plan ?? ''));
+      let assigneeId: string | null = null;
+      if (text(a, 'assignTo')) {
+        const names = await people();
+        const want = text(a, 'assignTo')!.toLowerCase();
+        const p = names.find((x) => x.id === text(a, 'assignTo')) ?? names.find((x) => x.name.toLowerCase() === want);
+        if (!p) refuse(`There is no person “${text(a, 'assignTo')}”.`);
+        assigneeId = p!.id;
+      }
+      const i = (a.item ?? {}) as ItemInput;
+      const added = await as.launch.addItem(v.plan.id, { title: i.title, offsetDays: i.daysFromRelease, key: i.key, required: i.required, role: i.role, dependsOn: i.waitsFor, requirement: requirementOf(i), deadline: i.deadline, assigneeId });
+      await note(v.plan.id);
+      return { plan: v.plan.name, added: { key: added.key, title: i.title, daysFromRelease: added.offsetDays, needs: needsOf(added.requirement) } };
+    }
+    case 'launch_plan_add_checklist': {
+      const v = await findPlan(String(a.plan ?? ''));
+      const read = await as.launch.parseChecklist(String(a.checklist ?? ''));
+      const have = new Set(v.items.map((i) => i.task.title.trim().toLowerCase()));
+      const added: string[] = [];
+      const skipped: string[] = [];
+      for (const i of read.items) {
+        if (have.has(i.title.trim().toLowerCase())) {
+          skipped.push(i.title);
+          continue;
+        }
+        const { key: _k, dependsOn: _d, ...rest } = i;
+        await as.launch.addItem(v.plan.id, rest);
+        have.add(i.title.trim().toLowerCase());
+        added.push(i.title);
+      }
+      await note(v.plan.id);
+      return { plan: v.plan.name, added, skippedBecauseThePlanHadThem: skipped.length ? skipped : undefined, notes: read.notes };
+    }
+    case 'launch_plan_item_update': {
+      const v = await findPlan(String(a.plan ?? ''));
+      const r = await as.launch.updateItem(v.plan.id, String(a.item ?? ''), { title: text(a, 'title'), offsetDays: typeof a.daysFromRelease === 'number' ? a.daysFromRelease : undefined, required: typeof a.required === 'boolean' ? a.required : undefined, role: text(a, 'role'), dependsOn: Array.isArray(a.waitsFor) ? (a.waitsFor as string[]) : undefined, requirement: requirementOf(a as unknown as ItemInput) });
+      await note(v.plan.id);
+      return { plan: v.plan.name, item: { key: r.key, daysFromRelease: r.offsetDays, required: r.required, role: r.role || undefined, needs: needsOf(r.requirement) } };
+    }
+    case 'launch_plan_item_remove': {
+      const v = await findPlan(String(a.plan ?? ''));
+      await as.launch.removeItem(v.plan.id, String(a.item ?? ''));
+      await note(v.plan.id);
+      return { plan: v.plan.name, removed: String(a.item) };
+    }
+    case 'preflight_checks':
+      await note('*');
+      return (await as.preflight.checks()).map(showCheck);
+    case 'preflight_check_save': {
+      let rule = ruleOf(a);
+      const given = { name: text(a, 'name'), description: text(a, 'description'), grade: a.grade as never, enabled: typeof a.on === 'boolean' ? a.on : undefined };
+      if (text(a, 'check')) {
+        const c = await findCheck(text(a, 'check')!);
+        if (!rule && (a.values || a.field || a.atLeast)) {
+          // no kind given: the values, field or count change the check's own kind
+          const kind = c.rule.type === 'link_host' ? 'link' : c.rule.type === 'heading' ? 'heading' : c.rule.type === 'book_field' ? 'catalogue_field' : null;
+          if (!kind) refuse('That check is confirmed by hand, so it has no values to change. Give a kind to change what it looks for.');
+          rule = ruleOf({ kind: kind as never, values: (a.values as string[]) ?? (c.rule.type === 'link_host' ? c.rule.hosts : c.rule.type === 'heading' ? c.rule.texts : undefined), atLeast: (a.atLeast as number) ?? (c.rule.type === 'link_host' ? c.rule.min : undefined), field: text(a, 'field') ?? (c.rule.type === 'book_field' ? c.rule.field : undefined) });
+        }
+        const r = await as.preflight.updatePreflightCheck(c.id, { ...given, rule });
+        await note(r.id);
+        return showCheck(r);
+      }
+      if (!given.name || !rule) refuse('A new check needs a name and a kind.');
+      const r = await as.preflight.createPreflightCheck({ ...given, name: given.name!, rule: rule! });
+      await note(r.id);
+      return showCheck(r);
+    }
+    case 'preflight_check_remove': {
+      const c = await findCheck(String(a.check ?? ''));
+      await as.preflight.archivePreflightCheck(c.id);
+      await note(c.id);
+      return { removed: c.name };
     }
     default:
       throw new Error(`There is no tool called ${name}.`);

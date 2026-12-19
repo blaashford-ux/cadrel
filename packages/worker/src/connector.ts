@@ -96,7 +96,7 @@ export async function connectorRoute(request: Request, env: RecordsEnv, now = Da
         case 'ping':
           return notification ? null : result(r.id, {});
         case 'tools/list':
-          return result(r.id, { tools: [...ASSISTANT_TOOLS, ...STUDIO_READ_TOOLS, ...STUDIO_TOOLS].map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.readOnly, destructiveHint: false, openWorldHint: false } })) });
+          return result(r.id, { tools: [...ASSISTANT_TOOLS, ...STUDIO_READ_TOOLS, ...STUDIO_TOOLS].map((t) => ({ name: t.name, title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.readOnly, destructiveHint: !!(t as { destructive?: boolean }).destructive, openWorldHint: false } })) });
         case 'tools/call': {
           const name = typeof params.name === 'string' ? params.name : '';
           if (!ASSISTANT_TOOLS.some((t) => t.name === name) && !STUDIO_READ_TOOL_NAMES.has(name) && !isStudioTool(name)) return error(r.id, -32602, `There is no tool called ${name}.`);
