@@ -26,7 +26,26 @@ async function studio() {
     const r = await worker.fetch(new Request('https://studio.test/mcp', { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...headers }, body: JSON.stringify(body) }), env);
     return { status: r.status, body: r.status === 202 ? null : ((await r.json()) as any) };
   };
-  return { owner, call, mcp };
+  const publishTree = async () => {
+    const body = JSON.stringify({ projects: [{ id: 'pS', name: 'Dragon Rider', parentId: null, kind: 'Series' }, { id: 'pB1', name: 'Book 1', parentId: 'pS', kind: 'Book' }], links: [] });
+    vi.setSystemTime(now);
+    await worker.fetch(new Request('https://studio.test/v1/tree', { method: 'PUT', headers: await signRequest({ method: 'PUT', path: '/v1/tree', body, key: owner, now }), body }), env);
+    now += 1;
+  };
+  /** A member who joined by invitation with a role, and the connector token they made. */
+  const member = async (role: string, name: string) => {
+    const key = await generateKeyPair();
+    const invBody = JSON.stringify({ role, label: name });
+    vi.setSystemTime(now);
+    const inv = (await (await worker.fetch(new Request('https://studio.test/v1/invites', { method: 'POST', headers: await signRequest({ method: 'POST', path: '/v1/invites', body: invBody, key: owner, now }), body: invBody }), env)).json()) as { code: string };
+    now += 1;
+    const joinBody = JSON.stringify({ code: inv.code, name });
+    vi.setSystemTime(now);
+    await worker.fetch(new Request('https://studio.test/v1/join', { method: 'POST', headers: await signRequest({ method: 'POST', path: '/v1/join', body: joinBody, key, now }), body: joinBody }), env);
+    now += 1;
+    return { key, token: (await call(key, ['assistant', 'makeToken'], [name])).token as string };
+  };
+  return { owner, call, mcp, publishTree, member };
 }
 
 describe('the assistant connector', () => {
@@ -44,10 +63,11 @@ describe('the assistant connector', () => {
     expect(tools.body.result.tools.map((t: { name: string }) => t.name)).toEqual([
       'assistant_queue', 'assistant_claim', 'assistant_log', 'assistant_submit', 'assistant_fail',
       'finance_books', 'finance_royalties', 'finance_month_report', 'business_shares', 'business_credits',
-      'marketing_figures', 'marketing_comp_sets', 'marketing_reports', 'marketing_report', 'marketing_decisions'
+      'marketing_figures', 'marketing_comp_sets', 'marketing_reports', 'marketing_report', 'marketing_decisions',
+      'launch_plans', 'launch_outstanding', 'arc_status', 'launch_brief_read', 'launch_brief_draft'
     ]);
-    // every tool beyond the queue only reads
-    expect(tools.body.result.tools.slice(5).every((t: { annotations: { readOnlyHint: boolean } }) => t.annotations.readOnlyHint)).toBe(true);
+    // every tool beyond the queue only reads, except the brief draft (a new version a person keeps or reverts)
+    expect(tools.body.result.tools.slice(5).filter((t: { annotations: { readOnlyHint: boolean } }) => !t.annotations.readOnlyHint).map((t: { name: string }) => t.name)).toEqual(['launch_brief_draft']);
 
     const tool = async (name: string, args: Record<string, unknown>) => {
       const r = await mcp(token, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } });
@@ -113,5 +133,29 @@ describe('the assistant connector', () => {
     expect((await mcp(token, ping)).status).toBe(401);
     const get = await worker.fetch(new Request('https://studio.test/mcp'), { ENVIRONMENT: 'studio', DB: fakeD1(), FILES: {} as R2Bucket, STUDIO_ID: 'st1', OWNER_KEY: (await generateKeyPair()).publicKey });
     expect(get.status).toBe(405);
+  });
+
+  it('serves the launch tools as the person: briefs are drafted as versions, and a role without launch.manage is refused', async () => {
+    const { owner, call, mcp, publishTree, member } = await studio();
+    await publishTree();
+    const tool = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+      const r = await mcp(token, { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name, arguments: args } });
+      return { isError: !!r.body.result?.isError, text: (r.body.result?.content?.[0]?.text ?? '') as string, json: () => JSON.parse(r.body.result.content[0].text) };
+    };
+    const { token } = await call(owner, ['assistant', 'makeToken'], ['Duet']);
+    expect((await tool(token, 'launch_plans')).json()).toEqual([]);
+    const draft = (await tool(token, 'launch_brief_draft', { project: 'Dragon Rider / Book 1', title: 'Launch brief', body: 'Lead with the storm.' })).json();
+    expect(draft).toMatchObject({ version: 1, comps: 0 });
+    expect((await tool(token, 'launch_brief_draft', { project: 'Dragon Rider / Book 1', brief: draft.brief, body: 'Lead with the sea.', note: 'new angle' })).json().version).toBe(2);
+    const read = (await tool(token, 'launch_brief_read', { brief: draft.brief })).json();
+    expect([read.version, read.brief, read.earlier.map((v: { version: number }) => v.version)]).toEqual([2, 'Lead with the sea.', [1]]);
+    // the call is audited as the assistant's
+    const audit = (await call(owner, ['people', 'audit'], [{}])) as { action: string }[];
+    expect(audit.filter((r) => r.action === 'assistant').length).toBeGreaterThanOrEqual(3);
+
+    // an Author may use the assistant but not write a launch brief (launch.manage), and an unknown project is not found
+    const ann = await member('author', 'Ann Author');
+    expect((await tool(ann.token, 'launch_brief_draft', { project: 'pB1', title: 'T', body: 'B' })).isError).toBe(true);
+    expect((await tool(token, 'launch_outstanding', { plan: 'nope' })).text).toContain('There is no plan');
   });
 });
