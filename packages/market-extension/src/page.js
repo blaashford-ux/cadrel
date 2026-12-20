@@ -9,6 +9,22 @@ export async function preparePage(kind) {
     kind === 'list' ? document.querySelectorAll('#gridItemRoot').length * 100000 + document.body.scrollHeight
     : kind === 'author' ? document.querySelectorAll('[data-testid="product-grid-item"]').length * 100000 + document.body.scrollHeight
     : document.body.scrollHeight;
+  if (kind === 'detail') {
+    // Amazon fills in the reviews and the "Customers say" block only when they scroll into view, and a jump straight to
+    // the bottom goes past them: walk down a screen at a time, then give the reviews a moment to appear.
+    const step = Math.max(300, Math.floor(window.innerHeight * 0.8));
+    for (let y = 0, i = 0; i < 80; i++) {
+      y += step;
+      window.scrollTo(0, y);
+      await sleep(250);
+      if (y >= document.body.scrollHeight - window.innerHeight) break;
+    }
+    const reviews = document.querySelector('#reviewsMedley, #cm-cr-dp-review-list, [data-hook=reviews-medley-footer]');
+    if (reviews) {
+      reviews.scrollIntoView();
+      for (let i = 0; i < 12 && !document.querySelector('[data-hook=review]'); i++) await sleep(350);
+    }
+  }
   let last = -1;
   let stable = 0;
   for (let i = 0; i < (kind === 'author' ? 80 : 40) && stable < 3; i++) {
