@@ -445,7 +445,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'get_book',
     description:
-      'Everything parsed from the newest capture of one book: title, authors, series, rating and histogram, price, formats, ranks, details, publication info, and your tags and notes. Long text (blurb, reviews) is shortened; use get_text_block for the full text.',
+      'Everything parsed from the newest capture of one book: title, authors, series, rating and histogram, price, formats, ranks, details, publication info, Amazon\'s "Customers say" summary and topic counts, excerpts of the on-page reviews, and your tags and notes. Long text (blurb, reviews) is shortened; use get_text_block for the full text. Amazon shows only its top handful of reviews on a book page, so review_excerpts is a sample, not all of the book\'s reviews.',
     shape: { asin: asinSchema },
     readOnly: true,
     run: ({ lib }, a) => {
@@ -457,6 +457,13 @@ export const TOOLS: ToolSpec[] = [
       const blocks = lib.db
         .prepare('SELECT kind, count(*) AS n, sum(length(body)) AS chars FROM text_block WHERE snapshot_id = ? GROUP BY kind')
         .all(L.id) as unknown as { kind: string; n: number; chars: number }[];
+      const reviewRows = lib.db
+        .prepare("SELECT ordinal, body, meta FROM text_block WHERE snapshot_id = ? AND kind = 'review' ORDER BY ordinal")
+        .all(L.id) as unknown as { ordinal: number; body: string; meta: string | null }[];
+      const reviewExcerpts = reviewRows.slice(0, 10).map((r) => {
+        const m = r.meta ? JSON.parse(r.meta) : {};
+        return { ordinal: r.ordinal, stars: m.stars ?? null, date: m.date ?? null, verified: !!m.verified, excerpt: clip(r.body, 400) };
+      });
       return {
         data: {
           ...cite(a.asin, L.captured_at),
@@ -478,6 +485,15 @@ export const TOOLS: ToolSpec[] = [
           file_size_mb: L.file_size_mb,
           has_read_sample: !!L.has_read_sample,
           blurb: clip(L.description, 1500),
+          customers_say: parsed.customersSay ?? null,
+          reviews_on_page: reviewRows.length,
+          review_excerpts: reviewExcerpts,
+          reviews_note:
+            reviewRows.length === 0 && (L.rating_count ?? 0) > 0
+              ? `The page shows ${L.rating_count} ratings but no review text was stored for this capture (see parse_issues). Re-capturing after the extension and app are updated, or rebuilding the library, may fix it.`
+              : reviewRows.length > 0
+                ? `${reviewRows.length} of the book's ${L.rating_count ?? 'unknown number of'} ratings come with text on the page; Amazon shows only its top reviews there. Use get_text_block (kind review, ordinal) for one in full, or search_book_text.`
+                : undefined,
           details: parsed.detailRows ?? null,
           related_asins: parsed.relatedAsins ?? [],
           text_blocks_available: blocks,
@@ -525,8 +541,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'get_text_block',
-    description: 'The full text of one block from a book\'s newest capture: blurb, editorial_review, about_author, title, or a numbered on-page review.',
-    shape: { asin: asinSchema, kind: z.enum(['blurb', 'editorial_review', 'about_author', 'title', 'review']), ordinal: z.number().int().min(0).default(0) },
+    description: 'The full text of one block from a book\'s newest capture: blurb, editorial_review, about_author, customers_say (Amazon\'s review summary and topic counts), title, or a numbered on-page review.',
+    shape: { asin: asinSchema, kind: z.enum(['blurb', 'editorial_review', 'about_author', 'customers_say', 'title', 'review']), ordinal: z.number().int().min(0).default(0) },
     readOnly: true,
     run: ({ lib }, a) => {
       const row = lib.db
@@ -546,7 +562,7 @@ export const TOOLS: ToolSpec[] = [
     shape: {
       query: z.string().min(2).max(300),
       category: categoryArg.optional(),
-      kinds: z.array(z.enum(['title', 'blurb', 'editorial_review', 'about_author', 'review', 'manuscript', 'sample_text', 'community_post', 'community_comment'])).optional().describe('manuscript = the full book text the user attached; sample_text = the free sample read from screenshots; community_post / community_comment = Reddit threads and comments from subreddits linked to a category'),
+      kinds: z.array(z.enum(['title', 'blurb', 'editorial_review', 'about_author', 'customers_say', 'review', 'manuscript', 'sample_text', 'community_post', 'community_comment'])).optional().describe('manuscript = the full book text the user attached; sample_text = the free sample read from screenshots; community_post / community_comment = Reddit threads and comments from subreddits linked to a category'),
       asins: z.array(asinSchema).max(50).optional(),
       limit: z.number().int().min(1).max(30).default(10),
     },

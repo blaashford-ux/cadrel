@@ -2,7 +2,7 @@ import type { DetailCapture } from '@cadrel/market-core';
 import type { Db } from './schema.js';
 import { chunkText, estimateTokens, hashText } from './text.js';
 
-export type BlockKind = 'title' | 'blurb' | 'editorial_review' | 'about_author' | 'review';
+export type BlockKind = 'title' | 'blurb' | 'editorial_review' | 'about_author' | 'customers_say' | 'review';
 
 /** Chunk kinds that come from page captures; manuscript and sample text are managed separately. */
 const PAGE_KINDS_SQL = "kind NOT IN ('manuscript','sample_text')";
@@ -23,6 +23,11 @@ export function textBlocksOf(d: DetailCapture): Block[] {
   if (d.description) out.push({ kind: 'blurb', ordinal: 0, body: d.description });
   if (d.editorialReviews) out.push({ kind: 'editorial_review', ordinal: 0, body: d.editorialReviews });
   if (d.aboutAuthor) out.push({ kind: 'about_author', ordinal: 0, body: d.aboutAuthor });
+  if (d.customersSay) {
+    const topics = d.customersSay.aspects.map((a) => (a.mentions != null ? `${a.name} (${a.mentions})` : a.name)).join(', ');
+    const body = [d.customersSay.summary, topics && `Topics readers mention: ${topics}`].filter(Boolean).join('\n\n');
+    if (body) out.push({ kind: 'customers_say', ordinal: 0, body, meta: { aspects: d.customersSay.aspects } });
+  }
   d.reviews.forEach((r, i) => {
     const body = [r.title, r.body].filter(Boolean).join('\n\n');
     if (body) out.push({ kind: 'review', ordinal: i, body, meta: { stars: r.stars, date: r.date, verified: r.verified } });
