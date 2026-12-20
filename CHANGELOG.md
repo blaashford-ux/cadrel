@@ -2,6 +2,15 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.1.9 (Market: reviews and "Customers say" on captured books)
+
+Cadrel Market extension 0.6.4: reload it in chrome://extensions after updating.
+
+- **Market: a book's on-page reviews are found on pages Amazon marks up differently.** Some captured book pages stored no review text at all (Love the Bombshells, Goblin Breeder), although the page showed reviews. When a page does not carry Amazon's review markers, Market now finds each review by its “Reviewed in … on …” line and reads its stars, title, date, country, format, helpful votes and text with fallbacks for each. A page that shows ratings but gives no review text now says so in the book's parse issues instead of failing silently. To fix books already captured, rebuild the library (it re-reads each saved page) or capture the page again.
+- **Market: Amazon's “Customers say” summary and topic counts are captured.** The AI summary and its topics (“Content (24)”, “Story (16)”…), in both the current and the older layout, are stored as a new `customers_say` text block with each book.
+- **The assistant's `get_book` shows reviews.** It now returns the “Customers say” summary and topics, up to ten review excerpts (stars, date, verified, the first 400 characters) and a note on how many of the book's ratings come with text: Amazon shows only its top few reviews on a book page, so these are a sample. `get_text_block` reads a review or the `customers_say` block in full, and `search_book_text` can search `customers_say`.
+- **The extension waits for the reviews.** Amazon fills in the reviews and “Customers say” only as they scroll into view, and the capture jumped straight to the bottom of the page, past them. It now scrolls a book page a screen at a time and waits for the reviews to appear before it captures.
+
 ## 1.1.8 (Editable launch plans, templates and Preflight checks; Format picks covers from Art)
 
 - **Claude Duet's connector can read Launch and shape it.** New tools on the Studio's remote connector: `launch_plans`, `launch_outstanding` and `arc_status` (counts only, never names or emails); `launch_brief_read` and `launch_brief_draft` (a new brief or a new version, for a person to keep or revert); the 1.1.8 tools `launch_templates`, `launch_checklist_read`, `launch_template_save`, `launch_template_archive`, `launch_plan_item_add`, `launch_plan_add_checklist`, `launch_plan_item_update` and `launch_plan_item_remove`; and `preflight_checks`, `preflight_check_save` and `preflight_check_remove`. They run as the person who made the token, so they need `assistant.use` and the Studio's assistant switch on, `launch.read` to read and `launch.manage` to change anything, and each call is audited. The three that retire something (a template, a plan item, a check) are marked destructive so a client can ask first. Nothing here approves a plan, applies a change of date or changes an ARC reader. **These need the server half: use “Upgrade the server” on each Studio (server revision 22).**
