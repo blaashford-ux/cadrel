@@ -140,6 +140,21 @@ describe('MCP server over stdio', () => {
     expect((await call('get_text_block', { asin: 'B0C1R52V2J', kind: 'about_author', ordinal: 9 })).isError).toBe(true);
   });
 
+  it('get_book returns review excerpts and the "Customers say" summary, and get_text_block reads them in full', async () => {
+    const b = await call('get_book', { asin: 'B0C1R52V2J' });
+    expect(b.json.reviews_on_page).toBeGreaterThanOrEqual(10);
+    expect(b.json.review_excerpts).toHaveLength(10);
+    expect(b.json.review_excerpts[0]).toMatchObject({ ordinal: 0, stars: 5, verified: true, excerpt: expect.stringContaining('unputdownable') });
+    expect(b.json.review_excerpts[0].excerpt.length).toBeLessThanOrEqual(401);
+    expect(b.json.reviews_note).toMatch(/Amazon shows only its top reviews/);
+    expect(b.json.customers_say.summary).toMatch(/^Customers describe this book as one of the best/);
+    expect(b.json.customers_say.aspects[0]).toMatchObject({ name: 'Content', mentions: 921 });
+    expect(b.json.text_blocks_available.map((t: any) => t.kind)).toEqual(expect.arrayContaining(['customers_say', 'review']));
+    const cs = await call('get_text_block', { asin: 'B0C1R52V2J', kind: 'customers_say' });
+    expect(cs.json.text).toMatch(/Topics readers mention: Content \(921\)/);
+    expect((await call('get_text_block', { asin: 'B0C1R52V2J', kind: 'review', ordinal: 0 })).json.text).toMatch(/unputdownable/);
+  });
+
   it('search_book_text uses keywords and meaning, with filters', async () => {
     const r = await call('search_book_text', { query: 'forgotten gods and a rapidly deteriorating AI system', limit: 3 });
     expect(r.json.mode).toBe('keyword+meaning');
