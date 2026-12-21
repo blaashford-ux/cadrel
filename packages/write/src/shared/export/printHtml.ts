@@ -93,7 +93,7 @@ p.tw-breakBefore { break-before: page; }
 p.tw-extraLine { line-height: 1.17; }
 section.nodrop p.opener::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; font-weight: inherit; }
 sup.fnc { font-size: 0.7em; line-height: 0; }
-.endnotes { margin-top: 2em; font-size: 0.9em; }
+.endnotes { margin-top: 2em; border-top: 0.5pt solid #000; padding-top: 0.6em; font-size: 0.9em; }
 .endnotes ol { padding-left: 1.6em; margin: 0; }
 .endnotes li { margin: 0 0 0.4em; text-align: left; }
 ${paragraphCss(s.paragraphStyle)}
