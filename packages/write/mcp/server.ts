@@ -18,6 +18,7 @@ import {
   replyToNote,
   searchText,
   setChaptersEdited,
+  setNoteStatus,
   withdrawNote,
   type AgentContext,
   formatElements,
@@ -271,6 +272,19 @@ export function registerWriteTools(server: McpServer, o: ServerOptions): void {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     (a) => run(async (c) => withdrawNote(c, await ref(a, 'book', true), a.note_id))()
+  );
+
+  server.registerTool(
+    'set_note_status',
+    {
+      description:
+        'Mark notes as resolved, or reopen them: any reviewer\'s notes, the author\'s included. Only do this when the author asks. ' +
+        'It changes no text; a resolved suggestion is not applied. Suggestions already accepted or rejected are left as they are. ' +
+        'Get the ids from get_notes or read_chapter.',
+      inputSchema: { project, book, note_ids: z.array(z.string()).min(1).max(LIMITS.statusPerCall), status: z.enum(['resolved', 'open']) },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    (a) => run(async (c) => setNoteStatus(c, await ref(a, 'book', true), a.note_ids, a.status))()
   );
 
   server.registerTool(

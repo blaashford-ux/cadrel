@@ -54,6 +54,7 @@ export const LIMITS = {
   editText: 50000,
   elementChangesPerCall: 500,
   elementsPerList: 200,
+  statusPerCall: 500,
   /** Words above which `read_chapter` warns that the chapter is long. */
   longChapter: 15000,
 } as const;
@@ -679,6 +680,44 @@ export function setPersonNoteStatus(ctx: AgentContext, project: string, noteId: 
     const next: ReviewFile = { ...file, items: file.items.map((i) => (i.id === item.id ? { ...i, status, updatedAt: now } : i)) };
     await makeReviews(ctx.fs).save(dir, fileId, serializeReviewFile(next));
     return { id: item.id };
+  });
+}
+
+/**
+ * Resolves or reopens notes by any reviewer, the person's own included, when the author asks. All ids are checked before anything is
+ * saved. Accepted and rejected suggestions are the author's decisions and are left as they are.
+ */
+export function setNoteStatus(ctx: AgentContext, project: string, noteIds: string[], status: 'open' | 'resolved'): Promise<{ status: string; changed: string[]; unchanged: string[] }> {
+  if (status !== 'open' && status !== 'resolved') throw new AgentError('status is "resolved" or "open".');
+  if (!Array.isArray(noteIds) || !noteIds.length || noteIds.length > LIMITS.statusPerCall) throw new AgentError(`Give between 1 and ${LIMITS.statusPerCall} note ids.`);
+  return serial(`${ctx.root}/${project}`, async () => {
+    const dir = await projectDir(ctx, project);
+    const files = await readAllReviews(ctx, project);
+    const want = new Set(noteIds);
+    const found = new Set<string>();
+    const changed: string[] = [];
+    const unchanged: string[] = [];
+    const now = (ctx.now?.() ?? new Date()).toISOString();
+    const saves: [string, ReviewFile][] = [];
+    for (const [fileId, file] of files) {
+      let touched = false;
+      const items = file.items.map((i) => {
+        if (!want.has(i.id) || i.status === 'deleted') return i;
+        found.add(i.id);
+        if (i.status === status || i.status === 'accepted' || i.status === 'rejected') {
+          unchanged.push(i.id);
+          return i;
+        }
+        touched = true;
+        changed.push(i.id);
+        return { ...i, status, updatedAt: now };
+      });
+      if (touched) saves.push([fileId, { ...file, items }]);
+    }
+    const missing = [...want].filter((id) => !found.has(id));
+    if (missing.length) throw new AgentError(`No note with id "${missing.slice(0, 5).join('", "')}", so nothing was changed. Use get_notes to find the ids.`);
+    for (const [fileId, file] of saves) await makeReviews(ctx.fs).save(dir, fileId, serializeReviewFile(file));
+    return { status, changed, unchanged };
   });
 }
 

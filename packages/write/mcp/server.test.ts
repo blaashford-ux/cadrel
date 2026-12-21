@@ -30,7 +30,7 @@ describe('the Cadrel Write MCP server', () => {
   it('offers the tools, with read-only ones marked', async () => {
     const { client } = await connect('claude-ai');
     const tools = (await client.listTools()).tools;
-    expect(tools.map((t) => t.name).sort()).toEqual(['add_notes', 'build_tracker_view', 'check_keywords', 'check_tracker', 'create_file', 'edit_file', 'edit_project_file', 'format_elements', 'get_notes', 'list_chapters', 'list_elements', 'list_files', 'list_project_files', 'list_projects', 'litrpg_log', 'litrpg_state', 'read_chapter', 'read_project_file', 'reply_to_note', 'search_text', 'set_chapters_edited', 'timeline_log', 'withdraw_note', 'write_project_file']);
+    expect(tools.map((t) => t.name).sort()).toEqual(['add_notes', 'build_tracker_view', 'check_keywords', 'check_tracker', 'create_file', 'edit_file', 'edit_project_file', 'format_elements', 'get_notes', 'list_chapters', 'list_elements', 'list_files', 'list_project_files', 'list_projects', 'litrpg_log', 'litrpg_state', 'read_chapter', 'read_project_file', 'reply_to_note', 'search_text', 'set_chapters_edited', 'set_note_status', 'timeline_log', 'withdraw_note', 'write_project_file']);
     expect(tools.find((t) => t.name === 'read_chapter')?.annotations?.readOnlyHint).toBe(true);
     expect(tools.find((t) => t.name === 'add_notes')?.annotations?.readOnlyHint).toBe(false);
     expect(tools.find((t) => t.name === 'set_chapters_edited')?.annotations?.readOnlyHint).toBe(false);
@@ -58,6 +58,18 @@ describe('the Cadrel Write MCP server', () => {
     expect(added.json()[0]).toMatchObject({ ok: true, chapter: 1 });
     const notes = (await call('get_notes', { project: 'Novel' })).json();
     expect(notes).toMatchObject([{ kind: 'suggestion', reviewer: 'Claude · Line edit', replacement: 'river ran icy' }]);
+    expect(await fs.readText('/books/Novel/Book.md')).toBe(BOOK);
+  });
+
+  it('resolves and reopens notes, all or none', async () => {
+    const { call } = await connect('claude-ai');
+    const added = await call('add_notes', { project: 'Novel', skill: 'line', notes: [{ file: 'Book.md', kind: 'comment', quote: 'river ran cold', body: 'Why?' }] });
+    const id = added.json()[0].id as string;
+    expect((await call('set_note_status', { project: 'Novel', note_ids: [id, 'nope'], status: 'resolved' })).isError).toBe(true);
+    expect((await call('get_notes', { project: 'Novel' })).json()[0].status).toBe('open');
+    expect((await call('set_note_status', { project: 'Novel', note_ids: [id], status: 'resolved' })).json().changed).toEqual([id]);
+    expect((await call('get_notes', { project: 'Novel' })).json()[0].status).toBe('resolved');
+    expect((await call('set_note_status', { project: 'Novel', note_ids: [id], status: 'open' })).json().changed).toEqual([id]);
     expect(await fs.readText('/books/Novel/Book.md')).toBe(BOOK);
   });
 
