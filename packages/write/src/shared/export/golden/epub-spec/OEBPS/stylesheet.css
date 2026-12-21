@@ -41,7 +41,9 @@ p.right { text-align: right; }
 p.al-center, p.al-right { text-indent: 0; }
 p.linkline { text-align: left; margin: 0 0 0.6em 0; }
 .backpage h1.matter { margin-top: 1em; }
-.backpage h2.bookhead ~ h2.bookhead { page-break-before: always; break-before: page; }
+.backpage h2.booknext { page-break-before: always; break-before: page; }
+p.bookcover { text-align: center; text-indent: 0; margin: 0 0 0.6em; }
+p.bookcover img { max-width: 60%; height: auto; }
 p.cover { text-align: center; margin: 0; }
 img.cover { max-width: 100%; height: auto; }
 
@@ -65,6 +67,15 @@ table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15
 table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
 table.stats td.plain { text-align: center; font-style: italic; }
 table.stats tbody + tbody { border-top: 1px solid #444; }
+fieldset.box { border: 1.5px solid #444; margin: 1.2em 1.2em; padding: 0.3em 0.9em 0.5em; min-width: 0; break-inside: avoid; page-break-inside: avoid; }
+fieldset.box.notice { border-style: double; border-width: 4px; }
+fieldset.box legend { font-family: sans-serif; font-size: 0.75em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0 0.6em; text-align: left; }
+fieldset.box.system, fieldset.box.notice { font-family: monospace; }
+fieldset.box p { text-indent: 0; text-align: left; margin: 0.3em 0; }
+fieldset.box.system p, fieldset.box.notice p { font-family: monospace; }
+fieldset.box table.stats { border: 0; margin: 0; width: 100%; }
+fieldset.box div.texts, fieldset.box div.letter { margin: 0; }
+fieldset.box div.letter { border: 0; padding: 0; }
 aside.box { border: 1.5px solid #444; margin: 1.2em 1.5em; padding: 0.5em 0.9em; font-family: monospace; page-break-inside: avoid; break-inside: avoid; }
 aside.box.notice { border-style: double; border-width: 4px; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
@@ -99,8 +110,12 @@ p.opener::first-letter { float: left; font-size: 3.21em; line-height: 0.8; paddi
 h1.chapter + p.first, p.opener.first { text-indent: 0; }
 table.stats { border: 1.5pt solid #000; }
 table.stats caption, table.stats th.stats-title { background: #e8e8e8; color: #111; }
-aside.box.system { border: 1pt solid #000; background: #f0f0f0; color: #111; }
-aside.box.notice { border: 4pt double #000; background: #e0e0e0; color: #111; }
+fieldset.box.stats, table.box.stats { border: 1.5pt solid #000; }
+fieldset.box.stats legend, table.box.stats th.box-title { background: #e8e8e8; color: #111; }
+aside.box.system, fieldset.box.system, table.box.system { border: 1pt solid #000; background: #f0f0f0; color: #111; }
+aside.box.notice, fieldset.box.notice, table.box.notice { border: 4pt double #000; background: #e0e0e0; color: #111; }
+fieldset.box.system legend { background: #f0f0f0; color: #111; }
+fieldset.box.notice legend { background: #e0e0e0; color: #111; }
 div.texts p.msg.left { background: #e6e6e6; color: #111; }
 div.texts p.msg.right { background: #c4c4c4; color: #111; }
 div.verse p.vl.i1 { padding-left: 3.50em; }

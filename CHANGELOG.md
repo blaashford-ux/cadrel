@@ -2,6 +2,15 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
+
+- **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
+- **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
+- **Word: a heading inside a system or notification box stays inside the box.**
+- **Format: the heading and body fonts are together at the top of the Design step**, for the ebook and for print. Before, they were inside collapsed sections, and the print fonts were under Editions.
+- **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page. A divider line now rules the notes off from the text in the editor and above end-of-chapter notes in print.
+- **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
+
 ## 1.1.9 (Market: reviews and "Customers say" on captured books)
 
 Cadrel Market extension 0.6.4: reload it in chrome://extensions after updating.

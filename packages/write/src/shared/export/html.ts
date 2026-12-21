@@ -122,35 +122,37 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
       case 'code':
         out.push(`<pre>${esc(b.text)}</pre>`);
         break;
-      case 'stats':
-        out.push(
-          `<table class="stats">${b.title ? (medium === 'print' ? `<thead><tr><th class="stats-title" colspan="2">${esc(b.title)}</th></tr></thead>` : `<caption>${esc(b.title)}</caption>`) : ''}${b.sections
-            .map(
-              (sec) =>
-                `<tbody>${sec
-                  .map((r) => (r.key ? `<tr><th scope="row">${esc(r.key)}</th><td>${inlinesHtml(r.value, medium, env)}</td></tr>` : `<tr><td class="plain" colspan="2">${inlinesHtml(r.value, medium, env)}</td></tr>`))
-                  .join('')}</tbody>`
-            )
-            .join('')}</table>`
-        );
+      case 'stats': {
+        const table = `<table class="stats">${b.sections
+          .map(
+            (sec) =>
+              `<tbody>${sec
+                .map((r) => (r.key ? `<tr><th scope="row">${esc(r.key)}</th><td>${inlinesHtml(r.value, medium, env)}</td></tr>` : `<tr><td class="plain" colspan="2">${inlinesHtml(r.value, medium, env)}</td></tr>`))
+                .join('')}</tbody>`
+          )
+          .join('')}</table>`;
+        out.push(b.title ? titledBox('stats', b.title, table, env.kindle) : table);
         break;
-      case 'box':
-        if (env.kindle) {
-          out.push(`<table class="box ${b.kind}" role="note"><tbody><tr><td>${blocksHtml(b.blocks, medium, sceneBreak, inner)}</td></tr></tbody></table>`);
-          break;
-        }
-        out.push(`<aside class="box ${b.kind}" role="note">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</aside>`);
+      }
+      case 'box': {
+        const body = blocksHtml(b.blocks, medium, sceneBreak, inner);
+        if (b.title) out.push(titledBox(b.kind, b.title, body, env.kindle));
+        else if (env.kindle) out.push(`<table class="box ${b.kind}" role="note"><tbody><tr><td>${body}</td></tr></tbody></table>`);
+        else out.push(`<aside class="box ${b.kind}" role="note">${body}</aside>`);
         break;
-      case 'texts':
-        out.push(
-          `<div class="texts">${b.messages
-            .map((m) => `<p class="msg ${m.side}">${m.name ? `<span class="who">${esc(m.name)}</span> ` : ''}<span class="said">${inlinesHtml(m.inlines, medium, env)}</span></p>`)
-            .join('')}</div>`
-        );
+      }
+      case 'texts': {
+        const messages = `<div class="texts">${b.messages
+          .map((m) => `<p class="msg ${m.side}">${m.name ? `<span class="who">${esc(m.name)}</span> ` : ''}<span class="said">${inlinesHtml(m.inlines, medium, env)}</span></p>`)
+          .join('')}</div>`;
+        out.push(b.title ? titledBox('texts', b.title, messages, env.kindle) : messages);
         break;
-      case 'letter':
-        out.push(`<div class="letter${b.hand ? ' hand' : ''}${b.align ? ` al-${b.align}` : ''}">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</div>`);
+      }
+      case 'letter': {
+        const letter = `<div class="letter${b.hand ? ' hand' : ''}${b.align ? ` al-${b.align}` : ''}">${blocksHtml(b.blocks, medium, sceneBreak, inner)}</div>`;
+        out.push(b.title ? titledBox(b.hand ? 'letter hand' : 'letter', b.title, letter, env.kindle) : letter);
         break;
+      }
       case 'verse':
         out.push(
           `<div class="verse${b.align ? ` al-${b.align}` : ''}">${b.stanzas
@@ -175,6 +177,15 @@ export function blocksHtml(blocks: Block[], medium: Medium, sceneBreak: string, 
     prev = b.t;
   }
   return out.join('\n');
+}
+
+/**
+ * An element with a title: the title sits in the box's top border and breaks it, as a fieldset's legend does. Kindle does not draw
+ * fieldsets reliably, so there the title is a bar across the top of a bordered table.
+ */
+function titledBox(kind: string, title: string, inner: string, kindle?: boolean): string {
+  if (kindle) return `<table class="box titled ${kind}"><tbody><tr><th class="box-title">${esc(title)}</th></tr><tr><td>${inner}</td></tr></tbody></table>`;
+  return `<fieldset class="box titled ${kind}"><legend>${esc(title)}</legend>${inner}</fieldset>`;
 }
 
 const bare = (h: string) => h.replace(/^<p( class="[^"]*")?>([\s\S]*?)<\/p>$/, '$2');
@@ -269,8 +280,7 @@ function pageBlockHtml(b: PageBlock, medium: Medium, headingClass: string): stri
     case 'subheading':
       return `<h2 class="bookhead">${esc(b.text)}</h2>`;
     case 'image':
-      // pictures are for the PDF; ebooks and Word files keep to text
-      return medium === 'print' && /^data:image\/(jpeg|png);base64,/.test(b.src) ? `<p class="bookcover"><img src="${esc(b.src)}" alt="${esc(b.alt)}"/></p>` : '';
+      return /^(data:image\/(jpeg|png);base64,|\.\.\/images\/)/.test(b.src) ? `<p class="bookcover"><img src="${esc(b.src)}" alt="${esc(b.alt)}"/></p>` : '';
     case 'weblink':
       return `<p class="weburl"><a href="${esc(b.url)}">${esc(b.url)}</a></p>`;
     case 'address':
@@ -288,8 +298,12 @@ function pageBlockHtml(b: PageBlock, medium: Medium, headingClass: string): stri
 
 export function matterPageHtml(page: MatterPage, medium: Medium): string {
   const cls = page.id === 'title' ? 'titlepage' : page.id === 'copyright' ? 'copyright' : page.id === 'dedication' || page.id === 'epigraph' ? 'centered-page' : 'backpage';
+  let books = 0; // every book after the first is marked, so that each starts a new page
   return `<div class="${cls}">\n${page.blocks
-    .map((b) => pageBlockHtml(b, medium, 'matter'))
+    .map((b) => {
+      const html = pageBlockHtml(b, medium, 'matter');
+      return b.t === 'subheading' && books++ > 0 ? html.replace('class="bookhead"', 'class="bookhead booknext"') : html;
+    })
     .filter(Boolean)
     .join('\n')}\n</div>`;
 }

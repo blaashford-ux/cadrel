@@ -23,6 +23,7 @@ import { alignPlugins, setAlignCommand } from './alignPlugin';
 import { encodeElements } from '../shared/fences';
 import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
 import type { Align } from '../shared/align';
+import { footnotePlugins, insertFootnoteCommand } from './footnotePlugin';
 import { findApiFor, findPlugin } from './findPlugin';
 import { reviewApiFor, reviewPlugin } from './reviewPlugin';
 import { altPlugin } from './altPlugin';
@@ -128,6 +129,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     if (mountProps.current.readOnly) crepe.editor.config((ctx) => ctx.update(editorViewOptionsCtx, (prev) => ({ ...prev, editable: () => false })));
     crepe.editor.use($prose(() => findPlugin)); // highlights for Find & Replace
     crepe.editor.use(alignPlugins); // ::: center fences
+    crepe.editor.use(footnotePlugins); // [^1] footnotes, typed or inserted
     crepe.editor.use(fencePlugins); // ::: stats, ::: verse … fences
     crepe.editor.use($prose(() => reviewPlugin)); // highlights for comments and suggestions
     crepe.editor.use($prose(() => altPlugin)); // the picture description field, and a flag on pictures with none
@@ -197,7 +199,8 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           undo: () => run(undoCommand.key),
           redo: () => run(redoCommand.key),
           align: (a) => run(setAlignCommand.key, a),
-          insertElement: (name) => run(insertElementCommand.key, name)
+          insertElement: (name) => run(insertElementCommand.key, name),
+          insertFootnote: () => run(insertFootnoteCommand.key)
         },
         goToLine: (line) => {
           const view = getView();

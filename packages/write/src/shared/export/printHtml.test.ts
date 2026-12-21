@@ -14,7 +14,7 @@ const layout = (gutter = 0.375) => ({ trimKey: '5.5x8.5', gutter, outer: 0.5, to
 
 describe('Also By pages', () => {
   it('starts every book after the first on a new page', () => {
-    expect(printCss(book(), layout())).toContain('.backpage h2.bookhead ~ h2.bookhead { break-before: page; }');
+    expect(printCss(book(), layout())).toContain('.backpage h2.booknext { break-before: page; }');
   });
 });
 
