@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased
+
+- **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
+
 ## 1.1.9 (Market: reviews and "Customers say" on captured books)
 
 Cadrel Market extension 0.6.4: reload it in chrome://extensions after updating.

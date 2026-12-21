@@ -43,7 +43,7 @@ export interface TitleItem {
   stores?: StoreUrls;
   /** Optional short description shown under the title. */
   blurb: string;
-  /** The cover, as a small image data URL (JPEG or PNG), shown under the title in print. Empty for none. */
+  /** The cover, as a small image data URL (JPEG or PNG), shown under the title on the Also By page. Empty for none. */
   cover?: string;
 }
 

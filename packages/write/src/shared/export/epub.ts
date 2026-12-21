@@ -2,7 +2,7 @@ import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
 import { designCss, defaultDesign, designFontFamilies, type DesignSettings } from './design';
 import { blocksHtml, chapterLeadHtml, esc, footnotesHtml, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
-import { imageDataUrl } from './images';
+import { imageDataUrl, parseImageDataUrl } from './images';
 import type { MatterPage } from './matter';
 import { bundledFont, embeddableInEbook, embeddedFileName, embeddedLicenceName, fontFaceCss, fontFiles, fontStack, headingFamily, LICENCE_FILE } from './fonts';
 import type { BodyAlign, ParagraphStyle } from './model';
@@ -93,7 +93,9 @@ p.right { text-align: right; }
 p.al-center, p.al-right { text-indent: 0; }
 p.linkline { text-align: left; margin: 0 0 0.6em 0; }
 .backpage h1.matter { margin-top: 1em; }
-.backpage h2.bookhead ~ h2.bookhead { page-break-before: always; break-before: page; }
+.backpage h2.booknext { page-break-before: always; break-before: page; }
+p.bookcover { text-align: center; text-indent: 0; margin: 0 0 0.6em; }
+p.bookcover img { max-width: 60%; height: auto; }
 p.cover { text-align: center; margin: 0; }
 img.cover { max-width: 100%; height: auto; }
 ${
@@ -331,7 +333,20 @@ ${cover ? `<li><a epub:type="cover" href="${textHref('cover')}">Cover</a></li>\n
   for (const c of book.chapters) add(c.id, textHref(c.id), chapterPage(c));
 
   // --- back matter ---
-  for (const p of book.back) add(`back-${p.id}`, textHref(`back-${p.id}`), page(p.heading || 'Notes', matterPageHtml(p, 'ebook')));
+  // Also By covers are held in Book Details as data URLs; an ebook needs each as a file of its own
+  const covers: { path: string; mime: string; bytes: Uint8Array }[] = [];
+  const withCoverFiles = (p: MatterPage): MatterPage => ({
+    ...p,
+    blocks: p.blocks.flatMap((b): MatterPage['blocks'] => {
+      if (b.t !== 'image') return [b];
+      const img = parseImageDataUrl(b.src);
+      if (!img) return [];
+      const path = `images/alsoby${covers.length + 1}.${img.mime === 'image/png' ? 'png' : 'jpg'}`;
+      covers.push({ path, mime: img.mime, bytes: img.bytes });
+      return [{ ...b, src: `../${path}` }];
+    })
+  });
+  for (const p of book.back) add(`back-${p.id}`, textHref(`back-${p.id}`), page(p.heading || 'Notes', matterPageHtml(withCoverFiles(p), 'ebook')));
 
   // --- an edition for one store carries no other store's links: they are taken out of the text, and said ---
   const ownStore = book.target ? storeOfChannel(book.target.channel) : null;
@@ -405,7 +420,7 @@ ${ncxPoints}
   meta.push(...accessibilityMeta(book));
   if (cover) meta.push('<meta name="cover" content="cover-image"/>');
 
-  for (const img of book.images.values()) items.push({ id: `img-${img.path.replace(/\W+/g, '-')}`, href: img.path, type: img.mime });
+  for (const img of [...book.images.values(), ...covers]) items.push({ id: `img-${img.path.replace(/\W+/g, '-')}`, href: img.path, type: img.mime });
 
   if (embed) {
     let n = 0;
@@ -442,7 +457,7 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
   const mtime = new Date('1980-01-01T00:00:00');
   const zip: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0, mtime }] };
   for (const [name, text] of Object.entries(files)) zip[name] = [strToU8(text), { level: 6, mtime }];
-  for (const img of book.images.values()) zip[`OEBPS/${img.path}`] = [img.bytes, { level: 0, mtime }];
+  for (const img of [...book.images.values(), ...covers]) zip[`OEBPS/${img.path}`] = [img.bytes, { level: 0, mtime }];
   if (cover) zip[`OEBPS/images/cover.${cover.ext}`] = [cover.bytes, { level: 0, mtime }];
   if (embed && fonts) {
     for (const b of embedded) {
