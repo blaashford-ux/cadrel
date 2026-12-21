@@ -42,10 +42,55 @@ export interface OutputsFormProps extends ExportFormProps {
   noCover?: boolean;
   /** No on/off box per output: the Book's editions decide which are made (Format). */
   noToggle?: boolean;
+  /** The font pickers are shown elsewhere on the page (Format has them at the top of Design). */
+  noFonts?: boolean;
+}
+
+type FontKind = 'epub' | 'pdf';
+const FONT_HINT: Record<FontKind, string> = {
+  epub: 'The included fonts are embedded in the ebook (with their licences) so every reader shows them. A font installed on your computer is only named — e-readers use it only if they have it.',
+  pdf: 'Any font is embedded in the PDF. Check that your licence allows commercial printing.'
+};
+
+function BodyFont({ details, edit, kind, label = 'Body font' }: ExportFormProps & { kind: FontKind; label?: string }) {
+  return <FontSelect label={label} role="body" value={details.export[kind].font} path={`export.${kind}.font`} onChange={(v) => edit((d) => void (d.export[kind].font = v))} hint={FONT_HINT[kind]} />;
+}
+
+function HeadingFont({ details, edit, kind, label = 'Chapter heading font' }: ExportFormProps & { kind: FontKind; label?: string }) {
+  const e = details.export[kind];
+  return (
+    <FontSelect
+      label={label}
+      role="heading"
+      sameAs={{ label: 'Same as body font', family: e.font }}
+      value={e.headingFont}
+      path={`export.${kind}.headingFont`}
+      onChange={(v) => edit((d) => void (d.export[kind].headingFont = v))}
+      hint="Used for chapter headings, sub-headings and the title page."
+    />
+  );
+}
+
+/** Heading and body fonts for the ebook and for print, together. */
+export function FontControls({ details, edit }: ExportFormProps) {
+  return (
+    <section className="design-block">
+      <h4>Fonts</h4>
+      {(['epub', 'pdf'] as const).map((kind) => {
+        const name = kind === 'epub' ? 'Ebook' : 'Print';
+        return (
+          <div key={kind} className="row2">
+            <HeadingFont details={details} edit={edit} kind={kind} label={`${name} heading font`} />
+            <BodyFont details={details} edit={edit} kind={kind} label={`${name} body font`} />
+          </div>
+        );
+      })}
+    </section>
+  );
 }
 
 /** The output checkboxes, each with its own variables. */
-export function OutputsForm({ details, edit, template, only, heading, noCover, noToggle }: OutputsFormProps) {
+export function OutputsForm({ details, edit, template, only, heading, noCover, noToggle, noFonts }: OutputsFormProps) {
   const e = details.export;
   const toggleOutput = (k: OutputKind, on: boolean) => edit((d) => void (d.export.outputs[k] = on));
   return (
@@ -60,26 +105,13 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                         <Field label="Language code" value={e.epub.language} width={160} path="export.epub.language" onChange={(v) => edit((d) => void (d.export.epub.language = v))} hint="e.g. en, en-GB, fr" />
                         <Select label="Paragraphs" value={e.epub.paragraphStyle} options={PSTYLE} path="export.epub.paragraphStyle" onChange={(v) => edit((d) => void (d.export.epub.paragraphStyle = v))} />
                       </div>
-                      <FontSelect
-                        label="Body font"
-                        role="body"
-                        value={e.epub.font}
-                        path="export.epub.font" onChange={(v) => edit((d) => void (d.export.epub.font = v))}
-                        hint="The included fonts are embedded in the ebook (with their licences) so every reader shows them. A font installed on your computer is only named — e-readers use it only if they have it."
-                      />
+                      {!noFonts && <BodyFont details={details} edit={edit} kind="epub" />}
                       <div className="row2">
                         <Toggle label="Drop cap on the first paragraph of each chapter" checked={e.epub.dropCaps} path="export.epub.dropCaps" onChange={(v) => edit((d) => void (d.export.epub.dropCaps = v))} />
                       </div>
                       <More>
                       <Select label="Text alignment" value={e.epub.bodyAlign} options={BODY_ALIGN} path="export.epub.bodyAlign" onChange={(v) => edit((d) => void (d.export.epub.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
-                      <FontSelect
-                        label="Chapter heading font"
-                        role="heading"
-                        sameAs={{ label: 'Same as body font', family: e.epub.font }}
-                        value={e.epub.headingFont}
-                        path="export.epub.headingFont" onChange={(v) => edit((d) => void (d.export.epub.headingFont = v))}
-                        hint="Used for chapter headings, sub-headings and the title page."
-                      />
+                      {!noFonts && <HeadingFont details={details} edit={edit} kind="epub" />}
                       <TextArea label="Description" rows={3} value={e.epub.description} path="export.epub.description" onChange={(v) => edit((d) => void (d.export.epub.description = v))} hint="Stored in the ebook’s metadata (KDP uses its own listing form for the store description)." />
                       <div className="row2">
                         <Field label="Publisher" value={details.copyright.publisher} path="copyright.publisher" onChange={(v) => edit((d) => void (d.copyright.publisher = v))} hint="Also printed on the copyright page." />
@@ -123,23 +155,10 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                         <Select label="Trim size" value={e.pdf.trim} options={TRIM_OPTIONS} path="export.pdf.trim" onChange={(v) => edit((d) => void (d.export.pdf.trim = v))} hint="KDP paperback sizes, from 5 × 8 in." />
                         <Select label="Paragraphs" value={e.pdf.paragraphStyle} options={PSTYLE} path="export.pdf.paragraphStyle" onChange={(v) => edit((d) => void (d.export.pdf.paragraphStyle = v))} />
                       </div>
-                      <FontSelect
-                        label="Body font"
-                        role="body"
-                        value={e.pdf.font}
-                        path="export.pdf.font" onChange={(v) => edit((d) => void (d.export.pdf.font = v))}
-                        hint="Any font is embedded in the PDF. Check that your licence allows commercial printing."
-                      />
+                      {!noFonts && <BodyFont details={details} edit={edit} kind="pdf" />}
                       <More>
                       <Select label="Text alignment" value={e.pdf.bodyAlign} options={BODY_ALIGN} path="export.pdf.bodyAlign" onChange={(v) => edit((d) => void (d.export.pdf.bodyAlign = v))} hint="Applies to body paragraphs. Use a ::: center fence in the text to align a part differently." />
-                      <FontSelect
-                        label="Chapter heading font"
-                        role="heading"
-                        sameAs={{ label: 'Same as body font', family: e.pdf.font }}
-                        value={e.pdf.headingFont}
-                        path="export.pdf.headingFont" onChange={(v) => edit((d) => void (d.export.pdf.headingFont = v))}
-                        hint="Used for chapter headings, sub-headings and the title page."
-                      />
+                      {!noFonts && <HeadingFont details={details} edit={edit} kind="pdf" />}
                       <div className="row3">
                         <Select
                           label="Inside (gutter) margin"
