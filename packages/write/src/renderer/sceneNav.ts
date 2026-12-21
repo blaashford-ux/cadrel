@@ -40,6 +40,8 @@ export interface FormatApi {
   align(align: Align | null): void;
   /** Puts a book element (stat sheet, verse, page break…) after the current block. */
   insertElement(name: ElementName): void;
+  /** Puts a footnote number at the cursor and its text at the end of the chapter. */
+  insertFootnote(): void;
 }
 
 /** What an editor hands its parent: scene-break jumps and find & replace. */

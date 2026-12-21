@@ -1535,11 +1535,13 @@ export function App() {
                         title="Insert a stat sheet, message, letter, verse, picture, part page, page break…"
                         value=""
                         onChange={(e) => {
-                          const name = e.target.value as ElementName;
-                          if (name) navs.current.get(tab.id)?.format?.insertElement(name);
+                          const name = e.target.value as ElementName | 'footnote';
+                          if (name === 'footnote') navs.current.get(tab.id)?.format?.insertFootnote();
+                          else if (name) navs.current.get(tab.id)?.format?.insertElement(name);
                         }}
                       >
                         <option value="">Insert…</option>
+                        <option value="footnote" title="A numbered note at the foot of the page">Footnote</option>
                         {INSERTABLE.map((el) => (
                           <option key={el.name} value={el.name} title={el.hint}>
                             {el.label}
