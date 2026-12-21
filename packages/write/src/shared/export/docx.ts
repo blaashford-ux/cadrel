@@ -29,6 +29,7 @@ import type { Align } from '../align';
 import type { Block, Inline } from './manuscript';
 import type { MatterPage, PageBlock } from './matter';
 import { safeUrl } from './matter';
+import { parseImageDataUrl } from './images';
 import { trimByKey } from './trim';
 
 /** The non-breaking space the skill requires for the blank paragraph between body paragraphs. */
@@ -337,6 +338,19 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
         });
     }
   };
+  /** An Also By book's cover, under its title; nothing if the stored picture cannot be read. */
+  const coverParagraph = (b: Extract<PageBlock, { t: 'image' }>): Paragraph[] => {
+    const img = parseImageDataUrl(b.src);
+    if (!img) return [];
+    const k = Math.min((maxW * 0.6) / img.width, (maxH * 0.5) / img.height);
+    return [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 120 },
+        children: [new ImageRun({ type: img.mime === 'image/png' ? 'png' : 'jpg', data: img.bytes, transformation: { width: Math.max(1, Math.round(img.width * k)), height: Math.max(1, Math.round(img.height * k)) }, altText: { name: b.alt, title: b.alt, description: b.alt } })]
+      })
+    ];
+  };
   const matterParagraphs = (p: MatterPage, startsNewPage: boolean): Paragraph[] =>
     p.blocks.filter((b) => b.t !== 'image').map((b, i) => pageBlock(b, startsNewPage && i === 0));
 
@@ -433,7 +447,7 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
   for (const p of book.back) {
     let books = 0; // each book on the Also By page after the first starts a new page
     p.blocks.forEach((b, i) => {
-      if (b.t === 'image') return; // covers are for the PDF
+      if (b.t === 'image') return void bodyChildren.push(...coverParagraph(b));
       if (i === 0 && b.t === 'heading') {
         bodyChildren.push(
           new Paragraph({

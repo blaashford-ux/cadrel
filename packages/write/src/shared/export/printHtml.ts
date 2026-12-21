@@ -93,7 +93,7 @@ p.tw-breakBefore { break-before: page; }
 p.tw-extraLine { line-height: 1.17; }
 section.nodrop p.opener::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; font-weight: inherit; }
 sup.fnc { font-size: 0.7em; line-height: 0; }
-.endnotes { margin-top: 2em; font-size: 0.9em; }
+.endnotes { margin-top: 2em; border-top: 0.5pt solid #000; padding-top: 0.6em; font-size: 0.9em; }
 .endnotes ol { padding-left: 1.6em; margin: 0; }
 .endnotes li { margin: 0 0 0.4em; text-align: left; }
 ${paragraphCss(s.paragraphStyle)}
@@ -125,7 +125,7 @@ p.linkline { text-align: left; text-indent: 0; margin: 0 0 0.6em; overflow-wrap:
 .backpage p.linkline, .backpage p.crline { margin: 0 0 1.25em; }
 /* Also By: title, cover, clickable address, blurb */
 /* every book after the first starts a new page (the first stays under the page heading) */
-.backpage h2.bookhead ~ h2.bookhead { break-before: page; }
+.backpage h2.booknext { break-before: page; }
 .backpage h2.bookhead { font-family: ${headStack}; font-size: 1.2em; font-weight: 700; text-align: center; margin: 1.6em 0 0.6em; break-after: avoid; }
 .backpage p.bookcover { text-align: center; margin: 0 0 0.6em; break-after: avoid; }
 .backpage p.bookcover img { max-height: 2.6in; max-width: 60%; width: auto; height: auto; box-shadow: none; }

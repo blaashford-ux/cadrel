@@ -280,8 +280,7 @@ function pageBlockHtml(b: PageBlock, medium: Medium, headingClass: string): stri
     case 'subheading':
       return `<h2 class="bookhead">${esc(b.text)}</h2>`;
     case 'image':
-      // pictures are for the PDF; ebooks and Word files keep to text
-      return medium === 'print' && /^data:image\/(jpeg|png);base64,/.test(b.src) ? `<p class="bookcover"><img src="${esc(b.src)}" alt="${esc(b.alt)}"/></p>` : '';
+      return /^(data:image\/(jpeg|png);base64,|\.\.\/images\/)/.test(b.src) ? `<p class="bookcover"><img src="${esc(b.src)}" alt="${esc(b.alt)}"/></p>` : '';
     case 'weblink':
       return `<p class="weburl"><a href="${esc(b.url)}">${esc(b.url)}</a></p>`;
     case 'address':
@@ -299,8 +298,12 @@ function pageBlockHtml(b: PageBlock, medium: Medium, headingClass: string): stri
 
 export function matterPageHtml(page: MatterPage, medium: Medium): string {
   const cls = page.id === 'title' ? 'titlepage' : page.id === 'copyright' ? 'copyright' : page.id === 'dedication' || page.id === 'epigraph' ? 'centered-page' : 'backpage';
+  let books = 0; // every book after the first is marked, so that each starts a new page
   return `<div class="${cls}">\n${page.blocks
-    .map((b) => pageBlockHtml(b, medium, 'matter'))
+    .map((b) => {
+      const html = pageBlockHtml(b, medium, 'matter');
+      return b.t === 'subheading' && books++ > 0 ? html.replace('class="bookhead"', 'class="bookhead booknext"') : html;
+    })
     .filter(Boolean)
     .join('\n')}\n</div>`;
 }

@@ -2,15 +2,21 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## 1.2.0 (Titled boxes)
+## 1.1.11 (AI tools format boxes and resolve notes)
 
-- **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
-- **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
 - **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
 - **AI tools can resolve and reopen notes** (`set_note_status`), many at once, when the author asks. Accepted and rejected suggestions are left alone.
 - **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
 - **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
+
+## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
+
+- **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
+- **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
 - **Word: a heading inside a system or notification box stays inside the box.**
+- **Format: the heading and body fonts are together at the top of the Design step**, for the ebook and for print. Before, they were inside collapsed sections, and the print fonts were under Editions.
+- **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page. A divider line now rules the notes off from the text in the editor and above end-of-chapter notes in print.
+- **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
 
 ## 1.1.9 (Market: reviews and "Customers say" on captured books)
 
