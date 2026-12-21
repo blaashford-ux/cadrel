@@ -20,7 +20,10 @@ import {
   setChaptersEdited,
   withdrawNote,
   type AgentContext,
+  formatElements,
+  listElements,
 } from '../src/shared/agent/tools';
+import { CONTAINER_ELEMENTS, FENCE_NOTE_ELEMENTS } from '../src/shared/fences';
 import { checkKeywords } from '../src/shared/agent/keywords';
 import { editProjectFile, listProjectFiles, readProjectFile, writeProjectFile } from '../src/shared/agent/projectFiles';
 import { buildTrackerView, checkTracker, litrpgLog, litrpgState, timelineLog, type Earlier, type ViewTemplates } from '../src/shared/agent/trackers';
@@ -111,6 +114,10 @@ const note = z.object({
   before: z.string().optional().describe('If the quote appears more than once: the few words immediately before it.'),
   after: z.string().optional().describe('If the quote appears more than once: the few words immediately after it.'),
   chapter: z.number().int().min(0).optional().describe('Limit the search for the quote to this chapter number.'),
+  fence: z
+    .object({ name: z.enum(FENCE_NOTE_ELEMENTS), arg: z.string().optional().describe('The box\'s title, set in its border (stats, system, notice, texts, letter, handwritten).') })
+    .optional()
+    .describe('Suggestions only: turn the quoted paragraphs (the quote may run over several) into a book element. Accepting wraps them in it; "replacement" is the element\'s text.'),
 });
 
 const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
@@ -130,6 +137,7 @@ export function noProjects(o: Pick<ServerOptions, 'root' | 'tried'>): string {
 export const WRITE_INSTRUCTIONS =
   'Cadrel Write holds a writer\'s book projects as Markdown files. Inside Cadrel a project can be a series with Books under it: name the project, and add `book` when it has more than one open Book (a call that needs one and lacks it says which to pick; a closed Book can be read but not changed). Book-level work (manuscript, outline, blurb, keywords, trackers) belongs to a Book; series-level material (series bible, characters, world, style) belongs to the project itself, so leave `book` out for it. As an editor: read chapters with read_chapter and leave comments and suggestions with add_notes. ' +
   'By default you cannot change the manuscript: the author reviews your notes in Cadrel Write and accepts or rejects each one. Quote text exactly as read_chapter returns it. ' +
+  'list_elements shows the manuscript\'s book elements, and format_elements wraps, titles and unwraps them (same permission as edit_file). ' +
   'create_file and edit_file work only if the author has allowed them under Settings → MCP in Cadrel (both are off until they do). If one is refused, do not try to get round it: tell the author what you wanted to change, leave add_notes suggestions, and mention the setting. ' +
   'As a development partner: list_project_files, read_project_file, write_project_file and edit_project_file work on the project\'s other files (premise, outline, characters, worldbuilding, blurb, keywords), never on the manuscript, and never replace a file without mode "replace". ' +
   'The trackers keep a LitRPG mechanics ledger (litrpg_log, litrpg_state) and a timeline ledger (timeline_log) in the project\'s Tracking folder, check them with check_tracker, and draw them with build_tracker_view. check_keywords validates KDP backend keywords. ' +
@@ -455,6 +463,68 @@ export function registerWriteTools(server: McpServer, o: ServerOptions): void {
   );
 
   const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
+
+  server.registerTool(
+    'list_elements',
+    {
+      description:
+        'List the book elements of a manuscript file (stat sheets, system messages, notifications, text messages, letters, verse and so on): each with its id, chapter, title and text, ' +
+        'and the file\'s version, which format_elements needs.',
+      inputSchema: {
+        project,
+        book,
+        file,
+        chapter: z.number().int().min(0).optional().describe('Only this chapter (number from list_chapters).'),
+        name: z.enum(CONTAINER_ELEMENTS).optional().describe('Only this kind of element.'),
+        offset: z.number().int().min(0).optional().describe('Where to carry on: the next_offset of the last call.'),
+      },
+      annotations: readOnly,
+    },
+    (a) => run(async (c) => listElements(c, await ref(a, 'book'), a.file, { chapter: a.chapter, name: a.name, offset: a.offset }))()
+  );
+
+  server.registerTool(
+    'format_elements',
+    {
+      description:
+        'Format a manuscript with book elements: wrap plain lines in one (a system message, stat sheet, text messages…), give a box a title (set in its border), change its kind or text, or unwrap it. ' +
+        'All changes are applied together or not at all. Call list_elements first for the version and ids. ' +
+        'Off unless the author has allowed AI tools to edit files in Cadrel (Settings → MCP); if refused, leave add_notes suggestions with a fence instead. A file must be checked out in Cadrel to be changed. ' +
+        'Formatting is not rewriting: keep the author\'s words unless they ask otherwise.',
+      inputSchema: {
+        project,
+        book,
+        file,
+        version: z.string().describe('The version from list_elements.'),
+        changes: z
+          .array(
+            z.discriminatedUnion('action', [
+              z.object({
+                action: z.literal('set'),
+                element: z.number().int().min(0).describe('Id from list_elements.'),
+                name: z.enum(CONTAINER_ELEMENTS).optional().describe('Change the kind of element.'),
+                title: z.string().optional().describe('The box\'s title; "" removes it.'),
+                body: z.string().optional().describe('Replace the element\'s text (Markdown).'),
+              }),
+              z.object({ action: z.literal('unwrap'), element: z.number().int().min(0) }),
+              z.object({
+                action: z.literal('wrap'),
+                text: z.string().describe('Whole lines of the file\'s Markdown to put in an element.'),
+                name: z.enum(CONTAINER_ELEMENTS),
+                title: z.string().optional(),
+                body: z.string().optional().describe('The element\'s text, if not the lines as they are (e.g. without square brackets).'),
+                chapter: z.number().int().min(0).optional(),
+                occurrence: z.union([z.number().int().min(0), z.literal('all')]).optional().describe('When the lines occur more than once: which one (from 0), or "all".'),
+              }),
+            ])
+          )
+          .min(1)
+          .max(LIMITS.elementChangesPerCall),
+      },
+      annotations: { ...writes, destructiveHint: true },
+    },
+    (a) => run(async (c) => formatElements(c, await ref(a, 'book', true), a.file, a.version, a.changes))()
+  );
 
   server.registerTool(
     'create_file',

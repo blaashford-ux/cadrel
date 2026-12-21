@@ -31,6 +31,7 @@ import { chapterIds, withChapterEdited } from '../projects';
 import { classify, SHARED_WITH_ME } from '../sync/rules';
 import { countWords } from '../words';
 import { FENCE_NOTE_ELEMENTS } from '../fences';
+import { changeElements, ElementError, fileVersion, findElements, type ElementChange } from './elements';
 import { flattenMarkdownBlocks, type FlatBlock } from './flatten';
 import { NO_AI_ACCESS, type AiAccess } from './access';
 
@@ -51,6 +52,8 @@ export const LIMITS = {
   fileContent: 300000,
   editsPerCall: 50,
   editText: 50000,
+  elementChangesPerCall: 500,
+  elementsPerList: 200,
   /** Words above which `read_chapter` warns that the chapter is long. */
   longChapter: 15000,
 } as const;
@@ -786,6 +789,56 @@ export async function editFile(ctx: AgentContext, project: string, file: string,
     if (text.length > LIMITS.fileContent * 3) throw new AgentError('The edited file would be too long.');
     await replaceText(ctx, abs, text);
     return { file: rel, edits: edits.length, words: countWords(text), chapters: splitChapters(text, await chapterLevel(ctx, dir)).chapters.length };
+  });
+}
+
+// ---- book elements ---------------------------------------------------------------------------
+
+/** The line each chapter begins on, the preamble included, as `list_chapters` numbers them. */
+function chapterStarts(text: string, level: number): { starts: number[]; titles: string[] } {
+  const doc = splitChapters(text, level);
+  let line = 0;
+  const starts = doc.chapters.map((c) => {
+    const at = line;
+    line += c.raw.split('\n').length - 1;
+    return at;
+  });
+  return { starts, titles: doc.chapters.map((c) => c.title || '(before the first heading)') };
+}
+
+/** The book elements of a file (stat sheets, system messages, text messages…), with the file's version for `formatElements`. */
+export async function listElements(ctx: AgentContext, project: string, file: string, opts: { chapter?: number; name?: string; offset?: number } = {}) {
+  const { abs, rel } = await manuscriptPath(ctx, project, file);
+  const text = await ctx.fs.readText(abs);
+  const { starts, titles } = chapterStarts(text, await chapterLevel(ctx, await projectDir(ctx, project)));
+  const all = findElements(text)
+    .map((e) => ({ ...e, chapter: starts.filter((s) => s <= e.start).length - 1 }))
+    .filter((e) => (opts.chapter === undefined || e.chapter === opts.chapter) && (!opts.name || e.name === opts.name));
+  const offset = Math.max(0, opts.offset ?? 0);
+  const elements = all.slice(offset, offset + LIMITS.elementsPerList).map((e) => ({ id: e.id, chapter: e.chapter, chapterTitle: titles[e.chapter]!, name: e.name, title: e.title, body: e.body }));
+  return { file: rel, version: fileVersion(text), total: all.length, ...(offset + elements.length < all.length ? { next_offset: offset + elements.length } : {}), elements };
+}
+
+/** Wraps, retitles, rewrites or unwraps elements, all together or not at all. Needs the same permission as `editFile`. */
+export async function formatElements(ctx: AgentContext, project: string, file: string, version: string, changes: ElementChange[]): Promise<{ file: string; changed: number; version: string }> {
+  await allowed(ctx, 'editFiles', 'edit files');
+  if (!Array.isArray(changes) || !changes.length) throw new AgentError('changes must list at least one change.');
+  if (changes.length > LIMITS.elementChangesPerCall) throw new AgentError(`At most ${LIMITS.elementChangesPerCall} changes per call.`);
+  return serial(`${ctx.root}/${project}`, async () => {
+    const { abs, rel } = await manuscriptPath(ctx, project, file);
+    const text = await ctx.fs.readText(abs);
+    if (fileVersion(text) !== version) throw new AgentError(`"${rel}" has changed since it was listed, so nothing was changed. Call list_elements again and use its version.`);
+    const { starts } = chapterStarts(text, await chapterLevel(ctx, await projectDir(ctx, project)));
+    let out: { text: string; changed: number };
+    try {
+      out = changeElements(text, changes, starts);
+    } catch (e) {
+      if (e instanceof ElementError) throw new AgentError(e.message);
+      throw e;
+    }
+    if (out.text.length > LIMITS.fileContent * 3) throw new AgentError('The edited file would be too long.');
+    await replaceText(ctx, abs, out.text);
+    return { file: rel, changed: out.changed, version: fileVersion(out.text) };
   });
 }
 

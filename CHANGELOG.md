@@ -6,6 +6,9 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 - **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
 - **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
+- **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
+- **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
+- **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
 - **Word: a heading inside a system or notification box stays inside the box.**
 
 ## 1.1.9 (Market: reviews and "Customers say" on captured books)
