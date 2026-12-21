@@ -243,11 +243,18 @@ export function designCss(d: DesignSettings, medium: 'ebook' | 'print', stack: (
   const filled = (c: string, fb: string) => `background: ${fill(c, fb)}; color: ${ink(fill(c, fb))};`;
   out.push(`table.stats { ${borderCss(e.stats.border, '1.5pt', '3pt')} }`);
   out.push(`table.stats caption, table.stats th.stats-title { ${e.stats.titleBar ? filled(e.stats.fill, '#e8e8e8') : 'background: none;'} }`);
-  out.push(`aside.box.system { ${borderCss(e.system.border)} ${filled(e.system.fill, '#f0f0f0')} }`);
-  out.push(`aside.box.notice { ${borderCss(e.notice.border, '1pt', '4pt')} ${filled(e.notice.fill, '#e0e0e0')} }`);
+  // a titled element is a fieldset (a table on Kindle): the same border and fill, with the fill behind its title too, so the title reads
+  out.push(`fieldset.box.stats, table.box.stats { ${borderCss(e.stats.border, '1.5pt', '3pt')} }`);
+  if (e.stats.titleBar) out.push(`fieldset.box.stats legend, table.box.stats th.box-title { ${filled(e.stats.fill, '#e8e8e8')} }`);
+  const system = `${borderCss(e.system.border)} ${filled(e.system.fill, '#f0f0f0')}`;
+  const notice = `${borderCss(e.notice.border, '1pt', '4pt')} ${filled(e.notice.fill, '#e0e0e0')}`;
+  out.push(`aside.box.system, fieldset.box.system, table.box.system { ${system} }`);
+  out.push(`aside.box.notice, fieldset.box.notice, table.box.notice { ${notice} }`);
+  out.push(`fieldset.box.system legend { ${filled(e.system.fill, '#f0f0f0')} }`);
+  out.push(`fieldset.box.notice legend { ${filled(e.notice.fill, '#e0e0e0')} }`);
   out.push(`div.texts p.msg.left { ${filled(e.texts.left, '#e6e6e6')} }`);
   out.push(`div.texts p.msg.right { ${filled(e.texts.right, '#c4c4c4')} }`);
-  if (e.systemFont) out.push(`aside.box, aside.box p, table.stats { font-family: ${stack(e.systemFont)}; }`);
+  if (e.systemFont) out.push(`aside.box, aside.box p, fieldset.box.system p, fieldset.box.notice p, table.stats { font-family: ${stack(e.systemFont)}; }`);
   if (e.textFont) out.push(`div.texts p.msg { font-family: ${stack(e.textFont)}; }`);
   if (e.letterFont) out.push(`div.letter, div.letter p { font-family: ${stack(e.letterFont)}; }`);
   if (e.handwrittenFont) out.push(`div.letter.hand, div.letter.hand p { font-family: ${stack(e.handwrittenFont)}; }`);
