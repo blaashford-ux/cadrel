@@ -2,7 +2,7 @@ import { resolveTweaks } from '../../src/shared/export/printTweaks';
 import type { PrintProblem } from '../../src/shared/export/printProblems';
 import type { PrintTweak } from '../../src/shared/export/model';
 import { BrowserWindow } from 'electron';
-import { buildChunkedPdf } from './printChunks';
+import { buildChunkedPdf, type LayoutCache } from './printChunks';
 import type { PageBlock } from '../../src/shared/export/structure';
 import { designFontFamilies } from '../../src/shared/export/design';
 import { promises as fs } from 'node:fs';
@@ -152,6 +152,10 @@ export interface PreviewResult {
   staleTweaks: PrintTweak[];
 }
 
+/** What earlier previews laid out, and each book's last page count: an edit then lays out only what it changed. */
+const previewLayouts: LayoutCache = new Map();
+const previewPages = new Map<string, number>();
+
 /**
  * Lays the book out chunk by chunk (the same layout the PDF prints) and returns PNG images of chosen pages (1-based; default the first).
  * `onImage` hears each picture as soon as its chunk is laid out, so the first spreads show while the rest of the book is still being laid out.
@@ -171,24 +175,28 @@ export async function buildPrintPreview(
   const scripts = `<script>window.PagedConfig = { auto: false };</script>\n<script>${paged.replace(/<\/script/gi, '<\\/script')}</script>`;
   const trim = trimByKey(s.trim);
   const estimate = estimatePages({ words: book.totalWords, chapters: book.chapters.length, trim, fontSize: s.fontSize, outerMargin: s.outerMargin, topMargin: s.topMargin, bottomMargin: s.bottomMargin, frontPages: book.front.length * 2 + 2 });
+  // the last proof's length picks the inside margin, so a draft and its proof share one layout instead of each making its own
+  const bookKey = JSON.stringify([book.meta.title, book.meta.author, book.edition ?? '', s.trim, s.fontSize]);
+  const likely = previewPages.get(bookKey) ?? estimate;
   const pages = [...new Set(want.map((x) => Math.max(1, Math.floor(x))))].slice(0, 12);
   let got = new Map<number, Uint8Array>();
   let where: Record<string, number> = {};
   // the same gutter search as the PDF, so the preview has the PDF's page count; a second pass (a book near a gutter threshold) replaces the pictures
   const r = await layoutWithGutter({
     auto: s.gutter === 'auto' && mode === 'proof',
-    manualGutter: s.gutter === 'auto' ? gutterForPages(estimate) : s.gutter,
-    estimatedPages: estimate,
+    manualGutter: s.gutter === 'auto' ? gutterForPages(likely) : s.gutter,
+    estimatedPages: likely,
     render: async (gutter) => {
       got = new Map();
       where = {};
       const myWhere = where;
       const mine = got;
       const layout: PrintLayout = { trimKey: s.trim, gutter, outer: s.outerMargin, top: s.topMargin, bottom: s.bottomMargin, bleed: s.bleed ? BLEED_IN : 0 };
-      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), ...(mode === 'draft' ? { draft: true } : {}), capture: { pages, onWhere: (w) => Object.assign(myWhere, w), onImage: (n, png, blocks) => { mine.set(n, png); onImage?.(n, png, blocks); } } });
+      const out = await buildChunkedPdf(book, layout, { fontCss, scripts, ...(resources.appVersion ? { appVersion: resources.appVersion } : {}), ...(signal ? { signal } : {}), ...(mode === 'draft' ? { draft: true } : {}), cache: previewLayouts, capture: { pages, onWhere: (w) => Object.assign(myWhere, w), onImage: (n, png, blocks) => { mine.set(n, png); onImage?.(n, png, blocks); } } });
       return { output: out, pages: out.pages };
     }
   });
+  if (mode === 'proof') previewPages.set(bookKey, r.pages);
   // a page past the end shows the last one, as before
   const images = want.slice(0, 12).map((n) => {
     const k = Math.min(Math.max(1, Math.floor(n)), Math.max(1, r.pages));
