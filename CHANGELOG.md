@@ -4,6 +4,7 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+- **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
 - **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
 
 ## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)

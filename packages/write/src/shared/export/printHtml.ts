@@ -379,7 +379,8 @@ window.__cadrelWritePostLayout = function (firstBodyId, config) {
  */
 export const CHUNK_SCRIPT = `
 window.__cadrelWriteGrey = function () {
-  var imgs = Array.prototype.slice.call(document.querySelectorAll('img'));
+  // Ornaments (SVG) are black already and are left as vectors: redrawn as a JPEG their clear background would print as a solid black block.
+  var imgs = Array.prototype.slice.call(document.querySelectorAll('img')).filter(function (img) { return !/^data:image\\/svg/.test(img.src); });
   return Promise.all(imgs.map(function (img) {
     return (img.decode ? img.decode() : Promise.resolve()).then(function () {
       var c = document.createElement('canvas');
