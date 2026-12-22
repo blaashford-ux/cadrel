@@ -37,6 +37,8 @@ app.whenReady().then(async () => {
     if (process.env.PREVIEW_PAGES) {
       // preview mode: pictures of these pages (and when the first one was ready) instead of a PDF
       const want = process.env.PREVIEW_PAGES.split(',').map(Number);
+      // PREVIEW_EARLIER: an earlier version of the manuscript, previewed first, so this preview reuses what it laid out
+      if (process.env.PREVIEW_EARLIER) await buildPrintPreview(assembleBook(await fs.readFile(process.env.PREVIEW_EARLIER, 'utf8'), details, { images }).build!, resources, want);
       let first = -1;
       const blocks: Record<number, unknown> = {};
       const r = await buildPrintPreview(assembled.build, resources, want, undefined, (n, _png, b) => { blocks[n] = b; if (first < 0) first = Date.now() - started; }, process.env.PREVIEW_MODE === 'draft' ? 'draft' : 'proof');

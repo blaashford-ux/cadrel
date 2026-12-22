@@ -124,6 +124,8 @@ export const ornamentById = (id: string): Ornament | undefined => ORNAMENTS.find
 /** The key an ornament has in a book's picture store. */
 export const ornamentSrc = (id: string): string => `ornament:${id}`;
 export const isOrnamentSrc = (src: string): boolean => src.startsWith('ornament:');
+/** An ornament for the ebook. A reader's dark mode cannot recolour the inside of a picture, so it is drawn in a grey that shows on white, sepia and dark pages. Print keeps black. */
+export const ebookOrnamentSvg = (black: string): string => black.replace(/"#000"/g, '"#808080"');
 
 // ---- heading designs ---------------------------------------------------------------------------------------------------
 
