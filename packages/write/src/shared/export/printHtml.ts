@@ -93,7 +93,7 @@ p.tw-breakBefore { break-before: page; }
 p.tw-extraLine { line-height: 1.17; }
 section.nodrop p.opener::first-letter { float: none; font-size: inherit; line-height: inherit; padding: 0; font-weight: inherit; }
 sup.fnc { font-size: 0.7em; line-height: 0; }
-.endnotes { margin-top: 2em; font-size: 0.9em; }
+.endnotes { margin-top: 2em; border-top: 0.5pt solid #000; padding-top: 0.6em; font-size: 0.9em; }
 .endnotes ol { padding-left: 1.6em; margin: 0; }
 .endnotes li { margin: 0 0 0.4em; text-align: left; }
 ${paragraphCss(s.paragraphStyle)}
@@ -154,6 +154,15 @@ table.stats td.plain { text-align: center; font-style: italic; }
 table.stats tbody + tbody { border-top: 0.75pt solid #000; }
 /* a sheet too tall for one page runs over onto the next (there is no "continued" mark: Paged.js does not repeat the title row) */
 table.stats th.stats-title { text-align: center; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; padding: 0.3em 0.6em; background: #e6e6e6; border-bottom: 1.5pt solid #000; }
+fieldset.box { border: 1pt solid #000; margin: 1.2em 1.2em; padding: 0.3em 0.9em 0.5em; min-width: 0; break-inside: avoid; }
+fieldset.box.notice { border-style: double; border-width: 3pt; }
+fieldset.box legend { font-family: sans-serif; font-size: 0.75em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0 0.6em; text-align: left; }
+fieldset.box.system, fieldset.box.notice { font-family: "Courier New", monospace; }
+fieldset.box p { text-indent: 0; text-align: left; margin: 0.3em 0; }
+fieldset.box.system p, fieldset.box.notice p { font-family: "Courier New", monospace; font-size: 0.92em; }
+fieldset.box table.stats { border: 0; margin: 0; width: 100%; }
+fieldset.box div.texts, fieldset.box div.letter { margin: 0; }
+fieldset.box div.letter { border: 0; padding: 0; }
 aside.box { border: 1pt solid #000; margin: 1.2em 1.2em; padding: 0.5em 0.9em; font-family: "Courier New", monospace; break-inside: avoid; }
 aside.box.notice { border: 3pt double #000; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: "Courier New", monospace; font-size: 0.92em; }

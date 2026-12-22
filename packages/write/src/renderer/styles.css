@@ -1042,3 +1042,11 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .art-cover-tile.selected { outline: 2px solid var(--accent, #2a6df4); }
 .art-cover-tile img, .art-cover-blank { width: 100%; height: 140px; object-fit: contain; background: var(--shell); border-radius: 3px; display: grid; place-items: center; }
 .art-cover-name { font-weight: 600; overflow-wrap: anywhere; }
+
+/* footnote text in the formatted editor: ruled off from the chapter, each note beside its number */
+.editor dl[data-type="footnote_definition"] { display: flex; gap: 0.6em; margin: 0.3em 0; font-size: 0.9em; }
+.editor dl[data-type="footnote_definition"] dt { color: var(--muted); }
+.editor dl[data-type="footnote_definition"] dt::after { content: "."; }
+.editor dl[data-type="footnote_definition"] dd { margin: 0; flex: 1; }
+.editor dl[data-type="footnote_definition"] dd p { margin: 0; padding: 0; }
+.editor :not(dl[data-type="footnote_definition"]) + dl[data-type="footnote_definition"] { border-top: 1px solid var(--muted); margin-top: 2em; padding-top: 0.8em; }

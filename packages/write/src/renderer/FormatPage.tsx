@@ -24,7 +24,7 @@ import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms
 import { BookPicker, MatterSetBar, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
-import { KINDS, More, OutputsForm, TextForm } from './exportForms';
+import { FontControls, KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
 import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
@@ -320,10 +320,11 @@ function BookFormat({
                 {step === 'design' && (
                   <>
                     <DesignSetBar file={file} books={books} sets={designSets} linked={designSets.find((x) => x.id === loaded?.design?.design)} current={view} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
+                    <FontControls details={view} edit={layer.edit} />
                     <DesignControls details={view} edit={layer.edit} preview={preview?.preview ?? null} onShow={goTo} canManageFonts={caps.design} />
-                    <More label="Body text and fonts">
+                    <More label="Body text">
                       <TextForm details={view} edit={layer.edit} quotesOnly />
-                      <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook text and fonts" noCover noToggle />
+                      <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook text" noCover noToggle noFonts />
                     </More>
                   </>
                 )}
@@ -337,8 +338,8 @@ function BookFormat({
                         layer.edit((d) => applyEditions(d, next));
                       }}
                     />
-                    <p className="muted small">Page settings for the print and Word editions. Choose Print above the preview to see the pages.</p>
-                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle />
+                    <p className="muted small">Page settings for the print and Word editions (their fonts are in Design). Choose Print above the preview to see the pages.</p>
+                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle noFonts />
                   </>
                 )}
                 {step === 'export' && (

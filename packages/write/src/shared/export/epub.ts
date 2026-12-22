@@ -123,6 +123,15 @@ table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15
 table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
 table.stats td.plain { text-align: center; font-style: italic; }
 table.stats tbody + tbody { border-top: 1px solid #444; }
+fieldset.box { border: 1.5px solid #444; margin: 1.2em 1.2em; padding: 0.3em 0.9em 0.5em; min-width: 0; break-inside: avoid; page-break-inside: avoid; }
+fieldset.box.notice { border-style: double; border-width: 4px; }
+fieldset.box legend { font-family: sans-serif; font-size: 0.75em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0 0.6em; text-align: left; }
+fieldset.box.system, fieldset.box.notice { font-family: monospace; }
+fieldset.box p { text-indent: 0; text-align: left; margin: 0.3em 0; }
+fieldset.box.system p, fieldset.box.notice p { font-family: monospace; }
+fieldset.box table.stats { border: 0; margin: 0; width: 100%; }
+fieldset.box div.texts, fieldset.box div.letter { margin: 0; }
+fieldset.box div.letter { border: 0; padding: 0; }
 aside.box { border: 1.5px solid #444; margin: 1.2em 1.5em; padding: 0.5em 0.9em; font-family: monospace; page-break-inside: avoid; break-inside: avoid; }
 aside.box.notice { border-style: double; border-width: 4px; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
@@ -177,6 +186,9 @@ div.texts span.who:after { content: ": "; }
 table.box { border: 1.5px solid #444; border-collapse: collapse; margin: 1.2em auto; width: 90%; font-family: monospace; }
 table.box.notice { border-style: double; border-width: 4px; }
 table.box td { padding: 0.5em 0.9em; }
+table.box th.box-title { font-size: 0.8em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; padding: 0.3em 0.9em; border-bottom: 1px solid #444; }
+table.box.stats, table.box.texts, table.box.letter { font-family: inherit; }
+table.box table.stats { border: 0; margin: 0; width: 100%; }
 table.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
 figure.img-full-page img, figure.img-full-bleed img { max-height: 100%; }
 @media amzn-kf8 {

@@ -52,9 +52,10 @@ export type Block =
   | { t: 'list'; ordered: boolean; items: Block[][]; align?: Align }
   | { t: 'code'; text: string }
   | { t: 'stats'; title: string; sections: StatRow[][] }
-  | { t: 'box'; kind: 'system' | 'notice'; blocks: Block[] }
-  | { t: 'texts'; messages: TextMessage[] }
-  | { t: 'letter'; hand: boolean; blocks: Block[]; align?: Align }
+  /** `title` (stats, boxes, texts, letters) is the words after the element's name; it is set in the box's top border. */
+  | { t: 'box'; kind: 'system' | 'notice'; title?: string; blocks: Block[] }
+  | { t: 'texts'; title?: string; messages: TextMessage[] }
+  | { t: 'letter'; hand: boolean; title?: string; blocks: Block[]; align?: Align }
   | { t: 'verse'; stanzas: VerseLine[][]; align?: Align }
   /** `src` is `art:<assetId>` or a path in the Write folder; `alt` is empty when the author left it out. */
   | { t: 'image'; src: string; alt: string; mode: ImageMode; caption?: Inline[]; /** Marked as decoration (`![](src "decorative")`): needs no alt text, and a screen reader skips it. */ decorative?: boolean }
@@ -205,6 +206,7 @@ function loneImage(n: Content): Extract<Content, { type: 'image' }> | null {
 /** One element fence as blocks. The chapter-level elements (part, subtitle, epigraph) are handled by the chapter. */
 function elementBlocks(seg: Extract<FenceSegment, { kind: 'element' }>, ctx: Ctx): Block[] {
   const lines = seg.body.split(/\r?\n/);
+  const titled = seg.arg ? { title: seg.arg } : {};
   switch (seg.name) {
     case 'page-break':
       return [{ t: 'pagebreak' }];
@@ -227,7 +229,7 @@ function elementBlocks(seg: Extract<FenceSegment, { kind: 'element' }>, ctx: Ctx
     }
     case 'system':
     case 'notice':
-      return [{ t: 'box', kind: seg.name, blocks: blocksOf(seg.body, ctx) }];
+      return [{ t: 'box', kind: seg.name, ...titled, blocks: blocksOf(seg.body, ctx) }];
     case 'texts': {
       const msgs: { name: string; text: string }[] = [];
       for (const l of lines) {
@@ -238,11 +240,11 @@ function elementBlocks(seg: Extract<FenceSegment, { kind: 'element' }>, ctx: Ctx
         else msgs.push({ name: '', text: l.trim() });
       }
       const first = msgs[0]?.name;
-      return [{ t: 'texts', messages: msgs.map((m) => ({ name: m.name, side: m.name === first ? 'left' : 'right', inlines: inlinesOf(m.text, ctx) })) }];
+      return [{ t: 'texts', ...titled, messages: msgs.map((m) => ({ name: m.name, side: m.name === first ? 'left' : 'right', inlines: inlinesOf(m.text, ctx) })) }];
     }
     case 'letter':
     case 'handwritten':
-      return [{ t: 'letter', hand: seg.name === 'handwritten', blocks: blocksOf(seg.body, ctx) }];
+      return [{ t: 'letter', hand: seg.name === 'handwritten', ...titled, blocks: blocksOf(seg.body, ctx) }];
     case 'verse': {
       const stanzas: VerseLine[][] = [[]];
       for (const l of lines) {
@@ -526,9 +528,9 @@ function smartenBlocks(blocks: Block[]): Block[] {
         return { ...b, title: smartenString(b.title), sections: b.sections.map((sec) => sec.map((r) => ({ ...r, value: smartenInlines(r.value) }))) };
       case 'box':
       case 'letter':
-        return { ...b, blocks: smartenBlocks(b.blocks) };
+        return { ...b, ...(b.title ? { title: smartenString(b.title) } : {}), blocks: smartenBlocks(b.blocks) };
       case 'texts':
-        return { ...b, messages: b.messages.map((m) => ({ ...m, inlines: smartenInlines(m.inlines) })) };
+        return { ...b, ...(b.title ? { title: smartenString(b.title) } : {}), messages: b.messages.map((m) => ({ ...m, inlines: smartenInlines(m.inlines) })) };
       case 'verse':
         return { ...b, stanzas: b.stanzas.map((st) => st.map((l) => ({ ...l, inlines: smartenInlines(l.inlines) }))) };
       default:
