@@ -606,7 +606,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'community_sources',
-    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync last 7 days" in the app, or by start_community_sync; it is never fetched live by the other tools.',
+    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync last 7 days" in the app, by start_community_sync, or (when the archive is unavailable) by the user sending an open Reddit page from the browser extension; it is never fetched live by the other tools.',
     shape: { category: categoryArg },
     readOnly: true,
     run: (ctx, a) => {
@@ -617,7 +617,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'community_threads',
-    description: 'List stored Reddit threads for a category (title, text, score, flair, date, comment count, URL), newest, best-scored or most-discussed first. Use community_thread to read one in full, or search_book_text with kinds community_post / community_comment to search by topic.',
+    description: 'List stored Reddit threads for a category (title, text, score, flair, date, stored comment count, the comment count Reddit showed where the thread was captured from a page (redditComments), URL), newest, best-scored or most-discussed first. Use community_thread to read one in full, or search_book_text with kinds community_post / community_comment to search by topic.',
     shape: { category: categoryArg, subreddit: z.string().max(40).optional(), sort: z.enum(['new', 'score', 'comments']).default('new'), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).default(0) },
     readOnly: true,
     run: (ctx, a) => {

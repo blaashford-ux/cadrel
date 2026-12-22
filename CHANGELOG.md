@@ -4,6 +4,9 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
+
+- **Market: send an open Reddit page to Community sources, as a backup for Arctic Shift.** On a subreddit page (best sorted by New) or a thread page, use **Send this page to Cadrel Market**. A subreddit page brings in threads with their upvotes, flair, date and Reddit's comment count; a thread page brings in the post and its comments, opening collapsed replies first. They are stored like a sync, with no usernames, so the assistant's community tools and the weekly roundup read them the same way. The subreddit has to be linked to a category first. The page itself is not kept, because it names the people posting.
 - **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page.
 - **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
 
