@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.1.13 (Market: send a Reddit page when Arctic Shift is down)
 
 Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
 
