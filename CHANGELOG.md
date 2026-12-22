@@ -2,12 +2,19 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.1.12 (Faster print preview; ornament and stat sheet fixes)
 
 - **Format: a stat sheet with a title fits a narrow screen at large text sizes.** In the EPUB its table ran off the right edge; the box around it now takes less room.
 - **Format: the print preview updates much faster after a change.** Only the chapters that changed are laid out again, turning to a far page no longer lays out the whole book, and a newer change stops the run it replaces. In a test on a 267-page book an edit went from about 30 seconds to under 5 (draft and proof). The first preview after opening a book still lays out every chapter.
 - **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
 - **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
+
+## 1.1.11 (AI tools format boxes and resolve notes)
+
+- **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
+- **AI tools can resolve and reopen notes** (`set_note_status`), many at once, when the author asks. Accepted and rejected suggestions are left alone.
+- **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
+- **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
 
 ## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
 
