@@ -2,6 +2,13 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.1.11 (AI tools format boxes and resolve notes)
+
+- **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
+- **AI tools can resolve and reopen notes** (`set_note_status`), many at once, when the author asks. Accepted and rejected suggestions are left alone.
+- **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
+- **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
+
 ## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
 
 - **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
