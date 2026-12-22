@@ -1,4 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { imageDataUrl } from './images';
+import { buildEpubPreview } from './preview';
 import { describe, expect, it } from 'vitest';
 import { assembleBook } from './assemble';
 import { buildDocx } from './docx';
@@ -124,6 +126,22 @@ describe('design in the outputs', () => {
     });
     expect(runEpubcheck(buildEpub(b)).output).toMatch(/No errors or warnings detected/);
   }, 120_000);
+
+  it('ornaments are grey in the ebook and its preview, and stay black for print', () => {
+    const b = bookWith((d) => {
+      d.export.design.heading = { ...d.export.design.heading, design: 'orn-below', ornament: 'fleuron' };
+      d.export.design.sceneOrnament = 'wave';
+    });
+    const zip = unzipSync(buildEpub(b));
+    const chapters = buildEpubPreview(b).pages.filter((p) => p.kind === 'chapter').map((p) => p.html).join('');
+    for (const id of ['fleuron', 'wave']) {
+      const ebook = strFromU8(zip[`OEBPS/images/orn-${id}.svg`]!);
+      expect(ebook).toContain('#808080');
+      expect(ebook).not.toContain('#000');
+      expect(chapters).toContain(imageDataUrl({ ...b.images.get(`ornament:${id}`)!, bytes: zip[`OEBPS/images/orn-${id}.svg`]! }));
+      expect(strFromU8(b.images.get(`ornament:${id}`)!.bytes)).toContain('#000');
+    }
+  });
 
   it('every heading design renders a valid ebook', () => {
     for (const h of HEADING_DESIGNS) {

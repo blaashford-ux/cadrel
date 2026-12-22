@@ -1,6 +1,6 @@
-import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
-import { designCss, defaultDesign, designFontFamilies, type DesignSettings } from './design';
+import { designCss, defaultDesign, designFontFamilies, ebookOrnamentSvg, type DesignSettings } from './design';
 import { blocksHtml, chapterLeadHtml, esc, footnotesHtml, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { imageDataUrl, parseImageDataUrl } from './images';
 import type { MatterPage } from './matter';
@@ -230,10 +230,13 @@ export const epubImageSrc = (book: BookBuild) => (src: string): string | null =>
   const i = book.images.get(src);
   return i ? `../${i.path}` : null;
 };
+/** A picture as the ebook carries it: ornaments are greyed (see `ebookOrnamentSvg`), everything else is as it is. */
+const ebookPicture = <T extends { path: string; bytes: Uint8Array }>(i: T): T =>
+  i.path.startsWith('images/orn-') ? { ...i, bytes: strToU8(ebookOrnamentSvg(strFromU8(i.bytes))) } : i;
 /** Where a picture is for the live preview, which has no files: the picture itself. */
 export const previewImageSrc = (book: BookBuild) => (src: string): string | null => {
   const i = book.images.get(src);
-  return i ? imageDataUrl(i) : null;
+  return i ? imageDataUrl(ebookPicture(i)) : null;
 };
 /** The Contents page's list (`href` makes each entry's link). */
 export const tocListHtml = (book: BookBuild, href: (id: string) => string): string => {
@@ -457,7 +460,7 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
   const mtime = new Date('1980-01-01T00:00:00');
   const zip: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0, mtime }] };
   for (const [name, text] of Object.entries(files)) zip[name] = [strToU8(text), { level: 6, mtime }];
-  for (const img of [...book.images.values(), ...covers]) zip[`OEBPS/${img.path}`] = [img.bytes, { level: 0, mtime }];
+  for (const img of [...book.images.values(), ...covers]) zip[`OEBPS/${img.path}`] = [ebookPicture(img).bytes, { level: 0, mtime }];
   if (cover) zip[`OEBPS/images/cover.${cover.ext}`] = [cover.bytes, { level: 0, mtime }];
   if (embed && fonts) {
     for (const b of embedded) {
