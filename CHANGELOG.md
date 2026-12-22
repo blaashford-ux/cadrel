@@ -4,6 +4,7 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 
 ## Unreleased
 
+- **Format: a stat sheet with a title fits a narrow screen at large text sizes.** In the EPUB its table ran off the right edge; the box around it now takes less room.
 - **Format: the print preview updates much faster after a change.** Only the chapters that changed are laid out again, turning to a far page no longer lays out the whole book, and a newer change stops the run it replaces. In a test on a 267-page book an edit went from about 30 seconds to under 5 (draft and proof). The first preview after opening a book still lays out every chapter.
 - **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
 - **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
