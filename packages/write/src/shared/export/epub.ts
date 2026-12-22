@@ -1,6 +1,6 @@
-import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import type { BookBuild, BuiltChapter } from './assemble';
-import { designCss, defaultDesign, designFontFamilies, type DesignSettings } from './design';
+import { designCss, defaultDesign, designFontFamilies, ebookOrnamentSvg, type DesignSettings } from './design';
 import { blocksHtml, chapterLeadHtml, esc, footnotesHtml, headingElementHtml, matterPageHtml, type RenderEnv } from './html';
 import { imageDataUrl, parseImageDataUrl } from './images';
 import type { MatterPage } from './matter';
@@ -123,6 +123,17 @@ table.stats th { text-align: left; font-weight: bold; padding: 0.15em 0.8em 0.15
 table.stats td { text-align: right; padding: 0.15em 0.6em 0.15em 0.8em; }
 table.stats td.plain { text-align: center; font-style: italic; }
 table.stats tbody + tbody { border-top: 1px solid #444; }
+fieldset.box { border: 1.5px solid #444; margin: 1.2em 4%; padding: 0.3em 4% 0.5em; min-width: 0; break-inside: avoid; page-break-inside: avoid; }
+fieldset.box.notice { border-style: double; border-width: 4px; }
+fieldset.box legend { font-family: sans-serif; font-size: 0.75em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; padding: 0 0.6em; text-align: left; }
+fieldset.box.system, fieldset.box.notice { font-family: monospace; }
+fieldset.box p { text-indent: 0; text-align: left; margin: 0.3em 0; }
+fieldset.box.system p, fieldset.box.notice p { font-family: monospace; }
+fieldset.box table.stats { border: 0; margin: 0; width: 100%; }
+fieldset.box table.stats th { padding-left: 0.2em; padding-right: 0.4em; }
+fieldset.box table.stats td { padding-left: 0.4em; padding-right: 0.2em; }
+fieldset.box div.texts, fieldset.box div.letter { margin: 0; }
+fieldset.box div.letter { border: 0; padding: 0; }
 aside.box { border: 1.5px solid #444; margin: 1.2em 1.5em; padding: 0.5em 0.9em; font-family: monospace; page-break-inside: avoid; break-inside: avoid; }
 aside.box.notice { border-style: double; border-width: 4px; }
 aside.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
@@ -177,6 +188,9 @@ div.texts span.who:after { content: ": "; }
 table.box { border: 1.5px solid #444; border-collapse: collapse; margin: 1.2em auto; width: 90%; font-family: monospace; }
 table.box.notice { border-style: double; border-width: 4px; }
 table.box td { padding: 0.5em 0.9em; }
+table.box th.box-title { font-size: 0.8em; font-weight: bold; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; padding: 0.3em 0.9em; border-bottom: 1px solid #444; }
+table.box.stats, table.box.texts, table.box.letter { font-family: inherit; }
+table.box table.stats { border: 0; margin: 0; width: 100%; }
 table.box p { text-indent: 0; text-align: left; margin: 0.3em 0; font-family: monospace; }
 figure.img-full-page img, figure.img-full-bleed img { max-height: 100%; }
 @media amzn-kf8 {
@@ -230,10 +244,13 @@ export const epubImageSrc = (book: BookBuild) => (src: string): string | null =>
   const i = book.images.get(src);
   return i ? `../${i.path}` : null;
 };
+/** A picture as the ebook carries it: ornaments are greyed (see `ebookOrnamentSvg`), everything else is as it is. */
+const ebookPicture = <T extends { path: string; bytes: Uint8Array }>(i: T): T =>
+  i.path.startsWith('images/orn-') ? { ...i, bytes: strToU8(ebookOrnamentSvg(strFromU8(i.bytes))) } : i;
 /** Where a picture is for the live preview, which has no files: the picture itself. */
 export const previewImageSrc = (book: BookBuild) => (src: string): string | null => {
   const i = book.images.get(src);
-  return i ? imageDataUrl(i) : null;
+  return i ? imageDataUrl(ebookPicture(i)) : null;
 };
 /** The Contents page's list (`href` makes each entry's link). */
 export const tocListHtml = (book: BookBuild, href: (id: string) => string): string => {
@@ -457,7 +474,7 @@ ${spine.map((id) => `<itemref idref="${id}"/>`).join('\n')}
   const mtime = new Date('1980-01-01T00:00:00');
   const zip: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0, mtime }] };
   for (const [name, text] of Object.entries(files)) zip[name] = [strToU8(text), { level: 6, mtime }];
-  for (const img of [...book.images.values(), ...covers]) zip[`OEBPS/${img.path}`] = [img.bytes, { level: 0, mtime }];
+  for (const img of [...book.images.values(), ...covers]) zip[`OEBPS/${img.path}`] = [ebookPicture(img).bytes, { level: 0, mtime }];
   if (cover) zip[`OEBPS/images/cover.${cover.ext}`] = [cover.bytes, { level: 0, mtime }];
   if (embed && fonts) {
     for (const b of embedded) {

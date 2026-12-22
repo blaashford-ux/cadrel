@@ -7,7 +7,29 @@ Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Ne
 Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
 
 - **Market: send an open Reddit page to Community sources, as a backup for Arctic Shift.** On a subreddit page (best sorted by New) or a thread page, use **Send this page to Cadrel Market**. A subreddit page brings in threads with their upvotes, flair, date and Reddit's comment count; a thread page brings in the post and its comments, opening collapsed replies first. They are stored like a sync, with no usernames, so the assistant's community tools and the weekly roundup read them the same way. The subreddit has to be linked to a category first. The page itself is not kept, because it names the people posting.
-- **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page.
+
+## 1.1.12 (Faster print preview; ornament and stat sheet fixes)
+
+- **Format: a stat sheet with a title fits a narrow screen at large text sizes.** In the EPUB its table ran off the right edge; the box around it now takes less room.
+- **Format: the print preview updates much faster after a change.** Only the chapters that changed are laid out again, turning to a far page no longer lays out the whole book, and a newer change stops the run it replaces. In a test on a 267-page book an edit went from about 30 seconds to under 5 (draft and proof). The first preview after opening a book still lays out every chapter.
+- **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
+- **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
+
+## 1.1.11 (AI tools format boxes and resolve notes)
+
+- **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
+- **AI tools can resolve and reopen notes** (`set_note_status`), many at once, when the author asks. Accepted and rejected suggestions are left alone.
+- **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
+- **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
+
+## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
+
+- **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
+- **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
+- **Word: a heading inside a system or notification box stays inside the box.**
+- **Format: the heading and body fonts are together at the top of the Design step**, for the ebook and for print. Before, they were inside collapsed sections, and the print fonts were under Editions.
+- **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page. A divider line now rules the notes off from the text in the editor and above end-of-chapter notes in print.
+
 - **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
 
 ## 1.1.9 (Market: reviews and "Customers say" on captured books)

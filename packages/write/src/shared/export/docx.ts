@@ -181,6 +181,7 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
       rows
     });
   };
+  const elementTitle = (title: string) => new Paragraph({ children: [run(title.toUpperCase(), { bold: true })], alignment: AlignmentType.LEFT, spacing: { before: 0, after: 0 } });
   const blank = () => new Paragraph({ children: [new TextRun({ text: NBSP, font: FONT, size })], spacing: { before: 0, after: 0 } });
   const centered = (children: TextRun[], after = 0) => new Paragraph({ children, alignment: AlignmentType.CENTER, spacing: { before: 0, after } });
 
@@ -200,7 +201,7 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
         case 'sub':
           items.push({
             kind: 'sub',
-            p: [new Paragraph({ children: runsFor(b.inlines, { bold: true }), alignment: alignment(b.align, AlignmentType.CENTER), spacing: { before: 0, after: 0 } })]
+            p: [deco ? body(runsFor(b.inlines, { ...deco.run, bold: true }), { align: b.align, deco }) : new Paragraph({ children: runsFor(b.inlines, { bold: true }), alignment: alignment(b.align, AlignmentType.CENTER), spacing: { before: 0, after: 0 } })]
           });
           break;
         case 'quote':
@@ -210,21 +211,25 @@ export async function buildDocx(book: BookBuild): Promise<Uint8Array> {
           items.push({ kind: 'stats', p: [statsTable(b), new Paragraph({ children: [], spacing: { before: 0, after: 0 } })] });
           break;
         case 'box':
-          items.push({ kind: 'box', p: blocksToParagraphs(b.blocks, false, undefined, { run: { font: docxFont(dz.elements.systemFont, 'Courier New') }, shade: b.kind === 'notice' ? 'E0E0E0' : 'F0F0F0', box: true }) });
+          {
+          const boxed: Deco = { run: { font: docxFont(dz.elements.systemFont, 'Courier New') }, shade: b.kind === 'notice' ? 'E0E0E0' : 'F0F0F0', box: true };
+          // Word cannot set a title into a border: it is the first line inside the box
+          items.push({ kind: 'box', p: [...(b.title ? [body([run(b.title.toUpperCase(), { bold: true })], { deco: boxed })] : []), ...blocksToParagraphs(b.blocks, false, undefined, boxed)] });
+          }
           break;
         case 'texts':
           items.push({
             kind: 'texts',
-            p: b.messages.map((m) =>
+            p: [...(b.title ? [elementTitle(b.title)] : []), ...b.messages.map((m) =>
               body([...(m.name ? [run(`${m.name}: `, { bold: true, font: docxFont(dz.elements.textFont, 'Arial') })] : []), ...runsFor(m.inlines, { font: docxFont(dz.elements.textFont, 'Arial') })], {
                 align: 'left',
                 deco: { shade: m.side === 'right' ? 'D0D0D0' : 'EBEBEB', left: m.side === 'right' ? convertInchesToTwip(1.4) : convertInchesToTwip(0.2), right: m.side === 'right' ? convertInchesToTwip(0.2) : convertInchesToTwip(1.4) }
               })
-            )
+            )]
           });
           break;
         case 'letter':
-          items.push({ kind: 'letter', p: blocksToParagraphs(b.blocks, false, b.align ?? 'left', { run: { italics: true }, left: convertInchesToTwip(0.6), right: convertInchesToTwip(0.6) }) });
+          items.push({ kind: 'letter', p: [...(b.title ? [elementTitle(b.title)] : []), ...blocksToParagraphs(b.blocks, false, b.align ?? 'left', { run: { italics: true }, left: convertInchesToTwip(0.6), right: convertInchesToTwip(0.6) })] });
           break;
         case 'verse':
           items.push({
