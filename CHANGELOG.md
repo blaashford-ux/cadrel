@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.1.14 (Saving book covers from the series page; your own text messages on the right)
 
 - **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.
 - **Cover Designer: a book’s design opened from the series page can be saved.** It was refused as belonging to another project.
