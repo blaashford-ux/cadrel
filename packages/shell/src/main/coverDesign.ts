@@ -189,7 +189,18 @@ export class CoverDesign {
   }
 
   async save(i: CoverSaveInput): Promise<CoverSaved> {
-    await this.mustWrite(i.projectId);
+    // a design is saved in the project it is filed under: a series page also opens its books' designs
+    let projectId = i.projectId;
+    let designPath = i.designPath ? String(i.designPath) : '';
+    if (designPath) {
+      if (!designPath.endsWith(DESIGN_SUFFIX)) throw new CoverError('That is not a Cover Designer file.');
+      const owner = (await this.entry(designPath)).projectId;
+      if (owner && owner !== projectId) {
+        if (!subtreeIds(await this.studio.tree(), projectId).includes(owner)) throw new CoverError('That design belongs to another project.');
+        projectId = owner;
+      }
+    }
+    await this.mustWrite(projectId);
     let design: Design;
     try {
       design = parse(String(i.design));
@@ -204,13 +215,8 @@ export class CoverDesign {
     const front = i.front ? (i.front instanceof Uint8Array ? i.front : new Uint8Array(i.front as ArrayBufferLike)) : null;
     if (front && imageInfo(front)?.format !== 'png') throw new CoverError('The front cover must be a PNG.');
     if (design.kind === 'ebook' && front) throw new CoverError('An ebook cover has no separate front picture.');
-    const folder = `Art/${safeName(await this.projectName(i.projectId), 'Project')}`;
-    let designPath = i.designPath ? String(i.designPath) : '';
-    if (designPath) {
-      if (!designPath.endsWith(DESIGN_SUFFIX)) throw new CoverError('That is not a Cover Designer file.');
-      const e = await this.entry(designPath);
-      if (e.projectId && e.projectId !== i.projectId) throw new CoverError('That design belongs to another project.');
-    } else {
+    if (!designPath) {
+      const folder = `Art/${safeName(await this.projectName(projectId), 'Project')}`;
       const base = safeName(i.name);
       const taken = new Set((await this.files().files()).map((f) => f.path.toLowerCase()));
       let n = 1;
@@ -221,10 +227,10 @@ export class CoverDesign {
     const frontPath = front ? imagePath.replace(/\.png$/, '-front.png') : null;
     const comment = (i.comment ?? '').trim() || 'Saved from the Cover Designer';
     // the picture first, so the design can say which picture it is
-    const pic = await this.put(imagePath, image, comment, i.projectId);
-    if (front && frontPath) await this.put(frontPath, front, comment, i.projectId);
+    const pic = await this.put(imagePath, image, comment, projectId);
+    if (front && frontPath) await this.put(frontPath, front, comment, projectId);
     design.render = { path: imagePath, hash: sha(image) };
-    const doc = await this.put(designPath, new TextEncoder().encode(serialize(design)), comment, i.projectId);
+    const doc = await this.put(designPath, new TextEncoder().encode(serialize(design)), comment, projectId);
     // where each file is used: the design uses its pictures and template, and it made the cover
     const v = this.files();
     const uses = new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])]);
@@ -235,7 +241,7 @@ export class CoverDesign {
     let asset = await as.assets.ofFile(pic.fileId);
     if (!asset) {
       try {
-        asset = await as.assets.create({ projectId: i.projectId, fileId: pic.fileId, kind: 'cover', name: path.posix.basename(designPath).slice(0, -DESIGN_SUFFIX.length) });
+        asset = await as.assets.create({ projectId, fileId: pic.fileId, kind: 'cover', name: path.posix.basename(designPath).slice(0, -DESIGN_SUFFIX.length) });
       } catch (e) {
         if (e instanceof PermissionDenied) throw new CoverError('The cover was saved, but your role may not add it to the Art page as an asset.');
         throw e;

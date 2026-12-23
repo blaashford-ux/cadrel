@@ -131,6 +131,16 @@ describe('saving a cover', () => {
   });
 });
 
+describe('saving a book’s design from the series page', () => {
+  it('saves it in the book it is filed under, which the series page also lists', async () => {
+    const series = (await f.studio.tree()).projects.find((p) => p.id === f.book4)!.parentId!;
+    const first = await cover.save({ projectId: f.book4, name: 'Front', design: serialize(await ebook('One')), image: await png(400, 640) });
+    const again = await cover.save({ projectId: series, name: 'Front', designPath: first.designPath, design: serialize(await ebook('Two')), image: await png(400, 640, '#222222') });
+    expect(again).toMatchObject({ assetId: first.assetId, designPath: first.designPath, version: 2 });
+    expect((await vault.files()).map((x) => x.projectId)).toEqual([f.book4, f.book4]);
+  });
+});
+
 describe('opening a design', () => {
   it('gives back the text, the asset, and which pictures are here, missing or changed', async () => {
     const pic = await cover.importPicture({ projectId: f.book4, name: 'sky.png', bytes: await png(10, 10), role: 'picture' });
