@@ -42,6 +42,8 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
     void api.communityStatus().then((j) => { if (j) { setJob(j); follow(); } });
   }, [categoryKey]);
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  // a Reddit page sent from the browser extension changes the counts shown here
+  useEffect(() => api.onCapture(() => void load()), [categoryKey]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setErr('');
@@ -68,7 +70,8 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
       <h2 style={{ marginTop: 0 }}>Community sources</h2>
       <div className="muted">
         Subreddits to read for this category. Sync fetches the last 7 days of threads (title and text) and their comments from the Arctic Shift archive and adds them to your library, where they can be searched here and from Claude.
-        Only text, scores, post flair and dates are kept: no usernames. Scores on threads under about 36 hours old are not final.
+        If the archive is unavailable, open the subreddit (sorted by New) or a thread on Reddit and send it with the browser extension.
+        Only text, scores, post flair, comment counts and dates are kept: no usernames. Scores on threads under about 36 hours old are not final.
       </div>
       <div className="row" style={{ marginTop: 8 }}>
         <input

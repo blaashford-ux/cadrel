@@ -7,3 +7,5 @@ export { parseSearchPage, searchQueryOf } from './amazon/search.js';
 export type { SearchCapture, SearchEntry } from './amazon/search.js';
 export { scrub, detectPersonalLiterals } from './scrub.js';
 export * from './analysis/index.js';
+export { parseRedditPage, redditUrlOf } from './reddit/page.js';
+export type { RedditPage, RedditPagePost, RedditPageComment, RedditUrl } from './reddit/page.js';

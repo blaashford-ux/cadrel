@@ -1,6 +1,6 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { MAX_SAMPLE_PAGES, detectKind, saveSamplePage, type IngestResult, type Library, type PageCrop, type PageKind } from '@cadrel/market-library';
+import { MAX_SAMPLE_PAGES, detectKind, saveRedditPage, saveSamplePage, type IngestResult, type Library, type PageCrop, type PageKind } from '@cadrel/market-library';
 import { tokensEqual } from './token.js';
 
 export const DEFAULT_PORT = 47321;
@@ -19,8 +19,8 @@ export interface ServerOptions {
    * token for a valid code (and uses it up), otherwise null.
    */
   pairing?: { redeem: (code: string) => string | null };
-  /** Called after each successful capture. */
-  onCapture?: (r: IngestResult) => void;
+  /** Called after each successful capture; a Reddit page has no `IngestResult`. */
+  onCapture?: (r?: IngestResult) => void;
   /** Called after each sample-page screenshot is stored. */
   onSamplePage?: (e: { asin: string; session: string; pages: number; index: number; duplicate: boolean; bytes: number }) => void;
   /** Called when the extension says a sample session is over; the app reads the pages from there. */
@@ -238,7 +238,36 @@ function handleSampleFinish(opts: ServerOptions, b: SampleBody) {
   return { ok: true, asin, session };
 }
 
-function handleCapture(lib: Library, b: CaptureBody, onCapture?: (r: IngestResult) => void) {
+export function isRedditUrl(u: string): boolean {
+  try {
+    const url = new URL(u);
+    return url.protocol === 'https:' && /^(?:(?:www|old|new|sh)\.)?reddit\.com$/.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** A subreddit or thread page: it goes to the community store, not the page library. */
+function handleReddit(lib: Library, url: string, b: CaptureBody, onCapture?: () => void) {
+  if (typeof b.html !== 'string' || b.html.length < 100) throw new HttpError(400, 'html missing');
+  let capturedAt: string | undefined;
+  if (b.capturedAt !== undefined) {
+    const t = Date.parse(b.capturedAt);
+    if (Number.isNaN(t)) throw new HttpError(400, 'bad capturedAt');
+    capturedAt = new Date(t).toISOString();
+  }
+  try {
+    const r = saveRedditPage(lib.db, lib.root, url, b.html, capturedAt);
+    onCapture?.();
+    const { type, ...counts } = r;
+    return { ok: true, kind: type, ...counts };
+  } catch (e) {
+    throw new HttpError(422, e instanceof Error ? e.message : 'could not read the page');
+  }
+}
+
+function handleCapture(lib: Library, b: CaptureBody, onCapture?: (r?: IngestResult) => void) {
+  if (typeof b.url === 'string' && isRedditUrl(b.url)) return handleReddit(lib, b.url, b, onCapture);
   if (typeof b.url !== 'string' || !isAmazonUrl(b.url)) throw new HttpError(400, 'url must be an https amazon.com page');
   if (typeof b.html !== 'string' || b.html.length < 100) throw new HttpError(400, 'html missing');
   const kind = b.kind ?? detectKind(b.url);
