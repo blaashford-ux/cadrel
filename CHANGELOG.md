@@ -15,6 +15,10 @@ Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
 - **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
 - **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
 
+## 1.1.12 (Your own text messages on the right)
+
+- **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.
+
 ## 1.1.11 (AI tools format boxes and resolve notes)
 
 - **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
