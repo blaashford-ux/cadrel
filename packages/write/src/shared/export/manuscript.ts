@@ -239,8 +239,10 @@ function elementBlocks(seg: Extract<FenceSegment, { kind: 'element' }>, ctx: Ctx
         else if (msgs.length) msgs[msgs.length - 1]!.text += ` ${l.trim()}`;
         else msgs.push({ name: '', text: l.trim() });
       }
-      const first = msgs[0]?.name;
-      return [{ t: 'texts', ...titled, messages: msgs.map((m) => ({ name: m.name, side: m.name === first ? 'left' : 'right', inlines: inlinesOf(m.text, ctx) })) }];
+      // “You” or “Me” is the phone’s owner and is always on the right; otherwise the first speaker is on the left
+      const self = (name: string) => /^(you|me)$/i.test(name);
+      const other = msgs.find((m) => !self(m.name))?.name;
+      return [{ t: 'texts', ...titled, messages: msgs.map((m) => ({ name: m.name, side: !self(m.name) && m.name === other ? 'left' : 'right', inlines: inlinesOf(m.text, ctx) })) }];
     }
     case 'letter':
     case 'handwritten':

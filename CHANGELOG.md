@@ -2,6 +2,11 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased
+
+- **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.
+- **Cover Designer: a book’s design opened from the series page can be saved.** It was refused as belonging to another project.
+
 ## 1.1.13 (Market: send a Reddit page when Arctic Shift is down)
 
 Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
