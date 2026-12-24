@@ -110,7 +110,7 @@ export const INSERTABLE: { name: ElementName; label: string; arg?: string; body:
   { name: 'stats', label: 'Stat sheet', arg: 'Character', body: 'Name: \nLevel: 1\n---\nSTR: 10\nDEX: 10', hint: 'Key: Value lines; a --- line starts a new section' },
   { name: 'system', label: 'System message', body: 'Quest updated.', hint: 'A game or system message; words after ::: system title the box' },
   { name: 'notice', label: 'Notification', body: 'Notice.', hint: 'A notice or alert; words after ::: notice title the box' },
-  { name: 'texts', label: 'Text messages', body: 'Her: hello\nHim: hi', hint: 'Name: message, one line each' },
+  { name: 'texts', label: 'Text messages', body: 'Her: hello\nHim: hi', hint: 'Name: message, one line each. “You” or “Me” is shown on the right' },
   { name: 'letter', label: 'Letter', body: 'Dear …', hint: 'A letter, set apart' },
   { name: 'handwritten', label: 'Handwritten note', body: 'A note.', hint: 'A handwritten note' },
   { name: 'verse', label: 'Verse', body: 'First line\n  Indented line', hint: 'Line breaks kept; blank line between stanzas' },

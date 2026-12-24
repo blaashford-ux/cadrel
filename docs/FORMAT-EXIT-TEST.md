@@ -28,7 +28,7 @@ Each step of docs/FORMAT-PLAN.md has automated tests and a short manual walk-thr
 
 ## F1.5. Profiles, easy defaults, Format over MCP
 
-**Automated** (all run in CI; the headless ones on Linux, Windows and macOS through the `headless-export` job):
+**Automated** (all run in CI; the headless ones on Linux and Windows through the `headless-export` job):
 
 | Exit test | Where |
 |---|---|
