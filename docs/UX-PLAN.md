@@ -29,6 +29,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 13 | Never lose work | E1-E4 | | Proposed |
 | 1 | Quick faults | B1-B5 | | Proposed |
 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
+| 25 | One right click menu in the manuscript | H29-H31 | 23 | Proposed |
 | 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
 | 14 | The frame: rail, header, search | F1-F5 | | Proposed |
 | 15 | One design system | G1-G7 | | Proposed |
@@ -276,6 +277,9 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H26 | **In Write's formatted editor the right click is taken by comments** (*run*). It shows only *Add comment* and *Suggest a change*, selects the whole paragraph, and cancels the event, so the suggestions never leave the page. Adding a menu to the app alone would therefore still not work here. With the event let through, a suggestion replaced the word properly and Undo put it back (`Editor.tsx` `onContextMenu`, `selectionAt` in `reviewPlugin.ts`) |
 | H27 | **The checker knows nothing about the book.** It uses the computer's language, not the book's, so *colour* is an error on a US computer (*run*). Character and place names are errors (*Kaelith*: "Israelite"), and there is no *Add to dictionary*. The words the browser can remember stay on one computer, for every book alike. There is no setting to choose a language or turn it off (no spelling code exists beyond a few fields that opt out) |
 | H28 | **The dictionary is fetched from the internet the first time** (*run*: the app asked for it). Offline or behind a firewall, spelling is not checked, and nothing says so |
+| H29 | **Selecting and right clicking open two separate menus, at the same time** (*run*). Selecting shows a floating bar (bold, italic, strikethrough, code, link) that comes with the editor component. Right click adds Cadrel's own menu with only the two comment actions. Neither knows about the other, and the bar covers the text above. Alignment and *Insert…* are in a third place, the bar at the top, and "/" and the + beside a paragraph are a fourth (`Editor.tsx`, `App.tsx`) |
+| H30 | **Text already written cannot be made into a book element** (*run*). With a paragraph selected, *Insert… Text messages* leaves it alone and adds a sample ("Her: hello") for you to retype. It can also land in the wrong place: after a triple click it went below the *next* paragraph. The command only ever inserts (`insertElementCommand` in `fencePlugin.ts`) |
+| H31 | **An element cannot be changed once it is there.** Right clicking inside one offers only the comment actions, and the format bar does not appear (*run*). There is no way to change its kind or title, turn it back into ordinary text, or format words in it except in Source (*read*: its text is held as plain text, `marks: ''`) |
 
 ### Looked at and fine
 
@@ -514,13 +518,47 @@ Built first. Small, and it affects what people have written.
 ### Step 23: right click works on text, and spelling can be corrected
 
 1. **One menu for all text,** added once for every window and view, so new pages get it by themselves: suggestions first, then *Ignore*, *Add to dictionary*, Cut, Copy, Paste and Select all.
-2. **Write's formatted editor uses the same menu.** *Add comment* and *Suggest a change* stay in it, below the suggestions. Right clicking no longer selects the paragraph; that happens only when one of those two is chosen. The floating format bar stays out of the way.
+2. **Write's formatted editor uses the same menu.** *Add comment* and *Suggest a change* stay in it, below the suggestions. Right clicking no longer selects the paragraph; that happens only when one of those two is chosen. Step 25 then folds formatting and book elements into it.
 3. **A correction is an ordinary edit:** it can be undone, marks the chapter as changed, and is not offered in a locked chapter. Copy still is.
 4. **It opens from the keyboard** (Shift+F10 or the menu key). *No suggestions* is said, not left blank.
 5. No underlines in fields that are not prose: names of files and projects, links, codes, keys, search boxes.
 6. It is the shared menu of steps 15 and 20. Whichever step comes first builds it.
 
 *Done when* a misspelled word can be corrected and undone in Write (formatted and Source) and in a Cadrel, Market, Finance and reader text field, tested in the real app with a real dictionary.
+
+### Step 25: one right click menu in the manuscript
+
+Everything you can do to text, in one menu. The floating bar that appears on selecting goes, so selecting text only selects it.
+
+| Part | What it holds |
+|---|---|
+| Spelling | Suggestions, *Ignore*, *Add to dictionary* (only on a marked word) |
+| A row of buttons | Bold, Italic, Strikethrough, Link, Clear formatting. The ones in use are shown pressed |
+| Edit | Cut, Copy, Paste, Paste as plain text |
+| Make this ▸ | Paragraph, Heading, Quote, List, then the book elements: Text messages, Stat sheet, System message, Notification, Letter, Handwritten note, Verse, Epigraph, Chapter subtitle, Part page, No indent |
+| Align ▸ | Left, Centre, Right, Justify |
+| Insert here ▸ | Scene break, Footnote, Picture…, Page break, Extra space, or an empty book element |
+| Notes | *Add comment…*, *Suggest a change…* |
+
+Right clicking inside an element puts its own actions first:
+
+| Element | Added at the top |
+|---|---|
+| Any | *Change to ▸*, *Title…*, *Turn back into ordinary text*, *Delete* |
+| Text messages | *Add a message*, *Who sent this ▸* (the names used so far), *Swap sides* |
+| Stat sheet | *Add a line*, *Add a section*, *Which character…* |
+| Picture | *Choose from Art…*, *Describe the picture…*, *Size ▸* |
+
+1. ***Make this* uses the words you selected,** never sample text. It takes the whole paragraphs the selection touches, or the one under the pointer if nothing is selected. A triple click means that one paragraph only.
+2. **Each paragraph becomes a line.** For messages, "Name: words" is recognised; a line without a name is kept as it is and *Who sent this* is offered. For a stat sheet, lines without "Key: value" are kept too. **No word is ever dropped,** and *Turn back into ordinary text* gives the paragraphs back.
+3. **Bold, italic and links survive** going in and out, and work inside elements that print them. Where one does not, such as a stat sheet, the button is grey and says why.
+4. **Comments and suggestions stay on their words** through a change of kind.
+5. **One list of actions for every route.** This menu, the *Insert* list and alignment at the top, "/" and the + use the same commands and names, so they cannot drift apart. The top *Insert* follows rule 1 when text is selected. "/" and Ctrl+B, I and the rest stay for the keyboard.
+6. **Short enough to use:** submenus for the long lists, the last few elements used at the top of *Make this*, and nothing that does not apply. It works by keyboard (Shift+F10, arrows, letters) and stays inside the window.
+7. Every action is one step of Undo. In a locked chapter only *Copy* and what the person may still do is shown.
+8. **The Source view has the same menu,** writing the same marks and `:::` lines. On a phone, the docked bar stays and gets *Make this*.
+
+*Done when* every kind of element can be made from selected text, changed to another kind and turned back with the same words, from the mouse and the keyboard, in both views, and selecting text opens nothing. Exports of existing books are unchanged.
 
 ### Step 24: ground for the full checker
 
@@ -696,6 +734,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 14 | A cover offers the new size when the book changes, and never resizes by itself | Proposed |
 | 15 | Text is underlined by one checker at a time. The browser's spelling is a stopgap in the manuscript until the full checker replaces it | Proposed |
 | 16 | Words are kept with the book, series or Studio, not with the computer | Proposed |
+| 17 | Formatting, book elements, spelling and comments share one right click menu in the manuscript. The bar that pops up on selecting goes | **The author, 25 Dec 2026** |
+| 18 | The top bar, "/" and the + stay as other ways to the same actions | Proposed |
 
 ## 8. Not yet looked at
 
@@ -716,3 +756,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H16 and step 20, asked for by the author: a right click menu for the items on a cover |
 | 25 Dec 2026 | Added H17 to H23, steps 21 and 22, and decisions 13 and 14, reported by the author: a cover could not take its size from an export or from Format. Cause found by running it. Put H16 back in its own table |
 | 25 Dec 2026 | Added H24 to H28, steps 23 and 24, and decisions 15 and 16, reported by the author: spelling is underlined but cannot be corrected. Reproduced in the real app. Grammarly was not looked into: the author is removing it. Step 24 prepares for the full checker the author is building next |
+| 25 Dec 2026 | Added H29 to H31, step 25, and decisions 17 and 18, asked for by the author: one right click menu for formatting, book elements, spelling and comments. Run in the real app |
