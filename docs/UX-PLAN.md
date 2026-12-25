@@ -42,7 +42,9 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 11 | People and money | C14, C15 | 5 | Proposed |
 | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | | Built in 1.2.0, not released |
 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | | Proposed |
+| 20 | Right click menu for the items on a cover | H16 | | Proposed |
 | 19 | Select and delete art assets | H15 | 3 | Proposed |
+| H16 | **Items on a cover have no right click menu, and cannot be copied and pasted.** What can be done is spread over the bar above the cover, small symbols in the list of layers, and the panel below it. Several items cannot be duplicated together, and bringing one right to the front takes a click for every layer, though the code can do it in one (*read*: `cover/CoverDesigner.tsx`, `reorder` in `shared/cover/doc.ts`) |
 | 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
 | 12 | Tidy up | A6, D4, D5 | all | Proposed |
 
@@ -560,6 +562,35 @@ It needs step 3, or the sync would bring the deleted files back. The filter for 
 
 Items inside a cover design can already be selected, several at once, and deleted with the Delete key or the *Delete* button.
 
+### Step 20: right click menu for the items on a cover
+
+Right click an item on the cover, or its row in *Layers*, and get the same menu. It picks the item first if it was not picked; if it is one of several, the menu acts on all of them.
+
+| Group | Any item |
+|---|---|
+| Edit | Cut, Copy, Paste, Duplicate, Delete |
+| Order | Bring to front, Bring forward, Send backward, Send to back |
+| Place | Centre across, Centre up and down, Fill the cover. On a wrap, the same for *Front*, *Spine* and *Back* (step 18) |
+| Look | Copy style, Paste style |
+| Layer | Rename, Lock, Hide |
+
+| Item | Added at the top |
+|---|---|
+| Words | Edit words, Darken behind this text |
+| Picture | Swap picture…, Fit inside, Fill and crop, Flip |
+| Shape | Change colour… |
+| Several items | Align, Space evenly, Stack, Match width |
+| Empty cover | Paste, Add words, Add a picture…, Select all, Show or hide the safe margin |
+
+1. **Select layer** lists everything under the pointer, top first, so an item beneath another can be reached without hunting in the list. Locked items are in it, with *Unlock*.
+2. **Copy and paste work between covers,** including from the eBook to the paperback, keeping the item's proportions. A picture copied from another program pastes in as a new picture, kept in the project's files.
+3. Shortcuts are shown beside each action and work without the menu: Ctrl+X, C, V, D and A, Ctrl+] and Ctrl+[ for order, F2 to rename, Delete.
+4. Short enough to read: what does not apply is left out, what cannot be done now is grey with the reason, and nothing is *only* in the menu. The menu opens from the keyboard too (Shift+F10 or the menu key), and stays inside the window.
+5. Everything is one step of Undo.
+6. It is the shared menu of step 15, so Files, Write's tree and the Art list open the same kind. If this step comes first, it builds that component.
+
+*Done when* every action works from the cover, the list and the keyboard, on one item and on several, tested with a real mouse.
+
 ### Step 12: tidy up
 
 One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
@@ -609,3 +640,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Ran the app and audited it against enterprise standards. Added findings E to H, *The standard*, steps 13 to 16 and a fifth rule |
 | 25 Dec 2026 | Added H11, H12 and step 17, asked for by the author, and built them |
 | 25 Dec 2026 | Added H13 to H15 and steps 18 and 19, asked for by the author: centring on each part of a wrap, and selecting and deleting art assets |
+| 25 Dec 2026 | Added H16 and step 20, asked for by the author: a right click menu for the items on a cover |
