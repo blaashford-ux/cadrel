@@ -5,7 +5,7 @@ import type { CoverPicture } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
 import { addLayer, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
 import { PAIRINGS } from '../../shared/cover/fonts';
-import { handleAt, HANDLES, hitTest, inRect, snapAngle, toLocal, unionFrame } from '../../shared/cover/hit';
+import { handleAt, HANDLES, handleSpots, hitTest, inFrame, inRect, snapAngle, toLocal, unionFrame } from '../../shared/cover/hit';
 import { GROUP_NAME, libraryItem, LIBRARY, type LibraryGroup } from '../../shared/cover/library';
 import { renderSvg } from '../../shared/cover/render';
 import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
@@ -50,11 +50,19 @@ const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Err
 const base = (p: string) => p.split('/').pop() ?? p;
 
 type Drag =
-  | { kind: 'move'; start: { x: number; y: number }; ids: string[]; orig: Map<string, Frame> }
-  | { kind: 'resize'; handle: Handle; id: string; orig: Frame; size: number | null }
-  | { kind: 'rotate'; id: string; orig: Frame }
+  /** `under` is the layer on top at that point when it is not the one being moved: a click that moves nothing picks it. */
+  | { kind: 'move'; start: { x: number; y: number }; ids: string[]; orig: Map<string, Frame>; moved: boolean; under: string | null }
+  /** `off` is how far from the edge itself the handle was taken, so the edge does not jump to the pointer. */
+  | { kind: 'resize'; handle: Handle; id: string; orig: Frame; size: number | null; off: { u: number; v: number } }
+  /** `from` is the pointer's angle about the middle when it began. */
+  | { kind: 'rotate'; id: string; orig: Frame; from: number }
   | { kind: 'marquee'; start: { x: number; y: number }; add: boolean }
   | { kind: 'region'; which: 'back' | 'front' };
+
+/** How far past the cover the pointer still works, in screen pixels (the padding of `.cv-pad`), and where the outermost handles sit. */
+const PAD = 18;
+const EDGE = 10;
+const CURSOR: Record<Handle | 'rotate', string> = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', rotate: 'grab' };
 
 type LeftTab = 'add' | 'library' | 'title' | 'cover';
 
@@ -117,7 +125,10 @@ export function CoverDesigner(props: DesignerProps) {
   const [block, setBlock] = useState({ layout: 'low' as BlockLayout, pairing: 'epic', ...fields, subtitle: '', author: fields.author || 'Author Name' });
   const dragRef = useRef<Drag | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const wrapRef = useRef<HTMLDivElement | null>(null);
+  /** Where the cover was on the screen when the drag began: the page may move under the pointer, the drag must not. */
+  const dragRect = useRef<DOMRect | null>(null);
+  const padRef = useRef<HTMLDivElement | null>(null);
+  const workRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
   const verdict = useMemo(() => coverVerdict(design, props.editions ?? []), [design, props.editions]);
@@ -243,14 +254,18 @@ export function CoverDesigner(props: DesignerProps) {
     return () => clearTimeout(t);
   }, [design, dirtyNow, key, designPath, name]);
 
-  // the room the canvas has
+  // the room the canvas has. A saved design is drawn only once it has been read, so this waits for that.
   useEffect(() => {
-    const el = wrapRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => setAvail({ w: Math.max(200, el.clientWidth - 24 - (el.clientWidth > 520 ? 176 : 0)), h: Math.max(240, el.clientHeight - 24 - 44) }));
+    const el = workRef.current;
+    if (loading || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      // on a narrow page the small pictures go below and the page scrolls
+      const below = getComputedStyle(el).flexDirection === 'column';
+      setAvail({ w: Math.max(160, el.clientWidth - 2 * PAD - (below ? 0 : 176)), h: Math.max(200, (below ? window.innerHeight * 0.7 : el.clientHeight) - 2 * PAD) });
+    });
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [loading]);
 
   const scale = Math.min(avail.w / design.canvas.w, avail.h / design.canvas.h);
   const shownW = Math.round(design.canvas.w * scale);
@@ -338,12 +353,25 @@ export function CoverDesigner(props: DesignerProps) {
   // ---- the pointer -------------------------------------------------------------------------------------------------------------
 
   const frac = (e: { clientX: number; clientY: number }): { x: number; y: number } | null => {
-    const r = stageRef.current?.getBoundingClientRect();
+    const r = (dragRef.current && dragRect.current) || stageRef.current?.getBoundingClientRect();
     if (!r || r.width === 0 || r.height === 0) return null;
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
-  const capture = (e: React.PointerEvent) => { try { stageRef.current?.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is already gone */ } };
+  const capture = (e: React.PointerEvent) => { dragRect.current = stageRef.current?.getBoundingClientRect() ?? null; try { stageRef.current?.setPointerCapture?.(e.pointerId); } catch { /* a pointer that is already gone */ } };
   const reach = 10 / Math.max(scale, 0.01);
+  const edge = EDGE / Math.max(scale, 0.01);
+  const angleAt = (f: Frame, c: { w: number; h: number }, p: { x: number; y: number }) => (Math.atan2(p.y * c.h - (f.y + f.h / 2) * c.h, p.x * c.w - (f.x + f.w / 2) * c.w) * 180) / Math.PI;
+  /**
+   * What a press at a point would move: the layer on top, or what is already picked when that lies under something larger (it was picked in the
+   * list, or through a gap, and could not be moved otherwise).
+   */
+  const under = (d: Design, p: { x: number; y: number }) => {
+    const hit = hitTest(d, p.x, p.y, 4 / Math.max(scale, 0.01));
+    const mine = selRef.current.flatMap((id) => { const l = layerOf(d, id); return l && !l.locked && !l.hidden && inFrame(l.frame, d.canvas, p.x, p.y) ? [l] : []; });
+    const area = (l: Layer) => l.frame.w * l.frame.h;
+    const keep = !!hit && !selRef.current.includes(hit.id) && mine.some((l) => area(l) <= area(hit));
+    return { hit, keep };
+  };
   const setFrames = (d: Design, m: Map<string, Frame>) => [...m].reduce((acc, [id, f]) => setFrame(acc, id, f), d);
 
   const onDown = (e: React.PointerEvent) => {
@@ -357,20 +385,27 @@ export function CoverDesigner(props: DesignerProps) {
       if (near(d.template.front)) { dragRef.current = { kind: 'region', which: 'front' }; capture(e); return; }
     }
     const cur = selRef.current.length === 1 ? layerOf(d, selRef.current[0]!) : undefined;
-    if (cur && !cur.locked) {
-      const hd = handleAt(cur.frame, d.canvas, p.x, p.y, reach);
-      if (hd === 'rotate') { dragRef.current = { kind: 'rotate', id: cur.id, orig: cur.frame }; capture(e); return; }
-      if (hd) { dragRef.current = { kind: 'resize', handle: hd, id: cur.id, orig: cur.frame, size: cur.type === 'text' ? cur.size : null }; capture(e); return; }
+    if (cur && !cur.locked && !cur.hidden) {
+      const hd = handleAt(cur.frame, d.canvas, p.x, p.y, reach, edge);
+      if (hd === 'rotate') { dragRef.current = { kind: 'rotate', id: cur.id, orig: cur.frame, from: angleAt(cur.frame, d.canvas, p) }; capture(e); return; }
+      if (hd) {
+        const at = toLocal(cur.frame, d.canvas, p.x, p.y);
+        const k = HANDLES.find((x) => x.id === hd)!;
+        dragRef.current = { kind: 'resize', handle: hd, id: cur.id, orig: cur.frame, size: cur.type === 'text' ? cur.size : null, off: { u: k.u - at.u, v: k.v - at.v } };
+        capture(e);
+        return;
+      }
     }
-    const hit = hitTest(d, p.x, p.y, 4 / Math.max(scale, 0.01));
+    const { hit, keep } = under(d, p);
     if (hit) {
       let ids: string[];
       if (e.shiftKey) ids = selRef.current.includes(hit.id) ? selRef.current.filter((x) => x !== hit.id) : [...selRef.current, hit.id];
-      else ids = selRef.current.includes(hit.id) ? selRef.current : [hit.id];
+      else ids = keep || selRef.current.includes(hit.id) ? selRef.current : [hit.id];
       setSel(ids);
       const orig = new Map(ids.flatMap((id) => { const l = layerOf(d, id); return l && !l.locked ? [[id, l.frame] as const] : []; }));
-      dragRef.current = { kind: 'move', start: p, ids: [...orig.keys()], orig };
+      dragRef.current = { kind: 'move', start: p, ids: [...orig.keys()], orig, moved: false, under: keep && !e.shiftKey ? hit.id : null };
     } else {
+      if (cur?.locked && inFrame(cur.frame, d.canvas, p.x, p.y)) setStatus(`${cur.name} is locked. Unlock it in the list of layers to move or resize it.`);
       if (!e.shiftKey) setSel([]);
       dragRef.current = { kind: 'marquee', start: p, add: e.shiftKey };
     }
@@ -380,9 +415,18 @@ export function CoverDesigner(props: DesignerProps) {
   const onMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
     const p = frac(e);
-    if (!drag || !p) return;
+    if (!p) return;
     const d = designRef.current;
+    if (!drag) {
+      // the pointer shows what a press here would do
+      const cur = selRef.current.length === 1 ? layerOf(d, selRef.current[0]!) : undefined;
+      const hd = cur && !cur.locked && !cur.hidden ? handleAt(cur.frame, d.canvas, p.x, p.y, reach, edge) : null;
+      if (padRef.current) padRef.current.style.cursor = hd ? CURSOR[hd] : hitTest(d, p.x, p.y, 4 / Math.max(scale, 0.01)) ? 'move' : 'default';
+      return;
+    }
     if (drag.kind === 'move') {
+      if (!drag.moved && Math.abs(p.x - drag.start.x) + Math.abs(p.y - drag.start.y) < 0.002) return;
+      drag.moved = true;
       const u = unionFrame(drag.ids.map((id) => layerOf(d, id)!).filter(Boolean).map((l) => ({ ...l, frame: drag.orig.get(l.id)! })));
       if (!u) return;
       const moved = { ...u, x: u.x + (p.x - drag.start.x), y: u.y + (p.y - drag.start.y) };
@@ -390,19 +434,25 @@ export function CoverDesigner(props: DesignerProps) {
       setHits(s.hits);
       const dx = s.frame.x - u.x;
       const dy = s.frame.y - u.y;
-      if (Math.abs(p.x - drag.start.x) + Math.abs(p.y - drag.start.y) < 0.002 && h.key === null) return;
       edit((dd) => setFrames(dd, new Map([...drag.orig].map(([id, f]) => [id, { ...f, x: round(f.x + dx), y: round(f.y + dy) }]))), 'drag');
     } else if (drag.kind === 'resize') {
       const l = layerOf(d, drag.id);
       if (!l) return;
-      const { u, v } = toLocal(drag.orig, d.canvas, p.x, p.y);
       const o = drag.orig;
+      const at = toLocal(o, d.canvas, p.x, p.y);
+      const u = at.u + drag.off.u;
+      const v = at.v + drag.off.v;
       let left = o.x, top = o.y, right = o.x + o.w, bottom = o.y + o.h;
       if (drag.handle.includes('w')) left = o.x + u * o.w;
       if (drag.handle.includes('e')) right = o.x + u * o.w;
       if (drag.handle.includes('n')) top = o.y + v * o.h;
       if (drag.handle.includes('s')) bottom = o.y + v * o.h;
-      const raw: Frame = { ...o, x: Math.min(left, right - 0.01), y: Math.min(top, bottom - 0.01), w: Math.max(0.01, right - left), h: Math.max(0.01, bottom - top) };
+      const minW = Math.min(0.01, o.w);
+      const minH = Math.min(0.01, o.h);
+      // an edge stops at the one opposite: only the edge being dragged gives way
+      if (drag.handle.includes('w')) left = Math.min(left, right - minW); else right = Math.max(right, left + minW);
+      if (drag.handle.includes('n')) top = Math.min(top, bottom - minH); else bottom = Math.max(bottom, top + minH);
+      const raw: Frame = { ...o, x: left, y: top, w: right - left, h: bottom - top };
       const lines = e.altKey ? [] : linesFor(d, [drag.id]);
       if (l.type === 'text' && drag.size !== null) {
         const side = drag.handle === 'e' || drag.handle === 'w';
@@ -430,9 +480,7 @@ export function CoverDesigner(props: DesignerProps) {
       edit((dd) => setFrame(dd, l.id, { x: round(s.frame.x), y: round(s.frame.y), w: round(s.frame.w), h: round(s.frame.h) }), 'resize');
     } else if (drag.kind === 'rotate') {
       const o = drag.orig;
-      const cx = (o.x + o.w / 2) * d.canvas.w;
-      const cy = (o.y + o.h / 2) * d.canvas.h;
-      const deg = (Math.atan2(p.y * d.canvas.h - cy, p.x * d.canvas.w - cx) * 180) / Math.PI + 90;
+      const deg = o.rot + angleAt(o, d.canvas, p) - drag.from;
       edit((dd) => setFrame(dd, drag.id, { rot: e.altKey ? Math.round(deg) : snapAngle(deg) }), 'rotate');
     } else if (drag.kind === 'marquee') {
       setMarquee({ x: Math.min(p.x, drag.start.x), y: Math.min(p.y, drag.start.y), w: Math.abs(p.x - drag.start.x), h: Math.abs(p.y - drag.start.y) });
@@ -447,7 +495,9 @@ export function CoverDesigner(props: DesignerProps) {
   const onUp = () => {
     const drag = dragRef.current;
     dragRef.current = null;
+    dragRect.current = null;
     setHits([]);
+    if (drag?.kind === 'move' && !drag.moved && drag.under) setSel([drag.under]);
     if (drag?.kind === 'marquee' && marquee) {
       const found = inRect(designRef.current, marquee).map((l) => l.id);
       setSel((s) => (drag.add ? [...new Set([...s, ...found])] : found));
@@ -671,21 +721,21 @@ export function CoverDesigner(props: DesignerProps) {
           )}
         </nav>
 
-        <main className="cv-mid" ref={wrapRef}>
-          {selected.length > 0 && (
+        <main className="cv-mid">
+          {/* always here, so picking something does not push the cover down under the pointer */}
             <div className="cv-bar" role="toolbar" aria-label="Arrange">
-              {sel.length > 1 && <select aria-label="Align to" value={alignTo} onChange={(e) => setAlignTo(e.target.value as 'canvas' | 'selection')}><option value="selection">Align to each other</option><option value="canvas">Align to the cover</option></select>}
-              {([['left', '⇤', 'Align left'], ['centre', '⇔', 'Centre across'], ['right', '⇥', 'Align right'], ['top', '⇡', 'Align top'], ['middle', '⇕', 'Centre up and down'], ['bottom', '⇣', 'Align bottom']] as const).map(([how, g, n]) => <button key={how} type="button" title={n} aria-label={n} onClick={() => alignHow(how)}>{g}</button>)}
+              <select aria-label="Align to" disabled={sel.length < 2} value={alignTo} onChange={(e) => setAlignTo(e.target.value as 'canvas' | 'selection')}><option value="selection">Align to each other</option><option value="canvas">Align to the cover</option></select>
+              {([['left', '⇤', 'Align left'], ['centre', '⇔', 'Centre across'], ['right', '⇥', 'Align right'], ['top', '⇡', 'Align top'], ['middle', '⇕', 'Centre up and down'], ['bottom', '⇣', 'Align bottom']] as const).map(([how, g, n]) => <button key={how} type="button" disabled={sel.length === 0} title={n} aria-label={n} onClick={() => alignHow(how)}>{g}</button>)}
               <button type="button" disabled={sel.length < 3} onClick={() => edit((d) => distribute(d, sel, 'x'))}>Space evenly across</button>
               <button type="button" disabled={sel.length < 3} onClick={() => edit((d) => distribute(d, sel, 'y'))}>Space evenly down</button>
               <button type="button" disabled={sel.length < 2} onClick={() => edit((d) => stack(d, sel))}>Stack</button>
               <button type="button" disabled={sel.length < 2} onClick={() => edit((d) => matchSize(d, sel, 'width'))}>Match width</button>
               <span className="cv-spacer" />
               <button type="button" onClick={() => { const r = duplicate(design, selected[0]!.id); if (r.id) { edit(() => r.design); setSel([r.id]); } }} disabled={sel.length !== 1}>Duplicate</button>
-              <button type="button" onClick={() => { edit((d) => removeLayers(d, sel)); setSel([]); }}>Delete</button>
+              <button type="button" onClick={() => { edit((d) => removeLayers(d, sel)); setSel([]); }} disabled={sel.length === 0}>Delete</button>
             </div>
-          )}
-          <div className="cv-work">
+          <div className="cv-work" ref={workRef}>
+          <div className="cv-pad" ref={padRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} onDragStart={(e) => e.preventDefault()}>
           <div
             className="cv-stage"
             ref={stageRef}
@@ -693,10 +743,6 @@ export function CoverDesigner(props: DesignerProps) {
             aria-label="Cover canvas"
             tabIndex={0}
             style={{ width: shownW, height: shownH }}
-            onPointerDown={onDown}
-            onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
             onKeyDown={onKey}
             onDoubleClick={() => one?.type === 'text' && textRef.current?.focus()}
           >
@@ -714,21 +760,20 @@ export function CoverDesigner(props: DesignerProps) {
                 const f = l.frame;
                 const x = f.x * design.canvas.w, y = f.y * design.canvas.h, w = f.w * design.canvas.w, hh = f.h * design.canvas.h;
                 const k = 1 / Math.max(scale, 0.01);
+                const spots = selected.length === 1 && !l.locked && !l.hidden ? handleSpots(f, design.canvas, reach, edge) : [];
+                const knob = spots.find((s) => s.id === 'rotate');
+                const mid = { x: x + w / 2, y: y + hh / 2 };
                 return (
-                  <g key={l.id} transform={f.rot ? `rotate(${f.rot} ${x + w / 2} ${y + hh / 2})` : undefined}>
-                    <rect className="cv-sel" x={x} y={y} width={w} height={hh} strokeWidth={1.5 * k} />
-                    {selected.length === 1 && !l.locked && (
-                      <>
-                        {HANDLES.map((hd) => <rect key={hd.id} className="cv-handle" x={x + hd.u * w - 5 * k} y={y + hd.v * hh - 5 * k} width={10 * k} height={10 * k} strokeWidth={1.5 * k} />)}
-                        <line className="cv-stem" x1={x + w / 2} x2={x + w / 2} y1={y} y2={y - 28 * k} strokeWidth={1.5 * k} />
-                        <circle className="cv-handle" cx={x + w / 2} cy={y - 32 * k} r={5 * k} strokeWidth={1.5 * k} />
-                      </>
-                    )}
+                  <g key={l.id}>
+                    <rect className="cv-sel" x={x} y={y} width={w} height={hh} strokeWidth={1.5 * k} transform={f.rot ? `rotate(${f.rot} ${mid.x} ${mid.y})` : undefined} />
+                    {spots.map((s) => (s.id === 'rotate' ? null : <rect key={s.id} data-handle={s.id} className="cv-handle" x={s.x - 5 * k} y={s.y - 5 * k} width={10 * k} height={10 * k} strokeWidth={1.5 * k} transform={f.rot ? `rotate(${f.rot} ${s.x} ${s.y})` : undefined} />))}
+                    {knob && <circle data-handle="rotate" className="cv-handle" cx={knob.x} cy={knob.y} r={6 * k} strokeWidth={1.5 * k} />}
                   </g>
                 );
               })}
               {marquee && <rect className="cv-marquee" x={marquee.x * design.canvas.w} y={marquee.y * design.canvas.h} width={marquee.w * design.canvas.w} height={marquee.h * design.canvas.h} />}
             </svg>
+          </div>
           </div>
           <div className="cv-thumbs" aria-label="How it looks small">
             {thumb ? [160, 80, 40].map((w) => <figure key={w}><img src={thumb} width={w} alt={`Cover at ${w} pixels wide`} /><figcaption>{w}px</figcaption></figure>) : <span className="muted small">Small sizes appear here once the picture is drawn.</span>}

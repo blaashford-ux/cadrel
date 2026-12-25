@@ -40,6 +40,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 9 | Editing passes on the Edit page | C9 | | Proposed |
 | 10 | World, outline and comps | C11-C13 | | Proposed |
 | 11 | People and money | C14, C15 | 5 | Proposed |
+| 17 | Cover Designer dragging, duplicating an asset | H11, H12 | | Built in 1.2.0, not released |
 | 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
 | 12 | Tidy up | A6, D4, D5 | all | Proposed |
 
@@ -250,6 +251,8 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H8 | **Empty pages are dead ends.** Matter and Format say to go elsewhere, link a project and set a manuscript, with no button. This was for a book whose draft Files already labels *manuscript* |
 | H9 | **Layout faults in the Planner:** the calendar's *Late* list is squeezed into centred scraps, long task names are cut off, and the timeline's release date collides with the row below |
 | H10 | **People puts three jobs on one screen:** add a person, edit a person, and test access, with names only inside the fields. The delete dialog begins "This and every note written on it." and is not announced as a dialog |
+| H11 | **Dragging and resizing on a cover stops working** (run, real mouse in Chromium). Handles of anything touching or larger than the cover were out of reach; a border took drags meant for what is inside it; a layer picked in the list could not be dragged under a larger one; small and thin elements resized instead of moving; a saved design was never fitted to the window; the cover shifted as something was picked (`cover/CoverDesigner.tsx`, `shared/cover/hit.ts`) |
+| H12 | **An art asset could not be duplicated**, so trying a second version of a cover meant starting again (*read*) |
 
 ### Looked at and fine
 
@@ -522,6 +525,10 @@ Each page is done after the step that changes what it holds, so no page is redra
 
 *Done when* each page meets the standard in section 4, checked with real screenshots before and after.
 
+### Step 17: Cover Designer dragging, duplicating an asset
+
+Built in 1.2.0. All of H11 is fixed and held by a test that uses a real mouse (`shell/test/coverDrag.test.ts`). *Duplicate…* copies the newest version, and its design if it has one, as a separate draft in the same Series or Book, with the licence but not the approvals, uses or comments.
+
 ### Step 12: tidy up
 
 One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
@@ -556,7 +563,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 ## 8. Not yet looked at
 
 - The app on Windows, with a shared Studio and several people, and with real books, sales and Market data. The demo had none of these.
-- In use: the Cover Designer, the reader view, exports, the check-in and assistant flows, and Market and Finance with data in them.
+- In use: the Cover Designer beyond dragging and resizing (H11), the reader view, exports, the check-in and assistant flows, and Market and Finance with data in them.
 - Speed with a large library.
 - The phone app (`write-mobile`) and the reader, for the same two causes.
 - Whether changing the Overview's date also shifts Launch's tasks, which belong to the same project. Check before step 6.
@@ -567,3 +574,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 |---|---|
 | 25 Dec 2026 | Navigation and structure audit; front and back matter design; one-master audit. Merged into this plan, with new IDs and one order of work. Added C8 |
 | 25 Dec 2026 | Ran the app and audited it against enterprise standards. Added findings E to H, *The standard*, steps 13 to 16 and a fifth rule |
+| 25 Dec 2026 | Added H11, H12 and step 17, asked for by the author, and built them |

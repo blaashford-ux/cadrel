@@ -251,6 +251,7 @@ function ShapePanel({ l, env }: { l: ShapeLayer; env: PanelEnv }) {
       <PaintEditor label="Fill" paint={l.fill} palette={env.palette} onChange={(p, k) => set({ fill: p }, `${l.id}-${k}`)} />
       {l.shape === 'rect' && <Slider label="Rounded corners" value={l.radius} min={0} max={0.5} step={0.01} show={pct} onChange={(v) => set({ radius: v }, `r-${l.id}`)} />}
       {l.shape === 'ring' && <Slider label="Ring thickness" value={l.thick} min={0.01} max={0.5} step={0.01} show={pct} onChange={(v) => set({ thick: v }, `t-${l.id}`)} />}
+      {l.shape === 'line' && <Slider label="Line thickness" value={l.frame.h} min={0.005} max={0.05} step={0.001} show={(v) => `${(v * 100).toFixed(1)}%`} onChange={(v) => set({ frame: { ...l.frame, y: l.frame.y + (l.frame.h - v) / 2, h: v } }, `h-${l.id}`)} />}
       <DarkenSection l={l} env={env} noun="shape" />
     </>
   );

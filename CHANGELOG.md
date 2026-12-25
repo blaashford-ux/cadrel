@@ -2,6 +2,18 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
+
+- **Art: duplicate an asset.** **Duplicate…** in the list and on an asset's page makes a separate copy under a name you choose, with its own file. A cover made in the Cover Designer is copied with its design, so you can change one and keep the other. The copy starts as a draft with the original's licence; approvals, uses and comments stay with the original.
+- **Cover Designer: elements no longer stop responding to a drag or a resize.** There were several causes:
+  - The handles of anything touching or larger than the cover were out of reach. They now stay where you can grab them, and the rotation knob goes where there is room.
+  - A border or ring took the drag meant for what is inside it. Its open middle now lets the pointer through.
+  - Something picked in the list of layers could not be dragged when a larger layer lay over it. Now it can.
+  - A small or thin element was resized when you tried to move it.
+  - A saved design was not fitted to the window, so part of the cover could lie under the panels beside it.
+  - The cover moved down the page as you picked something, so the first drag jumped.
+- **Cover Designer: the pointer shows what a press will do**, a locked element says it is locked, and a line has a thickness setting.
+
 ## 1.1.14 (Saving book covers from the series page; your own text messages on the right)
 
 - **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.

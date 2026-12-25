@@ -39,7 +39,9 @@
 .cv-lib svg { width: 100%; height: 38px; color: var(--gold); }
 .cv-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; width: 100%; background: var(--panel); border-radius: var(--radius); padding: 4px 6px; box-sizing: border-box; }
 .cv-bar button, .cv-bar select { padding: 3px 8px; font-size: 12px; }
-.cv-stage { position: relative; flex: none; background: #fff; box-shadow: var(--shadow-card); outline: none; touch-action: none; cursor: default; user-select: none; }
+/* The pointer works a little past the cover's edge, where the handles of something that touches it are (PAD in CoverDesigner.tsx). */
+.cv-pad { flex: none; padding: 18px; touch-action: none; user-select: none; }
+.cv-stage { position: relative; background: #fff; box-shadow: var(--shadow-card); outline: none; touch-action: none; user-select: none; }
 .cv-stage:focus-visible { box-shadow: 0 0 0 2px var(--focus), var(--shadow-card); }
 .cv-art, .cv-over { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cv-art svg { width: 100%; height: 100%; display: block; }
@@ -47,14 +49,13 @@
 .cv-safe { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-dasharray: 14 10; stroke-width: 3; mix-blend-mode: difference; }
 .cv-sel { fill: none; stroke: #2e86ff; }
 .cv-handle { fill: #fff; stroke: #2e86ff; }
-.cv-stem { stroke: #2e86ff; }
 .cv-marquee { fill: rgba(46, 134, 255, 0.12); stroke: #2e86ff; stroke-dasharray: 8 6; stroke-width: 2; }
 .cv-hit { stroke: #ff3df0; stroke-width: 3; stroke-dasharray: 18 10; }
 .cv-hit.centre { stroke: #ff3df0; stroke-dasharray: none; }
 .cv-regions line { stroke: #19b5a5; stroke-width: 4; stroke-dasharray: 16 10; }
 .cv-regions.on line { stroke-width: 8; stroke-dasharray: none; }
 .cv-spine { fill: rgba(25, 181, 165, 0.1); }
-.cv-work { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; }
+.cv-work { display: flex; gap: 16px; align-items: flex-start; justify-content: center; flex: 1; min-height: 0; min-width: 0; align-self: stretch; }
 .cv-thumbs { display: flex; flex-direction: column; gap: 12px; align-items: center; flex: none; width: 160px; }
 .cv-thumbs figure { margin: 0; text-align: center; font-size: 11px; color: var(--muted); }
 .cv-thumbs img { display: block; box-shadow: var(--shadow-card); background: #fff; }
@@ -71,7 +72,7 @@
   .cv-thumbs { flex-direction: row; width: auto; align-items: flex-end; }
   .cv-body { grid-template-columns: 1fr; }
   .cv-left, .cv-right { max-height: none; }
-  .cv-mid { height: 70vh; }
+  .cv-mid { height: auto; }
 }
 .cam { position: relative; display: inline-block; }
 .cam ul { list-style: none; margin: 0; padding: 4px; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-pop); z-index: 20; min-width: 150px; }

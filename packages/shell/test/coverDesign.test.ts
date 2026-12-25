@@ -190,3 +190,54 @@ describe('fonts', () => {
     }
   });
 });
+
+describe('duplicating an asset', () => {
+  it('copies a cover with its design into a separate draft, and changing the copy leaves the original alone', async () => {
+    const pic = await cover.importPicture({ projectId: f.book4, name: 'sky.png', bytes: await png(10, 10), role: 'picture' });
+    const image = await png(400, 640);
+    const one = await cover.save({ projectId: f.book4, name: 'Front', design: serialize(await ebook('Dragon', { path: pic.path, hash: pic.hash })), image });
+    await f.me().assets.approve(one.assetId, 1);
+    const licence = { kind: 'stock', licensor: 'Sky Co', ref: 'S-1', expires: '2030-01-01', territory: 'World', creditLine: 'Sky Co' };
+    await f.me().assets.update(one.assetId, { licence });
+    const two = await cover.duplicateAsset(one.assetId, 'Front: autumn');
+    expect(two).toMatchObject({ path: 'Art/Book Four/Front autumn.png', licenceCopied: true });
+    expect(await f.me().assets.get(two.assetId)).toMatchObject({ kind: 'cover', state: 'draft', projectId: f.book4, name: 'Front: autumn', licence });
+    expect(await f.me().assets.approved(two.assetId)).toEqual([]);
+    const opened = await cover.open('Art/Book Four/Front autumn.cadrel-cover.json');
+    expect(opened.assetId).toBe(two.assetId);
+    expect(parse(opened.text).render).toEqual({ path: two.path, hash: sha(image) });
+    expect((await vault.detail(opened.path)).uses.map((u) => u.path)).toEqual([pic.path]);
+    // a save of the copy is a version of the copy only
+    const again = await cover.save({ projectId: f.book4, name: '', designPath: opened.path, design: serialize(await ebook('Autumn')), image: await png(400, 640, '#aa5500') });
+    expect(again).toMatchObject({ assetId: two.assetId, version: 2 });
+    expect((await vault.files()).find((x) => x.path === one.imagePath)!.version).toBe(1);
+    expect(await f.me().assets.get(one.assetId)).toMatchObject({ state: 'approved' });
+  });
+  it('never overwrites: a name in use, in the vault or on the disk, is numbered', async () => {
+    const one = await cover.save({ projectId: f.book4, name: 'Front', design: serialize(await ebook()), image: await png(400, 640) });
+    expect((await cover.duplicateAsset(one.assetId, 'Front')).path).toBe('Art/Book Four/Front (2).png');
+    await fsp.writeFile(path.join(work, 'Art/Book Four/Mine.png'), 'mine');
+    expect((await cover.duplicateAsset(one.assetId, 'Mine')).path).toBe('Art/Book Four/Mine (2).png');
+    expect(await fsp.readFile(path.join(work, 'Art/Book Four/Mine.png'), 'utf8')).toBe('mine');
+  });
+  it('copies any other picture as it is, and a wrap with its front', async () => {
+    const pic = await cover.importPicture({ projectId: f.book4, name: 'map.png', bytes: await png(30, 20), role: 'picture' });
+    const file = (await vault.files()).find((x) => x.path === pic.path)!;
+    const a = await f.me().assets.create({ projectId: f.book4, fileId: file.fileId, kind: 'cover', name: 'Map' });
+    const b = await cover.duplicateAsset(a.id, '');
+    expect(b.path).toBe('Art/Book Four/Pictures/Map copy.png');
+    expect(sha(await fsp.readFile(path.join(work, ...b.path.split('/'))))).toBe(pic.hash);
+    const wrap = await cover.save({ projectId: f.book4, name: 'Wrap', design: serialize(newDesign('paperback', { w: 600, h: 400 })), image: await png(600, 400), front: await png(200, 400) });
+    await cover.duplicateAsset(wrap.assetId, 'Wrap two');
+    expect((await vault.files()).map((x) => x.path)).toEqual(expect.arrayContaining(['Art/Book Four/Wrap two.png', 'Art/Book Four/Wrap two-front.png', 'Art/Book Four/Wrap two.cadrel-cover.json']));
+  });
+  it('is refused to a role that may not write, and says when the licence could not come along', async () => {
+    const one = await cover.save({ projectId: f.book4, name: 'Front', design: serialize(await ebook()), image: await png(400, 640) });
+    await f.me().assets.update(one.assetId, { licence: { kind: 'stock' } });
+    const as = (no: string) => new CoverDesign(f.studio, new Proxy(f.host, { get: (t, k) => (k === 'mayOn' ? async (c: string) => c !== no : (t as never)[k]) }), vault, work, '');
+    const before = (await vault.files()).length;
+    await expect(as('asset.write').duplicateAsset(one.assetId, 'X')).rejects.toThrow(/does not let you/);
+    expect((await vault.files()).length).toBe(before);
+    expect((await as('asset.manage').duplicateAsset(one.assetId, 'X')).licenceCopied).toBe(false);
+  });
+});

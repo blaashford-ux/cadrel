@@ -12,7 +12,7 @@ const scopeOf = (project: string | null, book: string | null = null) => ({ proje
 const bridge = {
   art: { state: vi.fn(), asset: vi.fn(), brief: vi.fn(), call: vi.fn(), preview: vi.fn(), exportVersion: vi.fn() },
   preflight: { state: vi.fn(), run: vi.fn(), get: vi.fn(), waive: vi.fn(), checks: vi.fn(), checkCall: vi.fn() },
-  cover: { context: vi.fn(), open: vi.fn(), image: vi.fn(), importPicture: vi.fn(), save: vi.fn(), fonts: vi.fn() },
+  cover: { context: vi.fn(), open: vi.fn(), image: vi.fn(), importPicture: vi.fn(), save: vi.fn(), duplicateAsset: vi.fn(), fonts: vi.fn() },
   scope: { get: vi.fn(async () => scopeOf('s')), onChange: (f: (s: unknown) => void) => void scopeListeners.push(f), set: vi.fn(), openMenu: vi.fn() }
 };
 let ArtPage: typeof import('../src/renderer/Art').ArtPage;
@@ -138,6 +138,22 @@ describe('the Art page and the Cover Designer', () => {
     await act(async () => undefined);
     await click(byText(/^Export version \d+…$/));
     expect(bridge.art.exportVersion).toHaveBeenLastCalledWith(asset().fileId, 3);
+  });
+  it('duplicates an asset under a name you can change, and opens the copy', async () => {
+    bridge.cover.context.mockResolvedValue(ctx());
+    bridge.cover.duplicateAsset.mockResolvedValue({ assetId: 'a2', path: 'Book Four/Art/Cover copy.psd', licenceCopied: true });
+    bridge.art.asset.mockResolvedValue({ available: true, asset: asset({ id: 'a2', name: 'Cover copy' }), may: may(), versions: [], approvals: [], uses: [], fileUses: [], replacements: [], feedback: [] } as never);
+    await drawArt(state());
+    await click(byText('Duplicate…'));
+    expect((host.querySelector('[aria-label="Name of the copy"]') as HTMLInputElement).value).toBe('Cover copy');
+    await click(byText('Duplicate'));
+    await act(async () => undefined);
+    expect(bridge.cover.duplicateAsset).toHaveBeenCalledWith('a1', 'Cover copy');
+    expect(bridge.art.asset).toHaveBeenLastCalledWith('a2');
+    // not offered to someone who may only look
+    await act(async () => root.render(<div />));
+    await drawArt(state({ may: may({ write: false }) }));
+    expect(byText('Duplicate…')).toBeUndefined();
   });
   it('does not show Edit design on a cover with no design', async () => {
     bridge.cover.context.mockResolvedValue(ctx({ designs: [] }));

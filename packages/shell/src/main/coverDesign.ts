@@ -11,7 +11,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { encodePng, imageInfo, psdComposite, subtreeIds } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
-import type { CoverContext, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
+import type { AssetCopied, CoverContext, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
 import { coverVerdict } from '../shared/cover/editionSize';
 import { readPrintEditions } from './editionSpecs';
@@ -231,11 +231,7 @@ export class CoverDesign {
     if (front && frontPath) await this.put(frontPath, front, comment, projectId);
     design.render = { path: imagePath, hash: sha(image) };
     const doc = await this.put(designPath, new TextEncoder().encode(serialize(design)), comment, projectId);
-    // where each file is used: the design uses its pictures and template, and it made the cover
-    const v = this.files();
-    const uses = new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])]);
-    for (const p of uses) await v.call('addReference', [designPath, p, null, 'used in the design']).catch(() => undefined);
-    await v.call('addReference', [imagePath, designPath, null, 'made from this design']).catch(() => undefined);
+    await this.link(designPath, imagePath, design);
     // the first save makes the cover an asset (in review by people, not by this tool)
     const as = this.as();
     let asset = await as.assets.ofFile(pic.fileId);
@@ -248,6 +244,66 @@ export class CoverDesign {
       }
     }
     return { assetId: asset.id, designPath, imagePath, frontPath, version: doc.version };
+  }
+
+  // ---- copying -----------------------------------------------------------------------------------------------------------------
+
+  /**
+   * A separate asset made from the newest version of this one: its file is copied beside the original, and for a cover made here its design
+   * (and a wrap's front picture) too, so changing one never changes the other. It starts as a draft: approvals, uses and comments are about
+   * the original and stay with it. The licence comes along, because the picture is still used under it.
+   */
+  async duplicateAsset(assetId: string, rawName: string): Promise<AssetCopied> {
+    const as = this.as();
+    const source = await as.assets.get(assetId);
+    if (!source) throw new CoverError('That asset is not there.');
+    await this.mustWrite(source.projectId);
+    const v = this.files();
+    const all = await v.files();
+    const file = all.find((f) => f.fileId === source.fileId);
+    if (!file) throw new CoverError('The file of that asset is not in the vault, or your role cannot see it.');
+    const name = rawName.trim() || `${source.name} copy`;
+    const ext = path.posix.extname(file.path);
+    const folder = path.posix.dirname(file.path);
+    const stem = file.path.slice(0, file.path.length - ext.length);
+    const at = (rel: string) => all.find((f) => f.path === rel);
+    const design = ext.toLowerCase() === '.png' ? at(stem + DESIGN_SUFFIX) : undefined;
+    const front = design ? at(`${stem}-front.png`) : undefined;
+    // everything is read before anything is written
+    const bytes = await v.bytesOf(file.fileId, file.version);
+    const doc = design ? parse(new TextDecoder().decode(await v.bytesOf(design.fileId, design.version))) : null;
+    const frontBytes = front ? await v.bytesOf(front.fileId, front.version) : null;
+    // a name none of the new files has, in the vault or lying in the working folder
+    const taken = new Set(all.map((f) => f.path.toLowerCase()));
+    const used = async (rel: string) => taken.has(rel.toLowerCase()) || (await fsp.access(path.join(this.dir, ...rel.split('/'))).then(() => true, () => false));
+    const base = safeName(name, 'Copy');
+    const inFolder = (b: string) => (folder === '.' ? b : `${folder}/${b}`);
+    const ends = [ext, ...(doc ? [DESIGN_SUFFIX] : []), ...(frontBytes ? ['-front.png'] : [])];
+    let to = inFolder(base);
+    for (let n = 2; (await Promise.all(ends.map((e) => used(to + e)))).some(Boolean); n++) to = inFolder(`${base} (${n})`);
+
+    const comment = `Copied from ${path.posix.basename(file.path)}, version ${file.version}`;
+    const copy = await this.put(to + ext, bytes, comment, source.projectId);
+    if (frontBytes) await this.put(`${to}-front.png`, frontBytes, comment, source.projectId);
+    if (doc) {
+      doc.render = { path: to + ext, hash: sha(bytes) };
+      const designPath = to + DESIGN_SUFFIX;
+      await this.put(designPath, new TextEncoder().encode(serialize(doc)), comment, source.projectId);
+      await this.link(designPath, to + ext, doc);
+    }
+    const { kind, licensor, ref, expires, territory, creditLine, fileId } = source.licence;
+    const licensed = !!(kind || licensor || ref || expires || territory || creditLine || fileId);
+    const mayLicense = licensed && (await this.people.mayOn('asset.manage', source.projectId).catch(() => false));
+    const made = await as.assets.create({ projectId: source.projectId, fileId: copy.fileId, kind: source.kind, name, channel: source.channel, ...(mayLicense ? { licence: source.licence } : {}) });
+    return { assetId: made.id, path: to + ext, licenceCopied: !licensed || mayLicense };
+  }
+
+  /** Where each file is used: the design uses its pictures and template, and it made the cover. */
+  private async link(designPath: string, imagePath: string, design: Design): Promise<void> {
+    const v = this.files();
+    const uses = new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])]);
+    for (const p of uses) await v.call('addReference', [designPath, p, null, 'used in the design']).catch(() => undefined);
+    await v.call('addReference', [imagePath, designPath, null, 'made from this design']).catch(() => undefined);
   }
 
   // ---- fonts -------------------------------------------------------------------------------------------------------------------

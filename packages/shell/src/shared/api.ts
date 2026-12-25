@@ -1518,6 +1518,12 @@ export interface CoverSaved {
   frontPath: string | null;
   version: number;
 }
+export interface AssetCopied {
+  assetId: string;
+  path: string;
+  /** False when the original has a licence and this person's role may not record one, so the copy has none yet. */
+  licenceCopied: boolean;
+}
 export interface CoverImportInput {
   projectId: string;
   name: string;
@@ -1539,6 +1545,8 @@ export interface CoverApi {
   importPicture(input: CoverImportInput): Promise<{ path: string; width: number; height: number; hash: string }>;
   /** Saves the design and its picture as new versions; the first save makes the cover an asset. */
   save(input: CoverSaveInput): Promise<CoverSaved>;
+  /** A new, separate asset from the newest version of this one, with its own file, and its own design when it has one. */
+  duplicateAsset(assetId: string, name: string): Promise<AssetCopied>;
   /** The starter fonts, as data the page can use inside the picture. */
   fonts(families: string[]): Promise<CoverFontData[]>;
 }

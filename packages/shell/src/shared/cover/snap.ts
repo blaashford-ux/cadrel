@@ -118,8 +118,9 @@ export function snapResize(frame: Frame, handle: Handle, lines: SnapLine[], thre
     if (s) (bottom += s.shift), hits.push(s.line);
     h = bottom - y;
   }
-  w = Math.max(MIN, w);
-  h = Math.max(MIN, h);
+  // a thin line keeps its thickness while its length changes
+  w = Math.max(Math.min(MIN, frame.w), w);
+  h = Math.max(Math.min(MIN, frame.h), h);
   if (ratio && handle.length === 2) {
     // a corner: follow the dimension that moved most
     const byW = Math.abs(w - frame.w) / frame.w >= Math.abs(h - frame.h) / frame.h;

@@ -5,7 +5,7 @@ import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
 import { clearDraft, draftsOf } from './cover/draft';
 import type { CoverKind } from '../shared/cover/doc';
-import type { CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
+import type { AssetCopied, CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
 
 const art = window.cadrel.art;
 type Ready = Extract<ArtState, { available: true }>;
@@ -87,6 +87,15 @@ export function ArtPage({ studio }: Props) {
       return false;
     }
   };
+  /** Makes a separate asset from this one and opens it, so it is plain which of the two is being worked on. */
+  const duplicate = async (id: string, name: string) => {
+    let made: AssetCopied | null = null;
+    if (!(await act(async () => { made = await window.cadrel.cover.duplicateAsset(id, name); })) || !made) return false;
+    const { assetId, licenceCopied } = made as AssetCopied;
+    setOpen({ kind: 'asset', id: assetId });
+    if (!licenceCopied) setError('The copy was made without the licence: your role may not record one. Ask someone who manages art to add it.');
+    return true;
+  };
   const designFor = (assetPath: string): CoverDesignRow | undefined => (cover?.available ? cover.designs.find((d) => d.imagePath === assetPath) : undefined);
   const canStart = (p: string) => !!cover?.available && cover.pictures.some((x) => x.path === p);
   const startFrom = (p: string) => cover?.available && setDesigner({ kind: 'ebook', openPath: null, startPicture: p, ctx: cover });
@@ -108,7 +117,7 @@ export function ArtPage({ studio }: Props) {
         </div>
       ))}
       {open?.kind === 'asset' ? (
-        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />
+        <AssetDetail key={open.id} id={open.id} onDuplicate={duplicate} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />
       ) : open?.kind === 'brief' ? (
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
@@ -118,7 +127,7 @@ export function ArtPage({ studio }: Props) {
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
-          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
+          {tab === 'assets' && <AssetsTab s={state} act={act} onDuplicate={duplicate} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
       )}
@@ -128,7 +137,9 @@ export function ArtPage({ studio }: Props) {
 
 // ---- assets ---------------------------------------------------------------------------------------------------------------------
 
-function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+type Duplicate = (id: string, name: string) => Promise<boolean>;
+
+function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; onDuplicate: Duplicate; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   return (
     <>
       {s.licencesDue.length > 0 && (
@@ -162,6 +173,7 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
                 {a.openFeedback > 0 && <span className="chip">{plural(a.openFeedback, 'open comment')}</span>}
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
                 <button type="button" title={`Save version ${a.latestVersion} as a file wherever you choose`} onClick={() => void act(() => art.exportVersion(a.fileId, a.latestVersion))}>Export…</button>
+                {s.may.write && <DuplicateButton name={a.name} onDuplicate={(name) => onDuplicate(a.id, name)} />}
                 {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
                 {designFor(a.path)?.stale?.length ? <span className="chip warn" title={designFor(a.path)!.stale!.join(' ')}>Cover is stale: the book changed</span> : null}
                 {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
@@ -192,7 +204,7 @@ function AddAsset({ s, act }: { s: Ready; act: (j: () => Promise<unknown>) => Pr
   );
 }
 
-function AssetDetail({ id, onBack, act, designFor, onEditDesign, canStart, onStartFrom }: { canStart: (path: string) => boolean; onStartFrom: (path: string) => void; id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+function AssetDetail({ id, onBack, act, onDuplicate, designFor, onEditDesign, canStart, onStartFrom }: { onDuplicate: Duplicate; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   const [v, setV] = useState<AssetView | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [pin, setPin] = useState<Region | null>(null);
@@ -203,10 +215,10 @@ function AssetDetail({ id, onBack, act, designFor, onEditDesign, canStart, onSta
   const run = async (job: () => Promise<unknown>) => {
     if (await act(job)) await reload();
   };
-  return <AssetBody v={v} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} canStart={canStart(v.asset.path)} onStartFrom={onStartFrom} />;
+  return <AssetBody v={v} onDuplicate={onDuplicate} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} canStart={canStart(v.asset.path)} onStartFrom={onStartFrom} />;
 }
 
-function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEditDesign, canStart, onStartFrom }: { canStart: boolean; onStartFrom: (path: string) => void; design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
+function AssetBody({ v, onDuplicate, onBack, run, shown, setShown, pin, setPin, design, onEditDesign, canStart, onStartFrom }: { onDuplicate: Duplicate; canStart: boolean; onStartFrom: (path: string) => void; design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
   const a = v.asset;
   const version = shown ?? v.versions[0]?.n ?? a.latestVersion;
   const standing = a.approved.map((r) => r.version);
@@ -218,6 +230,7 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
         {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
       </div>
       <p className="muted small">{a.path}</p>
+      {v.may.write && <p><DuplicateButton name={a.name} onDuplicate={(name) => onDuplicate(a.id, name)} /> <span className="muted small">Makes a separate {design ? 'cover with its own design' : 'asset with its own file'}, as a draft. This one is not changed.</span></p>}
       {design && v.may.write && <p><button type="button" onClick={() => onEditDesign(design.path)}>Edit design</button> <span className="muted small">Opens the cover's design. Saving makes a new version of this asset; it is not approved until someone approves it.</span></p>}
       {!design && canStart && v.may.write && a.kind === 'cover' && <p><button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button> <span className="muted small">Starts a new cover design with this picture laid on the canvas. Saving makes a separate asset; this one is not changed.</span></p>}
       <div className="grid-2">
@@ -249,6 +262,18 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
   );
 }
 
+function DuplicateButton({ name, onDuplicate }: { name: string; onDuplicate: (name: string) => Promise<boolean> }) {
+  const [to, setTo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (to === null) return <button type="button" aria-label={`Duplicate ${name}`} onClick={() => setTo(`${name} copy`)}>Duplicate…</button>;
+  return (
+    <form className="row" style={{ display: 'inline-flex' }} aria-label={`Duplicate ${name}`} onKeyDown={(ev) => { if (ev.key === 'Escape') setTo(null); }} onSubmit={(ev) => { ev.preventDefault(); if (busy || !to.trim()) return; setBusy(true); void onDuplicate(to.trim()).then((ok) => { setBusy(false); if (ok) setTo(null); }); }}>
+      <input autoFocus aria-label="Name of the copy" value={to} onFocus={(ev) => ev.target.select()} onChange={(ev) => setTo(ev.target.value)} />
+      <button type="submit" className="primary" disabled={busy || !to.trim()}>{busy ? 'Duplicating…' : 'Duplicate'}</button>
+      <button type="button" disabled={busy} onClick={() => setTo(null)}>Cancel</button>
+    </form>
+  );
+}
 function RevokeButton({ onRevoke, version }: { onRevoke: (reason: string) => Promise<void>; version: number }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
