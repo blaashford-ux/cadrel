@@ -31,7 +31,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | 23 | Proposed |
 | 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
-| 26 | Reports always open as reports | H33-H36 | | Proposed |
+| 26 | Reports always open as reports | H33-H37 | | Proposed |
 | 14 | The frame: rail, header, search | F1-F5 | | Proposed |
 | 15 | One design system | G1-G7 | | Proposed |
 | 2 | Front and back matter | A4, D3 | | Proposed |
@@ -286,6 +286,7 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H34 | **A small change to the file stops it being recognised as a report, for good** (*run*). The charts are drawn from data hidden in the last line, and only the *last chapter* is searched for it. Adding a chapter after it, moving the last section up, or a tool that wraps long lines all break it, without a word. So does one invisible line-break character (U+2028) in a chapter title, from the first time it is opened. It then opens as an ordinary document, with charts made of block characters (`reportOf` in `App.tsx`, `analysis/embed.ts`) |
 | H35 | **The Edit page's report has no drawn version in Write** (*run*). *Attach analysis* saves `Editing/… - Editing Report.md`, which Write opens as plain text, though the same report has a proper page for PDF. Text typed into it there is overwritten the next time the Edit page saves (*read*: `writeReport` in `editingDesk.ts`). *Check Reference* shows any report as raw text, hidden data included (*read*: `ReferenceWindow.tsx`) |
 | H36 | **Reports are treated as manuscripts.** An analysis is saved among the manuscripts, its sections are listed as chapters with word counts and "not edited" marks (*run*), and clicking a section does not go to it in the drawn report (*read*) |
+| H37 | **Develop's *Series files* page shows a report as plain text** (*run*; the likeliest cause of what the author saw). It has its own small Markdown reader, separate from Write's, added on 14 December. It draws no tables, so each becomes one run of words and `|` signs, and it prints the report's hidden data at the end. The same file opens drawn from *Open in Write*. Tables in any other series file, such as a character's stats, are flattened too. The page also offers *Edit*, *Use as series bible* and notes on a report (`MarkdownView` in `PhaseTools.tsx`, `parseMarkdown` in `markdownBlocks.ts`, `SeriesFiles.tsx`) |
 
 ### Looked at and fine
 
@@ -607,10 +608,11 @@ What the full checker checks, and how, is its own piece of work and is planned h
 1. **Find the data wherever it is in the file,** not only in the last chapter, and read it when it has been wrapped or holds unusual line breaks. Write it so that neither can happen again. Reports already broken this way open properly again, with nothing to redo.
 2. **A report is for reading.** *Edit as Markdown* becomes *View as text*, read-only, under *More*. It lasts until you leave the report, and *Back to report* is a clear button at the top. Ctrl+Shift+M does the same and no more.
 3. **If the data really is gone,** say so above the text and offer *Analyse again*, instead of showing the text as if that were the report.
-4. **One way to show every report.** Text analysis, the Edit page's report and Preflight's use the same viewer, with *Save as PDF*, in Write, the Edit page, *Check Reference* and Files. The Edit page's report opens on the Edit page to be changed; in Write it is read-only, so nothing typed can be lost.
+4. **One way to show every report.** Text analysis, the Edit page's report and Preflight's use the same viewer, with *Save as PDF*, in Write, the Edit page, Develop's *Series files*, *Check Reference* and Files. In *Series files* a report has no *Edit*, *Use as series bible* or notes. The Edit page's report opens on the Edit page to be changed; in Write it is read-only, so nothing typed can be lost.
 5. **Reports are not manuscripts.** They are listed under *Reports* for their book. They have no chapters, no word counts and no editing marks, and they are left out of exports, totals and the full checker (step 24). Existing ones are moved there by step 3's rules, or only shown there until step 3 is built.
 6. **Running it again updates it.** The analysis says when it was made and whether the manuscript has changed since, with *Analyse again*. Earlier ones are kept as versions, not as *Analysis 2* and *Analysis 3*.
 7. The report follows the app's light or dark theme, and its contents list goes to each section.
+8. **The small Markdown reader in Develop and Outline draws tables** and never prints hidden comments, so ordinary series files read properly too. Build this and the *Series files* part of item 4 first.
 
 *Done when* a report opens drawn from every place it can be opened, after switching away and back, after restarting, after a chapter has been added to its file, and with an old report from before this step.
 
@@ -775,7 +777,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 18 | The top bar, "/" and the + stay as other ways to the same actions | Proposed |
 | 19 | Element titles are set for each kind, and can be changed on each element from the right click menu | **The author, 25 Dec 2026** |
 | 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | Proposed |
-| 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Proposed |
+| 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Agreed, 25 Dec 2026 |
 
 ## 8. Not yet looked at
 
@@ -799,3 +801,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H29 to H31, step 25, and decisions 17 and 18, asked for by the author: one right click menu for formatting, book elements, spelling and comments. Run in the real app |
 | 25 Dec 2026 | Added H32, titles in step 25, and decisions 19 and 20, asked for by the author. Corrected step 25: bold does print in a stat sheet's values |
 | 25 Dec 2026 | Added H33 to H36, step 26 and decision 21, reported by the author: text analysis showing as raw Markdown. No change in the code explains it; four ways it happens were found, three of them by running the app |
+| 25 Dec 2026 | Added H37 and extended step 26: the author's report was in the series folders, and *Series files* in Develop shows any report as plain text. Decision 21 agreed |
