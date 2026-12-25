@@ -58,7 +58,26 @@ There are at least **seven** separate selections: the shell's scope; `cadrel.pro
 
 ### 4. Front and back matter: many places to define it, several opinions on whether it exists
 
-**It can be written in:** the Matter page, Format's Front and Back steps, Book details, app Settings, project defaults, matter sets, design sets, the author's profile, and as ordinary chapters in the manuscript. The order they override each other is sound (`write/electron/bookLayers.ts`), but nothing on screen says which one won.
+**Seven places edit it, and they do not mean the same thing.** The same three forms (`write/src/renderer/bookForms.tsx`) are reused in each:
+
+| Where | What saving there changes |
+|---|---|
+| **Matter** in the sidebar (`BookPages.tsx`) | The book; or, if it uses a saved set, **the set, for every book that uses it** |
+| **Format**, steps *Front matter* and *Back matter* (`FormatPage.tsx:306`) | Exactly the same as Matter. **It is a second master, not an override.** Fixing one book here can change others; a test expects it (`BookPages.test.tsx:291`) |
+| **Book details**, from Write (`BookDetailsDialog.tsx`) | The book only, even when it uses a set. From then on that field no longer follows the set |
+| **Project settings** (`ProjectDefaultsEditor.tsx`) | Every manuscript in that one folder |
+| **Write's Settings** (`SettingsDialog.tsx`) | Every book in the Studio that has not set its own |
+| **Project templates** (`DefaultsEditor.tsx`) | Projects made from the template later |
+| The assistant's `format_apply` | Swaps the book's sets |
+
+Pages can also be typed as ordinary chapters in the manuscript.
+
+What follows from that:
+
+- **Format can replace the master.** *Format as…* a profile links the profile's front and back sets and drops the book's own pages (`write/electron/formatApply.ts:71-75`). It asks first if the book has its own, but choosing a look should not touch them at all. The first visit to Format does this by itself for a book with no settings yet.
+- **There is no Series master.** A book reads settings from its own folder and then the app (`write/electron/bookLayers.ts`, `projectDirOf`). Series and Books are separate folders, so nothing set on the Series' folder reaches its Books. The only way to share is a saved set, which belongs to the whole Studio.
+- **The Series tab shows a book.** Matter opened there edits the first book in the list. Its table of "Books in this Series" can switch to another book without the tab at the top changing.
+- **A real override already exists, but has no screen for this.** Each edition can carry its own values, applied last when the file is made (`write/src/shared/export/editionDetails.ts:27`).
 
 **Whether it exists is decided separately by:**
 
@@ -154,12 +173,54 @@ Each phase can be released by itself. Order matters: moving needs phase 1, and t
 
 1. **One resolver** that gives, for each page (title, copyright, dedication, About, Also by, links and so on): present or not, where it comes from (this book, matter set, Series, app default, or a chapter in the manuscript) and what it says. One shared list of heading words, which you can add to.
 2. Format's review, Preflight, the Studio's checks, export, the Planner task and the Launch items all use it. The Planner task gets a completion rule. The finished EPUB is still checked, against what the resolver expected, so a page lost in export is still caught.
-3. **One place to edit it: the Matter page.** On the Series tab, what all books share; on a Book tab, that book, each page labelled "From Series" or "This book only". Format, Book details, project defaults and Settings show it with a link instead of a second form.
+3. **The sidebar's Matter page is the master**, and the only place matter is written. It follows the tab at the top, with *Front matter* and *Back matter* inside. The full design is in 4.1.
 4. A chapter can be marked "this is the About page", for when the title doesn't say so.
 5. If a book has one obvious manuscript, use it and say so. Ask only when there are several.
 6. Blurb, keywords, premise and series arc can point at any file, as the bible and outline can.
 
-*Done when* a page made in any supported way is reported the same by all six checks. Existing books export the same as before, tested by comparing files.
+*Done when* the tests in 4.1 pass, and a page made in any supported way is reported the same by all six checks. Existing books export the same as before, tested by comparing files.
+
+#### 4.1 The master and the override
+
+| Where you are | What you edit | Reaches |
+|---|---|---|
+| Matter, **Series** tab | The Series' pages | Every Book in the Series, unless the Book has its own version of that page |
+| Matter, a **Book** tab | That Book's pages. Each says *From the Series* or *This book's own*, with *Change for this book* and *Go back to the Series'* | That Book, everywhere |
+| Format, *Front* and *Back* steps | An **override** for the files Format makes | Those files only. Never the master, the Series or a set |
+
+**Order, weakest first:** starting values (app) < saved set the Series or Book starts from < Series < Book < Format override < one edition's override.
+
+**The Matter page**
+- Its table of books, and any other way of changing book in the page, goes. The tab is the only switch. On the Series tab a small read-only list says which Books have their own version of a page.
+- Decided page by page (Copyright, Dedication, About, Also by, Links and so on), not field by field and not all-or-nothing.
+- Title, year, edition and ISBN are always the Book's, as now.
+- A standalone book has only its own.
+
+**The Format steps**
+- They open **read-only, showing the master**, with *Edit in Matter*, which goes to the same page for the same Book.
+- *Override for this export* on a page unlocks just that page. Choose *every edition* or one, such as a Kindle edition with different links.
+- An overridden page is marked in the steps, in the preview and on the Export step: "About the author is overridden for Kindle". *Remove override* puts the master back.
+- If the master changes afterwards, the override stays and says that the master is newer.
+- *Format as…* and first-visit setup choose design and editions only. They never touch matter. The front and back sets in existing profiles become a suggestion on the Matter page.
+
+**The other places**
+- Book details keeps the title and cover fields and links to Matter for the rest.
+- Project settings, project templates and Write's Settings lose their front and back tabs. What they hold becomes starting values, shown on the Matter page.
+- **Saved sets** stay as something to start from. Editing a set is its own action that names the books it will change, never a side effect of editing a book.
+- The assistant gets tools for the master and, separately, for a Format override.
+
+**Which one counts.** Everything that asks about a book's matter (Planner, Launch, the Studio's checks, the box set) asks the master. Preflight checks a finished file, so it compares with master plus override. A page switched off by an override shows as *overridden*, not *missing*.
+
+**Existing books.** Until now Format and Matter wrote to the same place, so what a book has today **is** its master, whichever page it was typed on. Nothing is turned into an override, since it cannot be told which edits were meant that way. Books using a set keep using it. Edition overrides stay as they are. The settings file is backed up before its first change.
+
+**Tests**
+1. No action in Format changes the Book, the Series or a set. Compare the stored files before and after.
+2. A change on the Series tab reaches every Book without its own version of that page, and no other.
+3. Changing the tab at the top changes the Book in Matter and in Format, and nothing else can.
+4. An override shows only in the files it is for. Removing it gives the same file as before.
+5. Every existing book exports the same before and after the upgrade.
+
+This part can be built before phase 1: it does not move files, and needs only the tab-following part of phase 2 for these two pages.
 
 ### Phase 5: reorganise
 
@@ -184,12 +245,12 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | Computers on different versions share a Studio | An old app would bring a moved file back. Moves are refused until the server is upgraded, and older apps are told to update before syncing |
 | Working offline | Moves wait for a connection in the first version, and say so |
 | A Book tab feels too bare without the Series' files | The picker's *Series* section and the side-by-side view. Judge it after phase 3 |
-| Unifying matter changes exported books | Compare exports before and after for every existing book layout |
+| Separating the master from Format's override, or unifying the checks, changes exported books | Compare exports before and after for every existing book layout |
 | Phase 2 breaks habits and tests | It removes the old way in one release instead of leaving both |
 
 ## 6. Decisions taken here, to overrule if wrong
 
 1. A Book tab hides the Series' own files; they are one click or one picker section away.
-2. Matter is edited on the Matter page, and Format only shows it.
+2. The sidebar's Matter page is the master. Format shows it and can override it for the files it makes (4.1). *Asked for by the author, 25 Dec 2026.*
 3. Deleted files stay restorable. There is no permanent delete in this plan.
 4. Phase 1 comes first even though it is the least visible, because reorganising on top of finding 1 would multiply duplicates.
