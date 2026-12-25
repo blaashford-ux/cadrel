@@ -28,6 +28,8 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 |---|---|---|---|---|
 | 13 | Never lose work | E1-E4 | | Proposed |
 | 1 | Quick faults | B1-B5 | | Proposed |
+| 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
+| 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
 | 14 | The frame: rail, header, search | F1-F5 | | Proposed |
 | 15 | One design system | G1-G7 | | Proposed |
 | 2 | Front and back matter | A4, D3 | | Proposed |
@@ -269,6 +271,11 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H21 | **A size taken from the book is not a template** (*run*). It resizes the cover and adds two guides, but the back, spine and front are not marked, so there is no shading, no snapping to the parts, and *Centre on the spine* uses the middle of the canvas (`applyEditionSpec` in `shared/cover/editionSize.ts`, `centreOnSpine`) |
 | H22 | **On a hardcover the spine is marked 0.6 in too far left** (*run*). The wrap is made wider for the board, but the spine's place is worked out without it. The binding is also not saved with the cover, so the front is cut out in the wrong place (`spineFractions`, `frontStart`, `EditionRef`) |
 | H23 | **The size is hard to find and easy to get wrong** (*read*). It is only on a paperback wrap, on the *Wrap* tab. It lists every book in the Studio, not this one first. A cover that is open does not see a new count until it is reopened. An eBook cover cannot become a wrap (`CoverDesigner.tsx`, `coverDesign.ts` `context`, `Art.tsx`) |
+| H24 | **Misspelled words are underlined but cannot be corrected** (*run*, real app and dictionary). The underlines come from the browser inside Cadrel, which is on by default. It also works out the suggestions ("sowrd": *sword*, *sowed*), but the app has to show them, and nothing in Cadrel does. No window listens for a right click on text (`context-menu` appears nowhere in the code) |
+| H25 | **Text has no right click menu at all** (*run*), so no Cut, Copy or Paste either: Cadrel's own fields and Write's Source view. Market, Finance and the reader are the same (*read*) |
+| H26 | **In Write's formatted editor the right click is taken by comments** (*run*). It shows only *Add comment* and *Suggest a change*, selects the whole paragraph, and cancels the event, so the suggestions never leave the page. Adding a menu to the app alone would therefore still not work here. With the event let through, a suggestion replaced the word properly and Undo put it back (`Editor.tsx` `onContextMenu`, `selectionAt` in `reviewPlugin.ts`) |
+| H27 | **The checker knows nothing about the book.** It uses the computer's language, not the book's, so *colour* is an error on a US computer (*run*). Character and place names are errors (*Kaelith*: "Israelite"), and there is no *Add to dictionary*. The words the browser can remember stay on one computer, for every book alike. There is no setting to choose a language or turn it off (no spelling code exists beyond a few fields that opt out) |
+| H28 | **The dictionary is fetched from the internet the first time** (*run*: the app asked for it). Offline or behind a firewall, spelling is not checked, and nothing says so |
 
 ### Looked at and fine
 
@@ -504,8 +511,35 @@ Built first. Small, and it affects what people have written.
 
 *Done when* a test types into every text box in the app, leaves by rail, book tab, *Studio* and closing the window, and finds every word on return.
 
-### Step 14: the frame
+### Step 23: right click works on text, and spelling can be corrected
 
+1. **One menu for all text,** added once for every window and view, so new pages get it by themselves: suggestions first, then *Ignore*, *Add to dictionary*, Cut, Copy, Paste and Select all.
+2. **Write's formatted editor uses the same menu.** *Add comment* and *Suggest a change* stay in it, below the suggestions. Right clicking no longer selects the paragraph; that happens only when one of those two is chosen. The floating format bar stays out of the way.
+3. **A correction is an ordinary edit:** it can be undone, marks the chapter as changed, and is not offered in a locked chapter. Copy still is.
+4. **It opens from the keyboard** (Shift+F10 or the menu key). *No suggestions* is said, not left blank.
+5. No underlines in fields that are not prose: names of files and projects, links, codes, keys, search boxes.
+6. It is the shared menu of steps 15 and 20. Whichever step comes first builds it.
+
+*Done when* a misspelled word can be corrected and undone in Write (formatted and Source) and in a Cadrel, Market, Finance and reader text field, tested in the real app with a real dictionary.
+
+### Step 24: ground for the full checker
+
+The author is building a full checker next. This step is the part it needs whatever it turns out to check, so that nothing in step 23 is thrown away.
+
+1. **One place that finds problems, one that shows them.** The menu asks for "the problems at this word" and does not know who found them. Today the answer is the browser's spelling; the full checker takes its place without the menu changing. A problem has a place, a kind (spelling, grammar, style, consistency), a message and its suggestions.
+2. **Only one set of underlines.** When the full checker is on for the manuscript, the browser's is switched off there, or every mistake is marked twice. It stays on for the small fields elsewhere.
+3. **Underlines drawn by Cadrel** in the formatted editor, the way comments are, with a colour and a shape for each kind. They are never written into the manuscript. The Source view is a plain text box that cannot carry them, so the checker lists its problems beside it, or that box is replaced first.
+4. **The dictionary belongs to the work** (H27): words for this book, for the series, or for the whole Studio, shared and synced with it. Names in the World pages count as known. The list can be seen and edited, and the style sheet reads the same words.
+5. **The language is the book's own,** set once in Book details (step 5) with its region (US, UK, Australian, Canadian), and used by the checker, export and hyphenation.
+6. **Dictionaries come with the app** for those four kinds of English (H28). Others are downloaded when chosen, and a failure is shown.
+7. **Checking never slows typing or sends text anywhere unasked.** It runs in the background, on the paragraph that changed. Anything that needs an online service is off until it is turned on, and says what it sends.
+8. **Settings:** on or off for the app and for a book, and which kinds to show.
+
+What the full checker checks, and how, is its own piece of work and is planned here when it starts. It should send what it finds in a whole book to the Edit page (step 9), not to another list.
+
+*Done when* a second, test-only checker can be plugged in and its problems appear, are corrected, ignored and added to the dictionary like spelling, and a word added on one computer is known on another.
+
+### Step 14: the frame
 1. **Rail:** Inbox, Profile and Settings move out of the scrolling part and are always visible. Tools are grouped (Plan, Write, Produce, Publish) and shrink to icons with tooltips when short. If anything is still hidden, it shows.
 2. **One header** for every tool, Write, Market and Finance included. Write's logo and title line go. Its menus become the app's, or move into its toolbar.
 3. **Ctrl+K everywhere:** go to any series, book, page or file, or run an action. Ctrl+F searches the current page, Ctrl+comma opens Settings, F1 opens help and the list of shortcuts.
@@ -659,6 +693,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 12 | Deleting an asset keeps the pictures it was made from | Proposed |
 | 13 | Format is the master for a print cover's size. An export is not needed to use it | **The author, 25 Dec 2026** |
 | 14 | A cover offers the new size when the book changes, and never resizes by itself | Proposed |
+| 15 | Text is underlined by one checker at a time. The browser's spelling is a stopgap in the manuscript until the full checker replaces it | Proposed |
+| 16 | Words are kept with the book, series or Studio, not with the computer | Proposed |
 
 ## 8. Not yet looked at
 
@@ -678,3 +714,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H13 to H15 and steps 18 and 19, asked for by the author: centring on each part of a wrap, and selecting and deleting art assets |
 | 25 Dec 2026 | Added H16 and step 20, asked for by the author: a right click menu for the items on a cover |
 | 25 Dec 2026 | Added H17 to H23, steps 21 and 22, and decisions 13 and 14, reported by the author: a cover could not take its size from an export or from Format. Cause found by running it. Put H16 back in its own table |
+| 25 Dec 2026 | Added H24 to H28, steps 23 and 24, and decisions 15 and 16, reported by the author: spelling is underlined but cannot be corrected. Reproduced in the real app. Grammarly was not looked into: the author is removing it. Step 24 prepares for the full checker the author is building next |
