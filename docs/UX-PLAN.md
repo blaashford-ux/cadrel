@@ -29,7 +29,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 13 | Never lose work | E1-E4 | | Proposed |
 | 1 | Quick faults | B1-B5 | | Proposed |
 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
-| 25 | One right click menu in the manuscript | H29-H31 | 23 | Proposed |
+| 25 | One right click menu in the manuscript, with element titles | H29-H32 | 23 | Proposed |
 | 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
 | 14 | The frame: rail, header, search | F1-F5 | | Proposed |
 | 15 | One design system | G1-G7 | | Proposed |
@@ -280,6 +280,7 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H29 | **Selecting and right clicking open two separate menus, at the same time** (*run*). Selecting shows a floating bar (bold, italic, strikethrough, code, link) that comes with the editor component. Right click adds Cadrel's own menu with only the two comment actions. Neither knows about the other, and the bar covers the text above. Alignment and *Insert…* are in a third place, the bar at the top, and "/" and the + beside a paragraph are a fourth (`Editor.tsx`, `App.tsx`) |
 | H30 | **Text already written cannot be made into a book element** (*run*). With a paragraph selected, *Insert… Text messages* leaves it alone and adds a sample ("Her: hello") for you to retype. It can also land in the wrong place: after a triple click it went below the *next* paragraph. The command only ever inserts (`insertElementCommand` in `fencePlugin.ts`) |
 | H31 | **An element cannot be changed once it is there.** Right clicking inside one offers only the comment actions, and the format bar does not appear (*run*). There is no way to change its kind or title, turn it back into ordinary text, or format words in it except in Source (*read*: its text is held as plain text, `marks: ''`) |
+| H32 | **An element's title can only be set by the assistant, or by typing it in Source** (*read*). Six kinds print a title in the top border of their box: stat sheet, system message, notification, text messages, letter and handwritten note. The words after the name are the title (`::: texts Group chat`). The formatted editor shows it but cannot change it, *Insert* leaves it empty (a stat sheet gets "Character"), and no kind can have a usual title. The assistant's code can already wrap, retitle and unwrap (`shared/agent/elements.ts`); the editor does not use it |
 
 ### Looked at and fine
 
@@ -544,21 +545,40 @@ Right clicking inside an element puts its own actions first:
 
 | Element | Added at the top |
 |---|---|
-| Any | *Change to ▸*, *Title…*, *Turn back into ordinary text*, *Delete* |
+| Any | *Change to ▸*, *Title ▸* (the six kinds that have one, below), *Turn back into ordinary text*, *Delete* |
 | Text messages | *Add a message*, *Who sent this ▸* (the names used so far), *Swap sides* |
 | Stat sheet | *Add a line*, *Add a section*, *Which character…* |
 | Picture | *Choose from Art…*, *Describe the picture…*, *Size ▸* |
 
 1. ***Make this* uses the words you selected,** never sample text. It takes the whole paragraphs the selection touches, or the one under the pointer if nothing is selected. A triple click means that one paragraph only.
 2. **Each paragraph becomes a line.** For messages, "Name: words" is recognised; a line without a name is kept as it is and *Who sent this* is offered. For a stat sheet, lines without "Key: value" are kept too. **No word is ever dropped,** and *Turn back into ordinary text* gives the paragraphs back.
-3. **Bold, italic and links survive** going in and out, and work inside elements that print them. Where one does not, such as a stat sheet, the button is grey and says why.
+3. **Bold, italic and links survive** going in and out, and work inside elements that print them. Where one does not, such as the label side of a stat sheet, the button is grey and says why.
 4. **Comments and suggestions stay on their words** through a change of kind.
-5. **One list of actions for every route.** This menu, the *Insert* list and alignment at the top, "/" and the + use the same commands and names, so they cannot drift apart. The top *Insert* follows rule 1 when text is selected. "/" and Ctrl+B, I and the rest stay for the keyboard.
+5. **One list of actions for every route.** The rules for wrapping, retitling and unwrapping are the ones the assistant's tools already use. This menu, the *Insert* list and alignment at the top, "/" and the + use the same commands and names, so they cannot drift apart. The top *Insert* follows rule 1 when text is selected. "/" and Ctrl+B, I and the rest stay for the keyboard.
 6. **Short enough to use:** submenus for the long lists, the last few elements used at the top of *Make this*, and nothing that does not apply. It works by keyboard (Shift+F10, arrows, letters) and stays inside the window.
 7. Every action is one step of Undo. In a locked chapter only *Copy* and what the person may still do is shown.
 8. **The Source view has the same menu,** writing the same marks and `:::` lines. On a phone, the docked bar stays and gets *Make this*.
 
-*Done when* every kind of element can be made from selected text, changed to another kind and turned back with the same words, from the mouse and the keyboard, in both views, and selecting text opens nothing. Exports of existing books are unchanged.
+**Titles**
+
+Each kind has a usual title, and any one element can differ from it.
+
+| *Title ▸* | What it does |
+|---|---|
+| *Use the usual title: "Messages"* | Follows the title set for this kind. This is how a new element starts |
+| *Own title…* | A box to type it in, right there. It applies to this element only |
+| *No title* | None here, even if the kind has one |
+| *Change the usual title for text messages…* | Changes it for every one in the book that follows it, and says how many that is |
+
+1. **The usual titles are set in Format's design,** beside that kind's border and colours, for the six kinds that print one. They can be shared across a series by a design set, and a book can override them, like the rest of the design.
+2. **They start empty,** so existing books export exactly as they do now. A title already on an element stays as its own title.
+3. **Changing the usual title changes every element that follows it,** because the element does not hold a copy. An element that must have no title needs its own mark in the file. Choose one that an older Cadrel does not print as words.
+4. **The editor shows the title that will print,** fainter when it is the usual one. Clicking it opens the same choice.
+5. Changing an element to another kind keeps its own title if the new kind has titles. If not, it says the title will be lost, and Undo brings it back.
+6. The assistant sees which titles are usual and which are an element's own, and can set either.
+7. eBook, print, Word and the previews all use the same title.
+
+*Done when* every kind of element can be made from selected text, changed to another kind and turned back with the same words, from the mouse and the keyboard, in both views, selecting text opens nothing, and a usual title, an own title and no title each print correctly in eBook, print and Word. Exports of existing books are unchanged.
 
 ### Step 24: ground for the full checker
 
@@ -736,6 +756,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 16 | Words are kept with the book, series or Studio, not with the computer | Proposed |
 | 17 | Formatting, book elements, spelling and comments share one right click menu in the manuscript. The bar that pops up on selecting goes | **The author, 25 Dec 2026** |
 | 18 | The top bar, "/" and the + stay as other ways to the same actions | Proposed |
+| 19 | Element titles are set for each kind, and can be changed on each element from the right click menu | **The author, 25 Dec 2026** |
+| 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | Proposed |
 
 ## 8. Not yet looked at
 
@@ -757,3 +779,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H17 to H23, steps 21 and 22, and decisions 13 and 14, reported by the author: a cover could not take its size from an export or from Format. Cause found by running it. Put H16 back in its own table |
 | 25 Dec 2026 | Added H24 to H28, steps 23 and 24, and decisions 15 and 16, reported by the author: spelling is underlined but cannot be corrected. Reproduced in the real app. Grammarly was not looked into: the author is removing it. Step 24 prepares for the full checker the author is building next |
 | 25 Dec 2026 | Added H29 to H31, step 25, and decisions 17 and 18, asked for by the author: one right click menu for formatting, book elements, spelling and comments. Run in the real app |
+| 25 Dec 2026 | Added H32, titles in step 25, and decisions 19 and 20, asked for by the author. Corrected step 25: bold does print in a stat sheet's values |
