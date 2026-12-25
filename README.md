@@ -9,6 +9,5 @@
 - Changes: [CHANGELOG.md](CHANGELOG.md)
 - How the UI scopes work to a Project and its Books (design, with a clickable mock): [docs/UI-MODEL.md](docs/UI-MODEL.md)
 - The overhaul plan (Series workspace, production pipeline, Planner, People & access): [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md)
-- Navigation and structure, audit and plan (one context, moving files and books, one source for front and back matter): [docs/NAVIGATION-AND-STRUCTURE-PLAN.md](docs/NAVIGATION-AND-STRUCTURE-PLAN.md)
-- One master for each fact, audit and plan (book details, dates, tasks, covers, people): [docs/ONE-MASTER-AUDIT.md](docs/ONE-MASTER-AUDIT.md)
+- **The UX plan** (navigation, structure, one master for each fact; findings, steps and progress, kept up to date): [docs/UX-PLAN.md](docs/UX-PLAN.md)
 - Cadrel Reader, the beta readers' app (released apart from Cadrel): [packages/reader/README.md](packages/reader/README.md)

@@ -1,0 +1,446 @@
+# The UX plan
+
+**The one plan for correcting how Cadrel is organised and edited.** It replaces the separate navigation plan and one-master audit. New findings and decisions are added here, not in new documents.
+
+Started 25 Dec 2026, audited at release 1.1.14. Findings come from reading the code, except A1 and B1, which were also run. The app itself was not opened. Paths are under `packages/`. It finishes the rule in [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) that "the Series is the workspace", and changes [UI-MODEL.md](UI-MODEL.md).
+
+## 1. In short
+
+Two causes explain nearly everything found:
+
+- **Several ideas of what is open.** The Series workspace was added on top of the old app as a filter, and the old app is still underneath.
+- **No record of "the book".** Its title, author, dates, cover and matter are kept in several places that do not know about each other.
+
+So four rules, for everything:
+
+1. **One context.** The Series you opened and the tab you are on decide everything on screen.
+2. **Outside is for looking.** Anything from another book opens read-only, with *Copy here* and *Move here*.
+3. **One master.** Each fact has one place it is edited. Everywhere else shows it, links to it, or overrides it on purpose and says so. Every check reads the master.
+4. **Moving is a real operation.** A file or a book moves with its history, notes and settings.
+
+## 2. Progress
+
+Status: **Proposed** · **Approved** · **Building** · **Done** (with the release).
+
+| Step | What | Fixes | Needs | Status |
+|---|---|---|---|---|
+| 1 | Quick faults | B1-B5 | | Proposed |
+| 2 | Front and back matter | A4, D3 | | Proposed |
+| 3 | Renames, moves and deletes that stick | A1 | | Proposed |
+| 4 | One context | A2, A3 | | Proposed |
+| 5 | Book details | C1-C8, D1, D2 | 2, 4 | Proposed |
+| 6 | One release date, one task list | C5, C10 | 5 | Proposed |
+| 7 | Look outside without saving there | A3 | 4 | Proposed |
+| 8 | Reorganise files and books | A5 | 3, 5, 7 | Proposed |
+| 9 | Editing passes on the Edit page | C9 | | Proposed |
+| 10 | World, outline and comps | C11-C13 | | Proposed |
+| 11 | People and money | C14, C15 | 5 | Proposed |
+| 12 | Tidy up | A6, D4, D5 | all | Proposed |
+
+Each step can be released by itself. A1 loses no work but creates duplicates, so step 3 can be moved to the front if renaming is causing trouble now.
+
+**Adding to this plan**
+- A new finding takes the next free ID in its group, with where it is in the code and whether it was run or only read. IDs are never reused or renumbered.
+- It goes into an existing step if one fits, otherwise a new step at the end of the table. The table's order can change; the step numbers do not.
+- When a step ships, set its status and release here. Findings stay, so the reason is not lost.
+- Decisions go in section 7 and every change to the plan in section 9.
+
+## 3. Findings
+
+### A. Navigation and structure
+
+#### A1. Renames, moves and deletes are undone by the sync (fault, reproduced)
+
+The vault knows a file by its path and has no rename, move or delete (`VAULT_STORE_METHODS`, `kernel/src/vaultStore.ts:47`). Write renames and deletes on disk without telling it (`write/electron/module.ts:561`, `:567`). The next full sync sees a file missing and fetches it back (`shell/src/main/projectSync.ts`, `pass`, the `not-local` case).
+
+Run against the real sync and vault code, after checking in `A/x.md`:
+
+| Done on disk | After the next sync |
+|---|---|
+| Move `A/x.md` to `B/x.md` | Both exist. `B/x.md` is a new file at version 1, without the old one's history |
+| Rename `A/x.md` to `A/y.md` | Both exist, the same way |
+| Delete `A/x.md` | It is back |
+| Rename the whole folder `A` to `C` | `A` is back with its files; `C`'s are all new files |
+
+The last row is what renaming a Series or Book does (`shell/src/main/manage.ts:195`): the tree link is updated, the vault is not. The Studio's records of the old file (its card, references, art and cover records) stay with the old copy. This may be behind some of the "which one is the real one" confusion.
+
+#### A2. Write still runs on the old project model
+
+| Finding | Where |
+|---|---|
+| "All manuscripts" is remembered for good. While it is on, the book tabs do nothing in Write and the full old switcher returns: *Switch to*, *All projects…*, *New project…*, *Open folder…* | `write/src/renderer/useWriteScope.ts:4`, `App.tsx:217-218`, `:1274` |
+| The same switch makes a **closed** book editable, because the read-only check uses the same list | `App.tsx:218-221` |
+| The switcher is drawn even inside a Series, and shows the Series' name rather than the open book's | `App.tsx:1261-1262` |
+| Clicking a book tab does not open that book. Write goes to its old home page of cards, and you pick the book a second time. Open files are not remembered per book | `App.tsx:883-885`, `workspace.ts:302` |
+| With the Series' own folder open, clicking a book tab changes nothing, since a Book's view includes the Series' folder | `kernel/src/viewScope.ts:94` |
+| On start it reopens the last folder used, whatever Series the app is showing | `App.tsx:469-470` |
+| The menu still has Open Project, Switch Project (Ctrl+K), Open Folder | `write/electron/menu.ts:44-50` |
+| There is no "from another book, so read-only". The read-only window that does exist (*Check Reference*) only sees the folder already open | `App.tsx:1817`, `ReferenceWindow.tsx` |
+
+#### A3. Pages disagree about what you are looking at
+
+There are at least **seven** separate selections: the shell's scope; `cadrel.project` (`shell/src/renderer/App.tsx:62`); Write's last project; Write's "All manuscripts"; Files' own project (`Files.tsx:66`); the book picker in Matter and Format; the book select in Canon's continuity check (`Canon.tsx:338`).
+
+- **Files ignores the Series and the tab.** It lists the whole Studio, narrowed by its own remembered dropdown.
+- **A Book tab is not only that book.** `inViewScope` adds the Series' own records everywhere it is used: Notes, Planner, My Books, Write.
+- **Matter and Format can edit a different book from the one in the header**, through their own picker (`write/src/renderer/BookPages.tsx`). On the Series tab, Format quietly takes the first book.
+- **Art, Preflight and Launch** show one project at a time and handle the tab properly, but choosing art or files from elsewhere is not possible: Art offers only files inside the current project (`shell/src/main/art.ts`, `candidates`).
+- Opening a book from a list always lands on Overview, so you lose the tool you were in (`shell/src/renderer/App.tsx:110-119`).
+- Opening Market or My work from a Series drops the Series header with no obvious way back.
+
+#### A4. Front and back matter: many places to define it, several opinions on whether it exists
+
+**Seven places edit it, and they do not mean the same thing.** The same three forms (`write/src/renderer/bookForms.tsx`) are reused in each:
+
+| Where | What saving there changes |
+|---|---|
+| **Matter** in the sidebar (`BookPages.tsx`) | The book; or, if it uses a saved set, **the set, for every book that uses it** |
+| **Format**, steps *Front matter* and *Back matter* (`FormatPage.tsx:306`) | Exactly the same as Matter. **It is a second master, not an override.** Fixing one book here can change others; a test expects it (`BookPages.test.tsx:291`) |
+| **Book details**, from Write (`BookDetailsDialog.tsx`) | The book only, even when it uses a set. From then on that field no longer follows the set |
+| **Project settings** (`ProjectDefaultsEditor.tsx`) | Every manuscript in that one folder |
+| **Write's Settings** (`SettingsDialog.tsx`) | Every book in the Studio that has not set its own |
+| **Project templates** (`DefaultsEditor.tsx`) | Projects made from the template later |
+| The assistant's `format_apply` | Swaps the book's sets |
+
+Pages can also be typed as ordinary chapters in the manuscript.
+
+What follows from that:
+
+- **Format can replace the master.** *Format as…* a profile links the profile's front and back sets and drops the book's own pages (`write/electron/formatApply.ts:71-75`). It asks first if the book has its own, but choosing a look should not touch them at all. The first visit to Format does this by itself for a book with no settings yet.
+- **There is no Series master.** A book reads settings from its own folder and then the app (`write/electron/bookLayers.ts`, `projectDirOf`). Series and Books are separate folders, so nothing set on the Series' folder reaches its Books. The only way to share is a saved set, which belongs to the whole Studio.
+- **The Series tab shows a book.** Matter opened there edits the first book in the list. Its table of "Books in this Series" can switch to another book without the tab at the top changing.
+- **A real override already exists, but has no screen for this.** Each edition can carry its own values, applied last when the file is made (`write/src/shared/export/editionDetails.ts:27`).
+
+**Whether it exists is decided separately by:**
+
+| Check | Looks at | So it is wrong when |
+|---|---|---|
+| Format's review (`write/src/shared/export/formatReview.ts:134-136`) | Only the About and links settings | The page is a chapter in the manuscript |
+| Preflight's rules (`kernel/src/preflightRules.ts:327`) | Words in the finished EPUB's headings and file names | You titled it "Meet the author" |
+| The Studio's own checks (`kernel/src/preflightChecks.ts:84-86`) | A **different** list of words in headings | As above. One gap can also be reported twice |
+| Export (`write/src/shared/export/assemble.ts:76`) | A third list of words, in chapter titles | A back page is numbered as a chapter |
+| Planner's "Front and back matter" task (`kernel/src/production.ts:340`) | Nothing. It has no rule, unlike the tasks beside it | Always: it stays open until ticked by hand |
+| Launch's back matter and Also by items (`kernel/src/launch.ts:126-127`) | Nothing | The same |
+
+**The manuscript itself** has to be marked with *Set as Manuscript*. If it isn't, Matter and Format say the Series has none, even when the book plainly has one.
+
+**The same pattern elsewhere:** the blurb, keywords, premise and series arc are only found at fixed paths such as `Marketing/Blurb.md`. Only the bible and outline can be pointed at a file of your choice.
+
+#### A5. Reorganising is barely possible
+
+- **Files:** no way to move one to another book, or between Series and Book, anywhere in the app. Even inside one folder Write can rename but not move.
+- **Books:** "Move to" exists, but only outside a Series, under *Manage series* (`shell/src/renderer/Projects.tsx:337`). It changes the tree and nothing else (`kernel/src/projects.ts:250`). Left behind or left wrong:
+  - the Series' LitRPG and timeline ledgers, which are kept in the old Series' folder by book;
+  - the catalogue's `series_id`, which is separate from the tree;
+  - stage and workflow, when a Series becomes a Book or the reverse;
+  - the books of a Series moved under another Series, which end up inside a book with no tab;
+  - who can see it, since access can follow the Series. Nothing warns you.
+- **The assistant** has no move tools either.
+
+#### A6. Leftovers
+
+- *Project*, *Series*, *Book*, *Subproject* and *Manuscript folder* are used for the same things.
+- Instructions refer to controls that no longer exist, such as the "Project | All switch" (`shell/src/renderer/Associations.tsx:80`).
+- `setMode` in `PageScope.tsx` does nothing.
+
+### B. Faults that give wrong results today
+
+| ID | What happens | Why |
+|---|---|---|
+| B1 | **The word goal you set in Write is not seen anywhere else.** Home, Overview and My Books show no goal, and the Planner's "Draft to target words" says "The Book has no word goal yet" and never closes by itself | Write saves the goal on the active manuscript (`write/src/shared/projects.ts:368`). The rest reads an older project-wide goal that Write's own screen can no longer set (`shell/src/main/overview.ts:13`). Run: Write sees 80,000, the others see none |
+| B2 | **Writing the premise does not finish the premise task** | Develop has a Premise box (`Premise.md`), but the task waits for a separate *Manuscript brief* on the same page (`kernel/src/production.ts`, `s.premise` and `b.premise`). The page's own hint has to explain this for a Series. A rule for the document exists and is unused |
+| B3 | **Writing the series arc does not finish the arc task** | Outline edits `Series Arc.md`. The task waits for an *event* in the series bible (`s.arc`) |
+| B4 | **Preflight can ask for something Cadrel cannot do.** For a book in a catalogue series it says the EPUB does not name the series | Cadrel's exporter never writes the series, and the book's settings have no field for it. Only the checker knows about it (`shell/src/main/epubInspect.ts:125-129`) |
+| B5 | **"Start the manuscript" finishes before anything is written** | It checks only that the book has a folder (`shell/src/main/production.ts`, `hasManuscript`) |
+
+### C. Facts with several masters
+
+The same book exists separately as a project in the tree, a folder in Write, an export settings file, a catalogue entry in My Books, a production plan and a release plan. Changing one does not change the others. Preflight then compares two of them and reports your own copies as errors (`kernel/src/preflightRules.ts:340-365`).
+
+**The book itself**
+
+| ID | Fact | Edited in | What goes wrong |
+|---|---|---|---|
+| C1 | **Title and subtitle** | Project name; Write's book details and Format (`export.json`); My Books (catalogue) | Three titles. The Cover Designer uses the project name, the EPUB uses book details, Preflight checks against My Books and calls a difference an error |
+| C2 | **Author / pen name** | Book details, typed; My Books, typed; Profile's pen names; the Studio's pen name records; Finance's own list of people with pen names | Five lists. The Cover Designer uses none and starts blank |
+| C3 | **Series and book number** | Tree (parent and order); My Books (series and position) | Moving or reordering a book changes one only. The number Preflight uses is the My Books one |
+| C4 | **ISBN** | Copyright page; each Format edition; My Books edition | Preflight compares the EPUB with the My Books one |
+| C5 | **Release date** | Production plan (Overview); release plan (Launch); My Books "published" date | Launch copies the Overview's date **once**, when the plan is made (`Launch.tsx:143`). Moving either later leaves the other, and the two sets of tasks drift apart |
+| C6 | **Description** | Blurb on the Publish page (`Marketing/Blurb.md`); a separate Description box in the export settings | The Planner and Preflight read the first. The EPUB carries the second, which is empty until you fill it in as well |
+| C7 | **eBook cover** | Approved in Art; chosen again in Format, from Art **or any file on disk** | Approving a cover does not use it. The Planner says the cover is done while the book may have another, or none. Preflight catches it at the end |
+| C8 | **Archived** | Tree and Write folder (kept in step); My Books | Archiving a book leaves its catalogue entry active |
+
+**The work**
+
+| ID | Fact | Where it is | What goes wrong |
+|---|---|---|---|
+| C9 | **Editing passes** | Edit page: notes and Editing Report. A tab called *Earlier passes*: the older system, with its own queries, comments and suggestions | You edit in the new one, but the Planner's developmental, line and copy tasks close only when a pass is closed in the **old** one |
+| C10 | **Launch tasks** | Production plan's Publish and Launch phases; the release plan's own checklist | Both make real tasks. "EPUB passes Preflight", "cover approved", "marketing brief" and "post-launch review" can each appear twice for one book, with different dates |
+| C11 | **Comparable books** | Saved from Market (Develop shows them); typed again as ASINs in each marketing brief; named comp sets | Three lists. Only the first counts towards "Choose 5-10 comps" |
+| C12 | **Characters, places, rules** | Sheets in the Series' folder (`Characters/`…); entries in the *Series bible* tab; a chosen "Series bible file" | A finished character sheet does not count towards "Main cast", and nothing links a sheet to its entry |
+| C13 | **Outline** | Files recognised as outlines; and separately a "Chosen outline" | With several outlines, the first is shown at the top and the chosen one below. The task accepts any of them |
+
+**The business**
+
+| ID | Fact | Where it is | What goes wrong |
+|---|---|---|---|
+| C14 | **Royalty shares** | Finance's splits, per ASIN, in the Market library; the Studio's own share records | Finance pays from the first. The assistant's "who is owed what share" reads the second, which has no screen in the app, so it can be empty or wrong |
+| C15 | **People** | Studio members; Finance's people | The same co-author is entered twice, unconnected |
+
+### D. Too many ways to edit one thing
+
+| ID | Thing | Screens | Keep |
+|---|---|---|---|
+| D1 | **How a book is exported and styled** | Format; Write's older *Export* window (`ExportDialog.tsx`); Write's Settings; Project settings; project templates; design sets | **Format** for a book, **design sets** for a shared look. Write's Export button opens Format |
+| D2 | **Book details** | Write's dialog; Format; Matter (title and author form in all three); My Books | One **Book details** card (step 5) |
+| D3 | **Community links** | Edited inside one book's back matter form, but shared by the whole Studio | Studio settings. The book only switches each on or off |
+| D4 | **Notes about a project** | A free text box on the Overview and in Write's settings; the Notes list; comments on tasks | The Notes list. The text box becomes a pinned note |
+| D5 | **Templates** | Folder templates, production template, workflows, launch checklists, format profiles, each separate | Keep them, but reach all from one *Templates* page, saying which one a new Book uses |
+
+### Looked at and fine
+
+These look like duplicates and are not, so they stay:
+
+- **Theme:** Settings is the master. Write's own Appearance tab says so.
+- **The Notes page** gathers notes from Write and the Studio, and each is still changed at its source.
+- **Book stage:** with a production plan it follows the tasks. By hand you can only close it or put it on hold.
+- **Title and price in Market:** what Amazon shows is a fact of its own. Comparing it with yours is useful.
+- **Figures pinned to a brief:** a record of that day, meant not to change.
+
+## 4. How it should work
+
+```
+┌ ◀ All series   OATHBOUND ▾    [ Series ] [ Book 1 ] [ Book 2 • ] [ Book 3 ]  +  ┐
+│  Overview │ files, notes, tasks, art, matter, exports: Book 2 only              │
+│  Write    │                                                                     │
+│  ...      │ any picker:  This book │ Series │ View all…                         │
+└─────────────────────────────────────────────────────────────────────────────────┘
+```
+
+1. **Open a Series.** The tabs are the Series' shared material and each Book.
+2. **A tab is the whole context.** On Book 2 you see Book 2's things and nothing else, in every tool. The Series' files are on the Series tab. This **replaces** UI-MODEL's rule that a Book also shows the Series' own records.
+3. **Changing tab keeps the tool.** In Write, Book 2 opens with the files, tab and position you left it with. Unsaved work prompts first; Cancel keeps you on the old tab.
+4. **Every picker is the same picker.** *This book* first, *Series* second, *View all…* for a searchable window over the Studio.
+5. **Opened from outside means read-only**, with a coloured bar: "From Book 1. Read-only. *Go to Book 1* · *Copy here* · *Move here*". This is enforced where files are saved, not only on screen.
+6. **New things go to the open tab.** Saving never asks which project.
+7. **Moving:** *Move to…* on any file, folder or book, and dragging a file onto a book tab.
+8. **Ctrl+K** finds a series, book or file and *goes* there, changing the context visibly.
+9. **Words:** Studio, Series, Book, File. A standalone book is a Series with one Book and shows no tabs.
+
+Things that belong to no Series (loose manuscripts) get an **Unfiled** card on the Studio home, whose files can be moved into a book.
+
+### Who is master
+
+| Fact | Master | Others |
+|---|---|---|
+| Book details (step 5) | Book details | Show, or a marked override in Format |
+| Series name, book order | The tree | My Books shows them |
+| Release date | Book details | Overview and Launch move the same date, with one preview of every task that shifts |
+| Tasks | The Planner's one list | Launch's checklist fills the launch phase and does not repeat tasks already there |
+| Editing | The Edit page | A pass is started and closed there, over the same notes. Earlier passes become read-only history |
+| Premise, arc, blurb, keywords | The document you write | The task watches the document. A brief is optional, for instructions to someone else |
+| Characters and world | The series bible entry | A sheet is its long description, opened from the entry. Existing sheets are offered for linking |
+| Outline | The chosen outline | Other outlines are listed as alternatives. With only one, it is chosen automatically |
+| Comparable books | The Series' or Book's saved list | Briefs pick from it and keep the figures as they were on the day |
+| Royalty shares | Finance's splits | The assistant reads those |
+| People and pen names | The Studio's People | Finance, Profile and books pick from it |
+
+## 5. The steps
+
+### Step 1: quick faults
+
+Small, separate, and no change to how anything is stored.
+
+1. B1: everything reads the word goal set in Write.
+2. B2, B3: the premise and series arc tasks watch the document you write. A brief is optional, for instructions to someone else.
+3. B4: the EPUB names its series and number.
+4. B5: "Start the manuscript" needs words in it.
+
+*Done when* each has a test that fails today.
+
+### Step 2: front and back matter
+
+1. **One resolver** that gives, for each page (title, copyright, dedication, About, Also by, links and so on): present or not, where it comes from (this book, matter set, Series, app default, or a chapter in the manuscript) and what it says. One shared list of heading words, which you can add to.
+2. Format's review, Preflight, the Studio's checks, export, the Planner task and the Launch items all use it. The Planner task gets a completion rule. The finished EPUB is still checked, against what the resolver expected, so a page lost in export is still caught.
+3. **The sidebar's Matter page is the master**, and the only place matter is written. It follows the tab at the top, with *Front matter* and *Back matter* inside. The full design is below.
+4. A chapter can be marked "this is the About page", for when the title doesn't say so.
+5. If a book has one obvious manuscript, use it and say so. Ask only when there are several.
+6. Blurb, keywords, premise and series arc can point at any file, as the bible and outline can.
+7. Community links (D3) are edited in Studio settings; a book only switches each on or off.
+
+*Done when* the tests below pass, and a page made in any supported way is reported the same by all six checks. Existing books export the same as before, tested by comparing files.
+
+#### The master and the override
+
+| Where you are | What you edit | Reaches |
+|---|---|---|
+| Matter, **Series** tab | The Series' pages | Every Book in the Series, unless the Book has its own version of that page |
+| Matter, a **Book** tab | That Book's pages. Each says *From the Series* or *This book's own*, with *Change for this book* and *Go back to the Series'* | That Book, everywhere |
+| Format, *Front* and *Back* steps | An **override** for the files Format makes | Those files only. Never the master, the Series or a set |
+
+**Order, weakest first:** starting values (app) < saved set the Series or Book starts from < Series < Book < Format override < one edition's override.
+
+**The Matter page**
+- Its table of books, and any other way of changing book in the page, goes. The tab is the only switch. On the Series tab a small read-only list says which Books have their own version of a page.
+- Decided page by page (Copyright, Dedication, About, Also by, Links and so on), not field by field and not all-or-nothing.
+- Title, year, edition and ISBN are always the Book's, as now.
+- A standalone book has only its own.
+
+**The Format steps**
+- They open **read-only, showing the master**, with *Edit in Matter*, which goes to the same page for the same Book.
+- *Override for this export* on a page unlocks just that page. Choose *every edition* or one, such as a Kindle edition with different links.
+- An overridden page is marked in the steps, in the preview and on the Export step: "About the author is overridden for Kindle". *Remove override* puts the master back.
+- If the master changes afterwards, the override stays and says that the master is newer.
+- *Format as…* and first-visit setup choose design and editions only. They never touch matter. The front and back sets in existing profiles become a suggestion on the Matter page.
+
+**The other places**
+- Book details keeps the title and cover fields and links to Matter for the rest.
+- Project settings, project templates and Write's Settings lose their front and back tabs. What they hold becomes starting values, shown on the Matter page.
+- **Saved sets** stay as something to start from. Editing a set is its own action that names the books it will change, never a side effect of editing a book.
+- The assistant gets tools for the master and, separately, for a Format override.
+
+**Which one counts.** Everything that asks about a book's matter (Planner, Launch, the Studio's checks, the box set) asks the master. Preflight checks a finished file, so it compares with master plus override. A page switched off by an override shows as *overridden*, not *missing*.
+
+**Existing books.** Until now Format and Matter wrote to the same place, so what a book has today **is** its master, whichever page it was typed on. Nothing is turned into an override, since it cannot be told which edits were meant that way. Books using a set keep using it. Edition overrides stay as they are. The settings file is backed up before its first change.
+
+**Tests**
+1. No action in Format changes the Book, the Series or a set. Compare the stored files before and after.
+2. A change on the Series tab reaches every Book without its own version of that page, and no other.
+3. Changing the tab at the top changes the Book in Matter and in Format, and nothing else can.
+4. An override shows only in the files it is for. Removing it gives the same file as before.
+5. Every existing book exports the same before and after the upgrade.
+
+This does not move files, so it can come before step 3. It needs Matter and Format to follow the tab, which is done here rather than waiting for step 4.
+
+### Step 3: renames, moves and deletes that stick
+
+1. Vault methods `move` and `remove`, for one file or a whole folder in one transaction. A move changes the path and the project and keeps the file's id, so its history, card, references and art and cover records follow without being touched. A remove marks the file deleted and keeps its versions, so it can be restored.
+2. Refuse when someone else has a file checked out, naming them. Need write access at **both** ends. Record it in the audit log.
+3. Write's rename and delete, documents' rename, and Series and Book rename all go through these.
+4. The sync applies moves and removals made on other computers. A tracked file that disappears outside Cadrel is listed as *Missing: restore or remove*, not silently fetched back. A computer that never had the file still fetches it.
+5. Server revision and database step. An older server refuses clearly, before anything changes on disk.
+6. A one-time **Duplicates** list for pairs already created by the fault: same content, same Series, one of them never changed since. You choose. Nothing is removed automatically.
+
+*Done when* the four cases in A1 are tests that pass, on one computer and on two, with the file's history intact.
+
+### Step 4: one context
+
+1. Make a Book's scope strict (`viewScope.ts`), with the Series' records asked for separately by the few places that need them.
+2. **Write:** delete "All manuscripts", the switcher, the old home page and its menu items. A tab opens that Book's folder and restores its open files. Start from the shell's scope, not the last folder.
+3. **Files:** follow the tab; delete its dropdown.
+4. **Matter, Format, Canon:** delete their own book pickers. On the Series tab, Format asks you to choose a book instead of taking the first.
+5. Delete `cadrel.project`. Opening a book from anywhere keeps the current tool.
+6. Keep the Series header when visiting Market or My work, as the way back.
+7. Refuse saves to a closed or different book in the main process.
+
+*Done when* one test walks every tool, switches tabs, and finds nothing from the other book; and no page stores its own project.
+
+### Step 5: Book details
+
+On the Book's **Overview**, reached from any tool by clicking the book's name. It is the master for:
+
+title · subtitle · author (picked from one Studio list) · series and number (from the tree) · release date · target length · language · blurb and keywords · cover · formats, each with ISBN, ASIN, price and published date
+
+- **Project, Write folder and catalogue entry become one book.** Making a Book makes its catalogue entry. Existing ones are matched by their link in My Books, then by title, and you confirm any that are not certain.
+- **Everything else reads it:** cover, title page, copyright page, EPUB, Preflight, Planner, Launch, My Books.
+- **Format may override** the title, author, ISBN or description for one edition, in the same marked way as matter.
+- **Working title:** a book can keep a different working title for its tab and folder. Only the real title is used in the finished book.
+- **Preflight** checks the finished file against this record, so it finds a stale export, not two copies of your own typing.
+- **Approving a cover in Art uses it.** Format shows "Approved cover, version 3" and can override it. A file from disk is added to Art first.
+- **One place to export and style** (D1): Format for a book, design sets for a shared look. Write's Export button opens Format, and the older Export window goes.
+- **Archiving** a book archives its catalogue entry.
+
+**When two copies disagree** at upgrade, Cadrel never chooses silently. It lists the book with both values and you pick. Until you do, each screen keeps what it uses now.
+
+*Done when*, for every fact: changing it at its master shows everywhere; no other screen can change it; an override is visible and can be removed.
+
+### Step 6: one release date, one task list
+
+1. Overview and Launch move the same date, with one preview of every task that shifts.
+2. Launch's checklist fills the Planner's launch phase and does not repeat tasks already there. Books that already have both are shown the pairs to merge.
+3. My Books' "published" date stays as what happened, per edition, and is filled in from the release date when the book is out.
+
+*Done when* no step appears twice for a book, and moving the date in either place moves both.
+
+### Step 7: look outside without saving there
+
+1. One picker component, replacing the separate ones in Art, Cover, Editing, Files, outline and bible, tasks and references.
+2. The read-only view from outside, built from *Check Reference*, able to sit beside the chapter you are writing.
+3. *Copy here* in this phase, *Move here* with step 8.
+4. Ctrl+K.
+
+*Done when* you can write in Book 2 with Book 1's chapter beside it, and no route saves into Book 1.
+
+### Step 8: reorganise files and books
+
+1. **Move files:** within a book, to another Book, Book to Series, Series to Book, to another Series. From Write's tree, Files and Overview, by menu or by dragging onto a tab. Several at once.
+2. What travels with a file: history (step 3), review notes, export settings, manuscript and outline markers, goals, rewrite links.
+3. A name clash offers keep both, or cancel. Never overwrite.
+4. **Move a book** to another Series, make it standalone, or make a standalone book part of a Series. This also handles the ledgers, `series_id`, stage and numbering. A Series that has books can be *merged* into another, not nested inside a book.
+5. **A preview first**, in plain words: what moves, what stays, who gains or loses access, what is checked out. Then Undo until the next change to those files.
+6. The assistant gets the same move tools, with the same preview.
+
+*Done when* moving a book away and back leaves its files, notes, tasks, ledgers and access as they were.
+
+### Step 9: editing passes on the Edit page
+
+A pass is started and closed on the Edit page, over the notes already there. Closing it closes the Planner's task. *Earlier passes* becomes read-only history. Any pass still open there can be finished or carried over.
+
+*Done when* a developmental, line and copy edit can each be done from start to closed task without opening *Earlier passes*.
+
+### Step 10: world, outline and comps
+
+1. A character, place or rule has one entry in the series bible, and its sheet is the long description, opened from the entry. Existing sheets are offered for linking, never linked silently.
+2. One chosen outline, automatic when there is only one. Others are listed as alternatives.
+3. One saved list of comparable books. Briefs pick from it and keep the figures as they were on the day.
+
+*Done when* writing a character sheet counts towards the cast task, and no comp is typed twice.
+
+### Step 11: people and money
+
+1. One list of people and pen names, in the Studio. Finance, Profile and books pick from it.
+2. Finance's splits are the only royalty shares, and the assistant reads those.
+
+Last of the large steps and the most careful, since it affects payments.
+
+*Done when* every figure in Finance is the same before and after.
+
+### Step 12: tidy up
+
+One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
+
+## 6. Risks
+
+| Risk | What we do |
+|---|---|
+| Moving loses work | The vault keeps every version. Copy, check, record the move, then remove the original. A move interrupted halfway is finished or reversed at next start |
+| Computers on different versions share a Studio | An old app would bring a moved file back. Moves are refused until the server is upgraded, and older apps are told to update before syncing |
+| Working offline | Moves wait for a connection in the first version, and say so |
+| A Book tab feels too bare without the Series' files | The picker's *Series* section and the side-by-side view. Judge it after step 7 |
+| Separating the master from Format's override, or unifying the checks, changes exported books | Compare exports before and after for every existing book layout |
+| Step 4 breaks habits and tests | It removes the old way in one release instead of leaving both |
+| A wrong match joins two different books in step 5 | Match by existing link first. Anything uncertain is confirmed by you |
+
+## 7. Decisions, to overrule if wrong
+
+| # | Decision | From |
+|---|---|---|
+| 1 | A Book tab hides the Series' own files; they are one click or one picker section away | Proposed |
+| 2 | The sidebar's Matter page is the master, switched by the tab at the top. Format shows it and can only override it | **The author, 25 Dec 2026** |
+| 3 | Deleted files stay restorable. There is no permanent delete in this plan | Proposed |
+| 4 | Step 3 must come before anything that moves files (step 8), but no longer has to be first. Quick faults and matter come before it | Proposed |
+| 5 | The Book details card is on the Overview, and the tree is master for series and order | Proposed |
+| 6 | Finance's splits, not the Studio's share records, are the master for royalties | Proposed |
+| 7 | One plan, kept in this file and added to | **The author, 25 Dec 2026** |
+
+## 8. Not yet looked at
+
+- The app in use. Everything here should be checked against the real screens as each step starts.
+- The phone app (`write-mobile`) and the reader, for the same two causes.
+- Whether changing the Overview's date also shifts Launch's tasks, which belong to the same project. Check before step 6.
+
+## 9. Log
+
+| Date | Change |
+|---|---|
+| 25 Dec 2026 | Navigation and structure audit; front and back matter design; one-master audit. Merged into this plan, with new IDs and one order of work. Added C8 |
