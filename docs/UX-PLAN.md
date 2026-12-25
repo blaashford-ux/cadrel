@@ -31,6 +31,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | 23 | Proposed |
 | 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
+| 26 | Reports always open as reports | H33-H36 | | Proposed |
 | 14 | The frame: rail, header, search | F1-F5 | | Proposed |
 | 15 | One design system | G1-G7 | | Proposed |
 | 2 | Front and back matter | A4, D3 | | Proposed |
@@ -281,6 +282,10 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H30 | **Text already written cannot be made into a book element** (*run*). With a paragraph selected, *Insert… Text messages* leaves it alone and adds a sample ("Her: hello") for you to retype. It can also land in the wrong place: after a triple click it went below the *next* paragraph. The command only ever inserts (`insertElementCommand` in `fencePlugin.ts`) |
 | H31 | **An element cannot be changed once it is there.** Right clicking inside one offers only the comment actions, and the format bar does not appear (*run*). There is no way to change its kind or title, turn it back into ordinary text, or format words in it except in Source (*read*: its text is held as plain text, `marks: ''`) |
 | H32 | **An element's title can only be set by the assistant, or by typing it in Source** (*read*). Six kinds print a title in the top border of their box: stat sheet, system message, notification, text messages, letter and handwritten note. The words after the name are the title (`::: texts Group chat`). The formatted editor shows it but cannot change it, *Insert* leaves it empty (a stat sheet gets "Character"), and no kind can have a usual title. The assistant's code can already wrap, retitle and unwrap (`shared/agent/elements.ts`); the editor does not use it |
+| H33 | **A text analysis can get stuck as raw Markdown** (*run*). *Edit as Markdown*, or Ctrl+Shift+M, switches it to Source. It stays that way when you go to another file and come back, until the tab is closed. The way back is a small *Report* button among the editing buttons. A new analysis still opens as the drawn report, and the code that draws it has not changed since 19 November (`showRaw` and `rawReports` in `App.tsx`) |
+| H34 | **A small change to the file stops it being recognised as a report, for good** (*run*). The charts are drawn from data hidden in the last line, and only the *last chapter* is searched for it. Adding a chapter after it, moving the last section up, or a tool that wraps long lines all break it, without a word. So does one invisible line-break character (U+2028) in a chapter title, from the first time it is opened. It then opens as an ordinary document, with charts made of block characters (`reportOf` in `App.tsx`, `analysis/embed.ts`) |
+| H35 | **The Edit page's report has no drawn version in Write** (*run*). *Attach analysis* saves `Editing/… - Editing Report.md`, which Write opens as plain text, though the same report has a proper page for PDF. Text typed into it there is overwritten the next time the Edit page saves (*read*: `writeReport` in `editingDesk.ts`). *Check Reference* shows any report as raw text, hidden data included (*read*: `ReferenceWindow.tsx`) |
+| H36 | **Reports are treated as manuscripts.** An analysis is saved among the manuscripts, its sections are listed as chapters with word counts and "not edited" marks (*run*), and clicking a section does not go to it in the drawn report (*read*) |
 
 ### Looked at and fine
 
@@ -597,6 +602,18 @@ What the full checker checks, and how, is its own piece of work and is planned h
 
 *Done when* a second, test-only checker can be plugged in and its problems appear, are corrected, ignored and added to the dictionary like spelling, and a word added on one computer is known on another.
 
+### Step 26: reports always open as reports
+
+1. **Find the data wherever it is in the file,** not only in the last chapter, and read it when it has been wrapped or holds unusual line breaks. Write it so that neither can happen again. Reports already broken this way open properly again, with nothing to redo.
+2. **A report is for reading.** *Edit as Markdown* becomes *View as text*, read-only, under *More*. It lasts until you leave the report, and *Back to report* is a clear button at the top. Ctrl+Shift+M does the same and no more.
+3. **If the data really is gone,** say so above the text and offer *Analyse again*, instead of showing the text as if that were the report.
+4. **One way to show every report.** Text analysis, the Edit page's report and Preflight's use the same viewer, with *Save as PDF*, in Write, the Edit page, *Check Reference* and Files. The Edit page's report opens on the Edit page to be changed; in Write it is read-only, so nothing typed can be lost.
+5. **Reports are not manuscripts.** They are listed under *Reports* for their book. They have no chapters, no word counts and no editing marks, and they are left out of exports, totals and the full checker (step 24). Existing ones are moved there by step 3's rules, or only shown there until step 3 is built.
+6. **Running it again updates it.** The analysis says when it was made and whether the manuscript has changed since, with *Analyse again*. Earlier ones are kept as versions, not as *Analysis 2* and *Analysis 3*.
+7. The report follows the app's light or dark theme, and its contents list goes to each section.
+
+*Done when* a report opens drawn from every place it can be opened, after switching away and back, after restarting, after a chapter has been added to its file, and with an old report from before this step.
+
 ### Step 14: the frame
 
 1. **Rail:** Inbox, Profile and Settings move out of the scrolling part and are always visible. Tools are grouped (Plan, Write, Produce, Publish) and shrink to icons with tooltips when short. If anything is still hidden, it shows.
@@ -758,6 +775,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 18 | The top bar, "/" and the + stay as other ways to the same actions | Proposed |
 | 19 | Element titles are set for each kind, and can be changed on each element from the right click menu | **The author, 25 Dec 2026** |
 | 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | Proposed |
+| 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Proposed |
 
 ## 8. Not yet looked at
 
@@ -780,3 +798,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H24 to H28, steps 23 and 24, and decisions 15 and 16, reported by the author: spelling is underlined but cannot be corrected. Reproduced in the real app. Grammarly was not looked into: the author is removing it. Step 24 prepares for the full checker the author is building next |
 | 25 Dec 2026 | Added H29 to H31, step 25, and decisions 17 and 18, asked for by the author: one right click menu for formatting, book elements, spelling and comments. Run in the real app |
 | 25 Dec 2026 | Added H32, titles in step 25, and decisions 19 and 20, asked for by the author. Corrected step 25: bold does print in a stat sheet's values |
+| 25 Dec 2026 | Added H33 to H36, step 26 and decision 21, reported by the author: text analysis showing as raw Markdown. No change in the code explains it; four ways it happens were found, three of them by running the app |
