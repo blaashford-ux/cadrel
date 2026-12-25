@@ -2,21 +2,23 @@
 
 **The one plan for correcting how Cadrel is organised and edited.** It replaces the separate navigation plan and one-master audit. New findings and decisions are added here, not in new documents.
 
-Started 25 Dec 2026, audited at release 1.1.14. Findings come from reading the code, except A1 and B1, which were also run. The app itself was not opened. Paths are under `packages/`. It finishes the rule in [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) that "the Series is the workspace", and changes [UI-MODEL.md](UI-MODEL.md).
+Started 25 Dec 2026, audited at release 1.1.14. Findings A to D come from reading the code, except A1 and B1, which were also run. Findings E to H come from running the built app on Linux with a demo Series of three books, at 1440×900 and 1100×700, light and dark, unless marked *read*. Paths are under `packages/`. It finishes the rule in [OVERHAUL-PLAN.md](OVERHAUL-PLAN.md) that "the Series is the workspace", and changes [UI-MODEL.md](UI-MODEL.md).
 
 ## 1. In short
 
-Two causes explain nearly everything found:
+Three causes explain nearly everything found:
 
 - **Several ideas of what is open.** The Series workspace was added on top of the old app as a filter, and the old app is still underneath.
 - **No record of "the book".** Its title, author, dates, cover and matter are kept in several places that do not know about each other.
+- **No shared design system.** Each page and module draws its own tabs, dialogs, dates, save buttons and messages, so nothing behaves the same twice, and mistakes are repeated page by page.
 
-So four rules, for everything:
+So five rules, for everything:
 
 1. **One context.** The Series you opened and the tab you are on decide everything on screen.
 2. **Outside is for looking.** Anything from another book opens read-only, with *Copy here* and *Move here*.
 3. **One master.** Each fact has one place it is edited. Everywhere else shows it, links to it, or overrides it on purpose and says so. Every check reads the master.
 4. **Moving is a real operation.** A file or a book moves with its history, notes and settings.
+5. **Nothing is lost and nothing surprises.** Work is saved as you go, anything big can be undone, and every control looks and acts the same everywhere (section 4, *The standard*).
 
 ## 2. Progress
 
@@ -24,7 +26,10 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 
 | Step | What | Fixes | Needs | Status |
 |---|---|---|---|---|
+| 13 | Never lose work | E1-E4 | | Proposed |
 | 1 | Quick faults | B1-B5 | | Proposed |
+| 14 | The frame: rail, header, search | F1-F5 | | Proposed |
+| 15 | One design system | G1-G7 | | Proposed |
 | 2 | Front and back matter | A4, D3 | | Proposed |
 | 3 | Renames, moves and deletes that stick | A1 | | Proposed |
 | 4 | One context | A2, A3 | | Proposed |
@@ -35,7 +40,10 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 9 | Editing passes on the Edit page | C9 | | Proposed |
 | 10 | World, outline and comps | C11-C13 | | Proposed |
 | 11 | People and money | C14, C15 | 5 | Proposed |
+| 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
 | 12 | Tidy up | A6, D4, D5 | all | Proposed |
+
+The table is in build order. Step 13 is first because it is losing people's writing now.
 
 Each step can be released by itself. A1 loses no work but creates duplicates, so step 3 can be moved to the front if renaming is causing trouble now.
 
@@ -197,6 +205,52 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | D4 | **Notes about a project** | A free text box on the Overview and in Write's settings; the Notes list; comments on tasks | The Notes list. The text box becomes a pinned note |
 | D5 | **Templates** | Folder templates, production template, workflows, launch checklists, format profiles, each separate | Keep them, but reach all from one *Templates* page, saying which one a new Book uses |
 
+### E. Losing work and unsafe actions
+
+| ID | What happens | Where |
+|---|---|---|
+| E1 | **Text you typed is thrown away without a word.** Type a premise, a brief or a note, click another tool or book tab, and it is gone. Nothing is on disk. Matter keeps edits when you change tool, but loses them when you change book tab. Only Write's editor protects its text | Premise, brief, note and matter each tested. The same document editor holds the blurb, keywords and series arc (`shell/src/renderer/PhaseTools.tsx`) |
+| E2 | **Three buttons do nothing.** *Copy…* on a role, *Copy…* on a workflow, and *Rename* on a format profile. They ask for a name with `window.prompt`, which Electron does not support, so the click fails silently | `PeopleRoles.tsx:375` (tested), `WorkflowBuilder.tsx:236` and `write/src/renderer/DesignEditions.tsx:412` (*read*: same call) |
+| E3 | **Big actions happen on one click, with no question and no undo.** *Move to Published* made the book vanish from the tabs with 26 tasks still open. *Cancel* beside every task removes it. *Archive* is immediate | `Projects.tsx`, `WorkCard.tsx:71` |
+| E4 | **Four ways of saving.** Some fields save when you leave them, some at once, some need *Save*, some need *Save* and offer *Discard*. Nothing tells you which kind you are in | Overview notes; Settings; People; Matter, Format, Admin |
+
+### F. The frame around every page
+
+| ID | What happens | Where |
+|---|---|---|
+| F1 | **Inbox, Profile and Settings are cut off inside a Series.** The rail needs 1,063 px of height and hides its scrollbar, so on an ordinary 1080p screen with a taskbar they are out of sight with no sign that they exist. At 700 px Files, Notes and Market go too | `Rail.tsx`; `styles.css` `.rail` |
+| F2 | **Write is an app inside the app:** its own logo and name, menu bar and title line under Cadrel's header, using about 85 px before the page starts. No other tool has menus | `write/src/renderer/TitleBar.tsx`, `MenuBar.tsx` |
+| F3 | **No search and no shortcuts outside Write.** Ctrl+K, Ctrl+F, Ctrl+N, Ctrl+comma, Ctrl+Z and F1 do nothing | Tested on the Planner |
+| F4 | **Three frames.** Cadrel's pages sit on a rounded card with a title; Market and Finance fill the window, have no title and use boxed tabs; Matter and Format have a third layout. Market also has its own Settings tab | |
+| F5 | **Names do not match.** *Publish* is Preflight, *Extensions* is the assistant, *Series* is the home page, *Manage series* opens *Projects*, and its button is *New project* with a free text *Kind*. Page names appear two or three times at the top of a page | `App.tsx` `TITLES` |
+
+### G. No shared design system
+
+| ID | What happens | Where |
+|---|---|---|
+| G1 | **You cannot see which tab you are on** in Planner, Develop, Launch and Art: the chosen tab differs only by a slight tint. There are at least four tab styles for the same job (`tabs`, `subtabs`, `seg`, boxed) | `styles.css:363` |
+| G2 | **Light theme text is too faint**, on every page checked. Measured against the 4.5:1 needed: secondary text 3.8 to 4.5, warnings 3.6 to 4.3, placeholder and hint text 2.0 to 2.3. A field's edge against its card is 1.1, where 3 is needed. Dark is better: only its placeholder text fails (2.6 to 3.8) | `write/src/shared/theme.ts:90-96` |
+| G3 | **Every dialog is built separately,** about 25 of them. In the one tested, Tab walks out into the page behind, and after that Esc no longer closes it. About 30 other questions use the plain system box | `Projects.tsx:65` |
+| G4 | **No scale.** The main stylesheet has 15 text sizes, from 10 to 26 px, and 13 corner sizes. Much of the interface is 12.5 px or smaller | `styles.css` |
+| G5 | **One date, five forms:** *Apr 30, 2027*, *Nov 6*, *2026-11-06*, *11-06* and *49 days ago*, sometimes on one page. Code has about ten separate date helpers | Overview, Planner, Launch, Calendar |
+| G6 | **Keyboard and screen reader gaps.** Arrow keys do not move between book tabs; tab bars contain things that are not tabs; headings skip levels; Write's project cards nest buttons inside a button | Automated check (axe), all 24 main pages |
+| G7 | **Little feedback.** No shared "Saved" or "Undo" message, and errors show the program's own wording (*read*) | |
+
+### H. Individual pages
+
+| ID | What happens |
+|---|---|
+| H1 | **Overview is over five screens long** with about 100 controls. All 27 open tasks are listed, each with its own *Cancel*, repeating the Planner. Word count is near the bottom. A third of the width is empty |
+| H2 | **Toolbars fall apart at a normal size.** At 1440 px wide, Format's preview bar stacks into four lines and pushes the page preview half off the screen. In Write, the chapter name and *Save* wrap, and the file buttons take three rows |
+| H3 | **A new plan is late the moment it is made.** Planning a book for April 2027 gave "52 days behind its dates" and six late tasks at once, with no warning first |
+| H4 | **Home contradicts itself:** "6 late" at the top, and "Late books 0" just below |
+| H5 | **Pages explain themselves instead of being clear.** Develop, Art, Launch and Files open with a paragraph of rules |
+| H6 | **Internal wording shows:** *vault*, *Listening for captures on port 48399*, *Force disconnect*, `people.read` beside each permission, *LF* in the status bar, and *doc* as the reason a task closes, in Admin |
+| H7 | **Pickers do not say which one.** On a Book tab, Edit offers the Series' *Draft* and the book's *Draft*, both shown only as "Draft" once chosen, and picks neither. The printed title page of *The Broken Oath* says "Draft" (see C1) |
+| H8 | **Empty pages are dead ends.** Matter and Format say to go elsewhere, link a project and set a manuscript, with no button. This was for a book whose draft Files already labels *manuscript* |
+| H9 | **Layout faults in the Planner:** the calendar's *Late* list is squeezed into centred scraps, long task names are cut off, and the timeline's release date collides with the row below |
+| H10 | **People puts three jobs on one screen:** add a person, edit a person, and test access, with names only inside the fields. The delete dialog begins "This and every note written on it." and is not announced as a dialog |
+
 ### Looked at and fine
 
 These look like duplicates and are not, so they stay:
@@ -228,6 +282,21 @@ These look like duplicates and are not, so they stay:
 9. **Words:** Studio, Series, Book, File. A standalone book is a Series with one Book and shows no tabs.
 
 Things that belong to no Series (loose manuscripts) get an **Unfiled** card on the Studio home, whose files can be moved into a book.
+
+### The standard
+
+What "enterprise level" means here, so each page can be checked against it.
+
+- **Saving.** Text and settings save as you go, with a quiet *Saved*. *Save* is only for things that publish or affect others, such as a template, a role or a check-in. Leaving never loses anything.
+- **Undo first, ask second.** What can be undone just happens and shows *Undo*. What cannot is confirmed in a dialog that names the thing and the effect, on a button that says the action.
+- **One of each:** tabs, dialog, menu, table, field, empty page, message, date. A page may not make its own.
+- **One main action per page,** in the same place. Rare and dangerous actions go in a **⋯** menu.
+- **Every page has the same top:** title, one line at most, actions on the right. Longer help sits behind a **?**.
+- **Dates:** *6 Nov 2026* in the order your computer uses, and *6 Nov* where the year is obvious. *49 days late* only beside a date.
+- **Size:** works fully at 1280×720, and at 200% zoom. Toolbars move extra buttons into **⋯** and never wrap.
+- **Reach:** everything works by keyboard, focus is always visible, and text meets 4.5:1 in both themes (WCAG 2.2 AA).
+- **Empty pages** say what goes there and have the button that starts it.
+- **Words** are the author's, never the program's.
 
 ### Who is master
 
@@ -405,6 +474,54 @@ Last of the large steps and the most careful, since it affects payments.
 
 *Done when* every figure in Finance is the same before and after.
 
+### Step 13: never lose work
+
+Built first. Small, and it affects what people have written.
+
+1. One saving component for text: saves as you type, keeps a local copy until it is stored, and finishes saving before a page, book tab or window closes. Used for premise, series arc, blurb, keywords, outline, briefs, notes, matter and Format.
+2. If saving fails, or the file is checked out by someone else, the text stays on screen and in the local copy, and says so.
+3. A naming dialog replaces the three `window.prompt` calls, and a check stops the call being used again.
+4. *Undo* for cancelling a task, archiving, and closing or publishing a book. *Move to Published* first lists what is still open.
+
+*Done when* a test types into every text box in the app, leaves by rail, book tab, *Studio* and closing the window, and finds every word on return.
+
+### Step 14: the frame
+
+1. **Rail:** Inbox, Profile and Settings move out of the scrolling part and are always visible. Tools are grouped (Plan, Write, Produce, Publish) and shrink to icons with tooltips when short. If anything is still hidden, it shows.
+2. **One header** for every tool, Write, Market and Finance included. Write's logo and title line go. Its menus become the app's, or move into its toolbar.
+3. **Ctrl+K everywhere:** go to any series, book, page or file, or run an action. Ctrl+F searches the current page, Ctrl+comma opens Settings, F1 opens help and the list of shortcuts.
+4. One name for each page, used in the rail, title and links.
+
+*Done when* every page passes at 1280×720 with nothing out of reach.
+
+### Step 15: one design system
+
+1. In `packages/ui`: tokens (six text sizes, three corner sizes, one spacing scale) and components (Tabs, Dialog, Menu, Table, Field, Button, EmptyState, Message, DateText, Toolbar), with a page showing them all.
+2. Correct the light colours at their source in the theme, so every page is fixed at once. People's own themes are kept, with a warning if text is hard to read.
+3. Replace page by page, the shell first, then Write, Market and Finance. The old styles are deleted as each goes.
+4. **Kept that way by tests:** an accessibility check, a layout check at 1280×720 and screenshots of every page in both themes run on each change. New code may not add its own dialog, tabs, date format or system box.
+
+*Done when* the accessibility check finds nothing serious on any page, and there is one implementation of each component.
+
+### Step 16: page by page
+
+Each page is done after the step that changes what it holds, so no page is redrawn twice.
+
+| Page | Becomes |
+|---|---|
+| Overview | One screen: where the book stands, the next three tasks, words, dates, cover. The rest moves to its own tool |
+| Planner | One look for tabs and filters, readable late list, calendar and timeline fixed |
+| Planning a book | If dates would already be past, says so first and offers to fit the time left or move the release |
+| Home | One count of what is late, the same everywhere |
+| Write, Format | Toolbars that fit; the preview gets the space |
+| Edit | Opens the book's manuscript by itself. The name shows which book it is from |
+| Matter, Format | Offers the book's draft with one button when none is set |
+| People | A list, with one person's details beside it. Adding and testing access are separate actions |
+| Files | The rules go behind **?**. Plain names for states |
+| Settings | Sections down the side. The assistant, capture and connection details move to an *Advanced* part |
+
+*Done when* each page meets the standard in section 4, checked with real screenshots before and after.
+
 ### Step 12: tidy up
 
 One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
@@ -432,10 +549,15 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 5 | The Book details card is on the Overview, and the tree is master for series and order | Proposed |
 | 6 | Finance's splits, not the Studio's share records, are the master for royalties | Proposed |
 | 7 | One plan, kept in this file and added to | **The author, 25 Dec 2026** |
+| 8 | The app must be clean and professional, at the level of enterprise software | **The author, 25 Dec 2026** |
+| 9 | Text saves by itself. *Save* stays only where saving publishes something or affects others | Proposed |
+| 10 | Step 13 goes first, and the design system (15) before pages are redrawn (16) | Proposed |
 
 ## 8. Not yet looked at
 
-- The app in use. Everything here should be checked against the real screens as each step starts.
+- The app on Windows, with a shared Studio and several people, and with real books, sales and Market data. The demo had none of these.
+- In use: the Cover Designer, the reader view, exports, the check-in and assistant flows, and Market and Finance with data in them.
+- Speed with a large library.
 - The phone app (`write-mobile`) and the reader, for the same two causes.
 - Whether changing the Overview's date also shifts Launch's tasks, which belong to the same project. Check before step 6.
 
@@ -444,3 +566,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | Date | Change |
 |---|---|
 | 25 Dec 2026 | Navigation and structure audit; front and back matter design; one-master audit. Merged into this plan, with new IDs and one order of work. Added C8 |
+| 25 Dec 2026 | Ran the app and audited it against enterprise standards. Added findings E to H, *The standard*, steps 13 to 16 and a fifth rule |
