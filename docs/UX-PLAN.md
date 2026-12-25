@@ -540,6 +540,7 @@ What the full checker checks, and how, is its own piece of work and is planned h
 *Done when* a second, test-only checker can be plugged in and its problems appear, are corrected, ignored and added to the dictionary like spelling, and a word added on one computer is known on another.
 
 ### Step 14: the frame
+
 1. **Rail:** Inbox, Profile and Settings move out of the scrolling part and are always visible. Tools are grouped (Plan, Write, Produce, Publish) and shrink to icons with tooltips when short. If anything is still hidden, it shows.
 2. **One header** for every tool, Write, Market and Finance included. Write's logo and title line go. Its menus become the app's, or move into its toolbar.
 3. **Ctrl+K everywhere:** go to any series, book, page or file, or run an action. Ctrl+F searches the current page, Ctrl+comma opens Settings, F1 opens help and the list of shortcuts.
