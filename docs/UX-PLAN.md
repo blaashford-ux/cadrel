@@ -41,10 +41,11 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 10 | World, outline and comps | C11-C13 | | Proposed |
 | 11 | People and money | C14, C15 | 5 | Proposed |
 | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | | Built in 1.2.0, not released |
-| 18 | Centre on the front, back and spine of a wrap | H13, H14 | | Proposed |
+| 21 | Repair: the book's size reaches the cover | H17-H19, H22 | | Proposed |
+| 22 | Cover size straight from Format | H20, H21, H23 | 21 | Proposed |
+| 18 | Centre on the front, back and spine of a wrap | H13, H14 | 22 | Proposed |
 | 20 | Right click menu for the items on a cover | H16 | | Proposed |
 | 19 | Select and delete art assets | H15 | 3 | Proposed |
-| H16 | **Items on a cover have no right click menu, and cannot be copied and pasted.** What can be done is spread over the bar above the cover, small symbols in the list of layers, and the panel below it. Several items cannot be duplicated together, and bringing one right to the front takes a click for every layer, though the code can do it in one (*read*: `cover/CoverDesigner.tsx`, `reorder` in `shared/cover/doc.ts`) |
 | 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
 | 12 | Tidy up | A6, D4, D5 | all | Proposed |
 
@@ -260,6 +261,14 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H13 | **A paperback wrap snaps as if it were one page** (*read*). The centre, thirds, golden lines and margins are those of the whole wrap, so there is nothing to centre on for the front or the back cover, and only the spine has a centre line. The Arrange buttons and the title block also use the whole wrap, so a title block runs across back, spine and front (`shared/cover/snap.ts` `linesFor`, `arrange.ts` `align`, `titleBlock`) |
 | H14 | **The KDP template is only a picture.** Importing it puts the spine at a guess (46% to 54%) and you drag two lines to correct it. Nothing is read from the template, and the trim edge is not known (*read*: `CoverDesigner.tsx` `importFile`) |
 | H15 | **Art assets cannot be deleted, or picked several at a time.** The only way out is *Retire*, one at a time, with a reason. A retired asset leaves the list with no way to see it or bring it back, and its file is offered again under *Add as an asset* (*read*: `main/art.ts` `state`) |
+| H16 | **Items on a cover have no right click menu, and cannot be copied and pasted.** What can be done is spread over the bar above the cover, small symbols in the list of layers, and the panel below it. Several items cannot be duplicated together, and bringing one right to the front takes a click for every layer, though the code can do it in one (*read*: `cover/CoverDesigner.tsx`, `reorder` in `shared/cover/doc.ts`) |
+| H17 | **On a Studio kept on a server, the book's size never reaches the Cover Designer** (*run*, against the real server code). Page counts are kept under `editionSpecs`, which was never added to the two lists of what the app may ask a server for, so saving and reading are both refused. The Cover Designer then always says to export first, however often you do. Preflight's print checks and the "cover no longer fits" warning lose the same information. It is the only part of the service missing from the lists. A Studio kept on one computer works: all 156 combinations of binding, trim and paper arrived (`SERVICE_NAMESPACES` in `studio-client/src/remote.ts`, `NAMESPACES` in `worker/src/server.ts`) |
+| H18 | **An export made by the assistant never sends its size**, on any Studio. `format_export` makes the same PDF but tells the Studio nothing, and `format_lorem` only says to use the Format page instead (*read*: `write/electron/formatTools.ts`; only `module.ts` calls `tellHostPrintEditions`) |
+| H19 | **Every failure on the way is hidden** (*run*). No Studio, no permission, a refused request and a server error all end as "nothing exported yet", and Format says "Sent to Art" without checking. This is why H17 went unnoticed (`shell/src/main/editionSpecs.ts`, `write/electron/module.ts`, `LoremPages` in `FormatPage.tsx`) |
+| H20 | **Only an export sends the size, though Format already has it.** Its print preview lays out the whole book and counts the pages, then keeps the count to itself (*read*: `PrintPreview.tsx`). That count cannot be passed on as it is: the preview leaves out the edition's own settings and large print's type size. The 6 x 9 large print edition previews at 11 pt and exports at 16 pt (*run*: `applyEditions` against `detailsForEdition`), so **the preview shows the wrong pages** too |
+| H21 | **A size taken from the book is not a template** (*run*). It resizes the cover and adds two guides, but the back, spine and front are not marked, so there is no shading, no snapping to the parts, and *Centre on the spine* uses the middle of the canvas (`applyEditionSpec` in `shared/cover/editionSize.ts`, `centreOnSpine`) |
+| H22 | **On a hardcover the spine is marked 0.6 in too far left** (*run*). The wrap is made wider for the board, but the spine's place is worked out without it. The binding is also not saved with the cover, so the front is cut out in the wrong place (`spineFractions`, `frontStart`, `EditionRef`) |
+| H23 | **The size is hard to find and easy to get wrong** (*read*). It is only on a paperback wrap, on the *Wrap* tab. It lists every book in the Studio, not this one first. A cover that is open does not see a new count until it is reopened. An eBook cover cannot become a wrap (`CoverDesigner.tsx`, `coverDesign.ts` `context`, `Art.tsx`) |
 
 ### Looked at and fine
 
@@ -536,9 +545,34 @@ Each page is done after the step that changes what it holds, so no page is redra
 
 Built in 1.2.0. All of H11 is fixed and held by a test that uses a real mouse (`shell/test/coverDrag.test.ts`). *Duplicate…* copies the newest version, and its design if it has one, as a separate draft in the same Series or Book, with the licence but not the approvals, uses or comments.
 
+### Step 21: repair, so the book's size reaches the cover
+
+1. **Add `editionSpecs` to both lists** (H17). Tried and taken out again: with those two lines the size is saved on a server Studio and read back. The server's revision goes up, so each server Studio has to accept the upgrade the app offers. Until it has, the Cover Designer says so.
+2. **One list, not two.** The app and the server use the same one, and a test fails if any part of the service is missing from it.
+3. **The assistant's exports and page counts send their size too** (H18), through the same code as the Export button.
+4. **Say what happened** (H19). The export result reads *Size sent to Art*, or why not: no permission, not reachable, the Studio needs its upgrade. The Cover Designer tells *nothing laid out yet* apart from *could not be read*, with *Try again*. A size that could not be sent is kept and sent later.
+5. **Put a hardcover's spine in the right place** (H22), and save the binding with the cover. Check the hardcover board and paper figures against KDP's own templates: the code says they were written from memory.
+
+Sizes from exports already made on a server Studio were never saved. Lay the book out once more after the upgrade.
+
+*Done when* a book exported by the button and by the assistant, on a local Studio and on a server Studio, shows its size in the Cover Designer, and each failure shows its reason.
+
+### Step 22: cover size straight from Format
+
+1. **No export needed.** Whenever Format finishes a full layout of a print edition, it saves the pages, trim, paper and binding for that edition. A quick draft layout does not count.
+2. **The preview is laid out exactly as the export is** (H20): the edition's own settings and large print's type included, using the same code for both. A test compares the two page counts for every kind of edition.
+3. **Ask from the cover.** *Size from the book* lists this book's print editions from Format, even ones never laid out. *Use this size* lays the edition out in the background if there is no count, or if the manuscript or its format has changed since. It shows progress and can be cancelled. Other books are under *View all*.
+4. **It is a real template** (H21). Back, spine, front, trim, bleed, safe margins and the barcode space are drawn from the numbers, with the same show, hide and strength controls as an imported one. Step 18 snaps to these parts. A KDP template can still be imported, and it says so if the two disagree.
+5. **Start from either side.** *New cover* asks *From this book* or *Blank*. In Format, each print edition has *Create cover* or *Open cover*. An eBook cover can be copied into a wrap, landing on its front.
+6. **It stays current.** An open cover learns of a new count without being reopened: "The book is now 340 pages, spine 0.850 in", with *Update the wrap*. It never resizes by itself. On updating, the front, spine and back move as three parts, so nothing is stretched.
+7. **Say where the number came from:** the book, or stand-in text (*Estimate*), and when. An estimate never replaces a real count.
+8. The eBook cover takes its size and shape from the store the edition is for.
+
+*Done when*, starting from a book that has never been exported, a paperback, a hardcover and a large print cover can each be made at the right size from Art and from Format, and the later export has the same page count.
+
 ### Step 18: centre on the front, back and spine of a wrap
 
-1. **Find the three parts by itself.** When a KDP template is imported, read the spine and trim edges from its own lines and colours. If the wrap was sized from a book in Format, use those exact numbers and check the template against them. Show what was found, with the two lines still there to correct it. If the edges cannot be read, say so and ask for them to be marked, never guess silently.
+1. **Find the three parts by itself.** When a KDP template is imported, read the spine and trim edges from its own lines and colours. If the wrap was sized from the book (step 22), use those exact numbers and check the template against them. Show what was found, with the two lines still there to correct it. If the edges cannot be read, say so and ask for them to be marked, never guess silently.
 2. **Each part snaps like an eBook cover.** The front and the back each get their own centre across and down, thirds, golden lines, edges and safe margin. The spine gets its centre and its own margins. An item uses the lines of the part it is mostly in, so the other parts' lines do not pull at it. The whole-wrap thirds and golden lines go.
 3. **Centre means the centre you see on the printed book:** between the spine edge and the trim edge, leaving out the bleed that is cut off.
 4. **Arrange works on a part.** *Align to* offers *Front*, *Spine*, *Back*, *Whole wrap* and *Each other*, and starts on the part the item is in. This replaces *Centre the selected layer on the spine*. The title block is laid out on the front.
@@ -623,6 +657,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 10 | Step 13 goes first, and the design system (15) before pages are redrawn (16) | Proposed |
 | 11 | On a wrap, the front and the back are measured from the spine to the trim edge, not to the bleed | Proposed |
 | 12 | Deleting an asset keeps the pictures it was made from | Proposed |
+| 13 | Format is the master for a print cover's size. An export is not needed to use it | **The author, 25 Dec 2026** |
+| 14 | A cover offers the new size when the book changes, and never resizes by itself | Proposed |
 
 ## 8. Not yet looked at
 
@@ -641,3 +677,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H11, H12 and step 17, asked for by the author, and built them |
 | 25 Dec 2026 | Added H13 to H15 and steps 18 and 19, asked for by the author: centring on each part of a wrap, and selecting and deleting art assets |
 | 25 Dec 2026 | Added H16 and step 20, asked for by the author: a right click menu for the items on a cover |
+| 25 Dec 2026 | Added H17 to H23, steps 21 and 22, and decisions 13 and 14, reported by the author: a cover could not take its size from an export or from Format. Cause found by running it. Put H16 back in its own table |
