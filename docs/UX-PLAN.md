@@ -41,6 +41,8 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 10 | World, outline and comps | C11-C13 | | Proposed |
 | 11 | People and money | C14, C15 | 5 | Proposed |
 | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | | Built in 1.2.0, not released |
+| 18 | Centre on the front, back and spine of a wrap | H13, H14 | | Proposed |
+| 19 | Select and delete art assets | H15 | 3 | Proposed |
 | 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
 | 12 | Tidy up | A6, D4, D5 | all | Proposed |
 
@@ -253,6 +255,9 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H10 | **People puts three jobs on one screen:** add a person, edit a person, and test access, with names only inside the fields. The delete dialog begins "This and every note written on it." and is not announced as a dialog |
 | H11 | **Dragging and resizing on a cover stops working** (run, real mouse in Chromium). Handles of anything touching or larger than the cover were out of reach; a border took drags meant for what is inside it; a layer picked in the list could not be dragged under a larger one; small and thin elements resized instead of moving; a saved design was never fitted to the window; the cover shifted as something was picked (`cover/CoverDesigner.tsx`, `shared/cover/hit.ts`) |
 | H12 | **An art asset could not be duplicated**, so trying a second version of a cover meant starting again (*read*) |
+| H13 | **A paperback wrap snaps as if it were one page** (*read*). The centre, thirds, golden lines and margins are those of the whole wrap, so there is nothing to centre on for the front or the back cover, and only the spine has a centre line. The Arrange buttons and the title block also use the whole wrap, so a title block runs across back, spine and front (`shared/cover/snap.ts` `linesFor`, `arrange.ts` `align`, `titleBlock`) |
+| H14 | **The KDP template is only a picture.** Importing it puts the spine at a guess (46% to 54%) and you drag two lines to correct it. Nothing is read from the template, and the trim edge is not known (*read*: `CoverDesigner.tsx` `importFile`) |
+| H15 | **Art assets cannot be deleted, or picked several at a time.** The only way out is *Retire*, one at a time, with a reason. A retired asset leaves the list with no way to see it or bring it back, and its file is offered again under *Add as an asset* (*read*: `main/art.ts` `state`) |
 
 ### Looked at and fine
 
@@ -529,6 +534,32 @@ Each page is done after the step that changes what it holds, so no page is redra
 
 Built in 1.2.0. All of H11 is fixed and held by a test that uses a real mouse (`shell/test/coverDrag.test.ts`). *Duplicate…* copies the newest version, and its design if it has one, as a separate draft in the same Series or Book, with the licence but not the approvals, uses or comments.
 
+### Step 18: centre on the front, back and spine of a wrap
+
+1. **Find the three parts by itself.** When a KDP template is imported, read the spine and trim edges from its own lines and colours. If the wrap was sized from a book in Format, use those exact numbers and check the template against them. Show what was found, with the two lines still there to correct it. If the edges cannot be read, say so and ask for them to be marked, never guess silently.
+2. **Each part snaps like an eBook cover.** The front and the back each get their own centre across and down, thirds, golden lines, edges and safe margin. The spine gets its centre and its own margins. An item uses the lines of the part it is mostly in, so the other parts' lines do not pull at it. The whole-wrap thirds and golden lines go.
+3. **Centre means the centre you see on the printed book:** between the spine edge and the trim edge, leaving out the bleed that is cut off.
+4. **Arrange works on a part.** *Align to* offers *Front*, *Spine*, *Back*, *Whole wrap* and *Each other*, and starts on the part the item is in. This replaces *Centre the selected layer on the spine*. The title block is laid out on the front.
+5. The guides show the three parts by name, their safe margins, and the space KDP prints the barcode in on the back.
+6. Artwork can still cross all three parts: a picture that fills the wrap snaps to the outer edges.
+
+*Done when* an item dragged near the middle of the front, the back or the spine lands on that part's exact centre, tested with a real mouse on real KDP templates (PDF and PNG) at several page counts, and an eBook cover snaps as it does now.
+
+### Step 19: select and delete art assets
+
+1. **Select** in the Art list: a tick box on each row, *Select all*, Shift for a range, and a bar with the count and what can be done: *Delete*, *Export*, *Move* (with step 8).
+2. **Delete**, also from an asset's own page, moves it to *Deleted* with *Undo*. A cover goes with its design and front picture. The pictures used in it stay, because other covers may use them.
+3. **Ask first only when it matters.** One dialog for the whole selection, naming any that are approved, used somewhere (a listing, an edition, an ad), used in another design, a chosen concept, or checked out by someone.
+4. ***Deleted* is a filter in the list,** with *Restore*, which brings back the versions, approvals, licence and uses. Nothing is destroyed for good (decision 3).
+5. **Retire stays, with its own meaning:** the art was used and should not be used again. It gets a filter and can be undone, and its file is no longer offered as new.
+6. Deleting needs the same permission as retiring. Assets you may not delete are left out of the selection, and it says so.
+
+It needs step 3, or the sync would bring the deleted files back. The filter for retired assets does not, and can go first.
+
+*Done when* several assets are deleted and restored on two synced computers and come back exactly as they were.
+
+Items inside a cover design can already be selected, several at once, and deleted with the Delete key or the *Delete* button.
+
 ### Step 12: tidy up
 
 One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
@@ -559,6 +590,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 8 | The app must be clean and professional, at the level of enterprise software | **The author, 25 Dec 2026** |
 | 9 | Text saves by itself. *Save* stays only where saving publishes something or affects others | Proposed |
 | 10 | Step 13 goes first, and the design system (15) before pages are redrawn (16) | Proposed |
+| 11 | On a wrap, the front and the back are measured from the spine to the trim edge, not to the bleed | Proposed |
+| 12 | Deleting an asset keeps the pictures it was made from | Proposed |
 
 ## 8. Not yet looked at
 
@@ -575,3 +608,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Navigation and structure audit; front and back matter design; one-master audit. Merged into this plan, with new IDs and one order of work. Added C8 |
 | 25 Dec 2026 | Ran the app and audited it against enterprise standards. Added findings E to H, *The standard*, steps 13 to 16 and a fifth rule |
 | 25 Dec 2026 | Added H11, H12 and step 17, asked for by the author, and built them |
+| 25 Dec 2026 | Added H13 to H15 and steps 18 and 19, asked for by the author: centring on each part of a wrap, and selecting and deleting art assets |
