@@ -541,7 +541,7 @@ function Calendar({ plan, onOpen }: { plan: Ready; onProject: (id: string) => vo
         <aside className="cal-side" aria-label="Late and unscheduled">
           <h4>Late <span className="count">{late.length}</span></h4>
           {late.length === 0 && <p className="muted small">Nothing is late.</p>}
-          <ul className="plain">{late.map((t) => <li key={t.id}><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.title}</button> <span className="warn small">{relativeDay(t.due!, plan.today)}</span> <span className="muted small">{t.projectName}</span></li>)}</ul>
+          <ul className="plain">{late.map((t) => <li key={t.id}><button type="button" className="link" title={t.title} onClick={() => onOpen(t.id)}>{t.title}</button> <span className="warn small">{relativeDay(t.due!, plan.today)}</span> <span className="muted small">{t.projectName}</span></li>)}</ul>
           <h4>No date <span className="count">{undated.length}</span></h4>
           <ul className="plain">{undated.slice(0, 20).map((t) => <li key={t.id}><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.title}</button> <span className="muted small">{t.projectName}</span></li>)}</ul>
         </aside>
