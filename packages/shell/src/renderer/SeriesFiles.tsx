@@ -1,3 +1,5 @@
+import { extractAnalysis } from '@cadrel/write/src/shared/analysis/embed';
+import { ReportFrame } from '@cadrel/write/src/renderer/ReportFrame';
 /**
  * The Series' own files: its bible, characters, locations, magic systems and the rest of what the series has agreed (docs/OVERHAUL-PLAN.md,
  * Develop). A folder tree of the Series' Write folder with new files made from a kind, formatted reading and editing in place, rename and
@@ -18,6 +20,18 @@ const HIDDEN_FOLDER = /^(manuscripts?|exports?)$/i;
 
 /** A Series with Books but no folder of its own: makes one and moves the series material into it from the Book that holds it. */
 const ROLE_NAMES: Record<DocRole, string> = { bible: 'series bible', outline: 'outline', blurb: 'blurb', keywords: 'keywords', premise: 'premise', arc: 'series arc' };
+
+/** A report is drawn and is only for reading: no editor, no notes. Any other file gets what is passed. */
+function ReportOr({ projectId, file, children }: { projectId: string; file: string; children: React.ReactNode }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrel.docs.read(projectId, file).then((r) => live && setText(r?.text ?? ''), () => live && setText(''));
+    return () => void (live = false);
+  }, [projectId, file]);
+  if (text === null) return null;
+  return extractAnalysis(text) ? <ReportFrame text={text} /> : <>{children}</>;
+}
 
 export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMade: () => void }) {
   const [sure, setSure] = useState(false);
@@ -287,7 +301,9 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                     ) : <button type="button" onClick={() => setConfirmDelete(true)}>Delete</button>}
                   </div>
                   {rename === shown && <RenameRow from={shown} onDone={async (to) => { if (to && (await act(() => api.docs.rename(seriesId, shown, to)))) setOpen(to); setRename(null); }} />}
-                  <DocEditor key={shown} projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} notes />
+                  <ReportOr key={shown} projectId={seriesId} file={shown}>
+                    <DocEditor projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} notes />
+                  </ReportOr>
                 </>
               ) : <p className="muted small">Choose a file to read or edit it.</p>}
             </div>
