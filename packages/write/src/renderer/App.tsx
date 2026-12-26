@@ -236,11 +236,14 @@ export function App() {
           ...(here.name === 'texts'
             ? [
                 { label: 'Add a message…', onClick: () => setPrompt({ title: 'Add a message', label: 'Name: words', initial: speakers(here.body).length ? `${speakers(here.body).at(-1)}: ` : '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
-                { label: 'Who sent this', items: speakers(here.body).map((n) => ({ label: n, onClick: () => api.setBody(here.pos, sentBy(here.body, here.line, n)) })) }
+                { label: 'Who sent this', items: [...new Set([...speakers(here.body), 'Me'])].map((n) => ({ label: n, onClick: () => api.setBody(here.pos, sentBy(here.body, here.line, n)) })) }
               ]
             : []),
           ...(here.name === 'stats'
-            ? [{ label: 'Add a line…', onClick: () => setPrompt({ title: 'Add a line', label: 'Name: value', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) }]
+            ? [
+                { label: 'Add a line…', onClick: () => setPrompt({ title: 'Add a line', label: 'Name: value', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
+                { label: 'Add a section…', onClick: () => setPrompt({ title: 'Add a section', label: 'Its first line (Name: value)', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (v.trim() && api.setBody(here.pos, addLine(addLine(here.body, '---'), v)), null) }) }
+              ]
             : []),
           { label: 'Turn back into ordinary text', onClick: () => api.unwrap(here.pos) },
           { label: 'Delete element', danger: true, onClick: () => api.remove(here.pos) }
