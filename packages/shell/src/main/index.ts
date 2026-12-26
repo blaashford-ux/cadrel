@@ -26,7 +26,7 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView, type EditionNumbers } from '../shared/api';
+import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView, type EditionNumbers, type BookPlan } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
 import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
@@ -1509,6 +1509,30 @@ function registerShellIpc(): void {
   manageLike('bookRecord:save', async (id: string, patch: Record<string, string>) => saveBookRecord(await recordDeps(), String(id), patch ?? {}));
   manageLike('bookRecord:link', async (id: string, bookId: string) => linkBookRecord(await recordDeps(), String(id), String(bookId)));
   manageLike('bookRecord:saveEdition', async (id: string, editionId: string, patch: EditionNumbers) => saveBookEdition(await recordDeps(), String(id), String(editionId), patch ?? {}));
+  const bookPlan = async (id: string): Promise<BookPlan> => {
+    const folder = linksOf(await studio.tree(), id, 'write')[0]?.ref ?? null;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) return { folder: null, targetWords: null, language: '' };
+    const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+    return { folder, targetWords: found.meta.goal?.targetWords ?? null, language: listed[0] ? await write.bookLanguage(path.join(found.path, listed[0])).catch(() => '') : '' };
+  };
+  manageLike('bookRecord:plan', (id: string) => bookPlan(String(id)));
+  manageLike('bookRecord:savePlan', async (id: string, patch: { targetWords?: number | null; language?: string }) => {
+    const folder = linksOf(await studio.tree(), String(id), 'write')[0]?.ref ?? null;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) throw new Error('This book has no Write folder yet.');
+    if (patch.targetWords !== undefined) {
+      const words = patch.targetWords === null ? 0 : Math.round(Number(patch.targetWords));
+      if (!Number.isFinite(words) || words < 0) throw new Error('A target length is a number of words.');
+      const today = new Date().toISOString().slice(0, 10);
+      await write.updateProject(found.path, { goal: words ? { ...(found.meta.goal ?? { startDate: today }), targetWords: words } : null });
+    }
+    if (patch.language !== undefined) {
+      const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+      for (const m of listed) await write.setBookLanguage(path.join(found.path, m), String(patch.language));
+    }
+    return bookPlan(String(id));
+  });
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
   const projectDocs = new ProjectDocs(projectsFolder, tracked);

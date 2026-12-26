@@ -1,9 +1,45 @@
 // The Book's details, their one master (docs/UX-PLAN.md step 5): every cover, title page, EPUB and check reads what is saved here.
 import { useCallback, useEffect, useState } from 'react';
-import type { BookField, BookRecordView } from '../shared/api';
+import { PROJECT_DOCS } from '@cadrel/kernel';
+import type { BookField, BookPlan, BookRecordView } from '../shared/api';
+import { ProjectDoc } from './PhaseTools';
 
 const LABEL: Record<BookField, string> = { title: 'Title', subtitle: 'Subtitle', author: 'Author or pen name' };
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+
+const LANGUAGES = [['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['en-AU', 'English (Australian)'], ['en-CA', 'English (Canadian)']] as const;
+
+/** Target length and language, kept with the book's manuscript. Each saves as it is left. */
+function PlanFields({ projectId }: { projectId: string }) {
+  const [plan, setPlan] = useState<BookPlan | null>(null);
+  const [words, setWords] = useState('');
+  const [error, setError] = useState('');
+  const took = (p: BookPlan) => (setPlan(p), setWords(p.targetWords ? String(p.targetWords) : ''), setError(''));
+  useEffect(() => {
+    setPlan(null);
+    void window.cadrel.bookRecord.plan?.(projectId).then(took, (e) => setError(message(e)));
+  }, [projectId]);
+  if (!plan?.folder) return error ? <p className="error" role="alert">{error}</p> : null;
+  const save = (patch: { targetWords?: number | null; language?: string }) => void window.cadrel.bookRecord.savePlan(projectId, patch).then(took, (e) => setError(message(e)));
+  return (
+    <>
+      <label className="field">
+        <span>Target length (words)</span>
+        <input type="number" min={0} step={1000} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => Number(words || 0) !== (plan.targetWords ?? 0) && save({ targetWords: words ? Number(words) : null })} />
+      </label>
+      {plan.language && (
+        <label className="field">
+          <span>Language</span>
+          <select value={plan.language} onChange={(e) => save({ language: e.target.value })}>
+            {!LANGUAGES.some(([v]) => v === plan.language) && <option value={plan.language}>{plan.language === 'en' ? 'English' : plan.language}</option>}
+            {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </label>
+      )}
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}
 
 export function BookCard({ projectId }: { projectId: string }) {
   const [record, setRecord] = useState<BookRecordView | null>(null);
@@ -44,6 +80,7 @@ export function BookCard({ projectId }: { projectId: string }) {
           </label>
         ))}
         <datalist id="pd-authors">{record.authors.map((a) => <option key={a} value={a} />)}</datalist>
+        <PlanFields projectId={projectId} />
         {record.series && <p className="muted small">{record.series.number === null ? record.series.name : `Book ${record.series.number} of ${record.series.name}`}, from its place in the project tree.</p>}
         {record.editions.length > 0 && (
           <ul className="muted small" aria-label="Formats">
@@ -56,6 +93,11 @@ export function BookCard({ projectId }: { projectId: string }) {
           <span className="muted small">Formats, ISBNs and prices are edited in My Books.</span>
         </div>
       </form>
+      <details>
+        <summary>Blurb and keywords</summary>
+        <ProjectDoc projectId={projectId} level="book" file={PROJECT_DOCS.blurb!.file} label="Blurb" minWords={PROJECT_DOCS.blurb!.minWords} rows={8} />
+        <ProjectDoc projectId={projectId} level="book" file={PROJECT_DOCS.keywords!.file} label="Keywords" minWords={PROJECT_DOCS.keywords!.minWords} rows={7} hint="One keyword box per line." />
+      </details>
     </section>
   );
 }

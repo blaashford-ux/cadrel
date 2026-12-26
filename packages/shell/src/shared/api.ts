@@ -484,6 +484,15 @@ export interface BookRecordApi {
   link(projectId: string, bookId: string): Promise<BookRecordView>;
   /** One format's numbers: ISBN, ASIN, price and the day it was published. An empty string clears one. */
   saveEdition(projectId: string, editionId: string, patch: EditionNumbers): Promise<BookRecordView>;
+  /** What the book's Write folder holds of its details: the target length and the language. */
+  plan(projectId: string): Promise<BookPlan>;
+  savePlan(projectId: string, patch: Partial<Pick<BookPlan, 'targetWords' | 'language'>>): Promise<BookPlan>;
+}
+export interface BookPlan {
+  /** The Write folder, or null: then neither can be set yet. */
+  folder: string | null;
+  targetWords: number | null;
+  language: string;
 }
 export interface EditionNumbers {
   isbn?: string;

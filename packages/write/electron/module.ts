@@ -1191,6 +1191,9 @@ export interface WriteModule {
   setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
   /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
   matterPages(file: string): Promise<string[]>;
+  /** A manuscript's language, as its export settings have it (step 5: set once in Book details). */
+  bookLanguage(file: string): Promise<string>;
+  setBookLanguage(file: string, language: string): Promise<void>;
   /** The folder the projects live in (the person's choice, else the host's default). */
   projectsRoot(): string;
   /** The Studio's community links, edited in Cadrel's Settings. */
@@ -1295,6 +1298,17 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
       const full = path.resolve(file);
       const { details } = await loadDetails(full, await defaultsFor(full));
       return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''));
+    },
+    async bookLanguage(file) {
+      const full = path.resolve(file);
+      return (await loadDetails(full, await defaultsFor(full))).details.export.epub.language;
+    },
+    async setBookLanguage(file, language) {
+      const full = path.resolve(file);
+      const defaults = await defaultsFor(full);
+      const loaded = await loadDetails(full, defaults);
+      loaded.details.export.epub.language = String(language).slice(0, 35);
+      await saveDetails(full, loaded.details, [...new Set([...loaded.overrides, 'export.epub.language'])], defaults);
     },
     async setBookIdentity(file, patch) {
       const full = path.resolve(file);

@@ -288,7 +288,9 @@ const api: CadrelApi = {
     get: (id) => studioCall('shell:bookRecord:get', id),
     save: (id, patch) => studioCall('shell:bookRecord:save', id, patch),
     link: (id, bookId) => studioCall('shell:bookRecord:link', id, bookId),
-    saveEdition: (id, editionId, patch) => studioCall('shell:bookRecord:saveEdition', id, editionId, patch)
+    saveEdition: (id, editionId, patch) => studioCall('shell:bookRecord:saveEdition', id, editionId, patch),
+    plan: (projectId) => studioCall('shell:bookRecord:plan', projectId),
+    savePlan: (projectId, patch) => studioCall('shell:bookRecord:savePlan', projectId, patch)
   },
   manage: {
     templates: () => studioCall('shell:manage:templates'),
