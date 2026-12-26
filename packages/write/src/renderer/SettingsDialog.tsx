@@ -10,6 +10,7 @@ import { sanitizeThemeCustom, type ThemeCustom } from '../shared/theme';
 import { AppearanceForm } from './AppearanceForm';
 import { applyThemeCustom } from './applyTheme';
 import { useEscape } from './useEscape';
+import { checkBook, checkPrefs, KINDS as CHECK_KINDS, onCheckPrefs, showKind } from './checkPrefs';
 
 type Tab = 'appearance' | 'chapters' | 'title' | 'export' | 'projects';
 
@@ -19,6 +20,8 @@ interface Props {
   /** Called before projects are moved to a new Root Folder (the open project must be closed first). False cancels. */
   beforeMove?(): Promise<boolean>;
   onClose(): void;
+  /** The file that is open, so it can be left unchecked. */
+  file?: string;
 }
 
 const LEVELS = [1, 2, 3, 4, 5, 6].map((n) => ({
@@ -27,7 +30,9 @@ const LEVELS = [1, 2, 3, 4, 5, 6].map((n) => ({
 }));
 
 /** File → Settings: how chapters are split, and what new books start with. */
-export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
+export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
+  const [prefs, setPrefs] = useState(checkPrefs);
+  useEffect(() => onCheckPrefs(() => setPrefs(checkPrefs())), []);
   const [defaults, setDefaults] = useState<AppDefaults | null>(null);
   const [initial, setInitial] = useState('');
   const [config, setConfig] = useState<ProjectsConfig | null>(null);
@@ -198,6 +203,16 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
               <AppearanceForm custom={theme} onChange={changeTheme} />
             ))}
 
+          {tab === 'chapters' && (
+            <section aria-label="Checking">
+              <h4>Checking</h4>
+              {CHECK_KINDS.map((k) => (
+                <label key={k.kind} className="check"><input type="checkbox" checked={!prefs.hidden.includes(k.kind)} onChange={(e) => showKind(k.kind, e.target.checked)} /> Show {k.label.toLowerCase()}</label>
+              ))}
+              {file && <label className="check"><input type="checkbox" checked={!prefs.off.includes(file)} onChange={(e) => checkBook(file, e.target.checked)} /> Check the book that is open</label>}
+              <p className="muted small">These take effect at once, on this computer.</p>
+            </section>
+          )}
           {tab === 'chapters' && (
             <section>
               <h4>Chapter headings</h4>

@@ -34,6 +34,7 @@ import { openHelp } from './help';
 import { registerWindowChrome, setChromeTheme } from './windowChrome';
 import { confirmDelete, confirmMarkEdited, confirmOverwrite, confirmRecover, confirmUnsaved } from './prompts';
 import { scanFolder } from './scan';
+import { bundledFor, computerHas, misspelt } from './spelling';
 import type { AiServerInfo } from '../src/shared/agent/config';
 import { buildKit, KIT_FOLDER, WRITE_BRAND, type KitBrand } from '../src/shared/agent/kit';
 import { AiRemote } from './aiRemote';
@@ -691,6 +692,20 @@ function registerIpc(): void {
     e.sender.session.addWordToSpellCheckerDictionary(String(word));
     host.ignoreWord?.(String(word));
   });
+  // the shipped dictionaries stand in where this computer's checker has not got the book's language
+  const failedDictionaries = new Set<string>();
+  const watched = new WeakSet<object>();
+  handle('text:bundled', (e, language: unknown) => {
+    const session = e.sender.session;
+    if (!watched.has(session)) {
+      watched.add(session);
+      session.on('spellcheck-dictionary-download-failure', (_x, code) => void failedDictionaries.add(code));
+    }
+    const want = String(language);
+    if (computerHas(want, session.availableSpellCheckerLanguages, failedDictionaries)) return 'computer';
+    return bundledFor(want) ? 'bundled' : 'none';
+  });
+  handle('text:check', async (_e, language: unknown, words: unknown) => misspelt(String(language), Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string') : []));
   handle('text:words', async () => (await host.words?.().catch(() => [])) ?? []);
   handle('text:language', (e, language: unknown) => {
     // the book's own language, where this computer's checker knows it

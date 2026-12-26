@@ -565,6 +565,10 @@ export interface DesktopApi {
   dictionaryWords?(): Promise<string[]>;
   ignoreWord?(word: string): Promise<void>;
   setSpellLanguage?(language: string): Promise<void>;
+  /** Who checks this language: the computer, the dictionaries that come with Cadrel, or nobody. */
+  spellingSource?(language: string): Promise<'computer' | 'bundled' | 'none'>;
+  /** The words of these that are spelt wrongly, with suggestions (the shipped dictionaries). */
+  checkSpelling?(language: string, words: string[]): Promise<Record<string, string[]>>;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
   /** 'fullscreen' and 'windowed' set the full-screen state outright (Zone Mode uses them). */
   windowControl(action: 'minimize' | 'maximize' | 'close' | 'fullscreen' | 'windowed'): void;

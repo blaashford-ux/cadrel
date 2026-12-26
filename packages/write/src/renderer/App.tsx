@@ -16,6 +16,8 @@ import { applyThemeCustom } from './applyTheme';
 import { BookDetailsDialog } from './BookDetailsDialog';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { setCheckContext } from './problemsPlugin';
+import { checkPrefs, onCheckPrefs } from './checkPrefs';
+import { useSpelling } from './bundledSpelling';
 import { type TextProblem } from './Editor';
 import { Editor } from './Editor';
 import { Icon } from './Icon';
@@ -410,6 +412,12 @@ export function App() {
   const noSee = useMemo(() => hiddenFolders(wscope), [wscope]);
   const seenListing = useMemo(() => (listing && noSee.size ? { ...listing, projects: listing.projects.filter((p) => !noSee.has(basename(p.path))) } : listing), [listing, noSee]);
   const scopedListing = useMemo(() => (seenListing && folders ? { ...seenListing, projects: inScope(seenListing.projects, folders), folders: [] } : seenListing), [seenListing, folders]);
+  const [checkVersion, setCheckVersion] = useState(0);
+  useEffect(() => onCheckPrefs(() => setCheckVersion((n) => n + 1)), []);
+  useEffect(() => {
+    const prefs = checkPrefs();
+    setCheckContext({ hidden: prefs.hidden, off: !!activeTab && prefs.off.includes(activeTab.file) });
+  }, [activeTab?.file, checkVersion]);
   // the spelling is checked in the book's own language
   useEffect(() => {
     if (activeTab) void window.cadrelWrite.getBookDetails?.(activeTab.file).then((d) => {
@@ -417,6 +425,7 @@ export function App() {
       if (language) {
         setCheckContext({ language });
         void window.cadrelWrite.setSpellLanguage?.(language);
+        void useSpelling(language).then((source) => source === 'none' && ws.note(`There is no ${language} dictionary on this computer, so spelling is not checked. Add the language in the computer’s settings.`));
       }
     }, () => undefined);
   }, [activeTab?.file]);
@@ -2005,6 +2014,7 @@ export function App() {
     {showSync && syncStatus && (caps.studio ? <StudioDialog status={syncStatus} onClose={() => setShowSync(false)} /> : <SyncDialog status={syncStatus} onClose={() => setShowSync(false)} />)}
     <style>{Object.entries(usual).map(([k, t]) => `.editor .md-fence-${k}[data-arg=""]::before { content: attr(data-label) ${JSON.stringify(` · ${t}`)}; }`).join('\n')}</style>
     {showSettings && <SettingsDialog
+      file={activeTab?.file}
         onSave={async (d) => {
           const ok = await ws.applyAppDefaults(d);
           void reloadListing();

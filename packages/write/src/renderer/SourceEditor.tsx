@@ -4,6 +4,8 @@ import { sceneTarget } from '../shared/sceneBreaks';
 import { compileFind, expandReplacement, findInText, matchAtOrAfter, replaceAllInText, type FindOptions, type FindStatus } from '../shared/find';
 import { lineStarts } from '../shared/lines';
 import { LineGutter, type LineMark } from './LineGutter';
+import { checkText, checkers, onCheckers, ownsSpelling, type Problem } from '../shared/problems';
+import { checkContext, checkingBook } from './problemsPlugin';
 import type { ElementApi, FindApi, FormatApi, SceneNav } from './sceneNav';
 import { alignSelection, bodyAt, changeAt, clearInline, elementIn, footnoteAt, insertAfter, linkSelection, prefixLines, removeAt, toggleInline, unwrapAt, wrapAsElement, type Edit } from '../shared/sourceEdit';
 import { isVoidElement } from '../shared/fences';
@@ -91,7 +93,26 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
   onNavRef.current = onNav;
   rawRef.current = raw;
 
-  const report = (value: string) => onChange(chapterBody(value) === chapterBody(rawRef.current) ? null : value);
+  // the plain text box cannot carry underlines, so what a plugged-in checker finds is listed beside it
+  const [found, setFound] = useState<(Problem & { word: string })[]>([]);
+  const [typed, setTyped] = useState(0);
+  useEffect(() => onCheckers(() => setTyped((n) => n + 1)), []);
+  useEffect(() => {
+    if (!checkers().length || !checkingBook()) return setFound([]);
+    let live = true;
+    const timer = setTimeout(async () => {
+      const text = ref.current?.value ?? '';
+      const out: (Problem & { word: string })[] = [];
+      for (const m of text.matchAll(/[^\n]+/g)) {
+        for (const p of await checkText(m[0], checkContext())) out.push({ ...p, from: m.index + p.from, to: m.index + p.to, word: m[0].slice(p.from, p.to) });
+        if (out.length >= 100) break;
+      }
+      if (live) setFound(out.slice(0, 100));
+    }, 500);
+    return () => void ((live = false), clearTimeout(timer));
+  }, [typed, raw]);
+
+  const report = (value: string) => (setTyped((n) => n + 1), onChange(chapterBody(value) === chapterBody(rawRef.current) ? null : value));
 
   useEffect(() => {
     if (ref.current && savedVersion > 0) report(ref.current.value);
@@ -311,7 +332,7 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
       <textarea
         ref={ref}
         className="source-editor"
-        spellCheck
+        spellCheck={checkingBook() && !ownsSpelling()}
         aria-label="Chapter Markdown source"
         defaultValue={draft ?? raw}
         readOnly={readOnly === true}
@@ -338,6 +359,13 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       />
       <LineGutter marks={marks} scroll={scroll} host={wrap} />
+      {found.length > 0 && (
+        <ul className="source-problems" aria-label="Problems in this chapter">
+          {found.map((p) => (
+            <li key={`${p.from}-${p.message}`}><button type="button" onClick={() => (ref.current?.focus(), ref.current?.setSelectionRange(p.from, p.to), ref.current && (ref.current.scrollTop = Math.max(0, offsetTop(ref.current, p.from) - ref.current.clientHeight / 3)))}>{p.word}</button> <span className="muted">{p.suggestions[0] ? `→ ${p.suggestions[0]}` : p.message}</span></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

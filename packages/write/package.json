@@ -14,7 +14,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json",
     "test": "vitest run",
     "dist": "npm run build && electron-builder --win nsis --publish never",
-    "build:assets": "node -e \"const fs=require('fs'),path=require('path');fs.mkdirSync('assets/vendor',{recursive:true});fs.copyFileSync(path.join(path.dirname(require.resolve('pagedjs')),'..','dist','paged.polyfill.js'),'assets/vendor/paged.polyfill.js')\"",
+    "build:assets": "node -e \"const fs=require('fs'),path=require('path');fs.mkdirSync('assets/vendor',{recursive:true});fs.copyFileSync(path.join(path.dirname(require.resolve('pagedjs')),'..','dist','paged.polyfill.js'),'assets/vendor/paged.polyfill.js')\" && node scripts/dictionaries.mjs assets/dictionaries",
     "dev:mobile": "vite --config vite.mobile.config.ts",
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "android:sync": "npm run build:mobile && cap sync android"
@@ -59,7 +59,7 @@
       "installerHeaderIcon": "build/icon.ico",
       "deleteAppDataOnUninstall": false
     },
-    "copyright": "Copyright © 2026 blaashford-ux",
+    "copyright": "Copyright \u00a9 2026 blaashford-ux",
     "fileAssociations": [
       {
         "ext": [
@@ -121,12 +121,17 @@
   "private": true,
   "dependencies": {
     "@cadrel/kernel": "*",
-    "@cadrel/ui": "*",
     "@cadrel/studio-client": "*",
+    "@cadrel/ui": "*",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.5.2",
     "@capacitor/filesystem": "^8.1.4",
+    "dictionary-en": "^3.2.0",
+    "dictionary-en-au": "^3.0.0",
+    "dictionary-en-ca": "^3.0.0",
+    "dictionary-en-gb": "^3.0.0",
     "hyphen": "^1.14.1",
+    "nspell": "^2.1.5",
     "pdf-lib": "^1.17.1"
   }
 }

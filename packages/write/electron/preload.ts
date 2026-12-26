@@ -215,6 +215,8 @@ const api: WriteApi = {
   ignoreWord: (word: string) => ipcRenderer.invoke('text:ignore', word),
   dictionaryWords: () => ipcRenderer.invoke('text:words'),
   setSpellLanguage: (language: string) => ipcRenderer.invoke('text:language', language),
+  spellingSource: (language: string) => ipcRenderer.invoke('text:bundled', language),
+  checkSpelling: (language: string, words: string[]) => ipcRenderer.invoke('text:check', language, words),
   onWindowState: (cb) => {
     const handler = (_e: unknown, info: WindowInfo) => cb(info);
     ipcRenderer.on('window:state', handler);

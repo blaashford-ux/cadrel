@@ -1077,3 +1077,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .context-menu .menu-row { display: flex; gap: 2px; padding: 2px 4px; }
 .context-menu .menu-row button { width: auto; flex: 1; justify-content: center; }
 .context-menu .menu-row button[aria-checked='true'] { background: var(--accent-soft, rgba(80,120,200,.22)); }
+.source-problems { width: 220px; flex: none; margin: 0; padding: 8px; overflow: auto; list-style: none; font-size: 12.5px; border-left: 1px solid var(--line, #ddd); }
+.source-problems button { padding: 1px 6px; }
+.source-wrap:has(.source-problems) { display: flex; }

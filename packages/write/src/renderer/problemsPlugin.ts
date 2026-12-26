@@ -9,12 +9,18 @@ export interface Marked extends Problem {
 export const problemsKey = new PluginKey<DecorationSet>('cadrel-problems');
 
 const context: CheckContext & { words: Set<string> } = { language: 'en', words: new Set() };
+/** Kinds left out of view, and whether the open book is checked at all. */
+const show: { hidden: Set<string>; off: boolean } = { hidden: new Set(), off: false };
 /** Left alone for this sitting. */
 const ignored = new Set<string>();
 const views = new Set<EditorView>();
 const recheck = () => views.forEach((v) => void run(v));
+export const checkingBook = () => !show.off;
+export const checkContext = (): CheckContext => context;
 
-export function setCheckContext(next: { language?: string; words?: string[] }): void {
+export function setCheckContext(next: { language?: string; words?: string[]; hidden?: string[]; off?: boolean }): void {
+  if (next.hidden) show.hidden = new Set(next.hidden);
+  if (next.off !== undefined) show.off = next.off;
   if (next.language) context.language = next.language;
   if (next.words) context.words = new Set(next.words);
   recheck();
@@ -45,7 +51,7 @@ export async function findProblems(doc: PmNode): Promise<Decoration[]> {
       if (!found) cache.set(node, (found = checkText(text, context)));
       return (await found).flatMap((p) => {
         const word = text.slice(p.from, p.to);
-        if (ignored.has(word) || (p.kind === 'spelling' && context.words.has(word))) return [];
+        if (show.hidden.has(p.kind) || ignored.has(word) || (p.kind === 'spelling' && context.words.has(word))) return [];
         return [Decoration.inline(pos + 1 + p.from, pos + 1 + p.to, { class: `problem problem-${p.kind}`, title: p.message }, { problem: { ...p, word } satisfies Marked })];
       });
     })
@@ -54,9 +60,9 @@ export async function findProblems(doc: PmNode): Promise<Decoration[]> {
 }
 
 async function run(view: EditorView): Promise<void> {
-  view.dom.setAttribute('spellcheck', String(!ownsSpelling()));
+  view.dom.setAttribute('spellcheck', String(!show.off && !show.hidden.has('spelling') && !ownsSpelling()));
   const doc = view.state.doc;
-  const marks = checkers().length ? await findProblems(doc) : [];
+  const marks = checkers().length && !show.off ? await findProblems(doc) : [];
   // typed on while it was checking: the next pass has it
   if (view.isDestroyed || view.state.doc !== doc) return;
   view.dispatch(view.state.tr.setMeta(problemsKey, DecorationSet.create(doc, marks)));

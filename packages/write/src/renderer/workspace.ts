@@ -161,6 +161,11 @@ export class Workspace {
     return () => this.listeners.delete(fn);
   };
 
+  /** Says something in the notice line. */
+  note(notice: string): void {
+    this.set({ notice });
+  }
+
   private set(patch: Partial<WorkspaceState>): void {
     this.state = { ...this.state, ...patch };
     this.afterChange();
