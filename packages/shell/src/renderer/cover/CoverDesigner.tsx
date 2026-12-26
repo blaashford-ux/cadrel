@@ -145,6 +145,14 @@ export function CoverDesigner(props: DesignerProps) {
     edit(() => next);
     setStatus(`The wrap is now ${(next.canvas.w / WRAP_DPI).toFixed(2)} × ${(next.canvas.h / WRAP_DPI).toFixed(2)} in, with the spine marked by two guides.`);
   };
+  // a new wrap for a book with one laid-out print edition starts at that edition's size; an existing cover never resizes by itself
+  useEffect(() => {
+    if (kind !== 'paperback' || openPath || restored) return;
+    const mine = (props.editions ?? []).filter((e) => e.pages && !!fields.title && e.title === fields.title);
+    const d = designRef.current;
+    if (mine.length === 1 && d.layers.length === 0 && !d.template && !d.edition) useEdition(mine[0]!);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const dirty = design !== saved.current;
   const pictures = useMemo(() => [...props.pictures, ...extra].filter((p, i, a) => a.findIndex((q) => q.path === p.path) === i), [props.pictures, extra]);
 
@@ -792,7 +800,7 @@ export function CoverDesigner(props: DesignerProps) {
                     <>
                       <p className="muted small">The size comes from the book as Write last laid it out.</p>
                       <ul className="cv-editions">
-                        {(props.editions ?? []).filter((e) => e.pages).map((e) => (
+                        {(props.editions ?? []).filter((e) => e.pages).sort((a, b) => Number(b.title === fields.title) - Number(a.title === fields.title)).map((e) => (
                           <li key={`${e.bookKey}|${e.editionId}`}>
                             <span>{e.title || e.bookKey} · {e.name || e.kind} · {e.pages} pages, {e.trim}, {e.paper}</span>{' '}
                             <button type="button" aria-label={`Size the wrap for ${e.title || e.bookKey}, ${e.name || e.kind}`} onClick={() => useEdition(e)}>Use this size</button>
