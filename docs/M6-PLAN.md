@@ -177,3 +177,5 @@ Manual (`M6-EXIT-TEST.md`): on a real upcoming launch, build the plan, run the A
 4. **Reader details.** Names and emails kept for managers, erasable (**recommended**); or counts only (no way to know who still needs a nudge).
 5. **Ratings.** None stored per reader (**recommended**); or recorded, with the risk described above.
 6. **Release split.** Two releases as above (**recommended**), or one at the end like M4 and M5.
+
+**Editing templates and plans, and pasted checklists.** `addPlanItem`, `updatePlanItem` and `removePlanItem` (kernel `launch.ts`) change the items of a plan that exists: each item is a task and a `release_item`; removing cancels the task. The plan's revision includes each item's key, due date, required flag and requirement, so a change after approval shows as "changed since approval". `parseChecklist` (kernel `checklist.ts`) reads pasted text into template items (timing, role, requirement are guessed and reported); `mergeItems` adds items to a template without repeating a title. The third shipped template, `prelaunch_checklist`, is added to a Studio that lacks its key. All of it needs `launch.manage`.

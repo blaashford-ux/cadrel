@@ -7,25 +7,25 @@
  * once a book is linked to a project; until then they do not reach catalogue calls, which is the safe way round.
  */
 import {
-  addContribution, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
+  addContribution, addPlanItem, archivePreflightCheck, createPreflightCheck, ensureDefaultPreflightChecks, listPreflightChecks, updatePreflightCheck, type NewPreflightCheck, type PreflightCheck, removePlanItem, updatePlanItem, parseChecklist, type NewPlanItem, type PlanItemPatch, type ParsedChecklist, addCredit, addRights, addShare, listContributions, listCredits, listRights, listShares, setBusinessArchived, updateContribution, updateCredit, updateRights, updateShare, AUDITED_READS,
   acknowledgeCapabilities, bookProjectLinks, linkBookProject, addDependency, addEdition, approvalsWaitingFor, approvedLabels, createTask, getApproval, getDecision, getTask, listApprovals, listDecisions, listTasks, openTaskCount, recordDecision, removeDependency, requestApproval, respondToApproval, setTaskState, setTaskStatus, addComment, editComment, deleteComment, commentAuthor, listComments, listChecklist, checklistCounts, addCheckItem, setCheckItem, removeCheckItem, checkItemTask, listWatchers, setWatching, listNotifications, unreadCount, markNotificationsRead, taskActivity, updateTask, withdrawApproval, checkMove, createWorkflow, defaultWorkflow, deleteWorkflow, listWorkflows, saveWorkflow, setDefaultWorkflow, stageOptions, bookByAsin, can, canEditRole, canGrantRole, capabilityReview, createBook, createIp, createPenName, createPerson, createRole, createSeries, createTeam, defaultRole,
   deleteRole, deleteTeam, effectiveCapabilities, explain, listAudit, type AuditFilter, type AuditRow, getBook, getPerson, getRole, grantRole, keepsAnOwner, listAssignments, listBooks, listIps, listPenNames, listPeople, listRoles, listSeries, listTeams,
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
-  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
+  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, unretireAsset, listWords, addWord, removeWord, type StudioWord, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
-  addReader, applyDateProposal, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
-  dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
-  listCampaigns, listCompSets, listFigures, listMarketDecisions, listPlans, listReports, listRequests, listTemplates, markItem, openReview, pinBriefComps, planRevision, planView, proposeDate, publishFigures,
+  addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
+  dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, doubledSteps, mergeDoubledStep, type DoubledStep, linkItemRequest,
+  listCampaigns, listCompSets, listFigures, listMarketDecisions, listPlans, listReports, listRequests, listTemplates, markItem, openReview, pinBriefComps, planView, proposeDate, publishFigures,
   readersOf, recordMarketDecision, refreshReview, rejectDateProposal, reportReviews, requestFacts, requestView, reviewCrossCheck, reviseTemplate, saveReport, getReport, setReaderState, syncItems, syncRequest,
-  updatePlan, writeReview, briefComps, latestFigure, NO_FACTS, launchFactsOf, type LaunchGateFacts,
+  updatePlan, writeReview, briefComps, latestFigure, launchFactsOf, type LaunchGateFacts,
   type ArcCampaign, type ArcCounts, type ArcReader, type AssetRequest, type BriefComp, type CompSet, type DateProposalRecord, type DecisionWindow, type LaunchReview, type MarketDecision, type MarketFigure,
   type MarketReport, type NewFigure, type NewPlan, type NewRequest, type PlanFacts, type PlanFilter, type PlanItem, type PlanView, type ReaderState, type ReleasePlan, type ReleaseTemplate, type RequestView, type TemplateItem,
-  type PlanTargets, type RequestFilter, type ReviewCrossCheck, type ImageInfo, type CompRole, type MarketDecisionKind, type ReportKind, type RequestSpec,
+  type PlanTargets, type RequestFilter, type ReviewCrossCheck, type ImageInfo, type CompRole, type MarketDecisionKind, type ReportKind, 
   type ApprovedAsset, type Asset, type AssetApproval, type AssetFilter, type AssetKind, type AssetReplacement, type AssetUse, type AssetWhereUsed, type Concept, type Feedback, type LicenceInput, type NewAsset, type NewRun, type PreflightResult, type PreflightRun, type Region, type RunFilter, type UseKind,
-  canonStamp, checkChange, decideProposal, entryVersions, getEntry, getFact, getProposal, listEntries, listFacts, listProposals, proposeChange, withdrawProposal,
-  type CanonChange, type CanonEntry, type CanonEntryVersion, type CanonFact, type CanonProposal, type EntryFilter, type FactFilter, type ProposalFilter,
+  canonStamp, decideProposal, entryVersions, getEntry, getFact, getProposal, listEntries, listFacts, listProposals, proposeChange, withdrawProposal,
+  type CanonEntry, type CanonEntryVersion, type CanonFact, type CanonProposal, type EntryFilter, type FactFilter, type ProposalFilter,
   closeCheck, decideFinding, deliverCheck, findingCounts, getCheck, getFinding, listChecks, listFindings, raiseFindings, startCheck, verifyFindings,
   type CheckFilter, type ContinuityCheck, type ContinuityFinding, type FindingCounts, type FindingDecision, type FindingFilter, type NewFinding,
   type Assignment, type AssignmentRecord, type Actor, type Book, type BookWithEditions, type Db, type Decision, type Edition, type Ip, type PenName, type PermissionContext, type Person, type Resource, type Role,
@@ -36,7 +36,7 @@ import {
   answerQuery, getQuery, listQueries, queriesFromNotes, queryCounts, raiseQueries, resolveQuery, withdrawQuery, type NewQuery, type QueryCounts, type QueryFilter, type QueryRecord,
   assignEditor, createPass, getPass, listPasses, movePass, type NewPass, type PassFilter, type PassRecord, type PassState,
   getPolicy, setPolicy, type PolicyChange, type StudioPolicy,
-  ASSISTANT_SKILLS, ASSISTANT_ACTOR, acceptJob, attachInputs, cancelJob, claimJob, digestFor, failJob, getJob, isConfidential, listJobs, listTokens, liveJobOf, logJob, makeToken, queueJob, requeueJob, revokeToken, submitJob, newRecordId,
+  ASSISTANT_SKILLS, ASSISTANT_ACTOR, acceptJob, attachInputs, cancelJob, claimJob, digestFor, failJob, getJob, isConfidential, listJobs, listTokens, logJob, makeToken, queueJob, requeueJob, revokeToken, submitJob, newRecordId,
   type AssistantJob, type AssistantSkill, type AssistantToken, type Digest, type JobFilter, type NewJob, type Runner,
   listEditionSpecs, publishEditionSpecs, type EditionSpec, type EditionSpecInput,
   bookFinanceMonths, listBookFinance, ownedAsins, publishBookFinance, type BookFinanceSummary, type PublishedMonth,
@@ -724,6 +724,28 @@ export class StudioAs {
       await this.needWork('asset.write', a.projectId);
       return submitForReview(this.o.db, this.ctx(), id);
     },
+    unretire: async (id: string): Promise<Asset> => {
+      const a = await this.assetToRead(id);
+      await this.needWork('asset.manage', a.projectId);
+      return unretireAsset(this.o.db, this.ctx(), id);
+    },
+    /** Deleting needs the permission retiring does. */
+    delete: async (id: string): Promise<void> => {
+      const a = await this.assetToRead(id);
+      await this.needWork('asset.manage', a.projectId);
+      await setAssetDeleted(this.o.db, this.ctx(), id, true);
+    },
+    restore: async (id: string): Promise<void> => {
+      const a = (await deletedAssets(this.o.db, this.ctx())).find((x) => x.id === id);
+      if (!a) throw new WorkError('not-found', 'That asset is not among the deleted ones.');
+      await this.needWork('asset.manage', a.projectId);
+      await setAssetDeleted(this.o.db, this.ctx(), id, false);
+    },
+    deleted: async (): Promise<DeletedAsset[]> => {
+      await this.needWork('asset.read');
+      const reach = await this.reach('asset.read');
+      return (await deletedAssets(this.o.db, this.ctx())).filter((a) => !reach || reach(a.projectId));
+    },
     retire: async (id: string, reason: string): Promise<Asset> => {
       const a = await this.assetToRead(id);
       await this.needWork('asset.manage', a.projectId);
@@ -870,6 +892,15 @@ export class StudioAs {
       await this.mustHoldFileIn(i.fileId, i.projectId);
       return recordRun(this.o.db, this.ctx(), i);
     },
+    /** The Studio's own checks, shipped ones included (put in on first read). Anyone who may read Preflight sees them; changing them needs launch.manage. */
+    checks: async (o: { archived?: boolean } = {}): Promise<PreflightCheck[]> => {
+      await this.needWork('preflight.read');
+      await ensureDefaultPreflightChecks(this.o.db, this.ctx()).catch(() => undefined);
+      return listPreflightChecks(this.o.db, this.ctx(), o);
+    },
+    createPreflightCheck: async (i: NewPreflightCheck): Promise<PreflightCheck> => (await this.needWork('launch.manage'), createPreflightCheck(this.o.db, this.ctx(), i)),
+    updatePreflightCheck: async (id: string, patch: Parameters<typeof updatePreflightCheck>[3]): Promise<PreflightCheck> => (await this.needWork('launch.manage'), updatePreflightCheck(this.o.db, this.ctx(), id, patch)),
+    archivePreflightCheck: async (id: string): Promise<void> => (await this.needWork('launch.manage'), archivePreflightCheck(this.o.db, this.ctx(), id)),
     waive: async (runId: string, seq: number, reason: string): Promise<{ run: PreflightRun; results: PreflightResult[] }> => {
       const g = await getRun(this.o.db, this.ctx(), runId);
       if (!g) throw new Error('That run is not there.');
@@ -926,6 +957,22 @@ export class StudioAs {
       if (personId) await this.mustBeAssigned([personId], p.projectId, 'a release item');
       return assignItem(this.o.db, this.ctx(), p.id, key, personId);
     },
+    /** Adds an item to a plan that is already made, edits one, or takes one out. Each changes the plan's revision, so an approved plan shows as changed. */
+    addItem: async (id: string, i: NewPlanItem): Promise<PlanItem> => {
+      const p = await this.planToManage(id);
+      if (i?.assigneeId) await this.mustBeAssigned([i.assigneeId], p.projectId, 'a release item');
+      return addPlanItem(this.o.db, this.ctx(), p.id, i);
+    },
+    updateItem: async (id: string, key: string, patch: PlanItemPatch): Promise<PlanItem> => {
+      const p = await this.planToManage(id);
+      return updatePlanItem(this.o.db, this.ctx(), p.id, key, patch);
+    },
+    removeItem: async (id: string, key: string): Promise<void> => {
+      const p = await this.planToManage(id);
+      return removePlanItem(this.o.db, this.ctx(), p.id, key);
+    },
+    /** Reads a pasted checklist into template items to look over. Nothing is saved. */
+    parseChecklist: async (text: string): Promise<ParsedChecklist> => (await this.needWork('launch.read'), parseChecklist(text)),
     /** Ticks a manual item (or reopens it). The person it is assigned to may as well as a manager. */
     mark: async (id: string, key: string, done: boolean): Promise<void> => {
       const p = await getPlan(this.o.db, this.ctx(), id);
@@ -940,6 +987,11 @@ export class StudioAs {
       if (!p || !(await this.mayReadPlan(p))) throw new Error('That plan is not there.');
       await this.needWork('launch.approve', p.projectId);
       return approvePlan(this.o.db, this.ctx(), id, revision, await this.pairsOf(id));
+    },
+    doubles: async (projectId: string): Promise<DoubledStep[]> => doubledSteps(this.o.db, this.ctx(), projectId),
+    mergeDouble: async (planId: string, itemId: string): Promise<void> => {
+      const p = await this.planToManage(planId);
+      return mergeDoubledStep(this.o.db, this.ctx(), p.projectId, itemId);
     },
     goLive: async (id: string): Promise<ReleasePlan> => {
       const p = await this.planToManage(id);
@@ -963,7 +1015,10 @@ export class StudioAs {
       const p = d ? await getPlan(this.o.db, this.ctx(), d.planId) : null;
       if (!d || !p || !(await this.mayReadPlan(p))) throw new Error('That change of date is not there.');
       await this.needWork(p.state === 'approved' ? 'launch.approve' : 'launch.manage', p.projectId);
-      return applyDateProposal(this.o.db, this.ctx(), proposalId);
+      const done = await applyDateProposal(this.o.db, this.ctx(), proposalId);
+      // the Book's production plan and its other release plans follow
+      await followReleaseDate(this.o.db, this.ctx(), done.plan.projectId, done.plan.releaseDate, done.proposal.changes.map((c) => c.taskId));
+      return done;
     },
     rejectDate: async (proposalId: string, reason: string): Promise<DateProposalRecord> => {
       const d = await getDateProposal(this.o.db, this.ctx(), proposalId);
@@ -1166,6 +1221,22 @@ export class StudioAs {
     list: async (filter: { bookKey?: string; isbn?: string } = {}): Promise<EditionSpec[]> => {
       await this.need('asset.read');
       return listEditionSpecs(this.o.db, this.o.studioId, filter);
+    }
+  };
+
+  /** The Studio's dictionary: everyone who works in it reads it, and anyone who may work on tasks adds to it. */
+  readonly words = {
+    list: async (): Promise<StudioWord[]> => {
+      await this.needWork('task.read');
+      return listWords(this.o.db, this.ctx());
+    },
+    add: async (word: string, scopeId?: string): Promise<void> => {
+      await this.needWork('task.edit');
+      await addWord(this.o.db, this.ctx(), word, scopeId);
+    },
+    remove: async (word: string, scopeId?: string): Promise<void> => {
+      await this.needWork('task.edit');
+      await removeWord(this.o.db, this.ctx(), word, scopeId);
     }
   };
 
@@ -1519,20 +1590,20 @@ export class StudioAs {
       return listProjectPlans(this.o.db, this.ctx(), (Array.isArray(projectIds) ? projectIds : []).filter((p) => typeof p === 'string' && (!reach || reach(p))));
     },
     /** The tasks planning would make, without making them: the phases that already have tasks are left out. */
-    previewPlan: async (i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
+    previewPlan: async (i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
       await this.mustReach(i?.projectId);
       await this.needWork('task.read', i.projectId);
       const plan = await getProjectPlan(this.o.db, this.ctx(), i.projectId);
       const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
       const tasks = await listTasks(this.o.db, this.ctx(), { projectId: i.projectId, state: 'any' });
       const level = i.level === 'series' ? 'series' : 'book';
-      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks) });
+      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks), fit: !!i.fit });
     },
     /**
      * Plans a Series or Book from the template. Needs task.manage there (a Series Lead or above), and task.assign is part of that; everyone it
      * names must be assigned to the project.
      */
-    planProject: async (i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant: { queued: number; reason: string | null } }> => {
+    planProject: async (i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant: { queued: number; reason: string | null } }> => {
       await this.mustReach(i?.projectId);
       await this.needWork('task.manage', i.projectId);
       await this.mustBeAssigned([i.assignee, ...Object.values(i.assignees ?? {})], i.projectId, 'a task');
@@ -1553,7 +1624,7 @@ export class StudioAs {
      * continuity, covers, Preflight, sign-offs, release plans) are read here; what lives on the computer (the manuscript, its outline and words, the
      * Market links in the project tree) comes with the call. Anyone who works on the project (task.edit there) may ask.
      */
-    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
+    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports' | 'sheets'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
       await this.mustReach(projectId);
       await this.needWork('task.edit', projectId);
       return closeMetTasks(this.o.db, this.ctx(), projectId, await this.productionFacts(projectId, local ?? {}));
@@ -1585,7 +1656,9 @@ export class StudioAs {
     applyReplan: async (projectId: string, proposal: ReplanProposal): Promise<ProjectPlan> => {
       await this.mustReach(projectId);
       await this.needWork('task.manage', projectId);
-      return applyReplan(this.o.db, this.ctx(), projectId, proposal);
+      const moved = await applyReplan(this.o.db, this.ctx(), projectId, proposal);
+      if (moved.targetDate) await followReleaseDate(this.o.db, this.ctx(), projectId, moved.targetDate, proposal.changes.map((c) => c.taskId));
+      return moved;
     },
     markRead: async (ids?: string[] | null): Promise<void> => markNotificationsRead(this.o.db, this.ctx(), this.personId, Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null),
     setState: async (id: string, state: TaskState): Promise<TaskRecord> => (await this.mineToChange(id), setTaskState(this.o.db, this.ctx(), id, state)),
@@ -1980,6 +2053,7 @@ export class StudioAs {
       goalWords: num(local.goalWords) || null,
       marketLinks: num(local.marketLinks),
       comps: num(local.comps),
+      sheets: { character: num(local.sheets?.character), place: num(local.sheets?.place) },
       docs: strings(local.docs),
       exports: strings(local.exports),
       passesClosed: edit.closed,

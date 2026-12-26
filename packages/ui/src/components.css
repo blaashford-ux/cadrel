@@ -1,0 +1,36 @@
+@import './tokens.css';
+/* The shared controls, one look in every app (docs/UX-PLAN.md step 15). Colours come from the theme; Market's own names are the fallback. */
+
+
+button { font: inherit; color: inherit; background: var(--raised, var(--panel)); border: 0; border-radius: var(--r-2, var(--r-2)); padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover, var(--line)); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink, var(--bg)); font-weight: 600; }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+button.quiet { background: none; color: var(--muted); }
+button.quiet:hover:not(:disabled) { color: var(--danger, var(--bad)); background: none; }
+button.danger { background: var(--danger, var(--bad)); color: #fff; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover:not(:disabled) { background: none; filter: brightness(1.15); }
+
+.banner { padding: 8px 14px; margin: 10px 0; border-radius: var(--r-2, var(--r-2)); background: var(--panel); }
+.banner.error { background: var(--error-bg, color-mix(in srgb, var(--bad) 14%, var(--panel))); }
+.banner.warn { background: var(--warn-bg, color-mix(in srgb, var(--series-2) 16%, var(--panel))); }
+.banner.info { background: var(--info-bg, color-mix(in srgb, var(--accent) 12%, var(--panel))); }
+.banner button { padding: 2px 10px; margin-left: 4px; background: var(--raised, var(--bg)); }
+.banner button.quiet, .banner button.link { background: none; }
+.banner ul { margin: 4px 0 0 16px; padding: 0; }
+
+.empty { padding: 8px 10px; }
+
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field input:not([type='checkbox'], [type='radio']), .field select, .field textarea { width: 100%; min-width: 0; }
+.field input[aria-invalid='true'] { box-shadow: 0 0 0 2px var(--danger, var(--bad)); }
+.field-label { font-size: var(--fs-2, 12px); font-weight: 600; color: var(--muted); }
+.field-hint { font-size: var(--fs-2, 12px); color: var(--muted); }
+
+.table { width: 100%; border-collapse: collapse; }
+.table th, .table td { text-align: left; padding: 8px 10px; font-weight: normal; border-top: 1px solid var(--raised, var(--line)); }
+.table thead th { border-top: 0; color: var(--muted); font-size: var(--fs-2, 12px); }
+.table tbody th { font-weight: 600; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }

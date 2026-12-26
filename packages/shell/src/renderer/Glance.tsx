@@ -104,7 +104,7 @@ export function Glance({ pulse, onGo, onProject }: { pulse: Pulse | null; onGo: 
 
       <section className="card wide" aria-labelledby="g-pipe">
         <div className="card-head"><h3 id="g-pipe">Pipeline</h3><button type="button" className="link" onClick={() => onGo('planner')}>Open the pipeline</button></div>
-        {p.pipeline.length === 0 && <p className="muted">No projects yet.</p>}
+        {p.pipeline.length === 0 && <p className="muted">No series yet.</p>}
         {p.pipeline.map((w) => (
           <div key={w.id} className="glance-pipe">
             <p className="muted small">{w.name} · {w.total} project{w.total === 1 ? '' : 's'}</p>
@@ -138,7 +138,7 @@ export function Glance({ pulse, onGo, onProject }: { pulse: Pulse | null; onGo: 
 
       <section className="card wide" aria-labelledby="g-dec">
         <h3 id="g-dec">Recent decisions</h3>
-        {p.decisions.length === 0 ? <p className="muted">None recorded yet. Record what was decided and why on a project’s page.</p> : (
+        {p.decisions.length === 0 ? <p className="muted">None recorded yet. Record what was decided and why on a book’s page.</p> : (
           <ul className="plain">{p.decisions.map((d) => <li key={d.id}><strong>{d.title}</strong>: {d.outcome} <span className="muted small">{d.projectName ? `· ${d.projectName} ` : ''}· {d.decidedAt.slice(0, 10)}</span></li>)}</ul>
         )}
       </section>

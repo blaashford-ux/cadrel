@@ -13,13 +13,15 @@ import { ASSISTANT_SKILLS, type JobNote } from '@cadrel/kernel';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import type { Tracked } from './tracked';
 
 /** A file a person chose by hand to be the series bible or the outline: any text file in the Series' or its Books' folders. */
-export type DocRole = 'bible' | 'outline';
+export type DocRole = 'bible' | 'outline' | 'blurb' | 'keywords' | 'premise' | 'arc';
+export const DOC_ROLES: DocRole[] = ['bible', 'outline', 'blurb', 'keywords', 'premise', 'arc'];
 export interface DocRef { folder: string; file: string }
 export type Designations = Partial<Record<DocRole, DocRef>>;
 const DESIGNATED = '.cadrel/designated-docs.json';
-const isRole = (r: unknown): r is DocRole => r === 'bible' || r === 'outline';
+const isRole = (r: unknown): r is DocRole => DOC_ROLES.includes(r as DocRole);
 const plainName = (n: string) => !!n && n !== '.' && n !== '..' && !/[\\/:*?"<>|]/.test(n) && !n.startsWith('.');
 /** A path inside a folder, with nothing that could leave it or reach a hidden folder. */
 const cleanRel = (file: string): string | null => {
@@ -48,7 +50,7 @@ export const OUTLINE_SKELETON = (title: string) =>
   `# ${title} — chapter outline\n\n## Act one\n\n### Chapter 1\n\n- POV:\n- What happens:\n- How it ends:\n\n## Act two\n\n### Chapter 2\n\n- POV:\n- What happens:\n- How it ends:\n\n## Act three\n\n### Chapter 3\n\n- POV:\n- What happens:\n- How it ends:\n`;
 
 export class ProjectDocs {
-  constructor(private readonly root: () => string) {}
+  constructor(private readonly root: () => string, private readonly tracked?: Tracked) {}
 
   private ctx(): AgentContext {
     return { fs: nodeFs, root: this.root(), agent: 'cadrel', agentName: 'Cadrel' };
@@ -76,7 +78,7 @@ export class ProjectDocs {
       return {};
     }
     const out: Designations = {};
-    for (const role of ['bible', 'outline'] as const) {
+    for (const role of DOC_ROLES) {
       const r = raw[role] as Partial<DocRef> | undefined;
       const rel = r && typeof r.folder === 'string' && typeof r.file === 'string' ? cleanRel(r.file) : null;
       const base = r && typeof r.folder === 'string' ? this.dirOf(r.folder) : null;
@@ -147,7 +149,7 @@ export class ProjectDocs {
     if (!(await fsp.stat(src).catch(() => null))?.isFile()) throw new Error('That file is not there.');
     if (await fsp.stat(dst).catch(() => null)) throw new Error(`${b} already exists.`);
     await fsp.mkdir(path.dirname(dst), { recursive: true });
-    await fsp.rename(src, dst);
+    if (!(await this.tracked?.rename(src, dst))) await fsp.rename(src, dst);
     return { file: b };
   }
 
@@ -161,7 +163,8 @@ export class ProjectDocs {
     if (!(await fsp.stat(src).catch(() => null))?.isFile()) return;
     const keep = path.join(dir, '.cadrel', 'trash');
     await fsp.mkdir(keep, { recursive: true });
-    await fsp.rename(src, path.join(keep, `${rel.replace(/\//g, '~')}.${new Date().toISOString().replace(/[:.]/g, '-')}`));
+    const discard = (x: string) => fsp.rename(x, path.join(keep, `${rel.replace(/\//g, '~')}.${new Date().toISOString().replace(/[:.]/g, '-')}`));
+    if (!(await this.tracked?.remove(src, discard))) await discard(src);
   }
 
   async read(folder: string, file: string): Promise<{ file: string; text: string } | null> {
@@ -262,11 +265,32 @@ export class ProjectDocs {
   }
 
   /** What the production rules read: the documents in PROJECT_DOCS that have enough words to count, and the export formats present. */
+  /** The character and location sheets with something written under their headings (docs/UX-PLAN.md step 10). */
+  async sheets(folder: string): Promise<{ character: number; place: number }> {
+    const found = { character: 0, place: 0 };
+    for (const f of (await this.list(folder)).files) {
+      const kind = /(^|\/)characters\//i.test(f.file) ? 'character' : /(^|\/)locations\//i.test(f.file) ? 'place' : null;
+      if (!kind) continue;
+      const text = (await this.read(folder, f.file))?.text ?? '';
+      // headings alone are the empty form a new sheet starts as
+      if (text.split('\n').filter((l) => !l.startsWith('#')).join(' ').split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 20) found[kind]++;
+    }
+    return found;
+  }
+
+  /** The text of the file chosen for a role, or null when none is (or it is gone). */
+  async chosenText(folder: string, role: DocRole): Promise<string | null> {
+    const ref = (await this.designations(folder))[role];
+    return ref ? ((await this.read(ref.folder, ref.file))?.text ?? null) : null;
+  }
+
   async facts(folder: string | null): Promise<{ docs: string[]; exports: string[] }> {
     if (!folder) return { docs: [], exports: [] };
     const docs: string[] = [];
+    const chosen = await this.designations(folder);
     for (const [key, d] of Object.entries(PROJECT_DOCS)) {
-      const r = await this.read(folder, d.file);
+      const ref = chosen[key as DocRole];
+      const r = ref ? await this.read(ref.folder, ref.file) : await this.read(folder, d.file);
       if (r && words(r.text.replace(/^#.*$/gm, '')) >= d.minWords) docs.push(key);
     }
     return { docs, exports: [...new Set((await this.exportsOf(folder)).map((e) => e.format))] };

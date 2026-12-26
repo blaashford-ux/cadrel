@@ -1,3 +1,4 @@
+import { Tabs, Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AssistantsView } from '../shared/api';
 import { AssistantRunners } from './AssistantRunners';
@@ -41,8 +42,8 @@ export function Assistants() {
 
   return (
     <div className="settings assistants">
-      {note && <div className="banner info" role="status">{note}</div>}
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {note && <Message tone="info" role="status">{note}</Message>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
 
       <AssistantRunners />
 
@@ -85,9 +86,7 @@ export function Assistants() {
       {v.available && (
       <section className="card" aria-labelledby="as-hand">
         <h3 id="as-hand">Set it up by hand</h3>
-        <div className="subtabs" role="tablist">
-          {APPS.map((a) => <button key={a.id} type="button" role="tab" aria-selected={which === a.id} className={which === a.id ? 'active' : ''} onClick={() => setWhich(a.id)}>{a.label}</button>)}
-        </div>
+        <Tabs className="subtabs" label="Assistant" items={APPS.map((a) => ({ id: a.id, label: a.label }))} value={which} onChange={setWhich} />
         <p className="muted small">{APPS.find((a) => a.id === which)!.where}</p>
         <pre className="snippet"><code>{snippet}</code></pre>
         <button type="button" onClick={() => void copy(snippet, APPS.find((a) => a.id === which)!.label + ' setting')}>Copy</button>
@@ -106,7 +105,7 @@ export function Assistants() {
             <button type="button" className={remote.enabled ? '' : 'primary'} onClick={() => void api.assistants.setRemote(!remote.enabled).then((r) => setV({ ...v, remote: r }), (e) => setError((e as Error).message))}>{remote.enabled ? 'Turn off' : 'Turn on'}</button>
             <span className={remote.running ? '' : 'muted'}>{remote.running ? 'On: listening on this PC' : 'Off'}</span>
           </div>
-          {remote.error && <div className="banner error" role="alert">{remote.error}</div>}
+          {remote.error && <Message tone="error" role="alert">{remote.error}</Message>}
           {remote.enabled && (
             <>
               <dl className="kv">

@@ -5,6 +5,7 @@ import { chunkText, estimateTokens, hashText } from './text.js';
 import { stampOf } from './layout.js';
 import { ArcticShift, type ArcticComment, type ArcticGap, type ArcticPost } from './arcticShift.js';
 import { resolveCategory } from './category.js';
+import { parseRedditPage } from '@cadrel/market-core';
 
 /**
  * Community text: what people say in subreddits linked to a category. Only a thread's title and body, its comments' text,
@@ -28,6 +29,8 @@ export interface CommunityItem {
   score: number | null;
   flair: string | null;
   createdUtc: number;
+  /** For posts read from a Reddit page: the comment count Reddit showed. */
+  redditComments?: number | null;
 }
 
 /** One line of a sync file: an item, or a tombstone for one that was removed or deleted since it was stored. */
@@ -154,8 +157,9 @@ export function applyCommunity(db: Db, lines: FileLine[]): ApplyResult {
   const r: ApplyResult = { addedPosts: 0, addedComments: 0, updated: 0, removed: 0 };
   const getItem = db.prepare('SELECT title, body FROM community_item WHERE kind = ? AND id = ?');
   const put = db.prepare(
-    `INSERT INTO community_item (kind, id, subreddit, link_id, parent_id, title, body, score, flair, created_utc) VALUES (?,?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(kind, id) DO UPDATE SET title = excluded.title, body = excluded.body, score = excluded.score, flair = excluded.flair`,
+    `INSERT INTO community_item (kind, id, subreddit, link_id, parent_id, title, body, score, flair, created_utc, reddit_comments) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(kind, id) DO UPDATE SET title = excluded.title, body = excluded.body, score = coalesce(excluded.score, score), flair = coalesce(excluded.flair, flair),
+       reddit_comments = coalesce(excluded.reddit_comments, reddit_comments)`,
   );
   const insChunk = db.prepare('INSERT INTO chunk (asin, snapshot_id, kind, ordinal, text, text_hash, token_count, meta, ref) VALUES (?,?,?,?,?,?,?,?,?)');
   db.transaction(() => {
@@ -165,7 +169,7 @@ export function applyCommunity(db: Db, lines: FileLine[]): ApplyResult {
         continue;
       }
       const before = getItem.get(l.kind, l.id) as { title: string | null; body: string } | undefined;
-      put.run(l.kind, l.id, l.subreddit, l.linkId, l.parentId, l.title, l.body, l.score, l.flair, l.createdUtc);
+      put.run(l.kind, l.id, l.subreddit, l.linkId, l.parentId, l.title, l.body, l.score, l.flair, l.createdUtc, l.redditComments ?? null);
       const ref = refOf(l.kind, l.id);
       const rows = chunkRows(db, l);
       if (before && before.body === l.body && (before.title ?? null) === (l.title ?? null)) {
@@ -267,6 +271,8 @@ export interface SyncResult {
 
 const GONE = /^\s*\[(?:removed|deleted)\]\s*$/i;
 const BOT = /^(?:automoderator|.*bot)$/i;
+/** What Reddit's own pages show in place of a comment that is gone. */
+const GONE_ON_PAGE = /^\s*(?:\[(?:removed|deleted)\]|(?:comment|post) (?:removed|deleted) by [^\n]{0,40})\s*$/i;
 
 const fromPost = (p: ArcticPost, sub: string): CommunityItem => ({ kind: 'post', id: p.id, subreddit: sub, linkId: p.id, parentId: null, title: (p.title ?? '').trim(), body: (p.selftext ?? '').trim(), score: p.score ?? null, flair: p.link_flair_text?.trim() || null, createdUtc: p.created_utc });
 const fromComment = (c: ArcticComment, sub: string): CommunityItem => ({ kind: 'comment', id: c.id, subreddit: sub, linkId: c.link_id.replace(/^t3_/, ''), parentId: c.parent_id.replace(/^t[13]_/, ''), title: null, body: c.body.trim(), score: c.score ?? null, flair: null, createdUtc: c.created_utc });
@@ -500,6 +506,68 @@ export async function syncSubreddit(db: Db, root: string, subreddit: string, o: 
   };
 }
 
+// ---------------------------------------------------------------- capturing from an open Reddit page
+
+export interface RedditCaptureResult {
+  type: 'subreddit' | 'thread';
+  subreddit: string;
+  posts: number;
+  comments: number;
+  newPosts: number;
+  newComments: number;
+  /** Items the page did not give enough about to keep. */
+  skipped: number;
+}
+
+/**
+ * Add what a saved Reddit page shows to the library: the backup for when Arctic Shift is unavailable. It is stored like a
+ * sync (same files, same fields, no authors). The page itself is not kept, because it names the people posting.
+ */
+export function saveRedditPage(db: Db, root: string, url: string, html: string, capturedAt = new Date().toISOString()): RedditCaptureResult {
+  const page = parseRedditPage(url, html);
+  const sub = cleanSubreddit(page.subreddit);
+  if (!db.scalar('SELECT 1 FROM community_source WHERE subreddit = ?', sub)) throw new Error(`r/${sub} is not linked to a category: add it under Community sources in Cadrel Market, then capture again`);
+  if (!page.posts.length && !page.comments.length) throw new Error('no threads or comments found on this page (is it fully loaded, and not a sign-in or age check?)');
+
+  const stored = db.prepare('SELECT title, body FROM community_item WHERE kind = ? AND id = ?');
+  const lines: FileLine[] = [];
+  const items = { post: 0, comment: 0 };
+  const keep = (it: CommunityItem) => { lines.push(it); items[it.kind]++; };
+  const drop = (kind: CommunityKind, id: string) => { if (stored.get(kind, id)) lines.push({ x: 1, kind, id }); };
+
+  for (const p of page.posts) {
+    if (GONE.test(p.title)) { drop('post', p.id); continue; }
+    if (p.author && BOT.test(p.author)) continue;
+    let title = p.title;
+    let body = GONE_ON_PAGE.test(p.body) ? '' : p.body;
+    // a subreddit page shows only the start of a long post (or none of it): never replace fuller text with that
+    const before = stored.get('post', p.id) as { title: string | null; body: string } | undefined;
+    if (before && page.type === 'subreddit' && before.body.length >= body.length) (body = before.body, (title = before.title ?? title));
+    keep({ kind: 'post', id: p.id, subreddit: sub, linkId: p.id, parentId: null, title, body, score: p.score, flair: p.flair, createdUtc: p.createdUtc, redditComments: p.commentCount });
+  }
+  for (const c of page.comments) {
+    if (!c.body || GONE_ON_PAGE.test(c.body)) { drop('comment', c.id); continue; }
+    if (c.author && BOT.test(c.author)) continue;
+    keep({ kind: 'comment', id: c.id, subreddit: sub, linkId: c.postId, parentId: c.parentId, title: null, body: c.body, score: c.score, flair: null, createdUtc: c.createdUtc });
+  }
+
+  if (lines.length) {
+    const d = path.join(dir(root), sub);
+    fs.mkdirSync(d, { recursive: true });
+    const base = `${stampOf(new Date(capturedAt))}-page`;
+    // numbered from the first, so that two pages sent in the same second still sort in the order they came (a rebuild reads by name)
+    let file = '';
+    for (let n = 1; !file || fs.existsSync(file); n++) file = path.join(d, `${base}${String(n).padStart(3, '0')}.jsonl`);
+    fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+  }
+  lines.sort((a, b) => Number(b.kind === 'post') - Number(a.kind === 'post'));
+  const r = applyCommunity(db, lines);
+  // one thread says nothing about how fresh the rest of the subreddit is
+  if (page.type === 'subreddit') db.prepare('UPDATE community_source SET last_synced_at = ? WHERE subreddit = ?').run(capturedAt, sub);
+  writeSources(db, root);
+  return { type: page.type, subreddit: sub, posts: items.post, comments: items.comment, newPosts: r.addedPosts, newComments: r.addedComments, skipped: page.skipped };
+}
+
 // ---------------------------------------------------------------- reading
 
 export interface CommunityThread {
@@ -513,16 +581,18 @@ export interface CommunityThread {
   created: string;
   /** Comments stored for this thread (it may have more on Reddit; a sync keeps only the last week's). */
   comments: number;
+  /** The comment count Reddit showed when the thread was captured from a page; null if it never was. */
+  redditComments: number | null;
 }
 
 const threadOf = (r: Record<string, any>): CommunityThread => ({
   id: r.id, subreddit: r.subreddit, url: permalink({ kind: 'post', id: r.id, linkId: r.id, subreddit: r.subreddit }), title: r.title ?? '', body: r.body, score: r.score, flair: r.flair,
-  created: new Date(r.created_utc * 1000).toISOString(), comments: r.comments,
+  created: new Date(r.created_utc * 1000).toISOString(), comments: r.comments, redditComments: r.reddit_comments ?? null,
 });
 
 /** Threads of a category's linked subreddits, newest or best-scored or most-discussed first. */
 export function communityThreads(db: Db, categoryKey: string, o: { subreddit?: string; sort?: 'new' | 'score' | 'comments'; limit?: number; offset?: number } = {}): CommunityThread[] {
-  const order = o.sort === 'score' ? 'p.score DESC' : o.sort === 'comments' ? 'comments DESC' : 'p.created_utc DESC';
+  const order = o.sort === 'score' ? 'p.score DESC' : o.sort === 'comments' ? "max((SELECT count(*) FROM community_item c WHERE c.kind = 'comment' AND c.link_id = p.id), coalesce(p.reddit_comments, 0)) DESC" : 'p.created_utc DESC';
   const rows = db.prepare(
     `SELECT p.*, (SELECT count(*) FROM community_item c WHERE c.kind = 'comment' AND c.link_id = p.id) AS comments
        FROM community_item p JOIN community_source s ON s.subreddit = p.subreddit AND s.category_key = ?1

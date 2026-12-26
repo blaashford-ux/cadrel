@@ -9,6 +9,22 @@ export async function preparePage(kind) {
     kind === 'list' ? document.querySelectorAll('#gridItemRoot').length * 100000 + document.body.scrollHeight
     : kind === 'author' ? document.querySelectorAll('[data-testid="product-grid-item"]').length * 100000 + document.body.scrollHeight
     : document.body.scrollHeight;
+  if (kind === 'detail') {
+    // Amazon fills in the reviews and the "Customers say" block only when they scroll into view, and a jump straight to
+    // the bottom goes past them: walk down a screen at a time, then give the reviews a moment to appear.
+    const step = Math.max(300, Math.floor(window.innerHeight * 0.8));
+    for (let y = 0, i = 0; i < 80; i++) {
+      y += step;
+      window.scrollTo(0, y);
+      await sleep(250);
+      if (y >= document.body.scrollHeight - window.innerHeight) break;
+    }
+    const reviews = document.querySelector('#reviewsMedley, #cm-cr-dp-review-list, [data-hook=reviews-medley-footer]');
+    if (reviews) {
+      reviews.scrollIntoView();
+      for (let i = 0; i < 12 && !document.querySelector('[data-hook=review]'); i++) await sleep(350);
+    }
+  }
   let last = -1;
   let stable = 0;
   for (let i = 0; i < (kind === 'author' ? 80 : 40) && stable < 3; i++) {
@@ -88,4 +104,70 @@ export function sampleLoop(session) {
     try { rect = readerRect(); } catch (e) { note('reader detection failed', e); }
     try { port.postMessage({ type: 'tick', rect }); } catch { /* reconnecting */ }
   }, 900);
+}
+
+/**
+ * Reads an open Reddit page: scrolls (and, on a thread, opens the collapsed replies) so more of it exists in the DOM, then
+ * returns the HTML of the posts and comments. Self-contained, like preparePage.
+ * @param {'subreddit' | 'thread'} kind
+ */
+export async function prepareRedditPage(kind) {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const startY = window.scrollY;
+  const deadline = Date.now() + 150000; // Chrome ends a background task that runs for five minutes
+  const clicked = new WeakSet();
+  const more = kind === 'thread' ? 'shreddit-comment-tree faceplate-partial button, shreddit-comment faceplate-partial button, .morecomments > a' : null;
+  const openReplies = async () => {
+    let n = 0;
+    for (const b of /** @type {NodeListOf<HTMLElement>} */ (more ? document.querySelectorAll(more) : [])) {
+      if (clicked.has(b) || n >= 8 || Date.now() > deadline) continue;
+      clicked.add(b);
+      b.click();
+      n++;
+      await sleep(600);
+    }
+    return n;
+  };
+
+  // The current site may drop posts that have scrolled far away, so each one is copied as it is seen. The copies go into an
+  // inert document, where Reddit's own elements do not come to life.
+  const inert = document.implementation.createHTMLDocument('');
+  const found = new Map();
+  const collect = () => {
+    for (const el of document.querySelectorAll(kind === 'thread' ? 'shreddit-post, shreddit-comment' : 'shreddit-post')) {
+      const id = el.getAttribute('thingid') || el.id;
+      if (!id) continue;
+      const copy = /** @type {Element} */ (inert.importNode(el, true));
+      for (const reply of copy.querySelectorAll('shreddit-comment')) reply.remove(); // replies are kept on their own, linked by parentid
+      found.set(id, { html: copy.outerHTML, created: Date.parse(el.getAttribute('created-timestamp') ?? '') });
+    }
+  };
+  const count = () => found.size + document.querySelectorAll('.thing[data-fullname]').length;
+
+  // On a subreddit sorted by New, a week is enough. Other orders are not by date, so they get a fixed number of screens.
+  const newest = /\/new\/?$/.test(location.pathname);
+  const cutoff = Date.now() - 8 * 86400000;
+  const rounds = kind === 'thread' ? 120 : newest ? 150 : 25;
+  let still = 0;
+  let last = 0;
+  for (let i = 0; i < rounds && still < 5 && Date.now() < deadline; i++) {
+    collect();
+    const opened = await openReplies();
+    window.scrollTo(0, kind === 'thread' && !opened ? document.body.scrollHeight : window.scrollY + window.innerHeight);
+    await sleep(400);
+    collect();
+    const n = count();
+    const atEnd = window.scrollY + window.innerHeight >= document.body.scrollHeight - 5;
+    still = n === last && !opened && atEnd ? still + 1 : 0;
+    last = n;
+    // the last few, not just one: pinned posts at the top are old
+    const tail = [...found.values()].slice(-5);
+    if (kind === 'subreddit' && newest && tail.length === 5 && tail.every((p) => p.created < cutoff)) break;
+  }
+  window.scrollTo(0, startY);
+  // old.reddit.com keeps everything in the page, and its nesting says which comment replies to which
+  const html = found.size
+    ? '<!DOCTYPE html><html><body>' + [...found.values()].map((f) => f.html).join('\n') + '</body></html>'
+    : '<!DOCTYPE html>' + document.documentElement.outerHTML;
+  return { html, url: location.href };
 }

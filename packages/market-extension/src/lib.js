@@ -2,7 +2,16 @@
 
 export const DEFAULT_PORT = 47321;
 
-/** @returns {'detail' | 'list' | 'search' | 'author' | null} */
+/** @returns {'subreddit' | 'thread' | null} */
+export function classifyReddit(url) {
+  if (url.protocol !== 'https:' || !/^(?:(?:www|old|new|sh)\.)?reddit\.com$/.test(url.hostname)) return null;
+  if (/^\/r\/[A-Za-z0-9_]{2,21}\/comments\/[a-z0-9]+(?:\/|$)/.test(url.pathname)) return 'thread';
+  return /^\/r\/[A-Za-z0-9_]{2,21}(?:\/(?:new|hot|top|rising|best))?\/?$/.test(url.pathname) ? 'subreddit' : null;
+}
+
+export const isReddit = (kind) => kind === 'subreddit' || kind === 'thread';
+
+/** @returns {'detail' | 'list' | 'search' | 'author' | 'subreddit' | 'thread' | null} */
 export function classifyUrl(u) {
   let url;
   try {
@@ -10,7 +19,7 @@ export function classifyUrl(u) {
   } catch {
     return null;
   }
-  if (url.protocol !== 'https:' || (url.hostname !== 'www.amazon.com' && url.hostname !== 'amazon.com')) return null;
+  if (url.protocol !== 'https:' || (url.hostname !== 'www.amazon.com' && url.hostname !== 'amazon.com')) return classifyReddit(url);
   if (/\/(?:zgbs|gp\/bestsellers|gp\/new-releases|gp\/movers-and-shakers)\b/.test(url.pathname)) return 'list';
   if (/\/stores\/(?:[^/]+\/)?author\/[A-Z0-9]{10}\/allbooks\b/.test(url.pathname)) return 'author';
   if (/\/(?:dp|gp\/product)\/[A-Z0-9]{10}/.test(url.pathname)) return 'detail';
@@ -63,8 +72,16 @@ export function toBase64(buf) {
   return btoa(s);
 }
 
+/** "r/x: 25 threads (12 new), 80 comments (80 new)" */
+export function describeReddit(r) {
+  const some = (n, total, one) => `${total} ${one}${total === 1 ? '' : 's'} (${n} new)`;
+  const comments = r.kind === 'thread' || r.comments ? `, ${some(r.newComments, r.comments, 'comment')}` : '';
+  return `r/${r.subreddit}: ${some(r.newPosts, r.posts, 'thread')}${comments}`;
+}
+
 /** Map a failed or successful response from the app to a short toolbar message. */
 export function describeResult(r) {
+  if (r.ok && isReddit(r.kind)) return { badge: '✓', title: `Saved ${describeReddit(r)}` };
   if (r.ok) {
     const what = r.kind === 'list' ? `list ${r.category ?? ''}`.trim() : r.kind === 'search' ? `search "${r.query ?? ''}"` : r.kind === 'author' ? `${r.books ?? ''} books by author ${r.authorId ?? ''}`.replace(/\s+/g, ' ') : `book ${r.asin ?? ''}`.trim();
     return { badge: '✓', title: `Saved ${what}${r.replaced ? ' (replaced)' : ''}` };

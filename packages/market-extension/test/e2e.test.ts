@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { chromium, type BrowserContext, type Worker } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Library } from '@cadrel/market-library';
+import { Library, addCommunitySource, communityThread, communityThreads } from '@cadrel/market-library';
 import { startIngestServer, type SampleLogEvent } from '@cadrel/market-server';
 
 const SRC = path.resolve(__dirname, '..');
@@ -158,6 +158,33 @@ describe.skipIf(!haveBrowser)('extension in Chromium', () => {
     expect(lib.db.scalar('SELECT count(*) FROM list_entry')).toBeGreaterThanOrEqual(30);
     await page.close();
   }, 60000);
+
+  it('captures a subreddit page that loads as it scrolls, then a thread with collapsed replies', async () => {
+    addCommunitySource(lib.db, lib.root, 'amazon.com:kindle:11650864011', 'cozyfantasy'); // the list captured above made the category
+    const post = `(n) => { const p = document.createElement('shreddit-post'); p.id = 't3_p' + n; p.setAttribute('subreddit-prefixed-name', 'r/CozyFantasy'); p.setAttribute('post-title', 'Thread ' + n); p.setAttribute('score', String(n)); p.setAttribute('comment-count', '2'); p.setAttribute('created-timestamp', new Date().toISOString()); p.style.cssText = 'display:block;height:600px'; document.body.append(p); }`;
+    const comment = (id: string) => `<shreddit-comment thingid="t1_${id}" postid="t3_p1" score="2"><time datetime="2026-10-18T11:00:00Z"></time><div slot="comment"><p>Comment ${id}</p></div></shreddit-comment>`;
+    await ctx.route('https://www.reddit.com/**', (route) => {
+      const thread = route.request().url().includes('/comments/');
+      return route.fulfill({
+        contentType: 'text/html',
+        body: thread
+          ? `<html><body><shreddit-post id="t3_p1" subreddit-prefixed-name="r/CozyFantasy" post-title="Thread 1" score="1" created-timestamp="2026-10-18T10:00:00Z"></shreddit-post>
+             <shreddit-comment-tree>${comment('c1')}<faceplate-partial><button onclick='this.parentElement.outerHTML = ${JSON.stringify(comment('c2'))}'>1 more reply</button></faceplate-partial></shreddit-comment-tree></body></html>`
+          : // posts arrive as the page is scrolled, and the oldest on screen are dropped, as Reddit does
+            `<html><body><script>const add = ${post}; let n = 1; const some = () => { for (let i = 0; i < 3 && n <= 9; i++) add(n++); }; some();
+             addEventListener('scroll', () => { if (scrollY + innerHeight >= document.body.scrollHeight - 50 && n <= 9) { some(); const all = document.querySelectorAll('shreddit-post'); if (all.length > 5) all[0].remove(); } });</script></body></html>`,
+      });
+    });
+    const page = await ctx.newPage();
+    await page.goto('https://www.reddit.com/r/CozyFantasy/new/');
+    expect(await capture('/new/')).toMatchObject({ ok: true, kind: 'subreddit', subreddit: 'cozyfantasy', posts: 9 });
+    expect(await badge('/new/')).toBe('✓');
+    expect(communityThreads(lib.db, 'amazon.com:kindle:11650864011')).toHaveLength(9);
+    await page.goto('https://www.reddit.com/r/CozyFantasy/comments/p1/thread_1/');
+    expect(await capture('/comments/p1/')).toMatchObject({ ok: true, kind: 'thread', comments: 2 });
+    expect(communityThread(lib.db, 'p1')!.comments.map((c) => c.body).sort()).toEqual(['Comment c1', 'Comment c2']);
+    await page.close();
+  }, 120000);
 
   it('reports a wrong token and a stopped app', async () => {
     await configure('wrong-token'.padEnd(43, 'y'), srv.port);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseMarkdown, plainQuote } from '../src/shared/markdownBlocks';
+import { parseInline, parseMarkdown, plainQuote } from '../src/shared/markdownBlocks';
 
 describe('markdownBlocks', () => {
   it('reads headings, lists, rules and emphasis, and keeps a list together', () => {
@@ -15,5 +15,14 @@ describe('markdownBlocks', () => {
     expect(plainQuote('## **Act one** — see [the map](x.md)\n\nmore')).toBe('Act one — see the map');
     expect(plainQuote('\n---\n- a `bold` _move_')).toBe('a bold move');
     expect(plainQuote('x'.repeat(500)).length).toBe(200);
+  });
+});
+
+describe('tables', () => {
+  it('reads a table as a table, not as a run of pipes', () => {
+    expect(parseMarkdown('| Stat | Value |\n|---|:--:|\n| Might | 4 |\n\nAfter')).toEqual([
+      { t: 'table', head: [parseInline('Stat'), parseInline('Value')], rows: [[parseInline('Might'), parseInline('4')]] },
+      { t: 'p', v: parseInline('After') }
+    ]);
   });
 });

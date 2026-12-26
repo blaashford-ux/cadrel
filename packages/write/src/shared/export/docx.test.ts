@@ -309,10 +309,11 @@ describe('buildDocx — community links', () => {
     expect(p).toMatch(/<w:hyperlink[^>]*>[\s\S]*https:\/\/discord\.gg\/readers[\s\S]*<\/w:hyperlink>/);
     expect(p.match(/<w:hyperlink/g)).toHaveLength(1);
   });
-  it('starts every Also By book after the first on a new page, and leaves covers out', async () => {
-    const { doc } = await parts((d) => {
+  it('starts every Also By book after the first on a new page, with its cover under the title', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const { doc, files } = await parts((d) => {
       d.back.alsoBy = { enabled: true, heading: '', items: [
-        { title: 'Book One', url: '', blurb: '', cover: 'data:image/jpeg;base64,AAAA' },
+        { title: 'Book One', url: '', blurb: '', cover: png },
         { title: 'Book Two', url: 'https://example.com/2', blurb: 'Two.' },
         { title: 'Book Three', url: '', blurb: '' }
       ] };
@@ -322,6 +323,8 @@ describe('buildDocx — community links', () => {
     expect(breaks('Book One')).toBe(false);
     expect(breaks('Book Two')).toBe(true);
     expect(breaks('Book Three')).toBe(true);
-    expect(doc).not.toContain('<w:drawing');
+    const at = ps.findIndex((x) => textOfPara(x) === 'Book One');
+    expect(ps[at + 1]).toContain('<w:drawing');
+    expect(Object.keys(files).some((f) => /^word\/media\/.+\.png$/.test(f))).toBe(true);
   });
 });

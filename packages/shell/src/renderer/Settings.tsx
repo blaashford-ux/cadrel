@@ -1,3 +1,7 @@
+import { Message, Gallery } from '@cadrel/ui';
+import { Fold } from './Standing';
+import { Communities } from './Communities';
+import { Dictionary } from './Dictionary';
 import { useEffect, useState } from 'react';
 import { AppearanceForm } from '@cadrel/write/src/renderer/AppearanceForm';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
@@ -16,7 +20,7 @@ const MODES: { id: ThemeSource; label: string }[] = [
 
 const FOLDER_ROWS: { key: FolderKey; label: string; hint: string }[] = [
   { key: 'cadrel', label: 'Cadrel folder', hint: 'Holds a folder for each Studio. Moving it moves every Studio’s folder, at the next start.' },
-  { key: 'projects', label: 'Projects', hint: 'A folder for each project, made from a template on the Projects page. Write opens them from here.' },
+  { key: 'projects', label: 'Projects', hint: 'A folder for each project, made from a template under Manage series. Write opens them from here.' },
   { key: 'write', label: 'Write', hint: 'Write’s own folder.' },
   { key: 'market', label: 'Market', hint: 'Market’s library of books and research.' }
 ];
@@ -151,16 +155,16 @@ function UpdateCard({ info }: { info: ShellInfo | null }) {
         {st?.available && st.canInstall && <button type="button" className="primary" disabled={busy} onClick={() => void install()}>Update to {st.latest}</button>}
       </div>
       {st?.available && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <strong>Version {st.latest} is available.</strong>{' '}
           {st.canInstall ? 'Updating closes Cadrel (after asking about unsaved changes), installs, and you start it again.' : <>Download it from <code>{st.pageUrl}</code>.</>}
           {st.notes && <details><summary>What changed</summary><pre className="snippet">{st.notes}</pre></details>}
-        </div>
+        </Message>
       )}
       {st && !st.available && !st.error && <p className="muted" role="status">Cadrel is up to date{st.latest ? ` (latest: ${st.latest})` : ''}.</p>}
       {st?.error && <p className="muted" role="status">Could not check: {st.error}</p>}
       {busy && progress && progress.total > 0 && <p role="status" className="muted">Downloading {mb(progress.received)} of {mb(progress.total)}…</p>}
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
     </section>
   );
 }
@@ -189,7 +193,7 @@ function McpCard() {
     <section className="card" aria-labelledby="s-mcp">
       <h3 id="s-mcp">MCP</h3>
       <p className="muted small">AI tools connected to Cadrel (Claude, GPT and others, set up on the Extensions page) can always read your projects and leave review notes. These switches decide what else they may do: change your documents, or send suggestions into the app. All are off unless you turn them on, and they take effect straight away: no need to restart the AI app.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <dl className="kv">
         {MCP_ROWS.map(({ key, label, hint }) => (
           <div key={key} style={{ display: 'contents' }}>
@@ -242,7 +246,13 @@ export function Settings() {
   const changeColours = (next: ThemeCustom | undefined) => void api.theme.set({ custom: next ?? null }).then(setTheme);
 
   return (
-    <div className="settings">
+    <div className="settings settings-split">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {[['s-look', 'Appearance'], ['s-where', 'Files and folders'], ...(isAdmin ? [['s-server', 'Server']] : []), ['s-about', 'About'], ['s-advanced', 'Advanced']].map(([id, label]) => (
+          <button key={id} type="button" className="quiet" onClick={() => document.getElementById(id!)?.scrollIntoView?.({ behavior: 'smooth' })}>{label}</button>
+        ))}
+      </nav>
+      <div className="settings-body">
       <section className="card" aria-labelledby="s-look">
         <h3 id="s-look">Appearance</h3>
         <p className="muted small">One setting for the whole app: Home, Projects, Write and Market change together.</p>
@@ -256,16 +266,17 @@ export function Settings() {
         {theme && <AppearanceForm custom={theme.custom} onChange={changeColours} />}
       </section>
 
+      <Dictionary />
       <section className="card" aria-labelledby="s-where">
         <h3 id="s-where">Where things are kept</h3>
         <p className="muted small">Everything you work with lives in one Cadrel folder, in your home folder unless you move it. Each part is ready to use inside it: nothing to set up. Move any of them wherever suits you; moving the Cadrel folder takes along every part you have not placed yourself.</p>
-        {error && <div className="banner error" role="alert">{error}</div>}
-        {folders?.moveError && <div className="banner error" role="alert">{folders.moveError}</div>}
+        {error && <Message tone="error" role="alert">{error}</Message>}
+        {folders?.moveError && <Message tone="error" role="alert">{folders.moveError}</Message>}
         {folders?.pendingCadrelMove && (
-          <div className="banner info" role="status">
+          <Message tone="info" role="status">
             The Cadrel folder will move to <code className="path">{folders.pendingCadrelMove}</code> when Cadrel restarts, because nothing can be open while it moves.{' '}
             <button type="button" className="primary" onClick={() => void api.prefs.restart()}>Restart now</button>
-          </div>
+          </Message>
         )}
         <dl className="kv">
           <dt>This Studio</dt>
@@ -294,10 +305,7 @@ export function Settings() {
         {moving && <p role="status" className="muted">Moving…</p>}
       </section>
 
-      <CapturesFromStudios />
-      <SharedCaptures />
-
-      <McpCard />
+      <Communities />
 
       <UpdateCard info={info} />
 
@@ -315,6 +323,18 @@ export function Settings() {
         <p>Cadrel {info?.version} <span className="muted small">· Electron {info?.electron}</span></p>
         <p className="muted small">Connecting an AI app or the browser extension, and everything to download for them, is on the Extensions page.</p>
       </section>
+
+      <div id="s-advanced">
+        <Fold id="advanced" title="Advanced: the assistant, captures and connections">
+          <McpCard />
+          <CapturesFromStudios />
+          <SharedCaptures />
+        </Fold>
+        <Fold id="design" title="The app's controls, all on one page">
+          <section className="card"><Gallery /></section>
+        </Fold>
+      </div>
+      </div>
     </div>
   );
 }

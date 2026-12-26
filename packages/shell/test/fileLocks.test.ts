@@ -97,7 +97,7 @@ describe('Write’s check-out and check-in', () => {
     await put('Book/.cadrel/review/owner.json', '{}');
     const c = control();
     for (const f of ['loose.md', 'Book/new.md', 'Book/.cadrel/review/owner.json']) expect(await c.state(abs(f))).toEqual({ kind: 'unmanaged' });
-    await expect(c.checkOut(abs('loose.md'))).rejects.toThrow(/not kept in the Studio/);
+    await expect(c.checkOut(abs('loose.md'))).rejects.toThrow(/not one the Studio keeps/);
   });
 
   it('shows a file changed without a check-out, and lets it be checked out keeping the changes', async () => {

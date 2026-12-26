@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { defaultTemplates, templateErrors, type ProjectTemplate, type ProjectsConfig } from '../shared/projects';
@@ -72,7 +73,7 @@ export function TemplateEditor({ config, draft, setDraft, app, projectCount, sho
           </div>
           {!config.rootExists && <p className="warn-text small">This folder doesn’t exist yet; it is created when you save or make your first project.</p>}
           {changedRoot && (
-            <div className="banner info" role="status">
+            <Message tone="info" role="status">
               <div>
                 New Root Folder: <strong>{root}</strong>
               </div>
@@ -90,7 +91,7 @@ export function TemplateEditor({ config, draft, setDraft, app, projectCount, sho
               ) : (
                 <span className="muted small">No projects to move.</span>
               )}
-            </div>
+            </Message>
           )}
           <Toggle2 label="Reopen the project I was working on when the app starts" checked={draft.reopenLast} onChange={(v) => setDraft({ ...draft, reopenLast: v })} />
         </section>
@@ -100,13 +101,15 @@ export function TemplateEditor({ config, draft, setDraft, app, projectCount, sho
         <h4>Project templates</h4>
         <p className="muted small">A template says which folders (and starter files and defaults) a new project gets. Changing a template never changes projects that already exist.</p>
         <div className="template-layout">
-          <div className="template-list" role="listbox" aria-label="Templates">
+          <div className="template-list">
+            <div className="template-options" role="listbox" aria-label="Templates">
             {draft.templates.map((x) => (
               <button key={x.id} type="button" role="option" aria-selected={x.id === t.id} className={'template-item' + (x.id === t.id ? ' active' : '')} onClick={() => setSelected(x.id)}>
                 <span className="template-name">{x.name || '(unnamed)'}</span>
                 {x.id === draft.defaultTemplateId && <span className="chip">default</span>}
               </button>
             ))}
+            </div>
             <div className="template-actions">
               <button
                 type="button"
@@ -200,11 +203,11 @@ export function TemplateEditor({ config, draft, setDraft, app, projectCount, sho
               <DefaultsEditor value={{ chapterLevel: t.chapterLevel, book: t.book }} app={{ chapterLevel: app.chapterLevel, book: app.book }} scope="projects from this template" onChange={(v) => setT({ chapterLevel: v.chapterLevel, book: v.book })} />
             </details>
             {errors.length > 0 && (
-              <div className="banner error" role="alert">
+              <Message tone="error" role="alert">
                 {errors.map((e) => (
                   <div key={e}>{e}</div>
                 ))}
-              </div>
+              </Message>
             )}
           </div>
         </div>

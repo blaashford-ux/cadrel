@@ -78,6 +78,32 @@ export interface ExportProgress {
   message: string;
 }
 
+/** A picture in Art that could be a book's cover: the image assets of the book's project (and the series above it), exported or not. */
+export interface ArtCoverChoice {
+  assetId: string;
+  name: string;
+  /** Art's kind for it (cover, interior…). Covers are listed first. */
+  kind: string;
+  /** Art's state: draft, in_review, approved. */
+  state: string;
+  /** The version that would be used: the approved one, else the newest. */
+  version: number;
+  approved: boolean;
+  format: string;
+  width: number | null;
+  height: number | null;
+}
+
+/** What a Lorem Ipsum page count found: one print output (no file made) for each print edition. */
+export interface LoremResult {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  words: number;
+  chapters: number;
+  outputs: ExportOutput[];
+}
+
 export interface ExportOutput {
   kind: ExportKind;
   /** The edition this file is (when the book has editions). */
@@ -115,6 +141,10 @@ export interface ExportValidation {
 }
 
 export interface ExportResult {
+  /** Whether the print size reached Art (for the Cover Designer); absent when there was none to send. */
+  sizeSent?: boolean;
+  /** Why not, when it was not. */
+  sizeReason?: string;
   ok: boolean;
   /** Problems that stopped (part of) the export. */
   errors: string[];
@@ -210,6 +240,8 @@ export interface CoreApi {
   createFolder(dir: string, name: string): Promise<string>;
   /** Renames within the same folder. Returns the new path. */
   renameNode(path: string, newName: string): Promise<string>;
+  /** Moves a report into its folder's Reports; null if it is there already or the name is taken. */
+  moveToReports?(file: string): Promise<string | null>;
   /** Moves to the Recycle Bin. */
   trashNode(path: string): Promise<void>;
   /** Chapter heading level and the template new books start from. */
@@ -271,6 +303,8 @@ export interface CoreApi {
 export type WriteMode = 'write' | 'read' | 'matter' | 'format';
 
 export interface BookDetailsResult {
+  /** The host keeps the title, subtitle and author (the Book's details): forms show them and do not change them. */
+  kept?: boolean;
   details: BookDetails;
   inherited: BookDetails;
   origins: Record<string, Origin>;
@@ -293,6 +327,10 @@ export interface MatterBook {
   title: string;
   matter: import('./matterSets').MatterLink;
   design?: import('./designSets').DesignLink;
+  /** Nothing is marked as a manuscript; this is the only Markdown file there is. */
+  only?: boolean;
+  /** The front and back pages this Book sets for itself, by name. */
+  own?: string[];
 }
 
 /** Export for KDP (EPUB, print PDF, DOCX) and the book details it needs. Desktop only. */
@@ -339,6 +377,15 @@ export interface ExportApi {
   planExport(file: string, details?: BookDetails, editions?: import('./export/editions').Edition[]): Promise<ExportPlan>;
   /** Builds the enabled outputs from the book's saved details and the manuscript as saved on disk. */
   runExport(file: string): Promise<ExportResult>;
+  /**
+   * Lays the book out in print with Lorem Ipsum in place of its manuscript (chapters of 2,500 words, up to `words`), between its real front and back
+   * matter, and gives each print edition's page count. Writes no files. The page counts go to the Studio, where Art sizes the paperback cover from them.
+   */
+  runLorem?(file: string, words: number): Promise<LoremResult>;
+  /** The pictures in Art that could be this book's cover. Absent where Art is not reachable (Write on its own). */
+  artCovers?(file: string): Promise<ArtCoverChoice[]>;
+  /** A picture of one Art asset, to show in the picker. `dataUrl` is null when it is too large or not an image the page can show. */
+  artCoverPicture?(file: string, assetId: string): Promise<{ dataUrl: string | null; version: number | null; approved: boolean }>;
   cancelExport(): void;
   onExportProgress(cb: (p: ExportProgress) => void): () => void;
   /** Show / open a file the last export produced. */
@@ -433,6 +480,8 @@ export interface DesktopApi {
   deleteMatterSet?(id: string): Promise<void>;
   /** A project's manuscripts with the sets each uses. */
   matterBooks?(project: string): Promise<MatterBook[]>;
+  /** The project's likely draft, relative to it, or null. */
+  matterDraft?(project: string): Promise<string | null>;
   /** Points a book's front or back matter at a set (id) or back at its own (null; `copy` keeps the set's pages as the book's own). */
   linkMatter?(file: string, kind: import('./matterSets').MatterKind, id: string | null, copy?: boolean): Promise<import('./matterSets').MatterLink>;
   /** The Studio's saved design sets (whole-book looks). */
@@ -459,6 +508,8 @@ export interface DesktopApi {
   /** Saves a book's editions. */
   saveEditions?(file: string, editions: import('./export/editions').Edition[]): Promise<import('./export/editions').Edition[]>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */
+  /** Adds a picture from disk to Art; the new asset's id, or null where there is no Art to add it to. */
+  addArtCover?(file: string, source: string): Promise<string | null>;
   listCommunities?(): Promise<import('./community').CommunityLink[]>;
   saveCommunities?(links: { id?: string; name: string; url: string }[]): Promise<import('./community').CommunityLink[]>;
   /** The author's profile and My Books, where Write is hosted by Cadrel. Null otherwise. */
@@ -513,6 +564,17 @@ export interface DesktopApi {
   /** Runs a menu item (by `MenuNode.id`) exactly as if it had been clicked in a native menu. */
   clickMenu(id: string): void;
   windowInfo(): Promise<WindowInfo>;
+  /** The misspelt word under a right click in a page that draws its own menu, and what it could be. */
+  onSpelling?(cb: (s: { word: string; suggestions: string[] }) => void): () => void;
+  replaceMisspelling?(word: string): Promise<void>;
+  addToDictionary?(word: string): Promise<void>;
+  dictionaryWords?(): Promise<string[]>;
+  ignoreWord?(word: string): Promise<void>;
+  setSpellLanguage?(language: string): Promise<void>;
+  /** Who checks this language: the computer, the dictionaries that come with Cadrel, or nobody. */
+  spellingSource?(language: string): Promise<'computer' | 'bundled' | 'none'>;
+  /** The words of these that are spelt wrongly, with suggestions (the shipped dictionaries). */
+  checkSpelling?(language: string, words: string[]): Promise<Record<string, string[]>>;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
   /** 'fullscreen' and 'windowed' set the full-screen state outright (Zone Mode uses them). */
   windowControl(action: 'minimize' | 'maximize' | 'close' | 'fullscreen' | 'windowed'): void;
@@ -689,7 +751,7 @@ export interface FileLockApi {
   undoCheckOut(path: string): Promise<FileLock>;
   /** An administrator takes the lock from whoever holds it (a lost device), with a reason. Their unchecked-in work is kept aside on their device, never deleted. */
   release?(path: string, reason: string): Promise<FileLock>;
-  /** Beta reading (where the file is in a Studio's vault): the chapters Beta Readers are sent. `null` when the file is not in the vault. */
+  /** Beta reading (where the file is in a Studio's vault): the chapters Beta Readers are sent. `null` when the file is not among the Studio’s files. */
   betaRead?(path: string): Promise<BetaReadState | null>;
   /** Replaces the chapters Beta Readers are sent (the chapter heading level they were ticked at, and the keys that are on). */
   setBetaRead?(path: string, level: number, chapters: string[]): Promise<BetaReadState>;

@@ -1,0 +1,19 @@
+name: discord-release
+
+# Posts each published GitHub release to Discord.
+# Needs the repository secret DISCORD_WEBHOOK_URL (Settings -> Secrets and variables -> Actions).
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  discord:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Github Releases To Discord
+        uses: SethCohen/github-releases-to-discord@v1.20.0
+        with:
+          webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}

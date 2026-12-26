@@ -42,7 +42,20 @@ export interface ChunkEnv {
   capture?: { pages: number[]; onImage?: (page: number, png: Uint8Array, blocks: PageBlock[]) => void; /** The first page each block is on (key `chapterId#block`; -1 is the heading), for a chunk. */ onWhere?: (where: Record<string, number>) => void };
   /** A draft preview: the checks are not run (a draft is not a proof). */
   draft?: boolean;
+  /** Preview mode: what earlier layouts found, so a section that is unchanged and shows none of the pages wanted is not laid out again. */
+  cache?: LayoutCache;
 }
+
+/** What one section's layout found: everything the preview needs from it apart from pictures. */
+export interface SectionLayout {
+  pages: number;
+  raw: RawProblem[];
+  /** Each block on the section's pages, and the first of them (0-based) it is on. */
+  where: [number, number][];
+}
+export type LayoutCache = Map<string, SectionLayout>;
+/** Sections kept: several books' worth, at two gutters each. */
+const CACHE_LIMIT = 2000;
 
 const concurrencyDefault = () => Math.min(4, Math.max(2, os.cpus().length - 1));
 
@@ -181,6 +194,27 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
   const tocIdx = sections.findIndex((s) => s.kind === 'toc');
   let doneCount = 0;
   const pagesSoFar = () => pageCount.reduce((a, b) => a + b, 0);
+  // the preview remembers each section's layout, keyed by everything that goes into it
+  const cache = env.capture ? env.cache : undefined;
+  const shared = createHash('sha1').update(env.fontCss).update(env.scripts).update(JSON.stringify([env.coverage ?? null, book.settings.pdf.colour, book.settings.pdf.dropCaps, book.settings.design.firstParagraph.dropLines])).digest('hex');
+  const keys = cache ? sections.map((s) => createHash('sha1').update(shared).update(buildChunkHtml(book, layout, { fontCss: '' }, s, false)).digest('hex')) : [];
+  const records: (SectionLayout | undefined)[] = new Array(n).fill(undefined);
+  const checksFor = (p: { kind: PrintSection['kind'] }, lead: number) => JSON.stringify({ lead, last: p.kind === 'body', minLines: 2, dropLines: book.settings.pdf.dropCaps ? book.settings.design.firstParagraph.dropLines : 0, ...(env.coverage ? { coverage: env.coverage, noGlyph: NO_GLYPH_RANGES } : {}) });
+  const lookOver = async (l: Laid, i: number, lead: number): Promise<RawProblem[]> => {
+    const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${checksFor(sections[i], lead)}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
+    if (!Array.isArray(raw)) throw new Error(`looking over ${sections[i].id}: ${(raw as { error?: string }).error ?? 'no answer'}`);
+    return raw;
+  };
+  const read = async (l: Laid, i: number): Promise<SectionLayout> => {
+    const where = new Map<number, number>();
+    for (let j = 0; j < l.pages; j++) {
+      const found: { b: number }[] = await l.win.webContents.executeJavaScript(`window.__cadrelWriteBlocks(${j})`).catch(() => []);
+      for (const r of Array.isArray(found) ? found : []) if (!where.has(r.b)) where.set(r.b, j);
+    }
+    const kind = sections[i].kind;
+    return { pages: l.pages, raw: kind === 'body' || kind === 'back' ? await lookOver(l, i, 0) : [], where: [...where] };
+  };
+  const wantsPictures = (p: PlacedChunk) => !!env.capture?.pages.some((g) => g > p.start - (p.blankBefore ? 1 : 0) && g <= p.start + p.pages);
   const closeAll = async () => {
     await Promise.all(laid.map((l, i) => (l ? ((laid[i] = null), dispose(l)) : undefined)));
   };
@@ -199,12 +233,31 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     const layoutWorker = async (i: number) => {
       while (i > printedUpTo + inFlightCap && !failure) await new Promise<void>((r) => waiters.push(r));
       if (failure) return;
-      const l = await layoutChunk(book, layout, env, sections[i], false);
-      pageCount[i] = l.pages;
+      let rec = cache?.get(keys[i]);
+      let l: Laid | null = null;
+      if (!rec) {
+        l = await layoutChunk(book, layout, env, sections[i], false);
+        if (cache) {
+          try {
+            rec = await read(l, i);
+          } catch (e) {
+            await dispose(l);
+            throw e;
+          }
+        }
+      }
+      if (rec && cache) {
+        // the most recently used go to the end, so the first is the one to drop
+        cache.delete(keys[i]);
+        cache.set(keys[i], rec);
+        if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+      }
+      records[i] = rec;
+      pageCount[i] = rec?.pages ?? l!.pages;
       known[i] = true;
       doneCount++;
       env.onProgress?.({ done: doneCount, of: n, pages: pagesSoFar() });
-      if (i === tocIdx) await dispose(l);
+      if (l && i === tocIdx) await dispose(l);
       else laid[i] = l;
       wake();
     };
@@ -236,12 +289,27 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
           wake();
           continue;
         }
-        let l = laid[i]!;
-        if (p.verso) {
+        const rec = records[i];
+        if (rec) {
+          if (!env.draft) problems.push(...problemsFor(rec.raw, p.start, sections[i].chapterId, book));
+          if (env.capture?.onWhere) env.capture.onWhere(Object.fromEntries(rec.where.map(([b, j]) => [`${sections[i].chapterId ?? ''}#${b}`, p.start + j + 1])));
+          // nothing on these pages is wanted as a picture: no window is needed
+          if (!wantsPictures(p)) {
+            if (laid[i]) await dispose(laid[i]!);
+            laid[i] = null;
+            printedUpTo = i + 1;
+            wake();
+            continue;
+          }
+        }
+        let l = laid[i];
+        if (l && p.verso) {
           // opens on a left-hand page: laid out again with a padding page so its margins mirror
           await dispose(l);
-          laid[i] = null;
-          l = await layoutChunk(book, layout, env, sections[i], true);
+          laid[i] = l = null;
+        }
+        if (!l) {
+          l = await layoutChunk(book, layout, env, sections[i], p.verso);
           laid[i] = l;
           pageCount[i] = l.pages;
         }
@@ -256,7 +324,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     if (failure) throw failure;
     // the Contents page, with every number known
     const all = placeChunks(counts(sections, pageCount), firstBody);
-    if (tocIdx >= 0) {
+    if (tocIdx >= 0 && (!cache || wantsPictures(all.chunks[tocIdx]))) {
       const p = all.chunks[tocIdx];
       const l = await layoutChunk(book, layout, env, sections[tocIdx], p.verso);
       try {
@@ -286,11 +354,9 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const prefix: Placement = whole ?? prefixPlacement(p);
       const lab = labelsFor(p, prefix, heads, numbering);
       const idx = sections.findIndex((x) => x.id === p.id);
-      if ((p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx) && !env.draft) {
+      if (!cache && (p.kind === 'body' || p.kind === 'back') && !seenProblems.has(idx) && !env.draft) {
         seenProblems.add(idx);
-        const raw: RawProblem[] = await l.win.webContents.executeJavaScript(`(() => { try { return window.__cadrelWriteProblems(${JSON.stringify({ lead, last: p.kind === 'body', minLines: 2, dropLines: book.settings.pdf.dropCaps ? book.settings.design.firstParagraph.dropLines : 0, ...(env.coverage ? { coverage: env.coverage, noGlyph: NO_GLYPH_RANGES } : {}) })}); } catch (e) { return { error: String(e && e.stack || e) }; } })()`);
-        if (!Array.isArray(raw)) throw new Error(`looking over ${p.id}: ${(raw as { error?: string }).error ?? 'no answer'}`);
-        problems.push(...problemsFor(raw, p.start, sections[idx].chapterId, book));
+        problems.push(...problemsFor(await lookOver(l, idx, lead), p.start, sections[idx].chapterId, book));
       }
       await l.win.webContents.executeJavaScript(`window.__cadrelWriteApplyChunk(${JSON.stringify({ lead, labels: lab.labels, heads: lab.heads, toc: lab.toc })})`);
       if (env.capture) {
@@ -302,7 +368,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
     }
     async function captureFrom(l: Laid, p: PlacedChunk, lead: number): Promise<void> {
       const cap = env.capture!;
-      if (cap.onWhere) {
+      if (cap.onWhere && !cache) {
         const cid0 = sections.find((x) => x.id === p.id)?.chapterId ?? '';
         const where: Record<string, number> = {};
         for (let j = 0; j < p.pages; j++) {

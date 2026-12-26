@@ -9,6 +9,7 @@
  */
 import { flattenMarkdownBlocks } from '../agent/flatten';
 import { splitChapters } from '../chapters';
+import { findElements } from '../agent/elements';
 
 export type CleanupKind = 'stats' | 'system' | 'texts' | 'letter' | 'scene-break' | 'heading';
 
@@ -90,10 +91,16 @@ export function scanCleanup(file: string, markdown: string, level = 1): CleanupF
   const doc = splitChapters(markdown, level);
   const flats = doc.chapters.map((c) => flattenMarkdownBlocks(c.raw).text);
   const all = flats.join('\n\u0001\n');
+  // what is already an element is not offered again: each one stands in as a single line that nothing matches
+  const masked = doc.chapters.map((ch) => {
+    const lines = ch.raw.split(/(?<=\n)/);
+    for (const e of findElements(ch.raw).reverse()) lines.splice(e.start, e.end - e.start + 1, '\ncadrelelement\n\n');
+    return flattenMarkdownBlocks(lines.join('')).text;
+  });
   const found: CleanupFinding[] = [];
 
   doc.chapters.forEach((c, index) => {
-    const pieces = flats[index]!.split(/(\n|\uFFFC)/);
+    const pieces = masked[index]!.split(/(\n|\uFFFC)/);
     const lines = pieces.filter((_, k) => k % 2 === 0);
     const seps = pieces.filter((_, k) => k % 2 === 1);
     /** The text of lines from..to as the notes' plain text has it: a new paragraph is a newline, a line break inside one is the editor's placeholder. */

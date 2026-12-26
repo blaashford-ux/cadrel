@@ -1,3 +1,4 @@
+import { Modal, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult, ExportValidation } from '../shared/api';
 import { epubcheckLine, validationMessage } from '../shared/export/validation';
@@ -123,15 +124,13 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   // ---- render -----------------------------------------------------------------------------
   if (!details || !layer) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Export">
+      <Modal className="modal wide" aria-label="Export">
           <h3>Export</h3>
-          {error ?? loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}
+          {error ?? loadError ? <Message tone="error">{error ?? loadError}</Message> : <p className="muted">Loading…</p>}
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -141,8 +140,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
     edit((d) => void (d.export.excludedChapters = on ? d.export.excludedChapters.filter((t) => t !== title) : [...new Set([...d.export.excludedChapters, title])]));
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
+    <Modal className="modal wide book-dialog" aria-label="Export">
         <h3>Export for KDP</h3>
 
         {phase === 'form' && (
@@ -168,9 +166,9 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
             </section>
 
             {dirtyBook && (
-              <div className="banner warn">
+              <Message tone="warn">
                 {basename(file)} has unsaved edits. Exports use the saved file; you’ll be asked whether to save first.
-              </div>
+              </Message>
             )}
 
             <LayerProvider value={layer}>
@@ -240,13 +238,13 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
             <SettingsReview layer={layer} />
 
             {problems.length > 0 && (
-              <div className="banner error" role="alert">
+              <Message tone="error" role="alert">
                 {problems.map((p) => (
                   <div key={p}>{p}</div>
                 ))}
-              </div>
+              </Message>
             )}
-            {error && <div className="banner error">{error}</div>}
+            {error && <Message tone="error">{error}</Message>}
           </div>
         )}
 
@@ -312,8 +310,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
             </>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -354,6 +351,8 @@ export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?:
     <>
             <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
               {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
+              {result.sizeSent === true && ' The book’s size was sent to Art.'}
+              {result.sizeSent === false && ` The book’s size was not sent to Art: ${result.sizeReason ?? 'the Studio may be out of reach or need its upgrade'}.${/role may not/.test(result.sizeReason ?? '') ? '' : ' It is kept and sent later.'}`}
             </div>
             {result.outputs.length > 0 && (
               <ul className="results">
@@ -387,13 +386,13 @@ export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?:
               </ul>
             )}
             {result.errors.length > 0 && (
-              <div className="banner error" role="alert">
+              <Message tone="error" role="alert">
                 {result.errors.map((m) => (
                   <div key={m}>
                     {m} {fixes?.(m)}
                   </div>
                 ))}
-              </div>
+              </Message>
             )}
             {result.warnings.length > 0 && (
               <>

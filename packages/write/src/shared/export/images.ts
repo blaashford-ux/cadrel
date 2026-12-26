@@ -139,6 +139,21 @@ function describe(src: string): string {
   return `“${src}”`;
 }
 
+/** The bytes, type and size of a JPEG or PNG held as a `data:` URL (an Also By cover), or null if it is not a readable one. */
+export function parseImageDataUrl(src: string): { mime: ImageMime; bytes: Uint8Array; width: number; height: number } | null {
+  const m = /^data:image\/(?:jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(src);
+  if (!m) return null;
+  let bin: string;
+  try {
+    bin = atob(m[1]!);
+  } catch {
+    return null;
+  }
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const size = imageSize(bytes);
+  return size ? { ...size, bytes } : null;
+}
+
 /** `data:` URL for the print layout, which loads from a string. */
 export function imageDataUrl(i: BookImage): string {
   let bin = '';

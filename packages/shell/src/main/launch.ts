@@ -160,7 +160,7 @@ export class Launch {
         manuscript,
         may,
         plans: summaries,
-        templates: templates.map((t) => ({ id: t.id, name: t.name, version: t.version, items: t.items.length })),
+        templates: templates.map((t) => ({ id: t.id, key: t.key, name: t.name, version: t.version, items: t.items.length, list: t.items })),
         editions,
         people: pool,
         briefs,
@@ -340,6 +340,8 @@ export class Launch {
       case 'mark': return as.launch.mark(String(a[0]), String(a[1]), !!a[2]);
       case 'approve': return as.launch.approve(String(a[0]), String(a[1]));
       case 'goLive': return as.launch.goLive(String(a[0]));
+      case 'doubles': return as.launch.doubles(String(a[0]));
+      case 'mergeDouble': return as.launch.mergeDouble(String(a[0]), String(a[1]));
       case 'cancel': return as.launch.cancel(String(a[0]), a[1]);
       case 'proposeDate': return as.launch.proposeDate(String(a[0]), String(a[1]), a[2]);
       case 'applyDate': return as.launch.applyDate(String(a[0]));
@@ -368,6 +370,11 @@ export class Launch {
       case 'decide': return as.marketing.decide(a[0]);
       case 'createTemplate': return as.launch.createTemplate(a[0]);
       case 'reviseTemplate': return as.launch.reviseTemplate(String(a[0]), a[1]);
+      case 'archiveTemplate': return as.launch.archiveTemplate(String(a[0]));
+      case 'parseChecklist': return as.launch.parseChecklist(String(a[0] ?? ''));
+      case 'addItem': return as.launch.addItem(String(a[0]), a[1]);
+      case 'updateItem': return as.launch.updateItem(String(a[0]), String(a[1]), a[2]);
+      case 'removeItem': return as.launch.removeItem(String(a[0]), String(a[1]));
     }
   }
 

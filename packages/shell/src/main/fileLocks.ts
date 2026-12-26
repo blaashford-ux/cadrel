@@ -54,7 +54,7 @@ export function createFileControl(o: {
   const need = (abs: string): { rel: string; v: LocalVault } => {
     const rel = relOf(abs);
     const v = o.vault();
-    if (!rel || !v) throw new Error('This file is not kept in the Studio’s vault, so it has no check-out.');
+    if (!rel || !v) throw new Error('This file is not one the Studio keeps, so it has no check-out.');
     return { rel, v };
   };
 

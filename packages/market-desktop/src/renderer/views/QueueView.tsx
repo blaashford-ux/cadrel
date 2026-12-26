@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CategorySummary, Exclusion, QueueItem } from '../../shared/api.js';
 
@@ -47,7 +48,7 @@ export function QueueView({ version }: { version: number }) {
       {items.length === 0 ? (
         <p className="muted">{onlyNew ? 'No new additions to capture. A book counts as new when it is on a category\'s newest list capture but on none of its earlier ones, so this needs a list captured at least twice.' : 'Nothing to capture. Capture a bestseller list or search page first and its books will appear here.'}</p>
       ) : (
-        <table>
+        <Table>
           <thead><tr><th className="num">Rank</th><th>Title</th><th>Author</th><th>Category</th><th className="num">Price</th><th>State</th><th></th></tr></thead>
           <tbody>
             {items.map((i) => (
@@ -68,13 +69,13 @@ export function QueueView({ version }: { version: number }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {removed.length > 0 && (
         <>
           <h2>Removed from categories ({removed.length})</h2>
           <p className="muted">Books you took out of a category's lists. They stay out when the list is captured again.</p>
-          <table>
+          <Table>
             <thead><tr><th>Title</th><th>Category</th><th>Removed</th><th></th></tr></thead>
             <tbody>
               {removed.map((x) => (
@@ -86,7 +87,7 @@ export function QueueView({ version }: { version: number }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </>
       )}
     </>

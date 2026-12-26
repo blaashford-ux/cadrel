@@ -1,3 +1,5 @@
+import { useKeptText, Tabs, Message } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
 import { useScope } from './useScope';
@@ -34,6 +36,7 @@ export function CanonPage({ studio, onProject }: Props) {
   const view = scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<CanonState | null>(null);
   const [tab, setTab] = useState<'develop' | 'files' | 'canon' | 'proposals' | 'continuity'>('develop');
+  const [sheetFile, setSheetFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(() => canon.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project]);
   useEffect(() => {
@@ -43,7 +46,7 @@ export function CanonPage({ studio, onProject }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const open = state.proposals.filter((p) => p.state === 'open');
@@ -68,24 +71,20 @@ export function CanonPage({ studio, onProject }: Props) {
         {scope.bookName && <span className="chip" title="The book in view">{scope.bookName}</span>}
         {state.waitingOnMe > 0 && <span className="chip warn" title="Proposals you may approve, in every series">{state.waitingOnMe} waiting on you</span>}
       </div>
-      <p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
-      <div className="tabs" role="tablist" aria-label="Canon">
-        {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </div>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      <details className="rules"><summary>How this page works</summary><p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p></details>
+      <Tabs label="Canon" active="on" items={([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
       {tab === 'files' && scope.project && (
         <>
-          <SeriesFiles seriesId={scope.project} scope={scope} onFolder={() => void reload()} />
+          <SeriesFiles seriesId={scope.project} scope={scope} onFolder={() => void reload()} initial={sheetFile} />
           <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />
         </>
       )}
       {tab === 'canon' && (
         <>
           {scope.project && <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />}
-          <CanonTab s={state} act={act} book={scope.book} />
+          <CanonTab s={state} act={act} book={scope.book} seriesId={scope?.project ?? null} onSheet={(file) => (setSheetFile(file), setTab('files'))} />
         </>
       )}
       {tab === 'proposals' && <ProposalsTab s={state} act={act} />}
@@ -120,7 +119,16 @@ function DevelopTab({ studio }: { studio: StudioState | null }) {
 
 // ---- canon --------------------------------------------------------------------------------------------------------------------
 
-function CanonTab({ s, act, book }: { s: Ready; act: Act; book: string | null }) {
+/** The long description of a character or place (docs/UX-PLAN.md step 10): the sheet its summary names, or one of the same name offered. */
+export function sheetOf(e: { name: string; aliases: string[]; summary: string }, sheets: string[]): { linked: string | null; offer: string | null } {
+  const linked = sheets.find((f) => e.summary.includes(f)) ?? null;
+  const names = [e.name, ...e.aliases].map((n) => n.toLowerCase());
+  return { linked, offer: linked ? null : sheets.find((f) => names.includes(f.replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase())) ?? null };
+}
+
+function CanonTab({ s, act, book, seriesId, onSheet }: { s: Ready; act: Act; book: string | null; seriesId: string | null; onSheet: (file: string) => void }) {
+  const [sheets, setSheets] = useState<string[]>([]);
+  useEffect(() => void (seriesId && window.cadrel.docs?.list(seriesId).then((l) => setSheets(l.files.map((f) => f.file).filter((f) => /(^|\/)(characters|locations)\//i.test(f))), () => setSheets([]))), [seriesId]);
   const [kind, setKind] = useState<string>('');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -141,7 +149,7 @@ function CanonTab({ s, act, book }: { s: Ready; act: Act; book: string | null })
       {adding && <EntryForm verb={verb} onSend={async (c) => { if (await send(c)) setAdding(false); }} />}
       {!s.may.propose && <p className="muted small">You can read this series' canon. Proposing changes needs the right to propose canon on one of its books.</p>}
       {s.entries.length === 0 && <section className="card"><p className="muted">No canon yet. {s.may.propose ? 'Add the first entry, or ask your assistant to propose canon from the series’ tracker ledgers (canon_seed).' : ''}</p></section>}
-      {shown.map((e) => <Entry key={e.id} e={e} s={s} verb={verb} send={send} book={book} />)}
+      {shown.map((e) => <Entry key={e.id} e={e} s={s} verb={verb} send={send} book={book} sheet={sheetOf(e, sheets)} onSheet={onSheet} />)}
     </>
   );
 }
@@ -150,7 +158,7 @@ function EntryForm({ verb, onSend }: { verb: string; onSend: (change: unknown) =
   const [kind, setKind] = useState<(typeof KINDS)[number]>('character');
   const [name, setName] = useState('');
   const [aliases, setAliases] = useState('');
-  const [summary, setSummary] = useState('');
+  const [summary, setSummary] = useKeptText(`canon:new:${verb}`);
   return (
     <form className="card" onSubmit={(ev) => { ev.preventDefault(); onSend({ change: 'add_entry', kind, name, aliases: aliases.split(',').map((a) => a.trim()).filter(Boolean), summary }); }}>
       <div className="row">
@@ -164,12 +172,12 @@ function EntryForm({ verb, onSend }: { verb: string; onSend: (change: unknown) =
   );
 }
 
-function Entry({ e, s, verb, send, book: inView }: { e: CanonEntryRow; s: Ready; verb: string; send: (c: unknown) => Promise<boolean>; book: string | null }) {
+function Entry({ e, s, verb, send, book: inView, sheet, onSheet }: { e: CanonEntryRow; s: Ready; verb: string; send: (c: unknown) => Promise<boolean>; book: string | null; sheet: { linked: string | null; offer: string | null }; onSheet: (file: string) => void }) {
   const [mode, setMode] = useState<'fact' | 'edit' | 'retire' | null>(null);
   const [text, setText] = useState('');
   const [book, setBook] = useState(inView && s.books.some((b) => b.id === inView) ? inView : ''); // the book in view is where a new fact was most likely established
   const [chapter, setChapter] = useState('');
-  const [summary, setSummary] = useState(e.summary);
+  const [summary, setSummary] = useKeptText(`canon:${e.id}`, e.summary);
   const [reason, setReason] = useState('');
   const done = async (ok: Promise<boolean>) => {
     if (await ok) (setMode(null), setText(''), setChapter(''), setReason(''));
@@ -192,6 +200,8 @@ function Entry({ e, s, verb, send, book: inView }: { e: CanonEntryRow; s: Ready;
       ) : (
         <p>{e.summary}</p>
       )}
+      {sheet.linked && <p><button type="button" className="link" onClick={() => onSheet(sheet.linked!)}>Open the sheet ({sheet.linked})</button></p>}
+      {sheet.offer && <p className="muted small">There is a sheet called {sheet.offer}. <button type="button" className="link" onClick={() => void send({ change: 'edit_entry', entryId: e.id, summary: `${e.summary}\nThe full description is in ${sheet.offer}.`, basedOn: e.version })}>{s.may.approve ? 'Link it to this entry' : 'Propose linking it'}</button></p>}
       <ul className="plain work-list">
         {e.facts.map((f) => <FactRow key={f.id} f={f} s={s} send={send} />)}
         {e.facts.length === 0 && <li className="muted small">No facts yet.</li>}
@@ -233,7 +243,7 @@ function FactRow({ f, s, send }: { f: CanonFactRow; s: Ready; send: (c: unknown)
     <li>
       <span>{f.text}</span>
       {f.established && <span className="muted small"> · {f.established}</span>}
-      {f.source && <span className="muted small"> · “{f.source.anchor.quote.length > 60 ? `${f.source.anchor.quote.slice(0, 59)}…` : f.source.anchor.quote}” in {f.sourcePath ?? 'a file that is no longer in the vault'}, version {f.source.version}</span>}
+      {f.source && <span className="muted small"> · “{f.source.anchor.quote.length > 60 ? `${f.source.anchor.quote.slice(0, 59)}…` : f.source.anchor.quote}” in {f.sourcePath ?? 'a file that has since been removed'}, version {f.source.version}</span>}
       {s.may.propose && !mode && (
         <>
           {' '}<button type="button" className="link" onClick={() => setMode('replace')}>Replace</button>
@@ -311,7 +321,6 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   const [state, setState] = useState<ContinuityState | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosenBook, setChosenBook] = useState('');
   const [file, setFile] = useState('');
   const reload = useCallback(() => continuity.state(view).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [view]);
   useEffect(() => {
@@ -319,11 +328,11 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   }, [reload, studio]);
   // The book to check follows the book in view; with only one to choose from, that one. Only when there is a real choice is there a choice to make.
   const books = state && state.available ? state.books : [];
-  const book = scopedBook && books.some((b) => b.id === scopedBook) ? scopedBook : books.some((b) => b.id === chosenBook) ? chosenBook : books.length === 1 ? books[0]!.id : '';
+  const book = scopedBook && books.some((b) => b.id === scopedBook) ? scopedBook : books.length === 1 ? books[0]!.id : '';
   // and its manuscripts are the files whose data cards name that book (or something in it)
   const files = state && state.available && book ? state.manuscripts.filter((f) => (studio ? subtreeIds(studio.tree, book).includes(f.projectId) : true)) : [];
   const theFile = files.some((f) => f.fileId === file) ? file : files.length === 1 ? files[0]!.fileId : '';
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   if (open) return <CheckView id={open} onBack={() => (setOpen(null), void reload())} onProject={onProject} onCanon={onCanon} />;
@@ -331,18 +340,14 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   const closed = state.checks.filter((c) => c.state === 'closed');
   return (
     <>
-      {error && <div className="banner error" role="alert">{error}</div>}
-      <p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p>
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      <details className="rules"><summary>How this page works</summary><p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p></details>
       {state.may.start && (
         <form className="row" onSubmit={async (ev) => { ev.preventDefault(); try { const k = (await continuity.call('start', book, theFile)) as { id: string }; await reload(); setOpen(k.id); } catch (e) { setError(message(e)); } }}>
-          {books.length > 1 && !scopedBook ? (
-            <select aria-label="Book" value={book} onChange={(ev) => (setChosenBook(ev.target.value), setFile(''))}><option value="">Book…</option>{books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-          ) : (
-            book && <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span>
-          )}
-          {book && files.length === 0 && <span className="muted small">This book has no manuscript in the vault yet.</span>}
+          {book ? <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span> : books.length > 1 && <span className="muted small">Choose a book in the tabs above to check it.</span>}
+          {book && files.length === 0 && <span className="muted small">This book has no manuscript in Files yet.</span>}
           {files.length === 1 ? <span className="muted small">{files[0]!.path} (version {files[0]!.version})</span> : files.length > 1 && (
-            <select aria-label="Manuscript" value={theFile} onChange={(ev) => setFile(ev.target.value)}><option value="">Manuscript…</option>{files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}</select>
+            <FileSelect aria-label="Manuscript" placeholder="Manuscript…" value={theFile} onPick={setFile} items={files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})` }))} />
           )}
           <button type="submit" disabled={!book || !theFile}>Start a check</button>
         </form>
@@ -379,7 +384,7 @@ function CheckView({ id, onBack, onProject, onCanon }: { id: string; onBack: () 
   useEffect(() => {
     void reload();
   }, [reload]);
-  if (!v) return error ? <div className="banner error" role="alert">{error}</div> : <p className="muted">Loading…</p>;
+  if (!v) return error ? <Message tone="error" role="alert">{error}</Message> : <p className="muted">Loading…</p>;
   if (!v.available) return <section className="card"><button type="button" className="link" onClick={onBack}>← All checks</button><p className="muted">{v.reason}</p></section>;
   const k = v.check;
   const act = async (job: () => Promise<unknown>, ok?: (r: unknown) => string | null) => {
@@ -414,8 +419,8 @@ function CheckView({ id, onBack, onProject, onCanon }: { id: string; onBack: () 
           {k.state === 'delivered' && v.may.close && <button type="button" className="primary" disabled={k.counts.open > 0} title={k.counts.open > 0 ? 'Decide every finding first' : ''} onClick={() => void act(() => continuity.call('close', k.id))}>Close the check</button>}
         </div>
       </section>
-      {error && <div className="banner error" role="alert">{error}</div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       {v.findings.length === 0 && <section className="card"><p className="muted">{k.state === 'open' ? 'No findings yet. Ask your assistant to run the check.' : 'The check found nothing.'}</p></section>}
       {v.findings.map((f) => <Finding key={f.id} f={f} v={v} act={act} />)}
     </div>
@@ -426,7 +431,7 @@ function Finding({ f, v, act }: { f: FindingView; v: CheckReady; act: (job: () =
   const [mode, setMode] = useState<'dismiss' | 'accept' | null>(null);
   const [reason, setReason] = useState('');
   const [factId, setFactId] = useState(f.facts.find((x) => x.status === 'canon')?.id ?? '');
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText(`canonfinding:${f.id}`);
   const k = v.check;
   const decidable = v.may.decide && k.state === 'delivered' && f.state === 'open';
   return (

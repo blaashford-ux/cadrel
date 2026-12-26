@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { isSeriesPage, type Page } from '../shared/api';
 import { Avatar } from './Avatar';
 import { Emblem } from './brand/Emblem';
@@ -58,6 +59,8 @@ const SERIES_AFTER: Item[] = [
   { page: 'files', label: 'Files', icon: ICON.files },
   { page: 'notes', label: 'Notes', icon: ICON.notes }
 ];
+/** The Series' tools by what they are for. */
+const SERIES_GROUPS: [string, Page[]][] = [['Plan', ['overview', 'planner', 'canon', 'outline']], ['Write', ['write', 'editing', 'beta']], ['Produce', ['art', 'matter', 'format']], ['Publish', ['preflight', 'launch']]];
 /** Outside a Series: the Studio's pages, and Market, which belongs to no Studio's project. */
 const STUDIO: Item[] = [
   { page: 'home', label: 'Series', icon: ICON.series },
@@ -66,7 +69,7 @@ const STUDIO: Item[] = [
 const MARKET: Item = { page: 'market', label: 'Market', icon: ICON.market };
 const FINANCE: Item = { page: 'finance', label: 'Finance', icon: ICON.finance };
 const ASSISTANTS: Item = { page: 'assistants', label: 'Extensions', icon: svg('M12 3l1.8 4.7L18.5 9.5 13.8 11.3 12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3Zm6.5 11 .9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1Z') };
-const ADMIN: Item = { page: 'admin', label: 'Admin', icon: svg('M12 3 4.5 6v5.5c0 4.4 3.1 8.1 7.5 9.5 4.4-1.4 7.5-5.1 7.5-9.5V6L12 3Zm-3 9 2.2 2.2L15.5 9.8') };
+const ADMIN: Item = { page: 'admin', label: 'Templates', icon: svg('M12 3 4.5 6v5.5c0 4.4 3.1 8.1 7.5 9.5 4.4-1.4 7.5-5.1 7.5-9.5V6L12 3Zm-3 9 2.2 2.2L15.5 9.8') };
 const PEOPLE: Item = { page: 'people', label: 'People & access', icon: svg('M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5.5 8c0-3 2.4-5 5.5-5s5.5 2 5.5 5M16.5 11a2.5 2.5 0 1 0 0-5M17 14.2c2 .4 3.5 2 3.5 4.8') };
 const READ: Item = { page: 'read', label: 'Read', icon: svg('M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5V19c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5V5.5ZM12 6v13.5') };
 const INBOX: Item = { page: 'inbox', label: 'Inbox', icon: svg('M4 13h4l1.5 3h5L16 13h4M5.5 5h13L21 13v5.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V13Z') };
@@ -76,8 +79,7 @@ const SETTINGS: Item = { page: 'settings', label: 'Settings', icon: svg('M12 15.
  * The left rail. Inside a Series it lists that Series' tools and nothing that leads to another Series (the way out is the header's *Studio*
  * button). Outside one it lists the Studio's pages. Market is global, so it is in both; settings and the profile are at the foot of both.
  */
-export function Rail({ page, onGo, isAdmin, canRead, updateAvailable, unread = 0 }: { page: Page; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean; /** Unread notifications, for the Inbox's badge. */ unread?: number }) {
-  const inSeries = isSeriesPage(page);
+export function Rail({ page, inSeries = isSeriesPage(page), onGo, isAdmin, canRead, updateAvailable, unread = 0 }: { page: Page; inSeries?: boolean; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean; /** Unread notifications, for the Inbox's badge. */ unread?: number }) {
   const item = (it: Item) => (
     <li key={it.page}>
       <button type="button" className="rail-btn" aria-label={it.label} aria-current={page === it.page ? 'page' : undefined} title={it.label} onClick={() => onGo(it.page)}>
@@ -93,9 +95,16 @@ export function Rail({ page, onGo, isAdmin, canRead, updateAvailable, unread = 0
       <div className="rail-mark" role="img" aria-label="Cadrel">
         <span className="mark-tile"><Emblem size={30} /></span>
       </div>
+      {/* the tools scroll when the window is short; Inbox, Profile and Settings below never do */}
+      <div className="rail-scroll">
       {inSeries ? (
         <>
-          <ul aria-label="This series">{SERIES.map(item)}</ul>
+          {SERIES_GROUPS.map(([name, pages], i) => (
+            <Fragment key={name}>
+              {i > 0 && <hr className="rail-sep" />}
+              <ul aria-label={name}>{SERIES.filter((x) => pages.includes(x.page)).map(item)}</ul>
+            </Fragment>
+          ))}
           <hr className="rail-sep" />
           <ul>{SERIES_AFTER.map(item)}</ul>
           <hr className="rail-sep" />
@@ -110,13 +119,14 @@ export function Rail({ page, onGo, isAdmin, canRead, updateAvailable, unread = 0
           <ul>{item(ASSISTANTS)}</ul>
         </>
       )}
+      </div>
       <ul className="rail-foot">
         {!inSeries && isAdmin && item(PEOPLE)}
         {!inSeries && isAdmin && item(ADMIN)}
         {item(INBOX)}
         <li>
           <button type="button" className="rail-btn" aria-label="Profile" aria-current={page === 'profile' ? 'page' : undefined} title="Your profile" onClick={() => onGo('profile')}>
-            <Avatar size={26} />
+            <span aria-hidden="true"><Avatar size={26} /></span>
             <span className="rail-label">Profile</span>
           </button>
         </li>

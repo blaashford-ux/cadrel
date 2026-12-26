@@ -24,9 +24,9 @@ describe('Also By page markup', () => {
     expect(at('weburl')).toBeLessThan(at('A sequel.'));
     expect(html).toContain('<a href="https://example.com/2">https://example.com/2</a>');
   });
-  it('leaves the cover out of ebooks but keeps the link', () => {
+  it('shows the cover in ebooks too', () => {
     const html = matterPageHtml(page, 'ebook');
-    expect(html).not.toContain('<img');
+    expect(html).toContain('<img src="data:image/jpeg;base64,AAAA"');
     expect(html).toContain('href="https://example.com/2"');
   });
 });

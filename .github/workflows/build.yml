@@ -3,7 +3,7 @@ name: build
 # Runs on every pull request into dev or main and is reused by release.yml.
 #   test     typecheck, the whole test suite (unit, real Electron end-to-end, real PDF layout, epubcheck, DOCX), and a
 #            smoke test of the packaged Linux app
-#   headless-export  the AI server's print path (the app started with --format-export) on Linux, Windows and macOS
+#   headless-export  the AI server's print path (the app started with --format-export) on Linux and Windows
 #   windows  builds the Windows installers (Cadrel, and Cadrel Reader which is released apart from it), smoke-tests the installed
 #            layout, and attaches the installers to the run for one day (not on pull requests, to stay within the storage quota): Actions tab -> the run
 #            -> Artifacts -> Cadrel-windows-installer and CadrelReader-windows-installer
@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

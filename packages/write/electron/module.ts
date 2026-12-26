@@ -1,15 +1,18 @@
+import type { HeadingWords } from '@cadrel/kernel';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type WebContents } from 'electron';
-import { spawn } from 'node:child_process';
+import { presentMatter } from '../src/shared/matterPresent';
+
 import os from 'node:os';
 import path from 'node:path';
 import type { DraftRecord, ExportOutput, Prefs, Session, ThemeSource } from '../src/shared/api';
 import { printEditionsToPublish } from './printEditions';
 import { DraftStore } from './drafts';
-import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
+import { readWithStamp, statStamp, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
+import type { ExportDeps } from './export/run';
 import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
 import { FontLibrary, FontRefused, FONT_LIBRARY_DIR, type FontSyncResult, type FontVault } from './fontLibrary';
-import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runOmnibus } from './export/run';
+import { omnibusBooks, planExport, planOmnibus, previewExport, printPreviewExport, runExport, runLorem, runOmnibus } from './export/run';
 import { sanitizeOmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, renameSidecar, saveDetails, setMarked, existingSidecar, readMatterLink, writeMatterLink, readDesignLink, writeDesignLink, saveEditions } from './export/sidecar';
 import { DesignStore } from './designSets';
@@ -18,11 +21,11 @@ import { ProfileStore } from './formatProfiles';
 import { applyProfile, defaultProfileFor, firstVisit, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
 import { STARTER_DESIGNS, starterMatter } from '../src/shared/formatProfiles';
 import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
-import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
+import { DESIGN_PATHS, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
 import { MatterStore } from './matterSets';
-import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
-import { applyOverrides } from '../src/shared/export/layers';
+import { MATTER_KINDS, MATTER_PATHS, PAGE_GROUPS, pagePaths, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
+
 import { createFile, createFolder, renameNode } from './fsops';
 import { importDocxFiles, reviewDocxFiles } from './importDocx';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
@@ -32,8 +35,9 @@ import { openHelp } from './help';
 import { registerWindowChrome, setChromeTheme } from './windowChrome';
 import { confirmDelete, confirmMarkEdited, confirmOverwrite, confirmRecover, confirmUnsaved } from './prompts';
 import { scanFolder } from './scan';
+import { bundledFor, computerHas, misspelt } from './spelling';
 import type { AiServerInfo } from '../src/shared/agent/config';
-import { buildKit, KIT_FOLDER, WRITE_BRAND, type KitBrand } from '../src/shared/agent/kit';
+import { buildKit, WRITE_BRAND, type KitBrand } from '../src/shared/agent/kit';
 import { AiRemote } from './aiRemote';
 import { SKILLS } from '../mcp/skills.generated';
 import { makeReviews } from '../src/shared/backend/reviews';
@@ -42,8 +46,8 @@ import { mergeReviewFiles, parseReviewFile, serializeReviewFile } from '../src/s
 import { nodeFs } from './nodeFs';
 import { bundledFont, fontFiles, previewFile, setLibraryFonts } from '../src/shared/export/fonts';
 import { listInstalledFonts } from './fonts';
-import { sanitizeAppDefaults, type AppDefaults } from '../src/shared/appDefaults';
-import { defaultRootFolder, effectiveDefaults, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
+import { sanitizeAppDefaults } from '../src/shared/appDefaults';
+import { defaultRootFolder, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
 import * as projects from './projects';
 import { existingFolder, SettingsStore } from './settings';
 import { sanitizeThemeCustom, type ThemeCustom } from '../src/shared/theme';
@@ -120,9 +124,26 @@ export interface WriteHost {
    * When set, the host is told after each export which print editions were made and what each laid out as (pages, trim, paper, bleed, ISBN), so it can
    * keep them for the Cover Designer. `bookKey` is the project's folder name and the manuscript's path in it. A failure here never fails the export.
    */
-  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
+  /** A word added to the dictionary from a page of Write's own, for the Studio to keep. */
+  learnWord?: (word: string) => void;
+  /** Left alone until Cadrel closes. */
+  ignoreWord?: (word: string) => void;
+  /** The Studio's dictionary, for a checker. */
+  words?: () => Promise<string[]>;
+  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<boolean | string | void> | boolean | string | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
+  /**
+   * When set, renames and deletes go through the host first, so the Studio's vault learns of them and they stay done after a sync. Each returns
+   * false when the path is not the host's to keep, and Write does it itself.
+   */
+  tracked?: { rename(from: string, to: string): Promise<boolean>; remove(path: string, discard: (path: string) => Promise<void>): Promise<boolean> };
+  /** When set, the host says whether a file may be saved now (a closed Book may not), and a save it refuses is not made. */
+  writable?: (file: string) => Promise<boolean>;
+  /** The series a manuscript's Book is in, and its number, from the host's records. */
+  series?: (file: string) => Promise<{ name: string; number: number | null } | null>;
+  /** True when the host keeps this Book's title, subtitle and author, so Write only shows them. */
+  keepsIdentity?: (file: string) => Promise<boolean>;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
   projectsFolder?: () => string;
   /** When set, the project templates are the host's (Cadrel's Admin page governs them); Write's own are ignored and not editable. */
@@ -147,6 +168,16 @@ export interface WriteHost {
   author?: () => Promise<AuthorKit | null>;
   /** The cover and blurb of one of the author's books, for the Also By page. */
   bookCard?: (asin: string) => Promise<import('../src/shared/api').BookCard | null>;
+  /**
+   * Art, for a book's cover: the pictures in the Studio's Art that could be it, and the bytes of one (its approved version, else the newest), whether
+   * or not it was ever exported from Art. `file` is the manuscript's absolute path. The Cadrel shell gives it; Write on its own has none.
+   */
+  art?: {
+    covers(file: string): Promise<import('../src/shared/api').ArtCoverChoice[]>;
+    image(file: string, assetId: string): Promise<{ bytes: Uint8Array; version: number | null; approved: boolean; name: string } | null>;
+    /** Makes a picture from disk an asset of the manuscript's project; null when the folder belongs to none. */
+    add?(file: string, source: string): Promise<string | null>;
+  };
 }
 
 export let settings: SettingsStore;
@@ -338,7 +369,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:toReports', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -402,9 +433,17 @@ async function fontPreview(family: string): Promise<string | null> {
   return data ? `data:font/${f.format === 'opentype' ? 'otf' : 'ttf'};base64,${data.toString('base64')}` : null;
 }
 
+/** A rename or delete, through the host when it keeps the path in a vault. */
+async function moveTracked(from: string, to: string): Promise<void> {
+  if (!(await host.tracked?.rename(from, to))) await nodeFs.rename(from, to);
+}
+async function trashTracked(p: string): Promise<void> {
+  if (!(await host.tracked?.remove(p, (x) => shell.trashItem(x)))) await shell.trashItem(p);
+}
+
 async function renameProjectFolder(p: string, name: string): Promise<string> {
   const from = projectPath(p);
-  const to = await projects.renameProject(from, String(name));
+  const to = await projects.renameProject(from, String(name), moveTracked);
   if (openRoot && (openRoot === from || openRoot.startsWith(from + path.sep))) openRoot = to + openRoot.slice(from.length);
   return to;
 }
@@ -492,6 +531,7 @@ function registerIpc(): void {
   handle('fs:writeFile', async (_e, p: string, content: string) => {
     const full = inRoot(p);
     if (!isMarkdown(full)) throw new Error('Refusing to write a non-Markdown file');
+    if (host.writable && !(await host.writable(full))) throw new Error('This book is closed, so it cannot be changed. Reopen it on the Overview to edit it.');
     // in a Studio's vault a file is changed by checking it out; this is the last guard, the editor is read-only until it is
     const lock = host.files ? await host.files.state(full) : null;
     if (lock && (lock.kind === 'free' || lock.kind === 'other' || lock.kind === 'unprotected')) {
@@ -551,16 +591,26 @@ function registerIpc(): void {
   );
   handle('fs:renameNode', async (_e, p: string, newName: string) => {
     const from = inRoot(p);
-    const to = await renameNode(from, newName);
+    const to = await renameNode(from, newName, moveTracked);
     if (isMarkdown(from)) await renameSidecar(from, to).catch(() => undefined); // export settings follow the file
+    return to;
+  });
+  /** An analysis report left beside its manuscript (where they used to be made) goes to the folder's Reports, with its history. */
+  handle('fs:toReports', async (_e, p: string) => {
+    const from = inRoot(p);
+    const dir = path.join(path.dirname(from), 'Reports');
+    const to = path.join(dir, path.basename(from));
+    if (path.basename(path.dirname(from)) === 'Reports' || (await fsp.stat(to).then(() => true, () => false))) return null;
+    await fsp.mkdir(dir, { recursive: true });
+    await moveTracked(from, to);
     return to;
   });
   handle('fs:trashNode', async (_e, p: string) => {
     const full = inRoot(p);
-    await shell.trashItem(full);
+    await trashTracked(full);
     if (isMarkdown(full)) {
       const sidecar = await existingSidecar(full);
-      if (sidecar) await shell.trashItem(sidecar).catch(() => undefined);
+      if (sidecar) await trashTracked(sidecar).catch(() => undefined);
     }
   });
 
@@ -583,7 +633,11 @@ function registerIpc(): void {
     if (!isMarkdown(full)) throw new Error('Only Markdown files can be exported');
     return full;
   };
-  handle('export:getDetails', async (_e, p: string) => loadDetails(mdPath(p), await defaultsFor(mdPath(p)), await projectFieldsFor(mdPath(p))));
+  handle('export:getDetails', async (_e, p: string) => {
+    const file = mdPath(p);
+    const loaded = await loadDetails(file, await defaultsFor(file), await projectFieldsFor(file));
+    return (await host.keepsIdentity?.(file).catch(() => false)) ? { ...loaded, kept: true } : loaded;
+  });
   handle('export:saveDetails', async (_e, p: string, details: unknown, overrides?: unknown) =>
     saveDetails(
       mdPath(p),
@@ -615,8 +669,69 @@ function registerIpc(): void {
     const profile = host.author ? (await host.author().catch(() => null))?.profile : null;
     return { patreonUrl: profile?.patreonUrl ?? '', patreonCta: profile?.patreonCta ?? '', communities: await communities.list() };
   };
-  const exportDeps = () => makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks);
+  const exportDeps = (): ExportDeps => {
+    const art = host.art;
+    const base = makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks);
+    // the series and number come from the host's records, so the finished book names them without a second copy to keep up to date
+    const loadDetails = async (file: string) => {
+      const details = await base.loadDetails(file);
+      const series = await host.series?.(file).catch(() => null);
+      // approving a cover in Art uses it: a Book that has chosen none gets the approved one
+      const cover = details.export.epub.coverImage ? undefined : (await art?.covers(file).catch(() => []))?.find((c) => c.approved && c.kind === 'cover');
+      const chosen = cover ? { ...details, export: { ...details.export, epub: { ...details.export.epub, coverImage: `art:${cover.assetId}` } } } : details;
+      return series ? { ...chosen, series } : chosen;
+    };
+    return { ...base, loadDetails, ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
+  };
+  printSizing = {
+    async editions(file) {
+      const deps = exportDeps();
+      const changed = await Promise.all([file, await existingSidecar(file)].map((p) => (p ? fsp.stat(p).then((s) => s.mtimeMs, () => 0) : 0)));
+      const all = (await deps.loadEditions?.(file).catch(() => undefined)) ?? [];
+      return { changedAt: new Date(Math.max(...changed)).toISOString(), stores: [...new Set(all.filter((x) => x.kind === 'ebook').map((x) => x.channel))], editions: all.filter((x) => x.kind !== 'ebook' && x.kind !== 'word').map((x) => ({ editionId: x.id, name: x.name, kind: x.kind, trim: x.trim, paper: x.paper })) };
+    },
+    async layOut(file, editionId, signal) {
+      const deps = exportDeps();
+      const r = await printPreviewExport(file, deps, await deps.loadDetails(file), [1], () => undefined, editionId, 'proof', signal);
+      if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
+      if (!r.laidOut?.pages) return { ok: false, reason: r.errors[0] ?? 'That edition could not be laid out.' };
+      const told = await tellHostPrintEditions(file, [r.laidOut]);
+      if (told !== true && told !== undefined) return { ok: false, reason: `It was laid out, but its size could not be saved: ${typeof told === 'string' ? told : 'the Studio did not take it'}.` };
+      return { ok: true, pages: r.laidOut.pages };
+    }
+  };
   handle('community:list', () => communities.list());
+  handle('text:replace', (e, word: unknown) => void e.sender.replaceMisspelling(String(word)));
+  handle('text:learn', (e, word: unknown) => {
+    e.sender.session.addWordToSpellCheckerDictionary(String(word));
+    host.learnWord?.(String(word));
+  });
+  handle('text:ignore', (e, word: unknown) => {
+    e.sender.session.addWordToSpellCheckerDictionary(String(word));
+    host.ignoreWord?.(String(word));
+  });
+  // the shipped dictionaries stand in where this computer's checker has not got the book's language
+  const failedDictionaries = new Set<string>();
+  const watched = new WeakSet<object>();
+  handle('text:bundled', (e, language: unknown) => {
+    const session = e.sender.session;
+    if (!watched.has(session)) {
+      watched.add(session);
+      session.on('spellcheck-dictionary-download-failure', (_x, code) => void failedDictionaries.add(code));
+    }
+    const want = String(language);
+    if (computerHas(want, session.availableSpellCheckerLanguages, failedDictionaries)) return 'computer';
+    return bundledFor(want) ? 'bundled' : 'none';
+  });
+  handle('text:check', async (_e, language: unknown, words: unknown) => misspelt(String(language), Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string') : []));
+  handle('text:words', async () => (await host.words?.().catch(() => [])) ?? []);
+  handle('text:language', (e, language: unknown) => {
+    // the book's own language, where this computer's checker knows it
+    const want = String(language);
+    const has = e.sender.session.availableSpellCheckerLanguages;
+    const use = has.find((l) => l === want) ?? has.find((l) => l.startsWith(`${want.split('-')[0]}-`)) ?? has.find((l) => l === want.split('-')[0]);
+    if (use) e.sender.session.setSpellCheckerLanguages([use]);
+  });
   handle('community:save', (_e, links: unknown) => communities.save(links));
   // --- saved text blocks and the author's profile, for the Book Details form ---
   const blocks = new TextBlockStore(path.join(dataDir, 'text-blocks.json'));
@@ -683,18 +798,34 @@ function registerIpc(): void {
   });
   handle('format:undo', async (_e, p: string, id: string) => undoFormat(mdPath(p), String(id)));
   handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
+  const onlyMarkdown = async (dir: string): Promise<string | null> => {
+    const md = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && isMarkdown(e.name) && !/^(outline|notes|premise|series arc|readme)\b/i.test(e.name));
+    return md.length === 1 ? md[0]!.name : null;
+  };
+  /** The file of a project that looks like its draft, when no manuscript is set: offered with one button (docs/UX-PLAN.md H8). */
+  handle('matter:draft', async (_e, project: string) => {
+    const dir = inBooks(project);
+    for (const sub of ['', 'Manuscript', 'Manuscripts']) {
+      const found = (await fsp.readdir(path.join(dir, sub), { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && isMarkdown(e.name) && /^(draft|manuscript|book)\b/i.test(e.name)).map((e) => e.name).sort()[0];
+      if (found) return sub ? `${sub}/${found}` : found;
+    }
+    return null;
+  });
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {
     const dir = inBooks(project);
     const meta = await projects.readMeta(dir);
     if (!meta) return [];
-    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink }[] = [];
-    for (const rel of meta.manuscripts) {
+    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink; only?: boolean; own: string[] }[] = [];
+    // nothing marked as a manuscript, but one Markdown file in the folder: that is the one, and the page says so
+    const only = meta.manuscripts.length ? null : await onlyMarkdown(dir);
+    for (const rel of only ? [only] : meta.manuscripts) {
       if (!rel || rel.startsWith('/') || rel.split('/').some((x) => x === '' || x === '.' || x === '..') || !isMarkdown(rel)) continue;
       const file = path.join(dir, ...rel.split('/'));
       if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
       const loaded = await loadDetails(file, await defaultsFor(file));
-      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design });
+      const own = MATTER_KINDS.flatMap((k) => PAGE_GROUPS[k].filter((g) => pagePaths(k, g.prefix).some((x) => loaded.overrides.includes(x))).map((g) => g.label));
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design, own, ...(only ? { only: true } : {}) });
     }
     return out;
   });
@@ -725,39 +856,94 @@ function registerIpc(): void {
     planExport(mdPath(p), exportDeps(), unsaved ? sanitizeBookDetails(unsaved) : undefined, Array.isArray(editions) ? sanitizeEditions(editions) : undefined)
   );
   handle('export:preview', (_e, p: string, unsaved: unknown, edition?: unknown) => previewExport(mdPath(p), exportDeps(), sanitizeBookDetails(unsaved), sanitizeEditions([edition])[0]));
+  let previewAbort: AbortController | null = null;
   handle('export:printPreview', async (e, p: string, unsaved: unknown, pages: unknown, edition: unknown, requestId: unknown, mode?: unknown) => {
     const want = Array.isArray(pages) ? pages.filter((n): n is number => typeof n === 'number' && Number.isFinite(n)).slice(0, 12) : [1];
-    return printPreviewExport(
+    // only the newest preview matters: the one before it stops, so layouts don't pile up behind each other
+    previewAbort?.abort();
+    previewAbort = new AbortController();
+    const r = await printPreviewExport(
       mdPath(p),
       exportDeps(),
       sanitizeBookDetails(unsaved),
       want.length ? want : [1],
       (page, png, blocks) => e.sender.send('export:printPreviewImage', { requestId, page, png: Buffer.from(png).toString('base64'), blocks }),
       typeof edition === 'string' ? edition : '',
-      mode === 'draft' ? 'draft' : 'proof'
+      mode === 'draft' ? 'draft' : 'proof',
+      previewAbort.signal
     );
+    if (r.laidOut) void tellHostPrintEditions(mdPath(p), [r.laidOut]);
+    return r;
   });
   /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
-  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<void> => {
-    if (!host.onPrintEditions) return;
+  /** Says whether the sizes reached Art; nothing when there was no print size to send. */
+  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<boolean | string | undefined> => {
+    if (!host.onPrintEditions) return undefined;
     try {
       const found = printEditionsToPublish(file, await projectDirOf(file), outputs, new Date().toISOString());
-      if (found) await host.onPrintEditions(found.bookKey, found.made);
+      if (!found) return undefined;
+      const told = await host.onPrintEditions(found.bookKey, found.made);
+      return typeof told === 'string' ? told : told !== false;
     } catch {
       // the Studio is away or the person may not publish; the files were made all the same
+      return false;
     }
+  };
+  handle('art:addCover', async (_e, p: string, source: string) => (host.art?.add ? await host.art.add(mdPath(p), String(source)).catch(() => null) : null));
+  handle('art:covers', async (_e, p: string) => (host.art ? await host.art.covers(mdPath(p)).catch(() => []) : []));
+  handle('art:coverPicture', async (_e, p: string, id: unknown) => {
+    const got = host.art && typeof id === 'string' ? await host.art.image(mdPath(p), id).catch(() => null) : null;
+    if (!got) return { dataUrl: null, version: null, approved: false };
+    const b = got.bytes;
+    const mime = b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : null;
+    return { dataUrl: mime && b.length <= 12 * 1024 * 1024 ? `data:${mime};base64,${Buffer.from(b).toString('base64')}` : null, version: got.version, approved: got.approved };
+  });
+  /** Checks out each existing export file the vault keeps (the EPUB) before an export replaces it. Returns the reason the export must not go on, or null. */
+  const checkOutExports = async (file: string): Promise<string | null> => {
+    const files = host.files;
+    if (!files) return null;
+    const plan = await planExport(file, exportDeps());
+    for (const o of plan.outputs) {
+      if (!o.exists) continue;
+      const st = await files.state(o.path).catch(() => ({ kind: 'unmanaged' }) as FileLock);
+      if (st.kind === 'other') return `${path.basename(o.path)} is checked out by ${st.by}, so it can’t be replaced until they check it in.`;
+      if (st.kind === 'free' || st.kind === 'unprotected') await files.checkOut(o.path, { keepChanges: st.kind === 'unprotected' }).catch(() => undefined);
+    }
+    return null;
   };
   handle('export:run', async (e, p: string) => {
     const file = mdPath(p);
     if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], outputs: [] };
     exportAbort = new AbortController();
     try {
+      // an EPUB that is already in the Studio's vault is read-only until checked out: take it, so the new file is a change to a checked-out file and
+      // not an unprotected one. One someone else holds is not overwritten.
+      const held = await checkOutExports(file);
+      if (held) return { ok: false, errors: [held], warnings: [], outputs: [] };
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
-      void tellHostPrintEditions(file, result.outputs);
-      return result;
+      const sizeSent = await tellHostPrintEditions(file, result.outputs);
+      return sizeSent === undefined ? result : typeof sizeSent === 'string' ? { ...result, sizeSent: false, sizeReason: sizeSent } : { ...result, sizeSent };
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };
+    } finally {
+      exportAbort = null;
+    }
+  });
+  /**
+   * A page count from Lorem Ipsum: the book laid out in print with stand-in text of this many words (chapters of 2,500) between its real front and
+   * back matter. Writes no files, and tells the Studio the page counts so Art can size the paperback cover from them.
+   */
+  handle('export:lorem', async (e, p: string, words: unknown) => {
+    const file = mdPath(p);
+    if (exportAbort) return { ok: false, errors: ['Another export is already running.'], warnings: [], words: 0, chapters: 0, outputs: [] };
+    exportAbort = new AbortController();
+    try {
+      const result = await runLorem(file, typeof words === 'number' ? words : 0, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
+      if (result.ok) void tellHostPrintEditions(file, result.outputs);
+      return result;
+    } catch (err) {
+      return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], words: 0, chapters: 0, outputs: [] };
     } finally {
       exportAbort = null;
     }
@@ -897,7 +1083,7 @@ function registerIpc(): void {
   handle('projects:update', (_e, p: string, patch: Record<string, unknown>) => projects.updateMeta(projectPath(p), patch as never));
   handle('projects:rename', (_e, p: string, name: string) => renameProjectFolder(p, name));
   handle('projects:duplicate', (_e, p: string, name: string) => projects.duplicateProject(projectPath(p), String(name)));
-  handle('projects:delete', (_e, p: string) => projects.deleteProject(projectPath(p), (x) => shell.trashItem(x)));
+  handle('projects:delete', (_e, p: string) => projects.deleteProject(projectPath(p), trashTracked));
   handle('projects:convert', (_e, p: string) => projects.convertToProject(projectPath(p)));
   handle('projects:addMissing', (_e, p: string, templateId: string) => {
     const t = templatesList().find((x) => x.id === templateId);
@@ -1057,8 +1243,25 @@ export interface WriteModule {
   hasUnsaved(): boolean;
   /** The projects in the Root Folder (for a host's overview). */
   listProjects(): ReturnType<typeof projects.listProjects>;
+  /** A manuscript's title, subtitle and author as its export settings have them, for a host that keeps the Book's details. */
+  bookIdentity(file: string): Promise<{ saved: boolean; title: string; subtitle: string; author: string }>;
+  setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
+  /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
+  matterPages(file: string): Promise<string[]>;
+  /** Further headings the Studio's matter pages go by, for Preflight. */
+  headingWords(): HeadingWords;
+  /** The print editions a manuscript has, laid out or not, and when its text or format last changed (docs/UX-PLAN.md step 22). */
+  printEditions(file: string): Promise<{ changedAt: string; stores: string[]; editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[] }>;
+  /** Lays one print edition out, as its preview does, and hands the host its pages. Cancelled by `signal`. */
+  layOutEdition(file: string, editionId: string, signal: AbortSignal): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
+  /** A manuscript's language, as its export settings have it (step 5: set once in Book details). */
+  bookLanguage(file: string): Promise<string>;
+  setBookLanguage(file: string, language: string): Promise<void>;
   /** The folder the projects live in (the person's choice, else the host's default). */
   projectsRoot(): string;
+  /** The Studio's community links, edited in Cadrel's Settings. */
+  communityLinks(): Promise<{ id: string; name: string; url: string }[]>;
+  saveCommunityLinks(links: { id?: string; name: string; url: string }[]): Promise<{ id: string; name: string; url: string }[]>;
   ensureRoot(): Promise<void>;
   templates(): ProjectTemplate[];
   createProject(name: string, templateId: string): ReturnType<typeof projects.createProject>;
@@ -1098,6 +1301,9 @@ export interface WriteModule {
   stop(): void;
 }
 
+/** Set once Write's handlers are registered, since it uses what they export with. */
+let printSizing: { editions: WriteModule['printEditions']; layOut: WriteModule['layOutEdition'] };
+
 /** Closing with unsaved tabs asks the renderer to resolve them first. */
 function requestClose(): Promise<boolean> {
   const contents = host.getContents();
@@ -1133,7 +1339,7 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
   registerWindowChrome(() => host.getWindow(), () => host.getContents());
   installMenu(
     { get: () => (host.theme ? host.theme.get().source : settings.get().theme ?? 'system'), set: setTheme },
-    { getContents: () => host.getContents(), asApplicationMenu: host.standalone, reader: h.reader === true }
+    { getContents: () => host.getContents(), asApplicationMenu: host.standalone, reader: h.reader === true, scoped: !host.standalone }
   );
   void ensureSync().then((svc) => svc.syncNow()); // does nothing unless Google Drive is connected
   return {
@@ -1150,13 +1356,45 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
     },
     hasUnsaved: () => dirtyFiles.length > 0,
     listProjects: () => projects.listProjects(projectsRoot()),
+    async bookIdentity(file) {
+      const loaded = await loadDetails(path.resolve(file), await defaultsFor(path.resolve(file)));
+      return { saved: loaded.exists, title: loaded.details.title, subtitle: loaded.details.subtitle, author: loaded.details.author };
+    },
+    headingWords: () => settings.appDefaults().headingWords ?? {},
+    async matterPages(file) {
+      const full = path.resolve(file);
+      const { details } = await loadDetails(full, await defaultsFor(full));
+      return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''), settings.appDefaults().headingWords);
+    },
+    printEditions: (file) => printSizing.editions(path.resolve(file)),
+    layOutEdition: (file, editionId, signal) => printSizing.layOut(path.resolve(file), editionId, signal),
+    async bookLanguage(file) {
+      const full = path.resolve(file);
+      return (await loadDetails(full, await defaultsFor(full))).details.export.epub.language;
+    },
+    async setBookLanguage(file, language) {
+      const full = path.resolve(file);
+      const defaults = await defaultsFor(full);
+      const loaded = await loadDetails(full, defaults);
+      loaded.details.export.epub.language = String(language).slice(0, 35);
+      await saveDetails(full, loaded.details, [...new Set([...loaded.overrides, 'export.epub.language'])], defaults);
+    },
+    async setBookIdentity(file, patch) {
+      const full = path.resolve(file);
+      const defaults = await defaultsFor(full);
+      const loaded = await loadDetails(full, defaults);
+      const overrides = patch.author === undefined ? loaded.overrides : [...new Set([...loaded.overrides, 'author'])];
+      await saveDetails(full, { ...loaded.details, ...patch }, overrides, defaults);
+    },
+    communityLinks: () => new CommunityStore(path.join(dataDir, 'community-links.json')).list(),
+    saveCommunityLinks: (links) => new CommunityStore(path.join(dataDir, 'community-links.json')).save(links),
     projectsRoot,
     ensureRoot: async () => void (await fsp.mkdir(projectsRoot(), { recursive: true })),
     templates: templatesList,
     createProject: createProjectFolder,
     renameProject: renameProjectFolder,
     duplicateProject: (p, name) => projects.duplicateProject(projectPath(p), String(name)),
-    deleteProject: (p) => projects.deleteProject(projectPath(p), (x) => shell.trashItem(x)),
+    deleteProject: (p) => projects.deleteProject(projectPath(p), trashTracked),
     updateProject: (p, patch) => projects.updateMeta(projectPath(p), patch as never),
     readProject: (p) => projects.readMeta(path.resolve(p)),
     convertFolder: (p) => projects.convertToProject(projectPath(p)),

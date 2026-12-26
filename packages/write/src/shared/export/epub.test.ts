@@ -237,6 +237,16 @@ describe('buildEpub options', () => {
     expect(Object.keys(files).some((k) => k.includes('back-') || k.includes('dedication'))).toBe(false);
   });
 
+  it('puts each Also By cover in the ebook as a file, under its title, and starts each later book on a new page', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const files = unzip(buildEpub(book((d) => { d.back.alsoBy = { enabled: true, heading: '', items: [{ title: 'Book Two', url: '', blurb: '', cover: png }, { title: 'Book Three', url: '', blurb: '' }] }; })));
+    const page = read(files, 'OEBPS/text/back-alsoBy.xhtml');
+    expect(page).toMatch(/<h2 class="bookhead">Book Two<\/h2>\s*<p class="bookcover"><img src="\.\.\/images\/alsoby1\.png"/);
+    expect(page).toContain('<h2 class="bookhead booknext">Book Three</h2>');
+    expect(Object.keys(files)).toContain('OEBPS/images/alsoby1.png');
+    expect(read(files, 'OEBPS/content.opf')).toContain('href="images/alsoby1.png" media-type="image/png"');
+    expect(read(files, 'OEBPS/stylesheet.css')).toContain('.backpage h2.booknext');
+  });
   it('embeds an optional cover image (manifest, cover page, landmarks) and still self-checks', () => {
     const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
     const bytes = buildEpub(book(), { bytes: png, ext: 'png' });
@@ -409,5 +419,15 @@ describe('buildEpub — alignment', () => {
     delete lacking['crimson pro'][LICENCE_FILE];
     const files = unzip(buildEpub(book((d) => (d.export.epub.font = 'Crimson Pro')), undefined, lacking));
     expect(Object.keys(files).some((n) => n.startsWith('OEBPS/fonts/'))).toBe(false);
+  });
+});
+
+describe('series and number (B4)', () => {
+  it('are named in the package when the Book is in a series, and absent when it is not', () => {
+    const opf = (edit?: (d: BookDetails) => void) => read(unzip(buildEpub(book(edit))), 'OEBPS/content.opf');
+    expect(opf()).not.toContain('belongs-to-collection');
+    const made = opf((d) => (d.series = { name: 'Dragon & Rider', number: 2 }));
+    expect(made).toContain('<meta property="belongs-to-collection" id="dc-series">Dragon &amp; Rider</meta>');
+    expect(made).toContain('<meta refines="#dc-series" property="group-position">2</meta>');
   });
 });

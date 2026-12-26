@@ -43,7 +43,7 @@ jobs:
           path: dist
       - name: Publish
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }} # a personal access token, so the release event starts discord-release.yml (GITHUB_TOKEN events start nothing)
         run: |
           version="$(scripts/check-version.sh)"
           if [ "$GITHUB_REF_NAME" = "main" ]; then
@@ -115,7 +115,7 @@ jobs:
           path: dist
       - name: Publish
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }} # a personal access token, so the release event starts discord-release.yml (GITHUB_TOKEN events start nothing)
         run: |
           version="$(scripts/check-reader-version.sh)"
           if [ "$GITHUB_REF_NAME" = "main" ]; then

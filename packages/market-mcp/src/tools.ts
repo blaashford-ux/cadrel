@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { COMMUNITY_SYNC_TOOLS } from './communityTools.js';
 import { KEYWORD_TOOLS } from './keywordTools.js';
-import {
+import { listPeople, splitHistory,
   METRICS, amazonUrl, analyzeCovers, contentMetricsOf, contentStats, excerpt, getManuscripts, categoryReport, coverStats, marketShape, packagingStats, readerVoice, reportMarkdown, successScores, trend, categoryBooks, cohortStats, embeddingStatus, getBook, listAnnotations, listBooks, listCategories,
   authorNamesOf, authorCorpus, listAuthors, communityInsights, getCalibration, listOwnBooks, communityThread, communityThreads, listCommunitySources, resolveCategory, searchText, estimateDailySales, estimateSalesRange, findSubCategories, getSalesCurve, opportunityScore, rankCategories, tropeClusters, summarize, type ArcticOptions, type CategoryBook, type Embedder, type Library, type MetricName, type OutlineSource,
 } from '@cadrel/market-library';
@@ -218,6 +218,16 @@ const ANALYSIS_TOOLS: ToolSpec[] = [
     shape: { min_books: z.number().int().min(1).max(50).default(2).describe('Ignore shelves seen on fewer captured books than this'), store: z.enum(['kindle', 'books']).optional() },
     readOnly: true,
     run: (ctx, a) => ({ data: { sales_curve: getSalesCurve(ctx.lib.db), shelves: findSubCategories(ctx.lib.db, { minBooks: a.min_books, store: a.store }) } }),
+  },
+  {
+    name: 'royalty_splits',
+    description: 'The people in Finance and each book’s royalty split, as recorded there (read only; percentages and the month each version applies from, 0000-00 meaning every month). Use it to answer who is paid what share of a book. It does not include amounts.',
+    shape: {},
+    readOnly: true,
+    run: (ctx) => {
+      const asins = ctx.lib.db.prepare('SELECT DISTINCT asin FROM book_split ORDER BY asin').all() as unknown as { asin: string }[];
+      return { data: { people: listPeople(ctx.lib.db).map((p) => ({ name: p.name, pen_names: p.penNames })), splits: asins.map(({ asin }) => ({ asin, versions: splitHistory(ctx.lib.db, asin).map((v) => ({ from_month: v.fromMonth, shares: v.shares.map((x) => ({ person: x.name, percent: x.pct })) })) })) } };
+    },
   },
   {
     name: 'estimate_sales',
@@ -445,7 +455,7 @@ export const TOOLS: ToolSpec[] = [
   {
     name: 'get_book',
     description:
-      'Everything parsed from the newest capture of one book: title, authors, series, rating and histogram, price, formats, ranks, details, publication info, and your tags and notes. Long text (blurb, reviews) is shortened; use get_text_block for the full text.',
+      'Everything parsed from the newest capture of one book: title, authors, series, rating and histogram, price, formats, ranks, details, publication info, Amazon\'s "Customers say" summary and topic counts, excerpts of the on-page reviews, and your tags and notes. Long text (blurb, reviews) is shortened; use get_text_block for the full text. Amazon shows only its top handful of reviews on a book page, so review_excerpts is a sample, not all of the book\'s reviews.',
     shape: { asin: asinSchema },
     readOnly: true,
     run: ({ lib }, a) => {
@@ -457,6 +467,13 @@ export const TOOLS: ToolSpec[] = [
       const blocks = lib.db
         .prepare('SELECT kind, count(*) AS n, sum(length(body)) AS chars FROM text_block WHERE snapshot_id = ? GROUP BY kind')
         .all(L.id) as unknown as { kind: string; n: number; chars: number }[];
+      const reviewRows = lib.db
+        .prepare("SELECT ordinal, body, meta FROM text_block WHERE snapshot_id = ? AND kind = 'review' ORDER BY ordinal")
+        .all(L.id) as unknown as { ordinal: number; body: string; meta: string | null }[];
+      const reviewExcerpts = reviewRows.slice(0, 10).map((r) => {
+        const m = r.meta ? JSON.parse(r.meta) : {};
+        return { ordinal: r.ordinal, stars: m.stars ?? null, date: m.date ?? null, verified: !!m.verified, excerpt: clip(r.body, 400) };
+      });
       return {
         data: {
           ...cite(a.asin, L.captured_at),
@@ -478,6 +495,15 @@ export const TOOLS: ToolSpec[] = [
           file_size_mb: L.file_size_mb,
           has_read_sample: !!L.has_read_sample,
           blurb: clip(L.description, 1500),
+          customers_say: parsed.customersSay ?? null,
+          reviews_on_page: reviewRows.length,
+          review_excerpts: reviewExcerpts,
+          reviews_note:
+            reviewRows.length === 0 && (L.rating_count ?? 0) > 0
+              ? `The page shows ${L.rating_count} ratings but no review text was stored for this capture (see parse_issues). Re-capturing after the extension and app are updated, or rebuilding the library, may fix it.`
+              : reviewRows.length > 0
+                ? `${reviewRows.length} of the book's ${L.rating_count ?? 'unknown number of'} ratings come with text on the page; Amazon shows only its top reviews there. Use get_text_block (kind review, ordinal) for one in full, or search_book_text.`
+                : undefined,
           details: parsed.detailRows ?? null,
           related_asins: parsed.relatedAsins ?? [],
           text_blocks_available: blocks,
@@ -525,8 +551,8 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'get_text_block',
-    description: 'The full text of one block from a book\'s newest capture: blurb, editorial_review, about_author, title, or a numbered on-page review.',
-    shape: { asin: asinSchema, kind: z.enum(['blurb', 'editorial_review', 'about_author', 'title', 'review']), ordinal: z.number().int().min(0).default(0) },
+    description: 'The full text of one block from a book\'s newest capture: blurb, editorial_review, about_author, customers_say (Amazon\'s review summary and topic counts), title, or a numbered on-page review.',
+    shape: { asin: asinSchema, kind: z.enum(['blurb', 'editorial_review', 'about_author', 'customers_say', 'title', 'review']), ordinal: z.number().int().min(0).default(0) },
     readOnly: true,
     run: ({ lib }, a) => {
       const row = lib.db
@@ -546,7 +572,7 @@ export const TOOLS: ToolSpec[] = [
     shape: {
       query: z.string().min(2).max(300),
       category: categoryArg.optional(),
-      kinds: z.array(z.enum(['title', 'blurb', 'editorial_review', 'about_author', 'review', 'manuscript', 'sample_text', 'community_post', 'community_comment'])).optional().describe('manuscript = the full book text the user attached; sample_text = the free sample read from screenshots; community_post / community_comment = Reddit threads and comments from subreddits linked to a category'),
+      kinds: z.array(z.enum(['title', 'blurb', 'editorial_review', 'about_author', 'customers_say', 'review', 'manuscript', 'sample_text', 'community_post', 'community_comment'])).optional().describe('manuscript = the full book text the user attached; sample_text = the free sample read from screenshots; community_post / community_comment = Reddit threads and comments from subreddits linked to a category'),
       asins: z.array(asinSchema).max(50).optional(),
       limit: z.number().int().min(1).max(30).default(10),
     },
@@ -590,7 +616,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'community_sources',
-    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync last 7 days" in the app, or by start_community_sync; it is never fetched live by the other tools.',
+    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync" under Community sources in the app, by start_community_sync, or (when the archive is unavailable) by the user sending an open Reddit page from the browser extension; it is never fetched live by the other tools.',
     shape: { category: categoryArg },
     readOnly: true,
     run: (ctx, a) => {
@@ -601,7 +627,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'community_threads',
-    description: 'List stored Reddit threads for a category (title, text, score, flair, date, comment count, URL), newest, best-scored or most-discussed first. Use community_thread to read one in full, or search_book_text with kinds community_post / community_comment to search by topic.',
+    description: 'List stored Reddit threads for a category (title, text, score, flair, date, stored comment count, the comment count Reddit showed where the thread was captured from a page (redditComments), URL), newest, best-scored or most-discussed first. Use community_thread to read one in full, or search_book_text with kinds community_post / community_comment to search by topic.',
     shape: { category: categoryArg, subreddit: z.string().max(40).optional(), sort: z.enum(['new', 'score', 'comments']).default('new'), limit: z.number().int().min(1).max(50).default(20), offset: z.number().int().min(0).default(0) },
     readOnly: true,
     run: (ctx, a) => {

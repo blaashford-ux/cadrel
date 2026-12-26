@@ -30,7 +30,7 @@ const run = async (fileId = 'epub', edition: string | null = null) => {
 };
 // Write's EPUBs carry no series metadata, so the catalogue's series always draws this one suggestion; the tests look at everything else
 // (and EPUBCheck is not installed in these tests, which a run says with a warning of its own: tested in the F7 block below)
-const grades = (v: Awaited<ReturnType<typeof run>>) => v.results.map((r) => `${r.grade}:${r.ruleId}`).filter((g) => g !== 'suggestion:names.series' && g !== 'warning:epubcheck.notrun');
+const grades = (v: Awaited<ReturnType<typeof run>>) => v.results.map((r) => `${r.grade}:${r.ruleId}`).filter((g) => g !== 'suggestion:names.series' && g !== 'warning:epubcheck.notrun' && !g.includes(':custom.'));
 
 beforeEach(async () => {
   f = await fixture();
@@ -128,6 +128,23 @@ describe('Preflight: a run', () => {
     expect(second.results.find((r) => r.ruleId === 'cover.size')).toMatchObject({ state: 'waived', waivedReason: 'The retailer accepts this size for a box set.', carried: true });
     expect(second.run.errors).toBe(w.run.errors);
     expect((await pre.get(second.run.id)).available).toBe(true);
+  });
+
+  it('the Studio’s own checks are part of every run: shipped ones appear, a manual one stays done once marked, an added error stops it being ready until it is switched off', async () => {
+    const first = await run();
+    expect(first.results.filter((r) => r.ruleId.startsWith('custom.')).map((r) => `${r.grade}:${r.ruleId}`)).toEqual(['warning:custom.community_links', 'suggestion:custom.preorder_posts', 'suggestion:custom.newsletter_scheduled']);
+    expect(first.results.find((r) => r.ruleId === 'custom.preorder_posts')).toMatchObject({ measured: 'not confirmed yet', state: 'open' });
+    await pre.waive(first.run.id, first.results.find((r) => r.ruleId === 'custom.preorder_posts')!.seq, 'Done');
+    const made = (await pre.checkCall('create', [{ name: 'Has a Discord link', grade: 'error', rule: { type: 'link_host', hosts: ['discord'] } }])) as { id: string };
+    const second = await run();
+    expect(second.results.find((r) => r.ruleId === 'custom.preorder_posts')).toMatchObject({ state: 'waived', waivedReason: 'Done', carried: true });
+    expect(second.results.find((r) => r.ruleId === 'custom.has_a_discord_link')).toMatchObject({ grade: 'error', state: 'open' });
+    expect(second.run.ready).toBe(false);
+    await pre.checkCall('update', [made.id, { enabled: false }]);
+    expect((await run()).run.ready).toBe(true);
+    const list = await pre.checks();
+    expect(list.available && list.checks.map((c) => `${c.key}:${c.enabled}`)).toContain('has_a_discord_link:false');
+    expect(list.available && list.may.manage).toBe(true);
   });
 
   it('without a chosen or linked edition the names are not compared, and it says so', async () => {

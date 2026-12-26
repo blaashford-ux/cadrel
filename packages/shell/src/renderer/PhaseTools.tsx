@@ -1,9 +1,13 @@
+import type { DocRole } from '../shared/api';
+import { PROJECT_DOCS } from '@cadrel/kernel';
+import { reportPage } from '@cadrel/write/src/shared/analysis/page';
 /**
  * What every tool shows of the production plan (docs/OVERHAUL-PLAN.md step 5), so a phase can be finished without leaving its tool: the
  * planned tasks of the tool's phases (ticked by hand, or closed by the work itself), the documents the phase is made of (premise, outline,
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAutoText, useKeptText, formatDay, Message, Table } from '@cadrel/ui';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
 import { parseMarkdown, plainQuote, type Inline } from '../shared/markdownBlocks';
@@ -13,7 +17,7 @@ import { PRODUCTION_CHANGED } from './plannerModel';
 
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+const day = (d: string | null | undefined) => (d ? formatDay(d) : '');
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
 const words = (t: string) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
 
@@ -55,7 +59,7 @@ export function PhaseChecklist({ projectId, pick, heading, intro }: { projectId:
   const { s, error, reload } = useProduction(projectId);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  if (!s) return error ? <div className="banner error" role="alert">{error}</div> : null;
+  if (!s) return error ? <Message tone="error" role="alert">{error}</Message> : null;
   const tasks = pickTasks(s.tasks, pick).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title));
   const done = tasks.filter((t) => t.state === 'done').length;
   const tick = async (t: TaskRecord) => {
@@ -79,7 +83,7 @@ export function PhaseChecklist({ projectId, pick, heading, intro }: { projectId:
         {tasks.length > 0 && <button type="button" className="quiet" onClick={() => reload(true)} title="Close what the work has finished now, without waiting">Check now</button>}
       </div>
       {intro && <p className="muted small">{intro}</p>}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {!s.plan && !tasks.length ? (
         <p className="muted small">This {s.level === 'series' ? 'series' : 'book'} has no production plan yet. Plan it from the Overview and its steps appear here.</p>
       ) : !tasks.length ? (
@@ -158,7 +162,7 @@ export function FolderNeeded({ projectId, level, onMade }: { projectId: string; 
     <div className="folder-needed">
       <p className="muted small">The {level === 'series' ? 'series' : 'book'} has no Write folder yet. Its documents are kept there, next to the manuscript.</p>
       <button type="button" disabled={busy} onClick={() => void make()}>Make its Write folder</button>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </div>
   );
 }
@@ -181,6 +185,13 @@ export function MarkdownView({ text }: { text: string }) {
           return <L key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</L>;
         }
         if (b.t === 'hr') return <hr key={i} />;
+        if (b.t === 'table')
+          return (
+            <Table key={i}>
+              <thead><tr>{b.head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{inline(c)}</td>)}</tr>)}</tbody>
+            </Table>
+          );
         if (b.t === 'quote') return <blockquote key={i}>{inline(b.v)}</blockquote>;
         return <p key={i}>{inline(b.v)}</p>;
       })}
@@ -192,12 +203,24 @@ export function MarkdownView({ text }: { text: string }) {
  * One document, edited in place: read from the Write folder, saved back (the old copy is kept in the folder's history). Saving tells the plan,
  * so a task the document closes (Blurb, Keywords) closes at once.
  */
-export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved, notes = false }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void; /** Offer notes on the document (the same ones Write's Notes panel shows). */ notes?: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  const [saved, setSaved] = useState('');
-  const [busy, setBusy] = useState(false);
+type DocProps = Parameters<typeof DocBody>[0];
+/** One document, edited in place. Each file gets its own editor, so what was typed can never be saved to another. */
+export function DocEditor(props: DocProps) {
+  return <DocBody key={`${props.projectId}|${props.file}`} {...props} />;
+}
+
+function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved, notes = false }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void; /** Offer notes on the document (the same ones Write's Notes panel shows). */ notes?: boolean }) {
+  const [stored, setStored] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const auto = useAutoText(`doc:${projectId}:${file}`, stored, async (text) => {
+    await api.docs.save(projectId, file, text);
+    setNote('Saved.');
+    await api.work.syncProduction(projectId).catch(() => null);
+    changed();
+    onSaved?.();
+  });
+  const { text, setText } = auto;
   /** Read formatted or edit the Markdown; a document that has something in it opens to reading. */
   const [mode, setMode] = useState<'read' | 'edit' | null>(null);
   const area = useRef<HTMLTextAreaElement | null>(null);
@@ -216,31 +239,13 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
   }, []);
   useEffect(() => {
     let live = true;
-    setText(null);
-    setMode(null);
-    setNote(null);
-    api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && (setText(''), setErr(message(e))));
+    api.docs.read(projectId, file).then((r) => live && (setStored(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && setErr(message(e)));
     return () => void (live = false);
   }, [projectId, file]);
-  if (text === null) return <p className="muted small">Loading {label.toLowerCase()}…</p>;
+  if (stored === null) return err ? <Message tone="error" role="alert">{err}</Message> : <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
   const view = mode ?? 'edit';
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api.docs.save(projectId, file, text);
-      setSaved(text);
-      setNote('Saved.');
-      await api.work.syncProduction(projectId).catch(() => null);
-      changed();
-      onSaved?.();
-    } catch (e) {
-      setErr(message(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const report = reportPage(text);
   const id = `doc-${file.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
   return (
     <div className={`doc-editor${notes ? ' with-notes' : ''}`}>
@@ -258,15 +263,23 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
         <button type="button" className="quiet" title="Open this file in the Write editor" onClick={() => void api.manage.open(projectId, file).catch((e) => setErr(message(e)))}>Open in Write</button>
       </div>
       {view === 'read' ? (
-        <div ref={reading}><MarkdownView text={text} /></div>
+        <div ref={reading}>{report ? <iframe className="doc-report" title={label} sandbox="allow-same-origin" srcDoc={report} /> : <MarkdownView text={text} />}</div>
       ) : (
         <textarea id={id} ref={area} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} onSelect={(e) => { const t = e.currentTarget; if (t.selectionEnd > t.selectionStart) setPicked(plainQuote(t.value.slice(t.selectionStart, t.selectionEnd))); }} />
       )}
       <div className="row">
-        <button type="button" disabled={busy || text === saved} onClick={() => void save()}>Save</button>
-        {note && <span className="muted small" role="status">{note}</span>}
+        <button type="button" disabled={auto.state === 'saved' || auto.state === 'saving'} onClick={auto.flush}>Save</button>
+        {auto.state === 'saved' && note && <span className="muted small" role="status">{note}</span>}
+        {auto.state === 'unsaved' && <span className="muted small">Saves by itself</span>}
+        {auto.error && <span className="banner error" role="alert">Not saved: {auto.error}. Your text is kept here.</span>}
         {err && <span className="banner error" role="alert">{err}</span>}
       </div>
+      {auto.other !== null && (
+        <Message tone="warn" role="alert">
+          This was changed elsewhere since you last typed in it. <button type="button" onClick={auto.takeOther}>Restore what you typed</button>{' '}
+          <button type="button" className="quiet" onClick={auto.dropOther}>Keep the newer text</button>
+        </Message>
+      )}
       </div>
       {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} onUsed={() => setPicked('')} />}
     </div>
@@ -279,11 +292,12 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
  */
 export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId: string; file: string; picked: string; text: string; onUsed?(): void }) {
   const [list, setList] = useState<DocNote[]>([]);
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`docnote:${projectId}:${file}`);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [composing, setComposing] = useState(false);
-  const [wholeDoc, setWholeDoc] = useState(false);
+  // a note half written when the page was left is opened again
+  const [composing, setComposing] = useState(() => !!body);
+  const [wholeDoc, setWholeDoc] = useState(() => !!body);
   useEffect(() => {
     let live = true;
     setList([]);
@@ -359,7 +373,7 @@ export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId:
         ))}
       </ul>
       {list.some((n) => n.status === 'resolved') && <label className="inline small muted"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Show resolved</label>}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </aside>
   );
 }
@@ -367,10 +381,13 @@ export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId:
 /** A document of the Book or Series in view, or the way to give it a Write folder first. */
 export function ProjectDoc({ projectId, level, file, label, hint, minWords, rows, placeholder }: { projectId: string; level: 'book' | 'series'; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string }) {
   const { list, error, reload } = useDocs(projectId);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return <FolderNeeded projectId={projectId} level={level} onMade={reload} />;
-  return <DocEditor projectId={projectId} file={file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
+  // a file chosen for this (Files → Use this file as…) is the one edited, wherever it is
+  const role = Object.entries(PROJECT_DOCS).find(([, d]) => d.file === file)?.[0] as DocRole | undefined;
+  const chosen = role ? list.designated?.[role] : undefined;
+  return <DocEditor projectId={chosen?.projectId ?? projectId} file={chosen?.file ?? file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
 }
 
 // ---- market research ----------------------------------------------------------------------------------------------------------------
@@ -416,7 +433,7 @@ export function MarketResearch({ scope, studio }: { scope: ScopeView; studio: St
         <button type="button" onClick={() => void api.navigate('market')}>Open Market</button>
       </div>
       <p className="muted small">In Market, a category's page and a book's page each have <strong>Save to {scope.projectName ?? 'the series'}</strong>. What you save is kept here for every book in the series.</p>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       <div className="grid2">
         <div>
           <h4>Categories ({cats.length})</h4>

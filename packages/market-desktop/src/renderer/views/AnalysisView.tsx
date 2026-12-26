@@ -1,3 +1,4 @@
+import { Message, Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CategoryReport, CategorySummary, Weights } from '../../shared/api.js';
 import { CommunitySources } from './CommunitySources.js';
@@ -24,7 +25,7 @@ function Cohort({ r, topN }: { r: CategoryReport; topN: number }) {
   return (
     <div className="card">
       <h2 style={{ marginTop: 0 }}>Top {topN} against the rest</h2>
-      <table>
+      <Table>
         <thead><tr><th>Metric (median)</th><th className="num">Top {topN}</th><th className="num">Rest</th><th className="num">Books with data (top / rest)</th></tr></thead>
         <tbody>
           {rows.map(([k, name]) => {
@@ -33,7 +34,7 @@ function Cohort({ r, topN }: { r: CategoryReport; topN: number }) {
             return <tr key={k}><td>{name}</td><td className="num">{fmt(a.median)}</td><td className="num">{fmt(b.median)}</td><td className="num">{a.known} / {b.known}</td></tr>;
           })}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -101,10 +102,10 @@ export function AnalysisView({ version }: { version: number }) {
       {err && sub !== 'community' && <div className="err" role="alert">{err}</div>}
       {r && sub !== 'community' && (
         <>
-          <div className="banner" aria-label="Read this first">
+          <Message aria-label="Read this first">
             <strong>Read this first</strong>
             <ul>{r.caveats.map((c, i) => <li key={i}>{c}</li>)}</ul>
-          </div>
+          </Message>
 
           {sub === 'category' && (
             <>
@@ -178,7 +179,7 @@ export function AnalysisView({ version }: { version: number }) {
             {r.covers.top.known + r.covers.rest.known === 0 ? (
               <div className="muted">No covers captured yet. The browser extension saves each book's cover with its page.</div>
             ) : (
-              <table>
+              <Table>
                 <thead><tr><th>Measure</th><th className="num">{A} ({r.covers.top.known})</th><th className="num">Rest ({r.covers.rest.known})</th></tr></thead>
                 <tbody>
                   {([['brightness', 'Brightness (0 dark – 1 light)'], ['contrast', 'Contrast'], ['saturation', 'Saturation'], ['warmth', 'Warmth (−1 cool … +1 warm)'], ['edgeDensity', 'Busyness']] as const).map(([k, n]) => (
@@ -186,7 +187,7 @@ export function AnalysisView({ version }: { version: number }) {
                   ))}
                   <tr><td>Dominant hues</td>{(['top', 'rest'] as const).map((g) => <td key={g} className="num">{Object.entries(r.covers[g].dominantHues).sort((a, b) => b[1] - a[1]).map(([h, c]) => `${h} ${c}`).join(', ') || '–'}</td>)}</tr>
                 </tbody>
-              </table>
+              </Table>
             )}
           </ChartCard>
 
@@ -207,7 +208,7 @@ export function AnalysisView({ version }: { version: number }) {
             </p>
             <Weighting onSaved={() => setTick((t) => t + 1)} />
             <Legend items={[{ color: S1, label: 'Score (0–100)' }]} />
-            <table>
+            <Table>
               <thead><tr><th className="num">Rank</th><th>Title</th><th>Score</th><th className="num">Rank</th><th className="num">Stability</th><th className="num">Velocity (ratings/day)</th><th>Missing</th></tr></thead>
               <tbody>
                 {r.scores.slice(0, 15).map((s) => (
@@ -222,7 +223,7 @@ export function AnalysisView({ version }: { version: number }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
             </>
           )}
@@ -231,7 +232,7 @@ export function AnalysisView({ version }: { version: number }) {
           <div className="card">
             <h2 style={{ marginTop: 0 }}>Packaging</h2>
             <div className="muted">Titles use every listed book; blurbs only books with detail pages ({r.packaging.books.withBlurb.top} in the {A.toLowerCase()}, {r.packaging.books.withBlurb.rest} in the rest).</div>
-            <table style={{ marginTop: 8 }}>
+            <Table style={{ marginTop: 8 }}>
               <thead><tr><th>Measure</th><th className="num">{A}</th><th className="num">Rest</th></tr></thead>
               <tbody>
                 {([['title_words', 'Title length (words)'], ['blurb_words', 'Blurb length (words)'], ['hook_words', 'First sentence (words)'], ['reading_ease', 'Reading ease (Flesch)']] as const).map(([k, n]) => (
@@ -241,7 +242,7 @@ export function AnalysisView({ version }: { version: number }) {
                   <tr key={k}><td>{n}</td><td className="num">{pct(r.packaging.flags[k]!.top.share)}</td><td className="num">{pct(r.packaging.flags[k]!.rest.share)}</td></tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </div>
 
           <div className="two">
@@ -265,7 +266,7 @@ export function AnalysisView({ version }: { version: number }) {
             <h2 style={{ marginTop: 0 }}>Inside the books</h2>
             {r.content.caveats.map((c, i) => <div key={i} className="muted">{c}</div>)}
             {r.content.top.known + r.content.rest.known > 0 && (
-              <table style={{ marginTop: 8 }}>
+              <Table style={{ marginTop: 8 }}>
                 <thead><tr><th>Measure (median)</th><th className="num">{A} ({r.content.top.known})</th><th className="num">Rest ({r.content.rest.known})</th></tr></thead>
                 <tbody>
                   {([['dialogue_share', 'Dialogue share of words', true], ['avg_sentence_words', 'Average sentence (words)', false], ['short_sentence_share', 'Sentences of 6 words or fewer', true], ['reading_ease', 'Reading ease (Flesch)', false], ['grade_level', 'Grade level', false], ['opening_first_sentence_words', 'Opening sentence (words)', false], ['opening_dialogue_share', 'Dialogue in the opening', true], ['opening_proper_nouns_per_100', 'Names introduced per 100 words, opening', false]] as const).map(([k, name, isPct]) => (
@@ -275,7 +276,7 @@ export function AnalysisView({ version }: { version: number }) {
                   ))}
                   <tr><td>Opens with dialogue</td><td className="num">{pct(r.content.top.startsWithDialogue.share)}</td><td className="num">{pct(r.content.rest.startsWithDialogue.share)}</td></tr>
                 </tbody>
-              </table>
+              </Table>
             )}
           </div>
 

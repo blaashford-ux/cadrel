@@ -4,6 +4,7 @@
  * may see the Book, and someone from outside the Studio is invited from People & access. What readers read, and their notes, are in Write:
  * chapters are switched on for beta reading there, and notes come back into the manuscript.
  */
+import { formatDate, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { CheckItem, TaskRecord } from '@cadrel/kernel';
 import type { StudioState, WorkState } from '../shared/api';
@@ -14,7 +15,7 @@ import { PRODUCTION_CHANGED } from './plannerModel';
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'no date');
+const day = (d: string | null) => (d ? formatDate(d) : 'no date');
 /** A reader's line in a round's checklist: their name, then what they are asked to do. */
 export const readerLine = (name: string) => `${name}: read and send notes`;
 
@@ -44,7 +45,7 @@ export function BetaPage({ studio }: { studio: StudioState | null }) {
   if (!scope) return <p className="muted">Loading…</p>;
   if (!scope.project) return <section className="card"><p className="muted">Open a series to run a beta read.</p></section>;
   if (!book) return <section className="card"><p className="muted">Beta reading is for one Book. Choose a Book in the header.</p></section>;
-  if (error && !w) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !w) return <Message tone="error" role="alert">{error}</Message>;
   if (!w) return <p className="muted">Loading…</p>;
   if (!w.available) return <section className="card"><p className="muted">{w.reason}</p></section>;
   const rounds = w.tasks.filter((t) => t.projectId === book && t.track === 'beta' && !t.parentId && t.state !== 'cancelled').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -71,7 +72,7 @@ export function BetaPage({ studio }: { studio: StudioState | null }) {
           A round can start as soon as there is a draft. Readers read the chapters you switch on in Write (<strong>Manage Beta Read</strong>) and leave notes there; each
           round here tracks who has read and sent notes. Someone from outside the Studio is invited from People &amp; access, then given this Book.
         </p>
-        {error && <div className="banner error" role="alert">{error}</div>}
+        {error && <Message tone="error" role="alert">{error}</Message>}
       </section>
       {w.may.edit && <NewRound w={w} book={book} count={rounds.length} act={act} />}
       {rounds.length === 0 ? (

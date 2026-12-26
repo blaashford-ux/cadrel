@@ -43,9 +43,9 @@ describe('project tree', () => {
     const s = build();
     expect(kindLabel(s.t, s.t.projects.find((p) => p.id === s.series)!)).toBe('Series');
     const plain = createProject(s.t, { name: 'Plain' });
-    expect(kindLabel(plain.tree, plain.project)).toBe('Project');
+    expect(kindLabel(plain.tree, plain.project)).toBe('Series');
     const sub = createProject(plain.tree, { name: 'Sub', parentId: plain.project.id });
-    expect(kindLabel(sub.tree, sub.project)).toBe('Subproject');
+    expect(kindLabel(sub.tree, sub.project)).toBe('Book');
   });
 
   it('renames and re-kinds', () => {

@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { ImportSummary } from './types.js';
 
@@ -38,7 +39,7 @@ export function KdpReportImport({ onImported, label = 'Import KDP reports…' }:
   const countStray = () => api.booksOutsideScope().then((b) => setStray(b.length), () => setStray(0));
   useEffect(() => { void countStray(); }, []);
   const removeStray = async () => {
-    if (!window.confirm(`Remove ${stray} book${stray === 1 ? '' : 's'} by pen names this Studio does not have, with their sales, pages read and royalties? Your KDP files stay on disk.`)) return;
+    if (!(await askConfirm({ title: 'Remove these books', body: `Remove ${stray} book${stray === 1 ? '' : 's'} by pen names this Studio does not have, with their sales, pages read and royalties? Your KDP files stay on disk.`, action: 'Remove' }))) return;
     try { await api.removeBooksOutsideScope(); } catch (e) { setErr((e as Error).message); }
     await countStray(); onImported?.();
   };

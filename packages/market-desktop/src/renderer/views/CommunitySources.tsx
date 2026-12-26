@@ -1,3 +1,4 @@
+import { askConfirm, formatDateTime, Table } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { CommunityJob, CommunitySource, SyncResult } from '../../shared/api.js';
 
@@ -42,6 +43,8 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
     void api.communityStatus().then((j) => { if (j) { setJob(j); follow(); } });
   }, [categoryKey]);
   useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  // a Reddit page sent from the browser extension changes the counts shown here
+  useEffect(() => api.onCapture(() => void load()), [categoryKey]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setErr('');
@@ -68,7 +71,8 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
       <h2 style={{ marginTop: 0 }}>Community sources</h2>
       <div className="muted">
         Subreddits to read for this category. Sync fetches the last 7 days of threads (title and text) and their comments from the Arctic Shift archive and adds them to your library, where they can be searched here and from Claude.
-        Only text, scores, post flair and dates are kept: no usernames. Scores on threads under about 36 hours old are not final.
+        If the archive is unavailable, open the subreddit (sorted by New) or a thread on Reddit and send it with the browser extension.
+        Only text, scores, post flair, comment counts and dates are kept: no usernames. Scores on threads under about 36 hours old are not final.
       </div>
       <div className="row" style={{ marginTop: 8 }}>
         <input
@@ -93,7 +97,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
       )}
       {err && <div className="err" role="alert">{err}</div>}
       {sources.length > 0 && (
-        <table>
+        <Table>
           <thead><tr><th>Subreddit</th><th className="num">Threads</th><th className="num">Comments</th><th>Threads from</th><th>Last synced</th><th>Order</th><th /></tr></thead>
           <tbody>
             {sources.map((s, i) => (
@@ -102,22 +106,22 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
                 <td className="num">{n(s.posts)}</td>
                 <td className="num">{n(s.comments)}</td>
                 <td>{s.posts ? `${day(s.from)} to ${day(s.to)}` : '–'}</td>
-                <td>{s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString() : 'never'}{s.resumeFrom ? <span className="muted"> · stopped, resumes from {s.resumeFrom.slice(0, 16).replace('T', ' ')} UTC</span> : ''}</td>
+                <td>{s.lastSyncedAt ? formatDateTime(s.lastSyncedAt) : 'never'}{s.resumeFrom ? <span className="muted"> · stopped, resumes from {s.resumeFrom.slice(0, 16).replace('T', ' ')} UTC</span> : ''}</td>
                 <td>
                   <button className="link" aria-label={`Move r/${s.subreddit} up`} disabled={running || i === 0} onClick={() => void run(async () => setSources(await api.moveCommunitySource(categoryKey, s.subreddit, 'up')))}>↑</button>{' '}
                   <button className="link" aria-label={`Move r/${s.subreddit} down`} disabled={running || i === sources.length - 1} onClick={() => void run(async () => setSources(await api.moveCommunitySource(categoryKey, s.subreddit, 'down')))}>↓</button>
                 </td>
                 <td>
                   <button className="link" disabled={running} onClick={() => void start(s.subreddit)}>{s.resumeFrom ? 'Resume' : 'Sync'}</button>{' '}
-                  <button className="link" disabled={running} onClick={() => {
-                    if (!window.confirm(`Remove r/${s.subreddit} from this category? Its ${n(s.posts)} threads and ${n(s.comments)} comments are deleted from your library unless another category uses it.`)) return;
+                  <button className="link" disabled={running} onClick={async () => {
+                    if (!(await askConfirm({ title: 'Remove community source', body: `Remove r/${s.subreddit} from this category? Its ${n(s.posts)} threads and ${n(s.comments)} comments are deleted from your library unless another category uses it.`, action: 'Remove' }))) return;
                     void run(async () => setSources(await api.removeCommunitySource(categoryKey, s.subreddit)));
                   }}>Remove</button>
                 </td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {results.map((r) => (
         <div key={r.subreddit} role="status" className={r.truncated || r.cancelled || r.error || r.notFound || r.gaps ? 'err' : 'muted'} style={{ marginTop: 6 }}>

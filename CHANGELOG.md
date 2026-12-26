@@ -2,7 +2,109 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.2.0 (One book at a time; one right-click menu; covers sized from the book)
+
+A Studio on a server asks to be upgraded once. Back up first.
+
+- **The book tab at the top now sets everything.** Files, Matter, Format and Write show that book only; *View all files* looks outside. Write has no project switcher inside Cadrel.
+- **A grouped sidebar, Ctrl+K to go anywhere, F1 for shortcuts.**
+- **What you type is kept** when you click away or close.
+- **Renames, moves and deletes stick** through a sync, and Files can restore what was deleted and move ticked files to another project.
+- **One record for a book's details**, one release date, and Format shows the Matter pages and only overrides them for an edition.
+- **Write has one right-click menu** in place of the pop-up bar: make selected words into text messages, a stat sheet, a letter and more, turn them back, and set titles. Each kind of element can have a usual title.
+- **Spelling can be corrected** by right-click in every window.
+- **Text analysis reports open drawn**, not as raw text.
+- **Covers:** size from Format's print preview without exporting; items snap to the centre of the back, spine and front; a right-click menu; the hardcover spine is in the right place; large print previews with its own type size.
+- **Art: select and delete assets**, with Undo and a *Deleted* list that restores them whole.
+- **Edit: start and close a developmental, line or copy edit** on the Edit page.
+- **A dictionary for the Studio:** *Add to dictionary* is shared and listed in Settings, and spelling follows the book's language.
+- **Launch briefs pick comps from saved lists.**
+- **Matter: the Series tab has the Series' own pages**, which each book takes or keeps its own.
+- **ISBN, ASIN, price and published date** are edited on the book card.
+- **Look into another book while you write** (read only) and copy a file here. Moving files shows what will move first, can keep both, and works by dragging onto a book tab.
+- **Covers:** a new wrap starts at the book's size; swap or paste a picture; retired art can be used again.
+- **Plainer pages:** shorter Overview, a warning when a plan would start late, and clearer wording.
+- **The assistant can read Finance's royalty splits.**
+- **A launch plan no longer repeats** tasks the Planner already has, and moving a book says what will happen first.
+- **Matter:** further heading words you can add to; starting values, a folder’s own included, are all on the Matter page; a chosen blurb or keywords file is the one Preflight and store copy read.
+- **Covers:** *Create cover* from Format, a wrap drawn from the book’s numbers, and an open cover offers the new size when the book changes.
+- **One design system** across the app, **an Unfiled card** on the Studio’s home, and no tabs for a standalone book.
+- **Tidy up:** old project notes are a pinned note, *Templates* says what a new book uses, and one vocabulary (Studio, Series, Book, File).
+- **Art: duplicate an asset.** **Duplicate…** in the list and on an asset's page makes a separate copy under a name you choose, with its own file. A cover made in the Cover Designer is copied with its design, so you can change one and keep the other. The copy starts as a draft with the original's licence; approvals, uses and comments stay with the original.
+- **Cover Designer: elements no longer stop responding to a drag or a resize.** There were several causes:
+  - The handles of anything touching or larger than the cover were out of reach. They now stay where you can grab them, and the rotation knob goes where there is room.
+  - A border or ring took the drag meant for what is inside it. Its open middle now lets the pointer through.
+  - Something picked in the list of layers could not be dragged when a larger layer lay over it. Now it can.
+  - A small or thin element was resized when you tried to move it.
+  - A saved design was not fitted to the window, so part of the cover could lie under the panels beside it.
+  - The cover moved down the page as you picked something, so the first drag jumped.
+- **Cover Designer: the pointer shows what a press will do**, a locked element says it is locked, and a line has a thickness setting.
+
+## 1.1.14 (Saving book covers from the series page; your own text messages on the right)
+
+- **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.
+- **Cover Designer: a book’s design opened from the series page can be saved.** It was refused as belonging to another project.
+
+## 1.1.13 (Market: send a Reddit page when Arctic Shift is down)
+
+Cadrel Market extension 0.7.0: reload it in chrome://extensions after updating.
+
+- **Market: send an open Reddit page to Community sources, as a backup for Arctic Shift.** On a subreddit page (best sorted by New) or a thread page, use **Send this page to Cadrel Market**. A subreddit page brings in threads with their upvotes, flair, date and Reddit's comment count; a thread page brings in the post and its comments, opening collapsed replies first. They are stored like a sync, with no usernames, so the assistant's community tools and the weekly roundup read them the same way. The subreddit has to be linked to a category first. The page itself is not kept, because it names the people posting.
+
+## 1.1.12 (Faster print preview; ornament and stat sheet fixes)
+
+- **Format: a stat sheet with a title fits a narrow screen at large text sizes.** In the EPUB its table ran off the right edge; the box around it now takes less room.
+- **Format: the print preview updates much faster after a change.** Only the chapters that changed are laid out again, turning to a far page no longer lays out the whole book, and a newer change stops the run it replaces. In a test on a 267-page book an edit went from about 30 seconds to under 5 (draft and proof). The first preview after opening a book still lays out every chapter.
+- **Format: ornaments no longer print as solid black blocks.** In a black-and-white print PDF and its preview, a chapter heading or scene break ornament came out as a black rectangle.
+- **Format: ornaments are grey in the ebook, so they show in dark mode.** Chapter heading and scene break ornaments were black pictures, which a reader’s dark mode cannot recolour. The EPUB and its preview now draw them in mid-grey. Print stays black.
+
+## 1.1.11 (AI tools format boxes and resolve notes)
+
+- **AI tools can format elements.** `list_elements` shows a file's boxes; `format_elements` wraps lines in one, titles it, changes or unwraps it, many at once (needs "edit files" in Settings → MCP, and the file checked out).
+- **AI tools can resolve and reopen notes** (`set_note_status`), many at once, when the author asks. Accepted and rejected suggestions are left alone.
+- **`add_notes` over MCP now takes element suggestions** (`fence`, with a title); before, it dropped them.
+- **Pre-format cleanup no longer offers to wrap lines that are already in an element.**
+
+## 1.1.10 (Titled boxes, footnotes in Write, fonts at the top of Design)
+
+- **Any box can have a title.** Words after the element's name (`::: system Quests`, `::: texts Juna`, `::: letter From Home`) now title stat sheets, system messages, notifications, text messages, letters and handwritten notes. In print and ebook the title sits in the box's top border and breaks it; on Kindle it is a bar across the top of the box; in Word it is the first line of the box (stat sheets keep their title row).
+- **A stat sheet's title moves into its border** in print and ebook, in place of the title row.
+- **Word: a heading inside a system or notification box stays inside the box.**
+- **Format: the heading and body fonts are together at the top of the Design step**, for the ebook and for print. Before, they were inside collapsed sections, and the print fonts were under Editions.
+- **Write: footnotes can be typed or inserted in the formatted editor.** Type `[^1]` where the number goes and `[^1]: the note` on a line of its own, or pick **Insert… → Footnote**. Before, typed brackets were saved as ordinary text. The print PDF puts each note at the foot of its page. A divider line now rules the notes off from the text in the editor and above end-of-chapter notes in print.
+
+- **Format: the Also By page shows each book's cover under its title in EPUB and Word too**, as the print PDF already did, and each book after the first starts a new page.
+
+## 1.1.9 (Market: reviews and "Customers say" on captured books)
+
+Cadrel Market extension 0.6.4: reload it in chrome://extensions after updating.
+
+- **Market: a book's on-page reviews are found on pages Amazon marks up differently.** Some captured book pages stored no review text at all (Love the Bombshells, Goblin Breeder), although the page showed reviews. When a page does not carry Amazon's review markers, Market now finds each review by its “Reviewed in … on …” line and reads its stars, title, date, country, format, helpful votes and text with fallbacks for each. A page that shows ratings but gives no review text now says so in the book's parse issues instead of failing silently. To fix books already captured, rebuild the library (it re-reads each saved page) or capture the page again.
+- **Market: Amazon's “Customers say” summary and topic counts are captured.** The AI summary and its topics (“Content (24)”, “Story (16)”…), in both the current and the older layout, are stored as a new `customers_say` text block with each book.
+- **The assistant's `get_book` shows reviews.** It now returns the “Customers say” summary and topics, up to ten review excerpts (stars, date, verified, the first 400 characters) and a note on how many of the book's ratings come with text: Amazon shows only its top few reviews on a book page, so these are a sample. `get_text_block` reads a review or the `customers_say` block in full, and `search_book_text` can search `customers_say`.
+- **The extension waits for the reviews.** Amazon fills in the reviews and “Customers say” only as they scroll into view, and the capture jumped straight to the bottom of the page, past them. It now scrolls a book page a screen at a time and waits for the reviews to appear before it captures.
+
+## 1.1.8 (Editable launch plans, templates and Preflight checks; Format picks covers from Art)
+
+- **Claude Duet's connector can read Launch and shape it.** New tools on the Studio's remote connector: `launch_plans`, `launch_outstanding` and `arc_status` (counts only, never names or emails); `launch_brief_read` and `launch_brief_draft` (a new brief or a new version, for a person to keep or revert); the 1.1.8 tools `launch_templates`, `launch_checklist_read`, `launch_template_save`, `launch_template_archive`, `launch_plan_item_add`, `launch_plan_add_checklist`, `launch_plan_item_update` and `launch_plan_item_remove`; and `preflight_checks`, `preflight_check_save` and `preflight_check_remove`. They run as the person who made the token, so they need `assistant.use` and the Studio's assistant switch on, `launch.read` to read and `launch.manage` to change anything, and each call is audited. The three that retire something (a template, a plan item, a check) are marked destructive so a client can ask first. Nothing here approves a plan, applies a change of date or changes an ARC reader. **These need the server half: use “Upgrade the server” on each Studio (server revision 22).**
+- **Launch: your prelaunch checklist can be a launch plan, and every plan, template and check is editable.** A new shipped template, **Prelaunch checklist** (community links in the back matter, Also by and series links, preorder set up, preorder posts scheduled, newsletter and reader-group announcements, launch-week and launch-day posts, a thank-you), appears in every Studio next to Ebook launch and Series launch; one you have already changed or renamed is left alone. A new **Templates** tab on Launch lists them: **Edit** changes titles, timing (days before or after the release), required, who it is for, what makes an item done by itself (cover approved, Preflight clear, a sign-off, ARC readers, a brief, a campaign asset) and what it waits for, and saves a new version (a plan keeps the version it was made from); **Archive**, **New template**, and **New from a checklist…**.
+- **Paste a checklist.** One item a line, with its timing in the line (“2 weeks before launch”, “launch day”, “30 days after”, “T-14”) or in a heading above a group of lines; “(optional)” makes an item not required. Cadrel guesses who each is for (author, marketing, art) and what it waits for, says what it had to guess, and nothing is saved until you have looked it over. It can be added to a template, made into a new one, or added straight to a plan.
+- **A plan that is already made can take new items.** On a plan, **Add to this plan** adds one item or a pasted checklist; every item has **Edit** (title, timing, required, role, what it needs, what it waits for) and **Remove**. Each item is still a task in the Planner. A change to an approved plan shows “changed since approval” until it is approved again.
+- **Preflight: your own checks.** **Your checks** on the Preflight page are added to every run after the store's rules and count the same way (an error keeps “Preflight clear” from being met). A check looks for a link in the book (a Discord or Patreon link), a heading (Also by, About the author), a catalogue field that is filled in (ISBN, ASIN, blurb, keywords, price, series), or is confirmed by hand: a manual check stays open on each run, with **Mark done** to clear it (kept for that file from then on). Cadrel ships Community links, Also by page, About the author page, Preorder posts are scheduled and Launch newsletter is scheduled; each can be changed, switched off or removed (a removed one is not put back). Needs the Launch manage permission to change; anyone who can read Preflight sees them. The Studio's database gains a table (schema 31) and a Studio server upgrade is offered.
+- **The assistant can do all of it.** New tools: `launch_templates`, `launch_checklist_read` (reads a pasted checklist and says what it guessed, saving nothing), `launch_template_save` and `launch_template_archive`, `launch_plan_item_add`, `launch_plan_add_checklist`, `launch_plan_item_update` and `launch_plan_item_remove`, and `preflight_checks`, `preflight_check_save` and `preflight_check_remove`. It still cannot approve a plan or apply a change of date.
+- **Format: the ebook cover can come straight from Art.** The Cover section has a **From Art…** button beside Choose…: it lists the PNG and JPEG pictures in Art for the Book's project and the series above it, with thumbnails, kind, version and whether that version is approved. Picking one stores `art:<id>`, and the preview and the export read it from the Studio's vault as it stands, so nothing has to be exported from Art first. The approved version is used, else the newest, with a warning that it is not approved. A picture from a sibling Book, a retired one, or one you may not read is never used.
+- **The EPUB's cover is always a JPEG** (Amazon will not take a PNG). A PNG, from a file or from Art, is converted when the EPUB is made (transparency goes onto white) and the export says so. Where it cannot be converted (the assistant's `format_export` without the app) the cover is left out with the reason, never put in as a PNG. The picker text says so.
+- **Files: a Book's finished EPUB, print PDF and Word file now show in the Files tool**, where they can be checked out and in like any other file. Only `.epub`, `.pdf` and `.docx` in an Exports folder are kept; anything else there still is not. A file over the Studio's 95 MB limit is listed as too large and left alone.
+- **Format: Check out and Check in** for the manuscript and each exported file, on the Export step and after an export. An export checks out a file that is already checked in before replacing it, and will not replace one someone else holds. A new option on the Export step, **Check the new files in to the Studio when they are made** (remembered), checks in each file as soon as it is made, with the comment “Exported from Format”; it waits a few seconds for a file made for the first time to be taken into the vault, and says for each file what it did (a file someone else holds is not touched).
+
+- **Format: a Lorem Ipsum page count for the paperback cover.** The Export step has a new “Page count for the cover” box. Enter a word target (or take the Book's current word count) and Format lays the Book out in print with Lorem Ipsum in place of its manuscript: chapters of 2,500 words, the last holding the remainder, set between the Book's real front and back matter in each print edition's own trim, paper and design. It gives each edition's page count and sends it to Art, which sizes the paperback wrap and spine from it, so a cover can be made before the book is written. No files are made and the manuscript is never touched. The stand-in has paragraphs of mixed length (a third short, like dialogue) and English-length words, so the count is close to a real book's, and the same target always gives the same count. The next real export replaces the count with the true one, and Art flags the cover as stale if it changed. It needs the same permission as an export. The assistant has the same count as `format_lorem` (book and word target in, each print edition's page count out; it makes no file and does not send the counts to Art, which the Format page's button does).
+
+## 1.1.7 (Duet reads Finance and Marketing; faster Print preview)
+
+Cadrel Reader 0.15.5 (the shared Write code changed).
+
+- **Claude Duet (the remote connector) can now read Finance and Marketing, not only the assistant queue.** New read-only tools: `finance_books`, `finance_royalties` (royalties by book and month in USD, split into eBook, print and Kindle Unlimited, with a total per book and a list of months that were never published), `finance_month_report`, `business_shares` and `business_credits` (who is owed what share, for working out a split), `marketing_figures`, `marketing_comp_sets`, `marketing_reports`, `marketing_report` and `marketing_decisions`. They run as the person who made the token: an Author sees only the books they wrote, shares and credits need business.read, reads of royalties and business records are logged as they are in the app, and the Studio's assistant switch turns them off too. Nothing can be changed through them. **Use “Upgrade the server” on each Studio, then ask Duet to reconnect, to get these.**
+- **Faster Print preview in Format.** Turning to another spread laid the whole book out again every time. It now takes pictures of the spreads around the current one in a single layout and keeps them, so stepping a few spreads either way is instant; only going past them (or changing a setting) lays the book out again. The proof still follows a moment after a change, even if you turn pages meanwhile.
 
 ## 1.1.6 (Format preview scrolls; a Book never shows another Book's manuscript)
 

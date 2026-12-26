@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { useEscape } from './useEscape';
 
@@ -44,17 +45,10 @@ export function PromptDialog({ spec, onClose }: { spec: PromptSpec; onClose(): v
   };
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={spec.title}
-        onSubmit={(e) => {
+    <Modal as="form" backdrop={{ onMouseDown: (e) => e.target === e.currentTarget && onClose() }} aria-label={spec.title} onSubmit={(e) => {
           e.preventDefault();
           void submit();
-        }}
-      >
+        }}>
         <h3>{spec.title}</h3>
         {spec.hint && <p className="modal-hint">{spec.hint}</p>}
         <label>
@@ -80,7 +74,6 @@ export function PromptDialog({ spec, onClose }: { spec: PromptSpec; onClose(): v
             {spec.confirm}
           </button>
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

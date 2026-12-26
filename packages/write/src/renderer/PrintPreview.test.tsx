@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EDITION_TEMPLATES, type Edition } from '../shared/export/editions';
 import { defaultBookDetails, type BookDetails } from '../shared/export/model';
 import type { PrintProblem } from '../shared/export/printProblems';
-import { PROOF_AFTER_MS, PrintPreview, spreadOf, spreadPages } from './PrintPreview';
+import { PROOF_AFTER_MS, PrintPreview, capturePages, spreadOf, spreadPages } from './PrintPreview';
 import { takeWriteRequest } from './writeRequest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -66,12 +66,34 @@ describe('spreads', () => {
 });
 
 describe('PrintPreview', () => {
+  it('captures the first page and the spreads around the current one, never more than a request may ask for', () => {
+    expect(capturePages(0)).toEqual([1, 2, 3, 4, 5]);
+    expect(capturePages(10)).toEqual([1, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]);
+    expect(capturePages(10).length).toBeLessThanOrEqual(12);
+  });
+
+  it('turning pages inside the pictures already made lays nothing out again; going past them does, and the proof still follows', async () => {
+    await draw();
+    await toProof();
+    const calls = printPreview.mock.calls.length;
+    for (let i = 0; i < 2; i++) await act(async () => (host.querySelector('button[aria-label="Next spread"]') as HTMLButtonElement).click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(PROOF_AFTER_MS + 1500)));
+    expect(host.textContent).toContain('Pages 4–5');
+    expect(host.querySelector('img[alt="Page 4"]')).not.toBeNull();
+    expect(printPreview.mock.calls.length).toBe(calls);
+    for (let i = 0; i < 3; i++) await act(async () => (host.querySelector('button[aria-label="Next spread"]') as HTMLButtonElement).click());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+    expect(printPreview.mock.calls.length).toBe(calls + 1);
+    expect(printPreview.mock.calls.at(-1)![2]).toEqual(expect.arrayContaining([10, 11]));
+    expect(host.querySelector('img[alt="Page 10"]')).not.toBeNull();
+  });
+
   it('asks the layout for the first spreads under the edition’s own settings, and shows the picture of page 1', async () => {
     await draw();
     expect(printPreview).toHaveBeenCalledTimes(1);
     const [file, sent, pages, edition] = printPreview.mock.calls[0];
     expect(file).toBe('b.md');
-    expect(pages).toEqual([1, 2, 3]);
+    expect(pages).toEqual([1, 2, 3, 4, 5]);
     expect(edition).toBe('pb-6x9');
     expect((sent as BookDetails).export.pdf.trim).toBe('6x9');
     expect(host.querySelector('img[alt="Page 1"]')).not.toBeNull();

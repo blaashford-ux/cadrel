@@ -5,10 +5,10 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  KDP_PACK, PACKS, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
+  KDP_PACK, PACKS, evaluateChecks, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type HeadingWords, type PreflightResult, type PreflightRun, type RulePack
 } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
-import type { PackInfo, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
+import type { PackInfo, PreflightChecksView, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
 import type { ArtFiles } from './art';
 import { inspectEpub } from './epubInspect';
 import { DESIGN_SUFFIX, parse as parseDesign } from '../shared/cover/doc';
@@ -62,6 +62,11 @@ export class Preflight {
     private readonly now: () => string = () => new Date().toISOString(),
     private readonly pack: RulePack = KDP_PACK
   ) {}
+
+  /** The text of a file chosen as a project's blurb or keywords (Files → Use this file as…), which wins over the one in its usual place. */
+  /** Further headings the Studio's matter pages go by (set on the Matter page). */
+  headingWords?: () => HeadingWords;
+  chosen?: (projectIds: string[], role: 'blurb' | 'keywords') => Promise<string | null>;
 
   private as() {
     const svc = this.people.service;
@@ -124,7 +129,7 @@ export class Preflight {
     if (!this.files) throw new PreflightError('The files of this Studio are kept by its owner.');
     const vault = await this.files.files();
     const file = vault.find((f) => f.fileId === String(fileId));
-    if (!file) throw new PreflightError('That file is not in the vault.');
+    if (!file) throw new PreflightError('That file is not among the Studio’s files.');
     if (!/\.epub$/i.test(file.path)) throw new PreflightError('Preflight checks EPUB files.');
     if (!file.projectId) throw new PreflightError('That file belongs to no project. Give it a project on the Files page first.');
     const bytes = await this.files.bytesOf(file.fileId, file.version).catch(() => null);
@@ -136,7 +141,8 @@ export class Preflight {
     const { book, edition, extra } = await this.bookFacts(as, file.projectId, editionId, vault, inside);
     const approved = await this.approvedCover(as, file.projectId);
     const check = await this.epubcheck(bytes);
-    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check)];
+    const own = evaluateChecks(await as.preflight.checks().catch(() => []), { epub, book, headingWords: this.headingWords?.() });
+    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null, headingWords: this.headingWords?.() }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check), ...own];
     const notChecked = pack.notChecked.filter((n) => !(check.status === 'used' && /epubcheck/i.test(n)));
     const recorded = await as.preflight.record({
       projectId: file.projectId,
@@ -203,8 +209,11 @@ export class Preflight {
     // the blurb and the keywords as the marketing files hold them
     const find = (re: RegExp) => vault.filter((f) => re.test(f.path) && !!f.projectId && inside.includes(f.projectId)).sort((a, b) => a.path.length - b.path.length)[0];
     const [blurb, keys] = [find(/(^|\/)Marketing\/Blurb\.md$/i), find(/(^|\/)Marketing\/Keywords\.md$/i)];
-    if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
-    if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
+    const [ownBlurb, ownKeys] = await Promise.all([this.chosen?.(inside, 'blurb'), this.chosen?.(inside, 'keywords')]);
+    if (ownBlurb) book = { ...book, blurb: blurbOf(ownBlurb) };
+    else if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
+    if (ownKeys) book = { ...book, keywords: keywordsOf(ownKeys) };
+    else if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
     void projectId;
     return { book, edition, extra };
   }
@@ -247,6 +256,29 @@ export class Preflight {
     } catch (e) {
       if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see Preflight for this project.' };
       throw e;
+    }
+  }
+
+  /** The Studio's own checks (the shipped ones and the ones added), and whether this person may change them. */
+  async checks(): Promise<PreflightChecksView> {
+    const as = this.as();
+    if (!as) return { available: false, reason: 'Preflight for this Studio is managed by its owner.' };
+    try {
+      const [checks, manage] = await Promise.all([as.preflight.checks(), this.people.mayOn('launch.manage').catch(() => false)]);
+      return { available: true, checks, may: { manage } };
+    } catch (e) {
+      if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see Preflight.' };
+      throw e;
+    }
+  }
+  /** Adds, changes or removes one of the Studio's own checks (the service checks who may). */
+  async checkCall(name: string, a: unknown[]): Promise<unknown> {
+    const as = this.need();
+    switch (name) {
+      case 'create': return as.preflight.createPreflightCheck(a[0] as never);
+      case 'update': return as.preflight.updatePreflightCheck(String(a[0]), a[1] as never);
+      case 'archive': return as.preflight.archivePreflightCheck(String(a[0]));
+      default: throw new PreflightError('That is not something the checks list can do.');
     }
   }
 

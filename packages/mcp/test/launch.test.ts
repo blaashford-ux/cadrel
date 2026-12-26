@@ -97,7 +97,67 @@ describe('the launch tools', () => {
   it('has no way to approve, apply, change a reader or publish', async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual(['arc_status', 'launch_brief_draft', 'launch_brief_read', 'launch_outstanding', 'launch_plans', 'market_comps', 'market_figures', 'report_save']);
+    expect(names).toEqual([
+      'arc_status', 'launch_brief_draft', 'launch_brief_read', 'launch_checklist_read', 'launch_outstanding', 'launch_plan_add_checklist', 'launch_plan_item_add', 'launch_plan_item_remove', 'launch_plan_item_update', 'launch_plans',
+      'launch_template_archive', 'launch_template_save', 'launch_templates', 'market_comps', 'market_figures', 'preflight_check_remove', 'preflight_check_save', 'preflight_checks', 'report_save'
+    ]);
+  });
+
+  const CHECKLIST = 'Add Discord and Patreon links to the back matter - 5 weeks before\nSchedule preorder posts on social media - 3 weeks before\nLaunch day posts - launch day';
+
+  it('reads a pasted checklist without saving it, and saves it as a template, then adds to it without repeating what is there', async () => {
+    const { call } = await connect();
+    const read = (await call('launch_checklist_read', { checklist: CHECKLIST })).json();
+    expect(read.items.map((i: { title: string; daysFromRelease: number; role?: string }) => [i.title, i.daysFromRelease, i.role])).toEqual([
+      ['Add Discord and Patreon links to the back matter', -35, 'author'], ['Schedule preorder posts on social media', -21, 'marketing'], ['Launch day posts', 0, 'marketing']
+    ]);
+    expect((await ana.launch.templates()).some((t) => t.name === 'My prelaunch')).toBe(false);
+    const made = (await call('launch_template_save', { name: 'My prelaunch', checklist: CHECKLIST })).json();
+    expect(made).toMatchObject({ name: 'My prelaunch', version: 1 });
+    expect(made.items).toHaveLength(3);
+    const more = (await call('launch_template_save', { template: 'My prelaunch', checklist: `${CHECKLIST}\nThank readers - 3 days after`, note: 'One more' })).json();
+    expect(more).toMatchObject({ version: 2, skippedBecauseTheyWereThere: expect.arrayContaining(['Launch day posts']) });
+    expect(more.items.map((i: { title: string }) => i.title)).toContain('Thank readers');
+    const replaced = (await call('launch_template_save', { template: 'My prelaunch', mode: 'replace', items: [{ title: 'Only this', daysFromRelease: -3 }] })).json();
+    expect(replaced.items.map((i: { title: string }) => i.title)).toEqual(['Only this']);
+    expect((await call('launch_templates')).json().map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining(['Ebook launch', 'Prelaunch checklist', 'My prelaunch']));
+    expect((await call('launch_template_save', { name: 'Empty' })).isError).toBe(true);
+    expect((await call('launch_template_archive', { template: 'My prelaunch' })).json()).toEqual({ archived: 'My prelaunch' });
+    expect((await call('launch_template_save', { template: 'nothing like it', checklist: CHECKLIST })).isError).toBe(true);
+  });
+
+  it('adds, changes and removes the items of a plan that exists, and a plan already approved shows as changed', async () => {
+    const { call } = await connect();
+    const v0 = (await ana.launch.plan(planId))!;
+    await ana.launch.approve(planId, v0.revision);
+    const add = (await call('launch_plan_item_add', { plan: 'Book Four launch', item: { title: 'Post in the reader group', daysFromRelease: -4, role: 'marketing', waitsFor: ['cover'] } })).json();
+    expect(add.added).toMatchObject({ title: 'Post in the reader group', daysFromRelease: -4, needs: 'nothing' });
+    expect((await ana.launch.plan(planId))!.changedSinceApproval).toBe(true);
+    const upd = (await call('launch_plan_item_update', { plan: planId, item: add.added.key, daysFromRelease: -6, required: false, needs: 'arc_readers', arcReaders: 5 })).json();
+    expect(upd.item).toMatchObject({ daysFromRelease: -6, required: false, needs: 'arc_readers (5)' });
+    const added = (await call('launch_plan_add_checklist', { plan: planId, checklist: `${CHECKLIST}\nPost in the reader group - 6 days before` })).json();
+    expect(added.added).toHaveLength(3);
+    expect(added.skippedBecauseThePlanHadThem).toEqual(['Post in the reader group']);
+    expect((await call('launch_plan_item_remove', { plan: planId, item: add.added.key })).json()).toMatchObject({ removed: add.added.key });
+    expect((await call('launch_plan_item_remove', { plan: planId, item: 'ghost' })).isError).toBe(true);
+    expect((await call('launch_plan_item_add', { plan: planId, item: { title: 'x', daysFromRelease: -1, waitsFor: ['ghost'] } })).isError).toBe(true);
+    expect((await ana.launch.plan(planId))!.plan.state).toBe('approved');
+  });
+
+  it('shows the Preflight checks, adds one from a requirement, changes a shipped one, and takes one away', async () => {
+    const { call } = await connect();
+    const list = (await call('preflight_checks')).json();
+    expect(list.map((c: { key: string }) => c.key)).toEqual(['community_links', 'also_by', 'about_author', 'preorder_posts', 'newsletter_scheduled']);
+    expect(list[0]).toMatchObject({ kind: 'link', grade: 'warning', on: true, shipped: true });
+    const made = (await call('preflight_check_save', { name: 'Has a blurb', kind: 'catalogue_field', field: 'blurb', grade: 'error' })).json();
+    expect(made).toMatchObject({ key: 'has_a_blurb', kind: 'catalogue_field', field: 'blurb', grade: 'error' });
+    const edited = (await call('preflight_check_save', { check: 'Community links', values: ['discord', 'patreon.com', 'kit.com'], grade: 'error' })).json();
+    expect(edited).toMatchObject({ key: 'community_links', grade: 'error', values: ['discord', 'patreon.com', 'kit.com'] });
+    expect((await call('preflight_check_save', { check: 'also_by', on: false })).json()).toMatchObject({ on: false });
+    expect((await call('preflight_check_save', { name: 'No kind' })).isError).toBe(true);
+    expect((await call('preflight_check_save', { name: 'Bad link', kind: 'link' })).isError).toBe(true);
+    expect((await call('preflight_check_remove', { check: 'has_a_blurb' })).json()).toEqual({ removed: 'Has a blurb' });
+    expect((await call('preflight_check_remove', { check: 'has_a_blurb' })).isError).toBe(true);
   });
 
   it('is refused for a role without the assistant, when the Studio has turned it off, and for what the role may not read', async () => {

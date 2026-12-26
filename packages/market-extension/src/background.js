@@ -1,5 +1,5 @@
-import { DEFAULT_PORT, asinOf, wantsAutoCapture, withoutHash, classifyUrl, decideSample, describeResult, extForType, extractCoverUrl, isCaptureQuotaError, isImageHost, sessionId, shotWait, toBase64 } from './lib.js';
-import { preparePage, sampleLoop } from './page.js';
+import { DEFAULT_PORT, asinOf, wantsAutoCapture, withoutHash, classifyUrl, decideSample, describeReddit, describeResult, extForType, extractCoverUrl, isCaptureQuotaError, isImageHost, isReddit, sessionId, shotWait, toBase64 } from './lib.js';
+import { preparePage, prepareRedditPage, sampleLoop } from './page.js';
 
 const MENU_ID = 'cadrel-market-send';
 
@@ -8,7 +8,7 @@ chrome.runtime.onInstalled.addListener(() => {
     id: MENU_ID,
     title: 'Send to Cadrel Market',
     contexts: ['page', 'link', 'selection', 'image'],
-    documentUrlPatterns: ['https://www.amazon.com/*', 'https://amazon.com/*'],
+    documentUrlPatterns: ['https://www.amazon.com/*', 'https://amazon.com/*', 'https://www.reddit.com/*', 'https://reddit.com/*', 'https://old.reddit.com/*', 'https://new.reddit.com/*', 'https://sh.reddit.com/*'],
   });
 });
 
@@ -106,8 +106,8 @@ export async function captureTab(tab) {
   const kind = classifyUrl(tab.url ?? '');
   const ctx = { asin: asinOf(tab.url ?? ''), session: null };
   if (!kind) {
-    show(tabId, '!', 'open an amazon.com book page, bestseller list, search or an author All Books page first', '#b3261e', ctx);
-    return { ok: false, error: 'not an amazon.com book, list, search or author "All Books" page' };
+    show(tabId, '!', 'open an amazon.com book page, bestseller list, search or an author All Books page, or a subreddit or thread on reddit.com, first', '#b3261e', ctx);
+    return { ok: false, error: 'not an amazon.com book, list, search or author "All Books" page, or a Reddit subreddit or thread' };
   }
   const cfg = await getConfig();
   if (!cfg.token) {
@@ -116,7 +116,9 @@ export async function captureTab(tab) {
   }
   show(tabId, '…', 'capturing', '#555555');
   try {
-    const injected = await chrome.scripting.executeScript({ target: { tabId }, func: preparePage, args: [kind] });
+    const injected = isReddit(kind)
+      ? await chrome.scripting.executeScript({ target: { tabId }, func: prepareRedditPage, args: [/** @type {'subreddit' | 'thread'} */ (kind)] })
+      : await chrome.scripting.executeScript({ target: { tabId }, func: preparePage, args: [kind] });
     const result = injected[0]?.result;
     if (!result) throw new Error('could not read the page');
     const covers = [];
@@ -126,6 +128,7 @@ export async function captureTab(tab) {
       if (cover) covers.push(cover);
     }
     const r = await post('/v1/capture', { kind, url: withoutHash(result.url), html: result.html, capturedAt: new Date().toISOString(), covers }, cfg);
+    if (r.ok && isReddit(r.kind)) r.summary = describeReddit(r);
     const d = describeResult(r);
     show(tabId, d.badge, d.title, r.ok ? '#1e7a3c' : '#b3261e', ctx);
     return r;

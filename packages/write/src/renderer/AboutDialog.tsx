@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { appName } from './appName';
 import { useEffect, useState } from 'react';
 import type { UpdateInfo, UpdateProgress } from '../shared/update';
@@ -57,8 +58,7 @@ export function AboutDialog({ onClose }: { onClose(): void }) {
   const info = state.kind === 'available' || state.kind === 'installing' || state.kind === 'current' ? state.info : null;
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && !installing && onClose()}>
-      <div className="modal about-dialog" role="dialog" aria-modal="true" aria-label={`About ${appName()}`}>
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && !installing && onClose() }} className="modal about-dialog" aria-label={`About ${appName()}`}>
         <div className="about-head">
           <img src={logo} alt="" width={48} height={48} />
           <div>
@@ -113,7 +113,6 @@ export function AboutDialog({ onClose }: { onClose(): void }) {
               </button>
             ))}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

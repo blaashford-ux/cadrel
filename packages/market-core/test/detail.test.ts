@@ -95,3 +95,51 @@ describe('parseDetailPage: all fixtures', () => {
     expect(b.title).toBe(a.title);
   });
 });
+
+describe('parseDetailPage: customers say and review markup variants', () => {
+  it('reads the "Customers say" summary and topic chips', () => {
+    const d = parseDetailPage(detailFixture('B0C1R52V2J'));
+    expect(d.customersSay?.summary).toMatch(/^Customers describe this book as one of the best/);
+    expect(d.customersSay?.summary).not.toMatch(/Generated from/);
+    expect(d.customersSay?.aspects[0]).toEqual({ name: 'Content', mentions: 921, sentiment: 'positive', positive: 885, negative: 36 });
+    expect(d.customersSay?.aspects.map((a) => a.name)).toContain('Humor');
+  });
+  it('is null when the page has no such block', () => {
+    expect(parseDetailPage(detailFixture('B0G7R6X55V')).customersSay).toBeNull();
+  });
+  it('reads the older "Customers say" layout from its text', () => {
+    const html = detailFixture('B0G7R6X55V').replace(
+      '</body>',
+      `<div id="cr-summarization"><h3 class="a-spacing-small">Customers say</h3>
+       <p>Customers really enjoyed this book, finding the interesting post-apocalyptic story keeps you wanting to read more.</p>
+       <span>Generated from the text of customer reviews</span>
+       <div>Select to learn more</div>
+       <div><a><svg></svg> <span>Content</span> <span>(24)</span></a><a><svg></svg> <span>Story</span> <span>(16)</span></a><a><span>Character development</span> <span>(10)</span></a></div>
+       </div></body>`,
+    );
+    const cs = parseDetailPage(html).customersSay;
+    expect(cs?.summary).toBe('Customers really enjoyed this book, finding the interesting post-apocalyptic story keeps you wanting to read more.');
+    expect(cs?.aspects.map((a) => [a.name, a.mentions])).toEqual([['Content', 24], ['Story', 16], ['Character development', 10]]);
+  });
+  it('finds the reviews when the page does not carry Amazon\'s data-hook="review" marker', () => {
+    const html = detailFixture('B0C1R52V2J');
+    const plain = parseDetailPage(html);
+    const stripped = parseDetailPage(html.replace(/data-hook="review"/g, 'data-x="r"'));
+    expect(stripped.reviews).toHaveLength(plain.reviews.length);
+    expect(stripped.reviews[0]).toEqual(plain.reviews[0]);
+  });
+  it('still finds them when the other review hooks are gone too', () => {
+    const html = detailFixture('B0C1R52V2J').replace(/data-hook="(review|review-date|review-star-rating|reviewTitle|avp-badge|format-strip|reviewRichContentContainer)"/g, 'data-x="$1"');
+    const d = parseDetailPage(html);
+    expect(d.reviews.length).toBeGreaterThanOrEqual(10);
+    expect(d.reviews[0]).toMatchObject({ stars: 5, verified: true, country: 'United States', date: '2026-08-01', format: 'Kindle' });
+    expect(d.reviews[0]!.title).toMatch(/Completely unputdownable/);
+    expect(d.reviews[0]!.body).toBeTruthy();
+  });
+  it('warns when the page shows ratings but no review text can be found', () => {
+    const html = detailFixture('B0C1R52V2J').replace(/Reviewed in/g, 'Rezensiert in').replace(/data-hook="review(-date)?"/g, 'data-x="r"');
+    const d = parseDetailPage(html);
+    expect(d.reviews).toEqual([]);
+    expect(d.issues.find((i) => i.field === 'reviews')?.detail).toMatch(/ratings but no review text/);
+  });
+});

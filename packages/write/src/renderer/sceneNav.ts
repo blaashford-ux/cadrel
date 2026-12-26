@@ -33,6 +33,8 @@ export interface FormatApi {
   quote(): void;
   bullets(): void;
   numbered(): void;
+  /** The selected block as an ordinary paragraph. */
+  paragraph(): void;
   sceneBreak(): void;
   undo(): void;
   redo(): void;
@@ -40,10 +42,29 @@ export interface FormatApi {
   align(align: Align | null): void;
   /** Puts a book element (stat sheet, verse, page break…) after the current block. */
   insertElement(name: ElementName): void;
+  /** Puts a footnote number at the cursor and its text at the end of the chapter. */
+  insertFootnote(): void;
 }
 
 /** What an editor hands its parent: scene-break jumps and find & replace. */
+/** What the right-click menu needs from the formatted editor. */
+export interface ElementApi {
+  at(x: number, y: number): { pos: number; name: string; arg: string; body: string; line: number } | null;
+  setBody(pos: number, body: string): void;
+  link(href: string): void;
+  make(name: import('../shared/fences').ElementName): boolean;
+  unwrap(pos: number): void;
+  change(pos: number, patch: { name?: import('../shared/fences').ElementName; arg?: string }): void;
+  remove(pos: number): void;
+  strike(): void;
+  clearFormatting(): void;
+  /** The inline marks on the selection, so the menu shows them pressed. */
+  active(): string[];
+}
+
 export interface SceneNav {
+  /** Present in the formatted editor. */
+  elements?: ElementApi;
   /** Present in the formatted editor. */
   format?: FormatApi;
   go(dir: 1 | -1): boolean;

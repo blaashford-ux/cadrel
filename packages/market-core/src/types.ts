@@ -86,6 +86,21 @@ export interface ReviewItem {
   body: string | null;
 }
 
+/** One topic in the "Customers say" block: how many reviewers mention it, and the sentiment Amazon shows for it. */
+export interface CustomersSayAspect {
+  name: string;
+  mentions: number | null;
+  sentiment: 'positive' | 'negative' | 'mixed' | 'neutral' | null;
+  positive: number | null;
+  negative: number | null;
+}
+
+/** Amazon's AI summary of the reviews ("Customers say"), with its topic chips. */
+export interface CustomersSay {
+  summary: string | null;
+  aspects: CustomersSayAspect[];
+}
+
 export interface DetailCapture {
   asin: string | null;
   marketplace: string | null;
@@ -115,6 +130,8 @@ export interface DetailCapture {
   aboutAuthor: string | null;
   hasAplus: boolean;
   hasCustomersSay: boolean;
+  /** The text of the "Customers say" block; null when the page has none or it could not be read. */
+  customersSay: CustomersSay | null;
   hasReadSample: boolean;
   /** Every label/value row from the details list, kept verbatim so no field is dropped. */
   detailRows: Record<string, string>;

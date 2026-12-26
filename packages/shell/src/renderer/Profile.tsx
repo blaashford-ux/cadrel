@@ -1,3 +1,4 @@
+import { useSaveOnLeave, formatDateTime, formatDate, Field, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, UserView } from '../shared/api';
 import { IMAGE_MIME } from '@cadrel/kernel';
@@ -12,6 +13,9 @@ const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 export function Profile() {
   const [view, setView] = useState<UserView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the names already in the app, so a pen name is picked, not typed again (docs/UX-PLAN.md step 11)
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => void window.cadrel.knownNames?.().then(setKnown, () => undefined), []);
   const [form, setForm] = useState({ displayName: '', email: '', penNames: '', bio: '', patreonUrl: '', patreonCta: '' });
   const [saved, setSaved] = useState(false);
   const [over, setOver] = useState(false);
@@ -52,15 +56,19 @@ export function Profile() {
     }
   };
 
+  const dirty = !!view && (
+    form.displayName.trim() !== view.profile.displayName || form.email.trim() !== view.profile.email || form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).join(', ') !== view.profile.penNames.join(', ') || form.bio.trim() !== view.profile.bio || form.patreonUrl.trim() !== view.profile.patreonUrl || form.patreonCta.trim() !== view.profile.patreonCta);
+  useSaveOnLeave(dirty, () => save());
   if (!view) return <p className="muted">{error ?? 'Loading…'}</p>;
   const p = view.profile;
-  const dirty =
-    form.displayName.trim() !== p.displayName || form.email.trim() !== p.email || form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).join(', ') !== p.penNames.join(', ') || form.bio.trim() !== p.bio || form.patreonUrl.trim() !== p.patreonUrl || form.patreonCta.trim() !== p.patreonCta;
+
   const problem = (a: Attachment) => view.problems.find((x) => x.id === a.id);
 
+  const have = new Set(form.penNames.split(/[,\n]/).map((x) => x.trim().toLowerCase()));
+  const others = known.filter((n) => !have.has(n.toLowerCase()));
   return (
     <div className="profile">
-      {error && <div className="banner error" role="alert">{error} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" onClick={() => setError(null)}>Dismiss</button></Message>}
 
       <section className="card" aria-labelledby="pf-you">
         <div className="profile-head">
@@ -71,32 +79,41 @@ export function Profile() {
           </div>
         </div>
         <form className="profile-form" noValidate onSubmit={(e) => (e.preventDefault(), void save())}>
-          <label className="field">
+          <Field>
             <span className="field-label">Name</span>
             <input value={form.displayName} maxLength={80} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="Your name" />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Email</span>
             <input type="email" value={form.email} maxLength={200} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" />
             <span className="field-hint">Used to sign you in to a studio and to send you invitations. Never shown on notes.</span>
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Pen names</span>
             <input value={form.penNames} onChange={(e) => setForm({ ...form, penNames: e.target.value })} placeholder="Separate with commas" />
-          </label>
-          <label className="field">
+          </Field>
+          {others.length > 0 && (
+            <Field>
+              <span className="field-label">Add a name the app already knows</span>
+              <select value="" onChange={(e) => e.target.value && setForm({ ...form, penNames: [...form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), e.target.value].join(', ') })}>
+                <option value="">Choose…</option>
+                {others.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </Field>
+          )}
+          <Field>
             <span className="field-label">About me</span>
             <textarea rows={4} value={form.bio} maxLength={2000} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A short author bio, or how you like to write." />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Patreon link</span>
             <input value={form.patreonUrl} maxLength={300} onChange={(e) => setForm({ ...form, patreonUrl: e.target.value })} placeholder="https://www.patreon.com/yourname" />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Patreon call to action</span>
             <textarea rows={3} value={form.patreonCta} maxLength={600} onChange={(e) => setForm({ ...form, patreonCta: e.target.value })} placeholder="Read the next chapters early and help me write more." />
             <span className="field-hint">In Book Details → Back matter, switch on the Patreon page and this link and wording go at the end of the book.</span>
-          </label>
+          </Field>
           <div className="row">
             <button type="submit" className="primary" disabled={!dirty}>Save</button>
             {saved && <span role="status" className="muted">Saved</span>}
@@ -110,7 +127,7 @@ export function Profile() {
           <p className="muted small">Through Cadrel’s AI connection the assistant can read the attached files you have not hidden from it. Every time it opens one, it is listed here.</p>
           <ul className="reads">
             {[...p.assistantReads].reverse().slice(0, 20).map((r, i) => (
-              <li key={i} className="small"><strong>{r.by}</strong> opened {r.name} <span className="muted">· {new Date(r.at).toLocaleString()}</span></li>
+              <li key={i} className="small"><strong>{r.by}</strong> opened {r.name} <span className="muted">· {formatDateTime(r.at)}</span></li>
             ))}
           </ul>
         </section>
@@ -141,7 +158,7 @@ export function Profile() {
               <li key={a.id}>
                 <div className="att-main">
                   <strong className="att-name">{a.name}</strong>
-                  <span className="muted small">{formatBytes(a.size)} · added {new Date(a.addedAt).toLocaleDateString()}</span>
+                  <span className="muted small">{formatBytes(a.size)} · added {formatDate(a.addedAt)}</span>
                   {p.avatarId === a.id && <span className="chip">your photo</span>}
                   {a.origin === 'assistant' && <span className="chip ai">added by AI</span>}
                   {problem(a) && <span className="warn small">{problem(a)!.problem === 'missing' ? 'the copy is missing' : 'the copy has changed'}</span>}

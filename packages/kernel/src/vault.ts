@@ -32,7 +32,7 @@ export async function getLock(db: Db, fileId: string): Promise<LockInfo | null> 
 export async function checkOut(db: Db, a: { fileId: string; personId: string; machine: string; now: string }): Promise<CheckOutResult> {
   const r = await db.run(
     `INSERT INTO checkout (file_id, person_id, machine, since, base_version)
-       SELECT id, ?, ?, ?, current_version FROM vault_file WHERE id = ?
+       SELECT id, ?, ?, ?, current_version FROM vault_file WHERE id = ? AND deleted_at IS NULL
      ON CONFLICT(file_id) DO NOTHING`,
     [a.personId, a.machine, a.now, a.fileId]
   );
@@ -177,7 +177,7 @@ export async function listVaultFiles(db: Db, studioId: string): Promise<VaultFil
   const rows = await db.all<{ id: string; path: string; currentVersion: number; state: string; hash: string | null; size: number | null; lp: string | null; lm: string | null; ls: string | null; lb: number | null }>(
     `SELECT f.id, f.path, f.current_version AS currentVersion, f.state, v.hash, v.size, c.person_id AS lp, c.machine AS lm, c.since AS ls, c.base_version AS lb
        FROM vault_file f LEFT JOIN file_version v ON v.file_id = f.id AND v.n = f.current_version LEFT JOIN checkout c ON c.file_id = f.id
-      WHERE f.studio_id = ? ORDER BY lower(f.path)`, [studioId]);
+      WHERE f.studio_id = ? AND f.deleted_at IS NULL ORDER BY lower(f.path)`, [studioId]);
   return rows.map((r) => ({ id: r.id, path: r.path, currentVersion: r.currentVersion, state: r.state, hash: r.hash, size: r.size, lock: r.lp ? { personId: r.lp, machine: r.lm!, since: r.ls!, baseVersion: r.lb! } : null }));
 }
 
@@ -189,4 +189,116 @@ export async function fileVersions(db: Db, fileId: string): Promise<FileVersion[
 /** The holder's machine has kept its copy aside: mark that lock removal as seen. */
 export async function acknowledgeOrphans(db: Db, a: { personId: string; machine: string; fileId: string; now: string }): Promise<void> {
   await db.run('UPDATE orphan SET acknowledged_at = ? WHERE person_id = ? AND machine = ? AND file_id = ? AND acknowledged_at IS NULL', [a.now, a.personId, a.machine, a.fileId]);
+}
+
+// ---- moving, removing and restoring --------------------------------------------------------------------------------------------
+
+export interface VaultMove {
+  fileId: string;
+  path: string;
+  /** The project the file now belongs to; left out to leave it where it is. */
+  projectId?: string | null;
+}
+
+export type MoveResult = { ok: true } | { ok: false; reason: 'locked'; path: string; heldBy: LockInfo } | { ok: false; reason: 'exists' | 'no-such-file'; path: string };
+
+export interface RemovedFile {
+  id: string;
+  /** Where it was. */
+  path: string;
+  projectId: string | null;
+  deletedAt: string;
+  deletedBy: string;
+  version: number;
+  hash: string | null;
+}
+
+/** Nobody but this person on this machine has it checked out. Part of the statement that changes the file, so a check-out made meanwhile stops it. */
+const FREE = 'NOT EXISTS (SELECT 1 FROM checkout c WHERE c.file_id = vault_file.id AND (c.person_id <> ? OR c.machine <> ?))';
+
+async function held(db: Db, ids: { fileId: string; path: string }[], personId: string, machine: string): Promise<Extract<MoveResult, { ok: false }> | null> {
+  for (const x of ids) {
+    const lock = await getLock(db, x.fileId);
+    if (lock && (lock.personId !== personId || lock.machine !== machine)) return { ok: false, reason: 'locked', path: x.path, heldBy: lock };
+  }
+  return null;
+}
+
+/**
+ * Changes paths (and projects) of several files at once: all of them or none, so a folder never ends up half moved. Ids, versions, references
+ * and data cards are untouched.
+ */
+export async function moveVaultFiles(db: Db, a: { studioId: string; personId: string; machine: string; now: string; moves: VaultMove[] }): Promise<MoveResult> {
+  const moving = new Set(a.moves.map((m) => m.fileId));
+  const all = await db.all<{ id: string; path: string }>('SELECT id, path FROM vault_file WHERE studio_id = ? AND deleted_at IS NULL', [a.studioId]);
+  const taken = new Map(all.filter((f) => !moving.has(f.id)).map((f) => [f.path.toLowerCase(), f.id]));
+  const before = new Map(all.map((f) => [f.id, f.path]));
+  for (const m of a.moves) {
+    if (!before.has(m.fileId)) return { ok: false, reason: 'no-such-file', path: m.path };
+    if (taken.has(m.path.toLowerCase())) return { ok: false, reason: 'exists', path: m.path };
+    taken.set(m.path.toLowerCase(), m.fileId);
+  }
+  const locked = await held(db, a.moves.map((m) => ({ fileId: m.fileId, path: before.get(m.fileId)! })), a.personId, a.machine);
+  if (locked) return locked;
+  await db.batch(
+    a.moves.flatMap((m) => [
+      { sql: `UPDATE vault_file SET path = ? WHERE id = ? AND studio_id = ? AND ${FREE}`, params: [m.path, m.fileId, a.studioId, a.personId, a.machine] },
+      ...(m.projectId === undefined
+        ? []
+        : [{ sql: 'INSERT INTO file_card (file_id, project_id, updated_by, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(file_id) DO UPDATE SET project_id = excluded.project_id, updated_by = excluded.updated_by, updated_at = excluded.updated_at', params: [m.fileId, m.projectId, a.personId, a.now] }]),
+      { sql: 'INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', params: [a.now, a.personId, 'file.move', m.fileId, `${before.get(m.fileId)} -> ${m.path}`] }
+    ])
+  );
+  return { ok: true };
+}
+
+/** Marks files deleted. Their versions stay, so `restoreVaultFiles` brings them back; their names are free for new files. */
+export async function removeVaultFiles(db: Db, a: { studioId: string; personId: string; machine: string; now: string; fileIds: string[] }): Promise<MoveResult> {
+  const found: { fileId: string; path: string }[] = [];
+  for (const id of a.fileIds) {
+    const f = await db.first<{ path: string }>('SELECT path FROM vault_file WHERE studio_id = ? AND id = ? AND deleted_at IS NULL', [a.studioId, id]);
+    if (!f) return { ok: false, reason: 'no-such-file', path: id };
+    found.push({ fileId: id, path: f.path });
+  }
+  const locked = await held(db, found, a.personId, a.machine);
+  if (locked) return locked;
+  await db.batch(
+    found.flatMap((f) => [
+      {
+        sql: `UPDATE vault_file SET deleted_at = ?, deleted_by = ?, deleted_path = path, path = '.deleted/' || id || '/' || path WHERE id = ? AND ${FREE}`,
+        params: [a.now, a.personId, f.fileId, a.personId, a.machine]
+      },
+      { sql: 'DELETE FROM checkout WHERE file_id = ? AND EXISTS (SELECT 1 FROM vault_file v WHERE v.id = ? AND v.deleted_at IS NOT NULL)', params: [f.fileId, f.fileId] },
+      { sql: 'INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', params: [a.now, a.personId, 'file.remove', f.fileId, f.path] }
+    ])
+  );
+  return { ok: true };
+}
+
+/** Brings deleted files back where they were; refused if another file has the name since. */
+export async function restoreVaultFiles(db: Db, a: { studioId: string; personId: string; now: string; fileIds: string[] }): Promise<MoveResult> {
+  const found: { id: string; path: string }[] = [];
+  for (const id of a.fileIds) {
+    const f = await db.first<{ path: string }>('SELECT deleted_path AS path FROM vault_file WHERE studio_id = ? AND id = ? AND deleted_at IS NOT NULL', [a.studioId, id]);
+    if (!f) return { ok: false, reason: 'no-such-file', path: id };
+    const clash = await db.first('SELECT 1 AS x FROM vault_file WHERE studio_id = ? AND lower(path) = lower(?)', [a.studioId, f.path]);
+    if (clash || found.some((x) => x.path.toLowerCase() === f.path.toLowerCase())) return { ok: false, reason: 'exists', path: f.path };
+    found.push({ id, path: f.path });
+  }
+  await db.batch(
+    found.flatMap((f) => [
+      { sql: 'UPDATE vault_file SET path = deleted_path, deleted_at = NULL, deleted_by = NULL, deleted_path = NULL WHERE id = ?', params: [f.id] },
+      { sql: 'INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)', params: [a.now, a.personId, 'file.restore', f.id, f.path] }
+    ])
+  );
+  return { ok: true };
+}
+
+export function removedVaultFiles(db: Db, studioId: string): Promise<RemovedFile[]> {
+  return db.all<RemovedFile>(
+    `SELECT f.id, f.deleted_path AS path, c.project_id AS projectId, f.deleted_at AS deletedAt, f.deleted_by AS deletedBy, f.current_version AS version, v.hash
+       FROM vault_file f LEFT JOIN file_card c ON c.file_id = f.id LEFT JOIN file_version v ON v.file_id = f.id AND v.n = f.current_version
+      WHERE f.studio_id = ? AND f.deleted_at IS NOT NULL ORDER BY f.deleted_at DESC`,
+    [studioId]
+  );
 }

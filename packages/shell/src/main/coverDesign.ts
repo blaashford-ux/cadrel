@@ -1,3 +1,4 @@
+import type { EditionSpec } from '@cadrel/kernel';
 /**
  * The Cover Designer's main-process side (docs/COVER-DESIGNER-PLAN.md): what the designer is offered for the project in view, opening a design,
  * reading and importing pictures, the starter fonts, and saving. A save is two vault files, the editable design and the flattened picture, and
@@ -11,10 +12,10 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { encodePng, imageInfo, psdComposite, subtreeIds } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
-import type { CoverContext, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
+import type { AssetCopied, CoverContext, CoverOwnBook, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
 import { coverVerdict } from '../shared/cover/editionSize';
-import { readPrintEditions } from './editionSpecs';
+import { sizeFailure } from './editionSpecs';
 import { STARTER_FONTS, starterOf } from '../shared/cover/fonts';
 import type { PeopleHost } from './people';
 import type { StudioService } from './studio';
@@ -42,7 +43,9 @@ export class CoverDesign {
     /** The vault's working folder: files are written here and then put in the vault. */
     private readonly dir: string,
     /** The app's assets folder, where the starter fonts are. */
-    private readonly assetsDir: string
+    private readonly assetsDir: string,
+    /** This computer's manuscripts for a project, with their print editions. */
+    private readonly own?: (projectId: string) => Promise<CoverOwnBook[]>
   ) {}
 
   private as() {
@@ -77,7 +80,14 @@ export class CoverDesign {
       .map((f) => ({ fileId: f.fileId, path: f.path, imagePath: imageOf(f.path), version: f.version, name: path.posix.basename(f.path).slice(0, -DESIGN_SUFFIX.length) }))
       .sort((a, b) => a.name.localeCompare(b.name));
     // the print editions Write published, and which designs were sized for one that has since changed
-    const editions = await readPrintEditions(this.people.service, this.people.me);
+    let editions: EditionSpec[] = [];
+    let editionsError: string | undefined;
+    try {
+      editions = await this.people.service.as(this.people.me).editionSpecs.list();
+    } catch (e) {
+      // told apart from a book that has simply never been laid out
+      if (!(e instanceof Error && e.name === 'PermissionDenied')) editionsError = sizeFailure(e);
+    }
     for (const d of designs) {
       if (editions.length === 0) break;
       try {
@@ -90,15 +100,35 @@ export class CoverDesign {
     const pictures = mine.filter((f) => PICTURE.test(f.path) && !f.path.endsWith('.cadrel-cover.png')).map((f) => ({ fileId: f.fileId, path: f.path, version: f.version })).sort((a, b) => a.path.localeCompare(b.path));
     // a book's title is its project's name, its series the project above it
     const parent = project.parentId ? tree.projects.find((p) => p.id === project.parentId) : null;
-    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, fields: { title: parent ? project.name : '', series: parent ? parent.name : project.name, author: '' } };
+    // the Book's own details, where it has them (title and author as the finished book will say them)
+    const catalogue = this.people.service?.as(this.people.me).catalogue;
+    const link = await catalogue?.projectLinks().then((l) => l.find((x) => x.projectId === project.id), () => undefined);
+    const book = link ? (await catalogue!.books().catch(() => [])).find((b) => b.id === link.bookId) : undefined;
+    const kept = book ? { title: book.title, author: book.penName } : null;
+    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, ...(editionsError ? { editionsError } : {}), own: this.own ? await this.own(project.id).catch(() => []) : [], fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
   }
 
   // ---- reading -----------------------------------------------------------------------------------------------------------------
 
   private async entry(rel: string) {
     const e = (await this.files().files()).find((f) => f.path.toLowerCase() === rel.toLowerCase());
-    if (!e) throw new CoverError(`${rel} is not in the vault, or your role cannot see it.`);
+    if (!e) throw new CoverError(`${rel} is not among the Studio’s files, or your role cannot see it.`);
     return e;
+  }
+
+  /** The design already sized for this edition, if the project has one. */
+  async designFor(projectId: string, bookKey: string, editionId: string): Promise<string | null> {
+    const inside = new Set(subtreeIds(await this.studio.tree(), projectId));
+    for (const f of this.vault ? await this.vault.files() : []) {
+      if (!f.projectId || !inside.has(f.projectId) || !f.path.endsWith(DESIGN_SUFFIX)) continue;
+      try {
+        const d = parse(new TextDecoder().decode(await this.files().bytesOf(f.fileId, f.version)));
+        if (d.edition?.bookKey === bookKey && d.edition.editionId === editionId) return f.path;
+      } catch {
+        // a design that cannot be read is reported when it is opened
+      }
+    }
+    return null;
   }
 
   async open(rel: string): Promise<CoverOpened> {
@@ -167,7 +197,7 @@ export class CoverDesign {
       await v.call('checkIn', [rel, comment]);
     }
     const now = (await v.files()).find((f) => f.path === rel);
-    if (!now) throw new CoverError('The file was not saved to the vault.');
+    if (!now) throw new CoverError('The file was not saved to the Studio.');
     return { fileId: now.fileId, version: now.version };
   }
 
@@ -189,7 +219,18 @@ export class CoverDesign {
   }
 
   async save(i: CoverSaveInput): Promise<CoverSaved> {
-    await this.mustWrite(i.projectId);
+    // a design is saved in the project it is filed under: a series page also opens its books' designs
+    let projectId = i.projectId;
+    let designPath = i.designPath ? String(i.designPath) : '';
+    if (designPath) {
+      if (!designPath.endsWith(DESIGN_SUFFIX)) throw new CoverError('That is not a Cover Designer file.');
+      const owner = (await this.entry(designPath)).projectId;
+      if (owner && owner !== projectId) {
+        if (!subtreeIds(await this.studio.tree(), projectId).includes(owner)) throw new CoverError('That design belongs to another project.');
+        projectId = owner;
+      }
+    }
+    await this.mustWrite(projectId);
     let design: Design;
     try {
       design = parse(String(i.design));
@@ -204,13 +245,8 @@ export class CoverDesign {
     const front = i.front ? (i.front instanceof Uint8Array ? i.front : new Uint8Array(i.front as ArrayBufferLike)) : null;
     if (front && imageInfo(front)?.format !== 'png') throw new CoverError('The front cover must be a PNG.');
     if (design.kind === 'ebook' && front) throw new CoverError('An ebook cover has no separate front picture.');
-    const folder = `Art/${safeName(await this.projectName(i.projectId), 'Project')}`;
-    let designPath = i.designPath ? String(i.designPath) : '';
-    if (designPath) {
-      if (!designPath.endsWith(DESIGN_SUFFIX)) throw new CoverError('That is not a Cover Designer file.');
-      const e = await this.entry(designPath);
-      if (e.projectId && e.projectId !== i.projectId) throw new CoverError('That design belongs to another project.');
-    } else {
+    if (!designPath) {
+      const folder = `Art/${safeName(await this.projectName(projectId), 'Project')}`;
       const base = safeName(i.name);
       const taken = new Set((await this.files().files()).map((f) => f.path.toLowerCase()));
       let n = 1;
@@ -221,27 +257,83 @@ export class CoverDesign {
     const frontPath = front ? imagePath.replace(/\.png$/, '-front.png') : null;
     const comment = (i.comment ?? '').trim() || 'Saved from the Cover Designer';
     // the picture first, so the design can say which picture it is
-    const pic = await this.put(imagePath, image, comment, i.projectId);
-    if (front && frontPath) await this.put(frontPath, front, comment, i.projectId);
+    const pic = await this.put(imagePath, image, comment, projectId);
+    if (front && frontPath) await this.put(frontPath, front, comment, projectId);
     design.render = { path: imagePath, hash: sha(image) };
-    const doc = await this.put(designPath, new TextEncoder().encode(serialize(design)), comment, i.projectId);
-    // where each file is used: the design uses its pictures and template, and it made the cover
-    const v = this.files();
-    const uses = new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])]);
-    for (const p of uses) await v.call('addReference', [designPath, p, null, 'used in the design']).catch(() => undefined);
-    await v.call('addReference', [imagePath, designPath, null, 'made from this design']).catch(() => undefined);
+    const doc = await this.put(designPath, new TextEncoder().encode(serialize(design)), comment, projectId);
+    await this.link(designPath, imagePath, design);
     // the first save makes the cover an asset (in review by people, not by this tool)
     const as = this.as();
     let asset = await as.assets.ofFile(pic.fileId);
     if (!asset) {
       try {
-        asset = await as.assets.create({ projectId: i.projectId, fileId: pic.fileId, kind: 'cover', name: path.posix.basename(designPath).slice(0, -DESIGN_SUFFIX.length) });
+        asset = await as.assets.create({ projectId, fileId: pic.fileId, kind: 'cover', name: path.posix.basename(designPath).slice(0, -DESIGN_SUFFIX.length) });
       } catch (e) {
         if (e instanceof PermissionDenied) throw new CoverError('The cover was saved, but your role may not add it to the Art page as an asset.');
         throw e;
       }
     }
     return { assetId: asset.id, designPath, imagePath, frontPath, version: doc.version };
+  }
+
+  // ---- copying -----------------------------------------------------------------------------------------------------------------
+
+  /**
+   * A separate asset made from the newest version of this one: its file is copied beside the original, and for a cover made here its design
+   * (and a wrap's front picture) too, so changing one never changes the other. It starts as a draft: approvals, uses and comments are about
+   * the original and stay with it. The licence comes along, because the picture is still used under it.
+   */
+  async duplicateAsset(assetId: string, rawName: string): Promise<AssetCopied> {
+    const as = this.as();
+    const source = await as.assets.get(assetId);
+    if (!source) throw new CoverError('That asset is not there.');
+    await this.mustWrite(source.projectId);
+    const v = this.files();
+    const all = await v.files();
+    const file = all.find((f) => f.fileId === source.fileId);
+    if (!file) throw new CoverError('The file of that asset is not among the Studio’s files, or your role cannot see it.');
+    const name = rawName.trim() || `${source.name} copy`;
+    const ext = path.posix.extname(file.path);
+    const folder = path.posix.dirname(file.path);
+    const stem = file.path.slice(0, file.path.length - ext.length);
+    const at = (rel: string) => all.find((f) => f.path === rel);
+    const design = ext.toLowerCase() === '.png' ? at(stem + DESIGN_SUFFIX) : undefined;
+    const front = design ? at(`${stem}-front.png`) : undefined;
+    // everything is read before anything is written
+    const bytes = await v.bytesOf(file.fileId, file.version);
+    const doc = design ? parse(new TextDecoder().decode(await v.bytesOf(design.fileId, design.version))) : null;
+    const frontBytes = front ? await v.bytesOf(front.fileId, front.version) : null;
+    // a name none of the new files has, in the vault or lying in the working folder
+    const taken = new Set(all.map((f) => f.path.toLowerCase()));
+    const used = async (rel: string) => taken.has(rel.toLowerCase()) || (await fsp.access(path.join(this.dir, ...rel.split('/'))).then(() => true, () => false));
+    const base = safeName(name, 'Copy');
+    const inFolder = (b: string) => (folder === '.' ? b : `${folder}/${b}`);
+    const ends = [ext, ...(doc ? [DESIGN_SUFFIX] : []), ...(frontBytes ? ['-front.png'] : [])];
+    let to = inFolder(base);
+    for (let n = 2; (await Promise.all(ends.map((e) => used(to + e)))).some(Boolean); n++) to = inFolder(`${base} (${n})`);
+
+    const comment = `Copied from ${path.posix.basename(file.path)}, version ${file.version}`;
+    const copy = await this.put(to + ext, bytes, comment, source.projectId);
+    if (frontBytes) await this.put(`${to}-front.png`, frontBytes, comment, source.projectId);
+    if (doc) {
+      doc.render = { path: to + ext, hash: sha(bytes) };
+      const designPath = to + DESIGN_SUFFIX;
+      await this.put(designPath, new TextEncoder().encode(serialize(doc)), comment, source.projectId);
+      await this.link(designPath, to + ext, doc);
+    }
+    const { kind, licensor, ref, expires, territory, creditLine, fileId } = source.licence;
+    const licensed = !!(kind || licensor || ref || expires || territory || creditLine || fileId);
+    const mayLicense = licensed && (await this.people.mayOn('asset.manage', source.projectId).catch(() => false));
+    const made = await as.assets.create({ projectId: source.projectId, fileId: copy.fileId, kind: source.kind, name, channel: source.channel, ...(mayLicense ? { licence: source.licence } : {}) });
+    return { assetId: made.id, path: to + ext, licenceCopied: !licensed || mayLicense };
+  }
+
+  /** Where each file is used: the design uses its pictures and template, and it made the cover. */
+  private async link(designPath: string, imagePath: string, design: Design): Promise<void> {
+    const v = this.files();
+    const uses = new Set([...design.layers.flatMap((l) => (l.type === 'image' ? [l.src.path] : [])), ...(design.template ? [design.template.src.path] : [])]);
+    for (const p of uses) await v.call('addReference', [designPath, p, null, 'used in the design']).catch(() => undefined);
+    await v.call('addReference', [imagePath, designPath, null, 'made from this design']).catch(() => undefined);
   }
 
   // ---- fonts -------------------------------------------------------------------------------------------------------------------

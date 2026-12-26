@@ -1,7 +1,8 @@
+import { Modal, Tabs, Message } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { defaultAppDefaults, type AppDefaults } from '../shared/appDefaults';
 import type { BookDetails } from '../shared/export/model';
-import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
+import { TitleCopyrightForm } from './bookForms';
 import { OutputsForm, TextForm } from './exportForms';
 import { Field, Select } from './formParts';
 import { TemplateEditor, type ProjectsDraft } from './TemplateEditor';
@@ -10,8 +11,9 @@ import { sanitizeThemeCustom, type ThemeCustom } from '../shared/theme';
 import { AppearanceForm } from './AppearanceForm';
 import { applyThemeCustom } from './applyTheme';
 import { useEscape } from './useEscape';
+import { checkBook, checkPrefs, KINDS as CHECK_KINDS, onCheckPrefs, showKind } from './checkPrefs';
 
-type Tab = 'appearance' | 'chapters' | 'title' | 'front' | 'back' | 'export' | 'projects';
+type Tab = 'appearance' | 'chapters' | 'title' | 'export' | 'projects';
 
 interface Props {
   /** Saves the settings; resolves false if that was cancelled or failed (the dialog then stays open). */
@@ -19,6 +21,8 @@ interface Props {
   /** Called before projects are moved to a new Root Folder (the open project must be closed first). False cancels. */
   beforeMove?(): Promise<boolean>;
   onClose(): void;
+  /** The file that is open, so it can be left unchecked. */
+  file?: string;
 }
 
 const LEVELS = [1, 2, 3, 4, 5, 6].map((n) => ({
@@ -27,7 +31,9 @@ const LEVELS = [1, 2, 3, 4, 5, 6].map((n) => ({
 }));
 
 /** File → Settings: how chapters are split, and what new books start with. */
-export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
+export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
+  const [prefs, setPrefs] = useState(checkPrefs);
+  useEffect(() => onCheckPrefs(() => setPrefs(checkPrefs())), []);
   const [defaults, setDefaults] = useState<AppDefaults | null>(null);
   const [initial, setInitial] = useState('');
   const [config, setConfig] = useState<ProjectsConfig | null>(null);
@@ -136,17 +142,15 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
 
   if (!defaults) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Settings">
+      <Modal className="modal wide" aria-label="Settings">
           <h3>Settings</h3>
-          {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
+          {error ? <Message tone="error">{error}</Message> : <p className="muted">Loading…</p>}
           {error && (
             <div className="modal-actions">
               <button onClick={onClose}>Close</button>
             </div>
           )}
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -160,38 +164,15 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
   const levelChanged = initial !== '' && (JSON.parse(initial) as AppDefaults).chapterLevel !== defaults.chapterLevel;
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Settings" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>Settings</h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['chapters', 'Chapters'],
-              ['appearance', 'Appearance'],
-              ['title', 'Title & copyright'],
-              ['front', 'Front matter'],
-              ['back', 'Back matter'],
-              ['export', 'Export'],
-              ['projects', 'Projects']
-            ] as const
-          ).filter(([k]) => (window.cadrelWrite.capabilities.reader ? k === 'appearance' : k !== 'projects' || window.cadrelWrite.capabilities.manageProjects)).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Settings sections" items={([['chapters', 'Chapters'], ['appearance', 'Appearance'], ['title', 'Title & copyright'], ['export', 'Export'], ['projects', 'Projects']] as const).filter(([k]) => (window.cadrelWrite.capabilities.reader ? k === 'appearance' : k !== 'projects' || window.cadrelWrite.capabilities.manageProjects)).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
         <div className="dialog-body">
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
 
           {tab === 'appearance' &&
             (themeManaged ? (
@@ -200,6 +181,16 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
               <AppearanceForm custom={theme} onChange={changeTheme} />
             ))}
 
+          {tab === 'chapters' && (
+            <section aria-label="Checking">
+              <h4>Checking</h4>
+              {CHECK_KINDS.map((k) => (
+                <label key={k.kind} className="check"><input type="checkbox" checked={!prefs.hidden.includes(k.kind)} onChange={(e) => showKind(k.kind, e.target.checked)} /> Show {k.label.toLowerCase()}</label>
+              ))}
+              {file && <label className="check"><input type="checkbox" checked={!prefs.off.includes(file)} onChange={(e) => checkBook(file, e.target.checked)} /> Check the book that is open</label>}
+              <p className="muted small">These take effect at once, on this computer.</p>
+            </section>
+          )}
           {tab === 'chapters' && (
             <section>
               <h4>Chapter headings</h4>
@@ -215,22 +206,20 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
                 hint="Applies to every folder and to exports. Your files are never changed by this setting."
               />
               {levelChanged && (
-                <div className="banner warn" role="status">
+                <Message tone="warn" role="status">
                   Changing this re-splits your open files. If any have unsaved edits you’ll be asked to save or discard them first.
-                </div>
+                </Message>
               )}
             </section>
           )}
 
-          {(tab === 'title' || tab === 'front' || tab === 'back') && (
+          {tab === 'title' && (
             <p className="muted small">
-              {tab === 'title' ? 'These are the starting values' : 'This is the starting layout'} for each <em>new</em> book, i.e. a file the first time you
-              export it or open its Book Details. Books you have already set up keep their own details.
+              These are the starting values for each <em>new</em> book, i.e. a file the first time you export it or open its Book Details. Books you
+              have already set up keep their own details. The starting front and back matter is on the Matter page.
             </p>
           )}
           {tab === 'title' && <TitleCopyrightForm template details={book} set={setBook} />}
-          {tab === 'front' && <FrontMatterForm template details={book} set={setBook} />}
-          {tab === 'back' && <BackMatterForm template details={book} set={setBook} />}
 
           {tab === 'projects' &&
             (config && pdraft ? (
@@ -282,7 +271,6 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
             </div>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

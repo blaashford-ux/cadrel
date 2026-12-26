@@ -82,6 +82,13 @@ const api: CadrelApi = {
     reopen: (bookId, to) => studioCall('shell:stages:reopen', bookId, to),
     clear: (projectId) => studioCall('shell:stages:clear', projectId)
   },
+  dictionary: {
+    enabled: () => studioCall('shell:dictionary:enabled'),
+    setEnabled: (on) => studioCall('shell:dictionary:setEnabled', on),
+    list: () => studioCall('shell:dictionary:list'),
+    add: (word, scopeId) => studioCall('shell:dictionary:add', word, scopeId),
+    remove: (word, scopeId) => studioCall('shell:dictionary:remove', word, scopeId)
+  },
   vault: {
     state: () => studioCall('shell:vault:state'),
     syncNow: () => studioCall('shell:vault:sync'),
@@ -91,6 +98,9 @@ const api: CadrelApi = {
     checkIn: (path, comment) => studioCall('shell:vault:call', 'checkIn', path, comment),
     undoCheckOut: (path) => studioCall('shell:vault:call', 'undoCheckOut', path),
     discardLocalChanges: (path) => studioCall('shell:vault:call', 'discardLocalChanges', path),
+    remove: (path) => studioCall('shell:vault:call', 'remove', path),
+    restore: (fileIds) => studioCall('shell:vault:call', 'restore', fileIds),
+    move: (paths, toFolder, keepBoth) => studioCall('shell:vault:call', 'move', paths, toFolder, keepBoth),
     getLatest: (paths, o) => studioCall('shell:vault:call', 'getLatest', paths, o),
     forceRelease: (path, reason) => studioCall('shell:vault:call', 'forceRelease', path, reason),
     history: (path) => studioCall('shell:vault:history', path),
@@ -101,6 +111,10 @@ const api: CadrelApi = {
     setCard: (path, fields, projectId) => studioCall('shell:vault:call', 'setCard', path, fields, projectId),
     saveVersionAs: (path, version, as) => studioCall('shell:vault:call', 'saveVersionAs', path, version, as),
     openFolder: () => studioCall('shell:vault:open')
+  },
+  communities: {
+    list: () => studioCall('shell:communities:list'),
+    save: (links) => studioCall('shell:communities:save', links)
   },
   docs: {
     list: (projectId) => studioCall('shell:docs:list', projectId),
@@ -198,13 +212,14 @@ const api: CadrelApi = {
   canon: { state: (series) => studioCall('shell:canon:state', series), call: (name, ...args) => studioCall('shell:canon:call', name, ...args) },
   continuity: { state: (project) => studioCall('shell:continuity:state', project), check: (id) => studioCall('shell:continuity:check', id), call: (name, ...args) => studioCall('shell:continuity:call', name, ...args) },
   art: { state: (project) => studioCall('shell:art:state', project), asset: (id) => studioCall('shell:art:asset', id), brief: (id) => studioCall('shell:art:brief', id), call: (name, ...args) => studioCall('shell:art:call', name, ...args), preview: (fileId, version) => studioCall('shell:art:preview', fileId, version), exportVersion: (fileId, version) => studioCall('shell:art:export', fileId, version) },
-  cover: { context: (project) => studioCall('shell:cover:context', project), open: (path) => studioCall('shell:cover:open', path), image: (path) => studioCall('shell:cover:image', path), importPicture: (input) => studioCall('shell:cover:import', input), save: (input) => studioCall('shell:cover:save', input), fonts: (families) => studioCall('shell:cover:fonts', families) },
+  knownNames: () => studioCall('shell:names:known'),
+  cover: { context: (project) => studioCall('shell:cover:context', project), open: (path) => studioCall('shell:cover:open', path), image: (path) => studioCall('shell:cover:image', path), importPicture: (input) => studioCall('shell:cover:import', input), save: (input) => studioCall('shell:cover:save', input), duplicateAsset: (id, name) => studioCall('shell:cover:duplicate', id, name), fonts: (families) => studioCall('shell:cover:fonts', families), layOut: (bookKey, editionId) => studioCall('shell:cover:layOut', bookKey, editionId), cancelLayOut: () => studioCall('shell:cover:cancelLayOut'), pending: () => studioCall('shell:cover:pending') },
   launch: {
     state: (project, manuscript) => studioCall('shell:launch:state', project, manuscript), plan: (id) => studioCall('shell:launch:plan', id), readers: (id) => studioCall('shell:launch:readers', id), brief: (id) => studioCall('shell:launch:brief', id),
     market: (project) => studioCall('shell:launch:market', project), call: (name, ...args) => studioCall('shell:launch:call', name, ...args), deliver: (r, a, v) => studioCall('shell:launch:deliver', r, a, v),
     publishFigures: (project) => studioCall('shell:launch:publishFigures', project), decisionWindow: (id, days) => studioCall('shell:launch:window', id, days)
   },
-  preflight: { state: (project) => studioCall('shell:preflight:state', project), run: (fileId, editionId, packId) => studioCall('shell:preflight:run', fileId, editionId, packId ?? null), get: (id) => studioCall('shell:preflight:get', id), waive: (id, seq, reason) => studioCall('shell:preflight:waive', id, seq, reason) },
+  preflight: { state: (project) => studioCall('shell:preflight:state', project), run: (fileId, editionId, packId) => studioCall('shell:preflight:run', fileId, editionId, packId ?? null), get: (id) => studioCall('shell:preflight:get', id), waive: (id, seq, reason) => studioCall('shell:preflight:waive', id, seq, reason), checks: () => studioCall('shell:preflight:checks'), checkCall: (name, ...args) => studioCall('shell:preflight:checkCall', name, ...args) },
   policy: {
     state: () => studioCall('shell:policy:state'),
     set: (change) => studioCall('shell:policy:set', change)
@@ -269,6 +284,14 @@ const api: CadrelApi = {
     restoreAsStudio: (file, name) => studioCall('shell:backup:restoreAsStudio', file, name),
     findMdedit: () => studioCall('shell:backup:findMdedit'),
     importMdedit: (source, o) => studioCall('shell:backup:importMdedit', source, o)
+  },
+  bookRecord: {
+    get: (id) => studioCall('shell:bookRecord:get', id),
+    save: (id, patch) => studioCall('shell:bookRecord:save', id, patch),
+    link: (id, bookId) => studioCall('shell:bookRecord:link', id, bookId),
+    saveEdition: (id, editionId, patch) => studioCall('shell:bookRecord:saveEdition', id, editionId, patch),
+    plan: (projectId) => studioCall('shell:bookRecord:plan', projectId),
+    savePlan: (projectId, patch) => studioCall('shell:bookRecord:savePlan', projectId, patch)
   },
   manage: {
     templates: () => studioCall('shell:manage:templates'),
@@ -380,6 +403,14 @@ const api: CadrelApi = {
   },
   navigate: (page) => ipcRenderer.invoke('shell:navigate', page),
   current: () => ipcRenderer.invoke('shell:current'),
+  palette: {
+    onOpen: (cb) => {
+      const h = (_e: unknown, mode: 'go' | 'keys') => cb(mode);
+      ipcRenderer.on('shell:palette', h);
+      return () => ipcRenderer.removeListener('shell:palette', h);
+    },
+    close: () => ipcRenderer.invoke('shell:palette:close')
+  },
   onPage: (cb) => {
     const h = (_e: unknown, p: Page) => cb(p);
     ipcRenderer.on('shell:page', h);

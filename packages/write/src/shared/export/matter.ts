@@ -12,7 +12,7 @@ export type PageBlock =
   | { t: 'link'; label: string; url: string }
   /** A smaller heading inside a page (a book's title on the Also By page). */
   | { t: 'subheading'; text: string }
-  /** A picture from an embedded data URL (a book cover). Only the PDF shows it. */
+  /** A picture from an embedded data URL (a book cover). */
   | { t: 'image'; src: string; alt: string }
   /** A web address as clickable text, wherever links can be clicked. */
   | { t: 'weblink'; url: string }

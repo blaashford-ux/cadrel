@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   'page-break': 'Page break',
   space: 'Extra space'
 };
-export const elementLabel = (name: string, arg: string): string => `${LABELS[name] ?? name}${arg ? ` · ${arg}` : ''}`;
+export const elementLabel = (name: string, arg: string): string => `${LABELS[name] ?? name}${arg ? ` · ${arg === '{none}' ? 'no title' : arg}` : ''}`;
 
 export const fenceRemark = $remark('cadrel-element-fences', () => () => (tree: unknown) => {
   const walk = (n: Mdast) => {
@@ -108,9 +108,9 @@ export const fenceVoidSchema = $nodeSchema('cadrelFenceVoid', () => ({
 /** What the Insert menu and the slash commands offer, with the starter text each one gets. */
 export const INSERTABLE: { name: ElementName; label: string; arg?: string; body: string; hint: string }[] = [
   { name: 'stats', label: 'Stat sheet', arg: 'Character', body: 'Name: \nLevel: 1\n---\nSTR: 10\nDEX: 10', hint: 'Key: Value lines; a --- line starts a new section' },
-  { name: 'system', label: 'System message', body: 'Quest updated.', hint: 'A game or system message' },
-  { name: 'notice', label: 'Notification', body: 'Notice.', hint: 'A notice or alert' },
-  { name: 'texts', label: 'Text messages', body: 'Her: hello\nHim: hi', hint: 'Name: message, one line each' },
+  { name: 'system', label: 'System message', body: 'Quest updated.', hint: 'A game or system message; words after ::: system title the box' },
+  { name: 'notice', label: 'Notification', body: 'Notice.', hint: 'A notice or alert; words after ::: notice title the box' },
+  { name: 'texts', label: 'Text messages', body: 'Her: hello\nHim: hi', hint: 'Name: message, one line each. “You” or “Me” is shown on the right' },
   { name: 'letter', label: 'Letter', body: 'Dear …', hint: 'A letter, set apart' },
   { name: 'handwritten', label: 'Handwritten note', body: 'A note.', hint: 'A handwritten note' },
   { name: 'verse', label: 'Verse', body: 'First line\n  Indented line', hint: 'Line breaks kept; blank line between stanzas' },

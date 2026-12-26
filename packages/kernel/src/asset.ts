@@ -130,11 +130,11 @@ const toAsset = (r: AssetRow): Asset => ({
 });
 
 export async function getAsset(db: Db, c: Pick<Ctx, 'studioId'>, id: string): Promise<Asset | null> {
-  const r = await db.first<AssetRow>(`SELECT ${ACOLS} FROM asset WHERE id = ? AND studio_id = ?`, [id, c.studioId]);
+  const r = await db.first<AssetRow>(`SELECT ${ACOLS} FROM asset WHERE id = ? AND studio_id = ? AND deleted_at IS NULL`, [id, c.studioId]);
   return r ? toAsset(r) : null;
 }
 export async function assetOfFile(db: Db, c: Pick<Ctx, 'studioId'>, fileId: string): Promise<Asset | null> {
-  const r = await db.first<AssetRow>(`SELECT ${ACOLS} FROM asset WHERE file_id = ? AND studio_id = ?`, [fileId, c.studioId]);
+  const r = await db.first<AssetRow>(`SELECT ${ACOLS} FROM asset WHERE file_id = ? AND studio_id = ? AND deleted_at IS NULL`, [fileId, c.studioId]);
   return r ? toAsset(r) : null;
 }
 export interface AssetFilter {
@@ -145,7 +145,7 @@ export interface AssetFilter {
   state?: AssetState | 'live' | 'any';
 }
 export async function listAssets(db: Db, c: Pick<Ctx, 'studioId'>, f: AssetFilter = {}): Promise<Asset[]> {
-  const where = ['studio_id = ?'];
+  const where = ['studio_id = ?', 'deleted_at IS NULL'];
   const params: unknown[] = [c.studioId];
   if (f.projectId) (where.push('project_id = ?'), params.push(f.projectId));
   if (f.projectIds) {
@@ -160,6 +160,25 @@ export async function listAssets(db: Db, c: Pick<Ctx, 'studioId'>, f: AssetFilte
   return (await db.all<AssetRow>(`SELECT ${ACOLS} FROM asset WHERE ${where.join(' AND ')} ORDER BY kind, lower(name)`, params)).map(toAsset);
 }
 
+// ---- deleting: an asset is only marked, so it comes back with its versions, approvals, licence and uses ------------------------------------
+
+export interface DeletedAsset {
+  id: string;
+  projectId: string;
+  fileId: string;
+  name: string;
+  deletedAt: string;
+}
+export const deletedAssets = (db: Db, c: Pick<Ctx, 'studioId'>): Promise<DeletedAsset[]> =>
+  db.all<DeletedAsset>('SELECT id, project_id AS projectId, file_id AS fileId, name, deleted_at AS deletedAt FROM asset WHERE studio_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, lower(name)', [c.studioId]);
+
+export async function setAssetDeleted(db: Db, c: Ctx, id: string, deleted: boolean): Promise<void> {
+  await db.batch([
+    { sql: 'UPDATE asset SET deleted_at = ?, deleted_by = ?, updated_at = ? WHERE id = ? AND studio_id = ?', params: [deleted ? c.now : null, deleted ? c.actor : null, c.now, id, c.studioId] },
+    audit(c, deleted ? 'asset.delete' : 'asset.restore', id, {})
+  ]);
+}
+
 export interface NewAsset {
   projectId: string;
   fileId: string;
@@ -170,7 +189,7 @@ export interface NewAsset {
 }
 async function fileOf(db: Db, c: Pick<Ctx, 'studioId'>, fileId: string, what = 'The file') {
   const f = await db.first<{ id: string; path: string; current: number }>('SELECT id, path, current_version AS current FROM vault_file WHERE id = ? AND studio_id = ?', [fileId, c.studioId]);
-  return f ?? fail('not-found', `${what} is not in the vault.`);
+  return f ?? fail('not-found', `${what} is not among the Studio’s files.`);
 }
 async function versionOf(db: Db, fileId: string, n: number): Promise<{ n: number; hash: string }> {
   if (!Number.isInteger(n) || n < 1) return fail('invalid', 'A version is a whole number from 1.');
@@ -243,6 +262,19 @@ export async function retireAsset(db: Db, c: Ctx, id: string, reason: string): P
   await db.batch([
     { sql: "UPDATE asset SET state = 'retired', updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, id, c.studioId] },
     audit(c, 'asset.retire', id, { reason: why })
+  ]);
+  return (await getAsset(db, c, id))!;
+}
+
+/** Takes back a retirement: the asset is approved again where an approval still stands, otherwise a draft. */
+export async function unretireAsset(db: Db, c: Ctx, id: string): Promise<Asset> {
+  const a = await getAsset(db, c, id);
+  if (!a) return fail('not-found', 'That asset is not there.');
+  if (a.state !== 'retired') return a;
+  const state = approvedVersions(await approvalsOf(db, c, id)).length ? 'approved' : 'draft';
+  await db.batch([
+    { sql: 'UPDATE asset SET state = ?, updated_at = ? WHERE id = ? AND studio_id = ?', params: [state, c.now, id, c.studioId] },
+    audit(c, 'asset.unretire', id, {})
   ]);
   return (await getAsset(db, c, id))!;
 }

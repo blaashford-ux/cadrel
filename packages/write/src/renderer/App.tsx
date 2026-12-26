@@ -1,6 +1,11 @@
+import type { ArtCoverChoice } from '../shared/api';
+import { isTitled, NO_TITLE } from './elementCommands';
+import { isVoidElement } from '../shared/fences';
+import type { ElementApi } from './sceneNav';
 import { INSERTABLE } from './fencePlugin';
 import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Toolbar, Message } from '@cadrel/ui';
 import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten';
 import { upgradeAnchor } from '../shared/review/anchorV2';
 import { locateAnchor } from '../shared/review/comments';
@@ -11,6 +16,10 @@ import { countWords } from '../shared/words';
 import { applyThemeCustom } from './applyTheme';
 import { BookDetailsDialog } from './BookDetailsDialog';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { setCheckContext } from './problemsPlugin';
+import { checkPrefs, onCheckPrefs } from './checkPrefs';
+import { useSpelling } from './bundledSpelling';
+import { type TextProblem } from './Editor';
 import { Editor } from './Editor';
 import { Icon } from './Icon';
 import { ExportDialog } from './ExportDialog';
@@ -24,6 +33,7 @@ import { ProgressDialog } from './ProgressDialog';
 import { ImportBusy, ImportReviewDialog } from './ImportReviewDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { ReferenceWindow } from './ReferenceWindow';
+import { moveBridge, moveOut } from './moveOut';
 import { WelcomeDialog } from './WelcomeDialog';
 import { localDate, summarize, writtenOn } from '../shared/progress';
 import { goalFor, manuscriptPaths, relativeTo, withOpened } from '../shared/projects';
@@ -32,6 +42,7 @@ import { RelinkDialog } from './RelinkDialog';
 import { ReportView } from './ReportView';
 import { HtmlView } from './HtmlView';
 import { EditBar } from './EditBar';
+import { addLine, sentBy, speakers, otherSpeaker, swapSides, pictureAlt, withPicture, withPictureAlt } from '../shared/messageLines';
 import { extractAnalysis } from '../shared/analysis/embed';
 import { SettingsDialog } from './SettingsDialog';
 import { chapterKeys, type MarkdownDoc } from '../shared/chapters';
@@ -52,10 +63,10 @@ import { BetaReadDialog } from './BetaReadDialog';
 import { JoinDialog } from './JoinDialog';
 import { ReaderHome, sharedAsSummaries } from './ReaderHome';
 import { appName } from './appName';
-import { useShowAllManuscripts, useWriteScope } from './useWriteScope';
+import { useWriteScope } from './useWriteScope';
 import { useFileLocks } from './useFileLocks';
 import { FileLockBar } from './FileLockBar';
-import { folderInScope, hiddenFolders, inScope, scopedFolderOf, scopedFolders } from '../shared/scope';
+import { folderInScope, hiddenFolders, inScope, scopedFolderOf, scopedFolders, folderToOpen } from '../shared/scope';
 import type { SharedProject } from '../shared/review/sharedProject';
 import type { Anchor } from '../shared/review/comments';
 import { loadIdentity, saveIdentity, useReview } from './useReview';
@@ -71,13 +82,34 @@ import type { WriteMode } from '../shared/api';
 import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
+import '@cadrel/ui/src/dialog.css';
+import { trapDialogs, askConfirm } from '@cadrel/ui';
+
+trapDialogs();
 
 const POLL_MS = 2000;
 
 const reportCache = new WeakMap<MarkdownDoc, ReturnType<typeof extractAnalysis>>();
-/** The analysis a text-analysis report carries at the end of its last chapter (null for any other file). */
+/** The last few kinds of element made from the menu, newest first; they are offered at the top of "Make this". */
+const RECENT = 'cadrel-write:recent-elements';
+const recentKinds = (): string[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT) ?? '[]') as unknown;
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+const rememberKind = (name: string): void => {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([name, ...recentKinds().filter((n) => n !== name)].slice(0, 3)));
+  } catch {
+    // no storage: nothing is remembered
+  }
+};
+/** The analysis a text-analysis report carries, wherever in the file it now is (null for any other file). */
 function reportOf(doc: MarkdownDoc): ReturnType<typeof extractAnalysis> {
-  if (!reportCache.has(doc)) reportCache.set(doc, extractAnalysis(doc.chapters[doc.chapters.length - 1]?.raw ?? ''));
+  if (!reportCache.has(doc)) reportCache.set(doc, extractAnalysis(doc.chapters.map((c) => c.raw).join('')));
   return reportCache.get(doc) ?? null;
 }
 
@@ -156,6 +188,8 @@ export function App() {
   const [showAbout, setShowAbout] = useState(false);
 
   const activeTab = s.tabs.find((t) => t.id === s.activeId);
+  // viewing a report as text lasts until it is left
+  useEffect(() => setRawReports((r) => ([...r].some((id) => id !== s.activeId) ? new Set([...r].filter((id) => id === s.activeId)) : r)), [s.activeId]);
 
   const activeDoc = activeTab ? s.docs.get(activeTab.file) : undefined;
   const activeChapter = activeDoc?.chapters[activeTab?.chapter ?? 0];
@@ -196,7 +230,126 @@ export function App() {
   };
   const [betaFile, setBetaFile] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
-  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
+  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']>; problem?: TextProblem | null; locked?: boolean } | null>(null);
+  const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
+  /** The titles each kind of element prints when it has none of its own, from the open book's design. */
+  const [usual, setUsual] = useState<Record<string, string>>({});
+  const titleFile = activeTab?.file;
+  const readUsual = useCallback(() => {
+    if (!titleFile || !window.cadrelWrite.getBookDetails) return setUsual({});
+    void window.cadrelWrite.getBookDetails(titleFile).then((r) => setUsual({ ...(r.details.export.design.elements.titles ?? {}) }), () => setUsual({}));
+  }, [titleFile]);
+  useEffect(readUsual, [readUsual]);
+  const saveUsual = async (kind: string, title: string) => {
+    if (!titleFile) return;
+    const r = await window.cadrelWrite.getBookDetails(titleFile);
+    const details = structuredClone(r.details);
+    const titles: Record<string, string> = { ...(details.export.design.elements.titles ?? {}) };
+    if (title.trim()) titles[kind] = title.trim();
+    else delete titles[kind];
+    details.export.design.elements.titles = titles;
+    await window.cadrelWrite.saveBookDetails(titleFile, details, [...new Set([...r.overrides, 'export.design.elements.titles'])]);
+    readUsual();
+  };
+  /** How many elements of this kind in the open file follow its usual title. */
+  const following = (kind: string): number => (activeDoc ? activeDoc.chapters.flatMap((c) => c.raw.split('\n')).filter((l) => new RegExp(`^ {0,3}:::\\s*${kind}\\s*$`).test(l)).length : 0);
+  /** The Art pictures a picture element can take, read when its menu opens. */
+  const [artPictures, setArtPictures] = useState<ArtCoverChoice[]>([]);
+  const menuOnPicture = textMenu?.element?.name === 'image';
+  useEffect(() => {
+    const file = activeTab?.file;
+    if (menuOnPicture && file) void window.cadrelWrite.artCovers?.(file).then(setArtPictures, () => setArtPictures([]));
+  }, [menuOnPicture, activeTab?.file]);
+  useEffect(() => window.cadrelWrite.onSpelling?.(setSpelling), []);
+  useEffect(() => void window.cadrelWrite.dictionaryWords?.().then((words) => setCheckContext({ words }), () => undefined), []);
+  useEffect(() => void (textMenu || setSpelling(null)), [textMenu]);
+  /** Formatting, "Make this" and the element's own actions, for the right-click menu. */
+  const elementItems = (m: NonNullable<typeof textMenu>): MenuItem[] => {
+    const api = m.api;
+    if (!api) return [];
+    const nav = navs.current.get(activeTab?.id ?? '');
+    const kinds = INSERTABLE.filter((i) => !isVoidElement(i.name) && i.name !== 'image');
+    const recent = recentKinds().flatMap((n) => kinds.find((k) => k.name === n) ?? []);
+    const make = (name: ElementName) => (rememberKind(name), void api.make(name));
+    const pressed = new Set(api.active());
+    const askLink = () => setPrompt({ title: 'Link the selected words', label: 'Web address (empty takes the link off)', initial: '', confirm: 'Link', validate: () => null, onSubmit: async (v: string) => (api.link(v.trim()), null) });
+    const here = m.element;
+    const own: MenuItem[] = here
+      ? [
+          { label: 'Change to', items: kinds.filter((k) => k.name !== here.name).map((k) => ({ label: k.label, onClick: () => void (async () => {
+            // a title of its own has nowhere to go in a kind that prints none
+            if (here.arg && here.arg !== NO_TITLE && isTitled(here.name) && !isTitled(k.name) && !(await askConfirm({ title: 'The title will be lost', body: `${k.label} prints no title, so “${here.arg}” goes. Undo brings it back.`, action: 'Change it' }))) return;
+            api.change(here.pos, { name: k.name });
+          })() })) },
+          ...(isTitled(here.name)
+            ? [{
+                label: 'Title',
+                items: [
+                  { label: 'Use the usual title', disabled: !here.arg, onClick: () => api.change(here.pos, { arg: '' }) },
+                  { label: 'Own title…', onClick: () => setPrompt({ title: 'Title for this element', label: 'Title', initial: here.arg === NO_TITLE ? '' : here.arg, confirm: 'Set title', validate: () => null, onSubmit: async (v: string) => (api.change(here.pos, { arg: v.trim() }), null) }) },
+                  { label: 'No title', disabled: here.arg === NO_TITLE, onClick: () => api.change(here.pos, { arg: NO_TITLE }) },
+                  { label: `Change the usual title${usual[here.name] ? ` (“${usual[here.name]}”)` : ''}…`, onClick: () => setPrompt({ title: 'The usual title', label: `Printed by ${following(here.name)} element${following(here.name) === 1 ? '' : 's'} in this file that have no title of their own (empty: none)`, initial: usual[here.name] ?? '', confirm: 'Set for all of them', validate: () => null, onSubmit: async (v: string) => (await saveUsual(here.name, v), null) }) }
+                ]
+              }]
+            : []),
+          ...(here.name === 'texts'
+            ? [
+                { label: 'Add a message…', onClick: () => setPrompt({ title: 'Add a message', label: 'Name: words', initial: speakers(here.body).length ? `${speakers(here.body).at(-1)}: ` : '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
+                { label: 'Swap sides', disabled: !otherSpeaker(here.body), onClick: () => api.setBody(here.pos, swapSides(here.body)) },
+                { label: 'Who sent this', items: [...new Set([...speakers(here.body), 'Me'])].map((n) => ({ label: n, onClick: () => api.setBody(here.pos, sentBy(here.body, here.line, n)) })) }
+              ]
+            : []),
+          ...(here.name === 'image'
+            ? [
+                { label: 'Choose from Art', disabled: artPictures.length === 0, items: artPictures.map((a) => ({ label: a.name, onClick: () => api.setBody(here.pos, withPicture(here.body, `art:${a.assetId}`)) })) },
+                { label: 'Describe the picture…', onClick: () => setPrompt({ title: 'Describe the picture', label: 'What a reader who cannot see it should know', initial: pictureAlt(here.body), confirm: 'Set', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, withPictureAlt(here.body, v.trim())), null) }) },
+                { label: 'Size', items: ([['', 'In the line'], ['small', 'Small'], ['chapter-head', 'At the chapter head'], ['full-page', 'Full page'], ['full-bleed', 'Full page, to the edges']] as const).map(([arg, label]) => ({ label, disabled: here.arg === arg, onClick: () => api.change(here.pos, { arg }) })) }
+              ]
+            : []),
+          ...(here.name === 'stats'
+            ? [
+                { label: 'Which character…', onClick: () => setPrompt({ title: 'Which character', label: 'The character this sheet is of', initial: here.arg === NO_TITLE ? '' : here.arg, confirm: 'Set', validate: () => null, onSubmit: async (v: string) => (api.change(here.pos, { arg: v.trim() }), null) }) },
+                { label: 'Add a line…', onClick: () => setPrompt({ title: 'Add a line', label: 'Name: value', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
+                { label: 'Add a section…', onClick: () => setPrompt({ title: 'Add a section', label: 'Its first line (Name: value)', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (v.trim() && api.setBody(here.pos, addLine(addLine(here.body, '---'), v)), null) }) }
+              ]
+            : []),
+          { label: 'Turn back into ordinary text', onClick: () => api.unwrap(here.pos) },
+          { label: 'Delete element', danger: true, onClick: () => api.remove(here.pos) }
+        ]
+      : [{
+          label: 'Make this',
+          items: [
+            ...recent.map((k) => ({ label: `${k.label} (recent)`, onClick: () => make(k.name) })),
+            { label: 'Paragraph', onClick: () => nav?.format?.paragraph() },
+            { label: 'Heading', onClick: () => nav?.format?.heading(2) },
+            { label: 'Quote', onClick: () => nav?.format?.quote() },
+            { label: 'List', onClick: () => nav?.format?.bullets() },
+            ...kinds.map((k) => ({ label: k.label, onClick: () => make(k.name) }))
+          ]
+        }];
+    return [
+      {
+        label: 'Formatting',
+        row: [
+          { label: 'Bold', short: 'B', pressed: pressed.has('bold'), onClick: () => nav?.format?.bold() },
+          { label: 'Italic', short: 'I', pressed: pressed.has('italic'), onClick: () => nav?.format?.italic() },
+          { label: 'Strikethrough', short: 'S̶', pressed: pressed.has('strike'), onClick: () => api.strike() },
+          { label: 'Link…', short: '🔗', pressed: pressed.has('link'), onClick: askLink },
+          { label: 'Clear formatting', short: '⌫', onClick: () => api.clearFormatting() }
+        ]
+      },
+      ...own,
+      { label: 'Align', items: (['left', 'center', 'right', 'justify'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a[0]!.toUpperCase() + a.slice(1), onClick: () => nav?.format?.align(a) })) },
+      {
+        label: 'Insert here',
+        items: [
+          { label: 'Scene break', onClick: () => nav?.format?.sceneBreak() },
+          { label: 'Footnote', onClick: () => nav?.format?.insertFootnote() },
+          ...INSERTABLE.map((k) => ({ label: k.label, onClick: () => nav?.format?.insertElement(k.name) }))
+        ]
+      }
+    ];
+  };
   const [noteRequest, setNoteRequest] = useState<{ id: number; kind: 'comment' | 'suggestion'; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
   const [showJoin, setShowJoin] = useState(false);
   /** Cadrel Reader: an invitation link the app was opened with, to pre-fill the Open invitation dialog. */
@@ -214,8 +367,9 @@ export function App() {
   const meHere = { id: sharedHere?.reviewerId ?? 'owner', name: me.name };
   // Inside Cadrel, Write shows only the manuscripts of the Project and Book Cadrel is showing (docs/UI-MODEL.md); a closed Book is read-only.
   const wscope = useWriteScope();
-  const [showAll, setShowAll] = useShowAllManuscripts();
-  const folders = useMemo(() => (showAll ? null : scopedFolders(wscope)), [wscope, showAll]);
+  const folders = useMemo(() => scopedFolders(wscope), [wscope]);
+  /** Inside Cadrel its header picks the Series and Book, so Write has no switching of its own. */
+  const scoped = !!wscope?.project;
   const closedHere = !!projectPath && scopedFolderOf(projectPath, folders)?.closed === true;
   /** Nothing here can be changed: Cadrel Reader, a project shared for review, or a closed Book. */
   const locked = isReviewer || closedHere;
@@ -260,6 +414,23 @@ export function App() {
   const noSee = useMemo(() => hiddenFolders(wscope), [wscope]);
   const seenListing = useMemo(() => (listing && noSee.size ? { ...listing, projects: listing.projects.filter((p) => !noSee.has(basename(p.path))) } : listing), [listing, noSee]);
   const scopedListing = useMemo(() => (seenListing && folders ? { ...seenListing, projects: inScope(seenListing.projects, folders), folders: [] } : seenListing), [seenListing, folders]);
+  const [checkVersion, setCheckVersion] = useState(0);
+  useEffect(() => onCheckPrefs(() => setCheckVersion((n) => n + 1)), []);
+  useEffect(() => {
+    const prefs = checkPrefs();
+    setCheckContext({ hidden: prefs.hidden, off: !!activeTab && prefs.off.includes(activeTab.file) });
+  }, [activeTab?.file, checkVersion]);
+  // the spelling is checked in the book's own language
+  useEffect(() => {
+    if (activeTab) void window.cadrelWrite.getBookDetails?.(activeTab.file).then((d) => {
+      const language = d?.details.export.epub.language;
+      if (language) {
+        setCheckContext({ language });
+        void window.cadrelWrite.setSpellLanguage?.(language);
+        void useSpelling(language).then((source) => source === 'none' && ws.note(`There is no ${language} dictionary on this computer, so spelling is not checked. Add the language in the computer’s settings.`));
+      }
+    }, () => undefined);
+  }, [activeTab?.file]);
   const reviewFile = projectPath && activeTab ? activeTab.file.replace(/\\/g, '/').slice(projectPath.replace(/\\/g, '/').replace(/\/+$/, '').length + 1) : null;
   const review = useReview(
     window.cadrelWrite,
@@ -787,6 +958,17 @@ export function App() {
     await ws.toggleExpanded(row.path, true);
   };
 
+  /** The other Books and Series a file of this project can move to. */
+  const moveTargets = (row: Row): MenuItem[] => {
+    const from = s.project?.path;
+    if (!from || row.kind !== 'file' || !manage || !moveBridge()?.moveHere) return [];
+    const others = (seenListing?.projects ?? []).filter((p) => p.path !== from);
+    if (!others.length) return [];
+    return [{
+      label: 'Move to another Book or Series',
+      items: others.map((p) => ({ label: p.name, onClick: () => void moveOut(row.path, from, p, () => ws.refresh()).catch((e) => ws.fail(String((e as Error)?.message ?? e))) }))
+    }];
+  };
   const menuItems = (row: Row): MenuItem[] => {
     const reveal: MenuItem[] = caps.folderPicker ? [{ label: 'Show in File Explorer', onClick: () => ws.reveal(row.path) }] : [];
     if (row.kind === 'dir') {
@@ -842,6 +1024,7 @@ export function App() {
         { label: 'Analyze Text', disabled: ws.isAnalyzing(row.path), onClick: () => void ws.analyzeFile(row.path) },
         ...(caps.export ? exportItems : []),
         { label: 'Rename…', hint: 'F2', onClick: () => promptRename(row) },
+        ...moveTargets(row),
         ...reveal,
         { label: 'Delete…', danger: true, hint: 'Del', onClick: () => deleteRow(row) }
       ];
@@ -888,6 +1071,20 @@ export function App() {
     if (await ws.closeProject()) void reloadListing();
   };
   goHomeRef.current = goHome;
+  // A tab opens its own manuscript, with the files it had open: once for each change of tab, so closing it is not undone behind the person's back.
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scoped || readMode || caps.reader) return;
+    const want = folderToOpen(folders);
+    // what the tab should open is part of the key: a manuscript linked to the tab later is opened too
+    const tab = `${wscope!.project}|${wscope!.bookName ?? ''}|${want ?? ''}`;
+    if (openedFor.current === tab || !scopedListing) return;
+    const target = want ? scopedListing.projects.find((p) => basename(p.path) === want) : undefined;
+    if (want && !target) return; // the list has not caught up yet
+    openedFor.current = tab;
+    if (target && target.path !== projectPath) void openProject(target.path);
+    else if (!want && projectPath) void goHomeRef.current();
+  }, [scoped, wscope?.project, wscope?.bookName, folders, scopedListing, readMode, caps.reader]);
   // Changing between Write and Read leaves a project of the other side: the one open is either the author's own or one shared with this person.
   const seenMode = useRef(readMode);
   useEffect(() => {
@@ -935,21 +1132,21 @@ export function App() {
   const homeProps = {
     config: pConfig,
     listing: scopedListing,
-    scope: wscope?.project ? { title: wscope.bookName ? `${wscope.projectName}: ${wscope.bookName}` : wscope.projectName ?? '', folders: folders ?? [], all: showAll, setAll: setShowAll, hidden: Math.max(0, (seenListing?.projects.length ?? 0) - (scopedListing?.projects.length ?? 0)) } : undefined,
+    scope: scoped ? { title: wscope!.bookName ? `${wscope!.projectName}: ${wscope!.bookName}` : wscope!.projectName ?? '', folders: folders ?? [] } : undefined,
     loading: listing_loading,
     onOpen: (p: string) => void openProject(p),
     shared,
     onOpenShared: (dir: string) => void openProject(dir),
     onJoin: caps.review ? () => setShowJoin(true) : undefined,
-    onNew: manage ? () => setShowNewProject(true) : undefined,
-    onOpenFolder: caps.folderPicker ? () => void ws.openFolder() : undefined,
-    onChangeRoot: caps.folderPicker && manage ? () => void changeRoot() : undefined,
+    onNew: manage && !scoped ? () => setShowNewProject(true) : undefined,
+    onOpenFolder: caps.folderPicker && !scoped ? () => void ws.openFolder() : undefined,
+    onChangeRoot: caps.folderPicker && manage && !scoped ? () => void changeRoot() : undefined,
     onRetry: () => void reloadListing(),
     onConvert: manage ? (p: string) => void projectCall(() => window.cadrelWrite.convertFolder(p)) : undefined,
-    onRename: manage ? (p: ProjectSummary) => promptProjectName('Rename project', p.name, 'Rename', (n) => window.cadrelWrite.renameProject(p.path, n)) : undefined,
-    onDuplicate: manage ? (p: ProjectSummary) =>
+    onRename: manage && !scoped ? (p: ProjectSummary) => promptProjectName('Rename project', p.name, 'Rename', (n) => window.cadrelWrite.renameProject(p.path, n)) : undefined,
+    onDuplicate: manage && !scoped ? (p: ProjectSummary) =>
       promptProjectName('Duplicate project', uniqueName(`${p.name} copy`, existingNames), 'Duplicate', (n) => window.cadrelWrite.duplicateProject(p.path, n)) : undefined,
-    onDelete: manage ? (p: ProjectSummary) =>
+    onDelete: manage && !scoped ? (p: ProjectSummary) =>
       setPrompt({
         title: `Delete “${p.name}”?`,
         hint: `Its folder and everything in it (${p.files} file${p.files === 1 ? '' : 's'}) goes to the Recycle Bin.`,
@@ -1079,16 +1276,16 @@ export function App() {
 
   // Shortcuts and the native menu share the same actions. The ref keeps listeners stable.
   const actions: Record<MenuAction | 'toggle-mode' | 'focus-filter', () => void> = {
-    'new-project': () => manage && setShowNewProject(true),
-    'projects-home': () => void goHome(),
+    'new-project': () => manage && !scoped && setShowNewProject(true),
+    'projects-home': () => void (scoped || goHome()),
     'open-invitation': () => caps.review && setShowJoin(true),
     sync: () => caps.sync && setShowSync(true),
     about: () => setShowAbout(true),
-    'switch-project': () => setShowQuick(true),
+    'switch-project': () => !scoped && setShowQuick(true),
     'project-settings': () => s.project && setProjectSettings(s.project.path),
     'project-progress': () => s.project && setShowProgress(true),
     save: () => void ws.save(),
-    'change-folder': () => caps.folderPicker && void ws.openFolder(),
+    'change-folder': () => caps.folderPicker && !scoped && void ws.openFolder(),
     refresh: () => void ws.refresh(),
     'new-file': () => s.root && promptNewFile(dirFor(null)),
     'new-folder': () => s.root && promptNewFolder(dirFor(null)),
@@ -1221,7 +1418,7 @@ export function App() {
   return (
     <div className={`frame${caps.windowChrome ? '' : ' mobile'}${drawer ? ' drawer-open' : ''}${zone ? ' zone' : ''}`}>
     {caps.windowChrome ? (zone ? null :
-      <TitleBar title={titleText} dirty={activeDirty} />
+      <TitleBar title={titleText} dirty={activeDirty} embedded={scoped} />
     ) : (
       <MobileBar
         title={titleText}
@@ -1239,14 +1436,14 @@ export function App() {
     {!s.root ? (
       <div className="app-home">
         {s.error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {s.error} <button onClick={() => ws.setError(null)}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {caps.sync && !caps.windowChrome && !caps.reader && syncStatus && !syncStatus.connected && started && !welcome && (
-          <div className="banner info sync-banner" role="status">
+          <Message tone="info" className="sync-banner" role="status">
             <span>Keep your projects in sync with Google Drive.</span> <button onClick={() => setShowSync(true)}>Set up sync</button>
-          </div>
+          </Message>
         )}
         {started && !welcome && (caps.reader || readMode ? (
           <ReaderHome shared={shared} onOpen={(dir) => void openProject(dir)} onJoin={caps.reader ? () => setShowJoin(true) : undefined} />
@@ -1259,7 +1456,7 @@ export function App() {
       <aside className="sidebar">
         <div className="toolbar">
           <ProjectSwitcher
-            name={wscope?.project && !showAll ? wscope.projectName ?? '' : s.project ? s.project.meta.name : s.root?.name ?? ''}
+            name={s.project ? s.project.meta.name : s.root?.name ?? ''}
             isProject={s.project !== null}
             projects={caps.reader || readMode ? sharedAsSummaries(shared) : scopedListing?.projects ?? []}
             currentPath={s.project?.path ?? null}
@@ -1271,8 +1468,9 @@ export function App() {
             onSettings={caps.reader ? undefined : () => s.project && setProjectSettings(s.project.path)}
             onProgress={caps.reader ? undefined : () => setShowProgress(true)}
             onCheckReference={s.root ? () => setShowReference(true) : undefined}
-            scoped={!!wscope?.project && !showAll}
+            scoped={scoped}
           />
+          <Toolbar className="tool-row">
           <button
             onClick={() => void ws.refresh()}
             disabled={!s.root || toolbarBusy}
@@ -1315,6 +1513,7 @@ export function App() {
           </button>
             </>
           )}
+        </Toolbar>
         </div>
         {s.root ? (
           <>
@@ -1387,26 +1586,26 @@ export function App() {
 
       <main className="content">
         {closedHere && (
-          <div className="banner info" role="status">
-            This book is closed, so it is read-only here. Reopen it on Cadrel’s Projects page to edit.
-          </div>
+          <Message tone="info" role="status">
+            This book is closed, so it is read-only here. Reopen it on the book’s Overview in Cadrel to edit.
+          </Message>
         )}
         {s.error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {s.error} <button onClick={() => ws.setError(null)}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {orphan && (
-          <div className="banner warn" role="alert">
+          <Message tone="warn" role="alert">
             Export settings for “{basename(orphan).replace(/\.export\.json$/i, '')}” no longer match a file (renamed outside {appName()}?).{' '}
             <button onClick={() => setRelink(orphan)}>Link to a file…</button>{' '}
             <button onClick={() => setIgnoredOrphans(new Set([...ignoredOrphans, orphan]))}>Ignore</button>
-          </div>
+          </Message>
         )}
         {s.notice && (
-          <div className="banner info" role="status">
+          <Message tone="info" role="status">
             {s.notice} <button onClick={() => ws.dismissNotice()}>Dismiss</button>
-          </div>
+          </Message>
         )}
 
         {!zone && <Tabs tabs={s.tabs} activeId={s.activeId} lockOf={window.cadrelWrite.fileLock ? fileLocks.lock : undefined} onActivate={(id) => { setPage(null); ws.activateTab(id); }} onClose={(id) => void ws.closeTab(id)} />}
@@ -1431,31 +1630,38 @@ export function App() {
             const fileLock = fileLocks.lock(tab.file);
             /** Checked in, someone else's, or changed without a check-out: it can be read but not changed. */
             const lockedByVault = !!fileLock && (fileLock.kind === 'free' || fileLock.kind === 'other' || fileLock.kind === 'unprotected');
-            const paneLocked = locked || isOriginal || lockedByVault;
+            // a report is for reading, also as text
+            const paneLocked = locked || isOriginal || lockedByVault || !!reportOf(doc);
             const rwLink = rewriteOk ? ws.rewriteLinkFor(tab.file) : null;
             const dirty = tab.draft !== null;
             const report = reportOf(doc);
             if (report && !rawReports.has(tab.id)) {
               return (
                 <section key={tab.id} className="pane report" hidden={!active} aria-label={basename(tab.file)}>
-                  <ReportView file={tab.file} report={report} canSave={caps.export} onEdit={() => showRaw(tab.id, true)} />
+                  <ReportView file={tab.file} report={report} canSave={caps.export} onEdit={() => showRaw(tab.id, true)} onAgain={(m) => void ws.analyzeFile(m)} />
                 </section>
               );
             }
             return (
               <section key={tab.id} className={'pane' + (inPair ? (isOriginal ? ' rw-left' : ' rw-right') : '')} hidden={!active && !inPair} data-file={tab.file} aria-label={basename(tab.file) + (isOriginal ? ' (original, read only)' : inPair ? ' (rewrite)' : '')}>
+                {!report && / - Analysis( \d+)?\.md$/i.test(tab.file) && (
+                  <Message tone="warn" role="alert">
+                    The report’s data is no longer in this file, so only its text can be shown.{' '}
+                    <button type="button" onClick={() => void ws.analyzeFile(joinPath(dirname(tab.file).replace(/[\\/]Reports$/, ''), basename(tab.file).replace(/ - Analysis( \d+)?\.md$/i, '.md')))}>Analyse again</button>
+                  </Message>
+                )}
                 {tab.conflict?.kind === 'changed' && (
-                  <div className="banner warn" role="alert">
+                  <Message tone="warn" role="alert">
                     {basename(tab.file)} was changed on disk while you have unsaved edits.{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'reload')}>Reload from disk (discard my edits)</button>{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'keep')}>Keep my version</button>
-                  </div>
+                  </Message>
                 )}
                 {tab.conflict?.kind === 'missing' && (
-                  <div className="banner warn" role="alert">
+                  <Message tone="warn" role="alert">
                     {basename(tab.file)} was deleted or moved. Saving will recreate it.{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'dismiss')}>Dismiss</button>
-                  </div>
+                  </Message>
                 )}
                 {fileLock && fileLock.kind !== 'unmanaged' && (
                   <FileLockBar
@@ -1481,7 +1687,7 @@ export function App() {
                       {sceneMsg}
                     </span>
                   )}
-                  <div className="head-actions">
+                  <Toolbar className="head-actions">
                     <button aria-label="Previous chapter" title="Previous chapter (Ctrl+PgUp)" disabled={tab.chapter === 0} onClick={() => void ws.gotoChapter(-1)}>
                       <Icon name="left" />
                     </button>
@@ -1535,11 +1741,13 @@ export function App() {
                         title="Insert a stat sheet, message, letter, verse, picture, part page, page break…"
                         value=""
                         onChange={(e) => {
-                          const name = e.target.value as ElementName;
-                          if (name) navs.current.get(tab.id)?.format?.insertElement(name);
+                          const name = e.target.value as ElementName | 'footnote';
+                          if (name === 'footnote') navs.current.get(tab.id)?.format?.insertFootnote();
+                          else if (name) navs.current.get(tab.id)?.format?.insertElement(name);
                         }}
                       >
                         <option value="">Insert…</option>
+                        <option value="footnote" title="A numbered note at the foot of the page">Footnote</option>
                         {INSERTABLE.map((el) => (
                           <option key={el.name} value={el.name} title={el.hint}>
                             {el.label}
@@ -1570,17 +1778,18 @@ export function App() {
                       {tab.mode === 'visual' ? 'Source' : 'Visual'}
                     </button>
                     )}
-                    {!caps.reader && (
-                      <button className="save-btn" onClick={() => void ws.save(tab.id)} disabled={!dirty}>
-                        Save (Ctrl+S)
-                      </button>
-                    )}
+
                     {caps.windowChrome && (
                       <button className="zone-btn" aria-label="Zone Mode" aria-pressed={zone} title={zone ? 'Leave Zone Mode (F8)' : 'Zone Mode: full screen, just this file (F8)'} onClick={toggleZone}>
                         <Icon name={zone ? 'shrink' : 'expand'} /> Zone
                       </button>
                     )}
-                  </div>
+                  </Toolbar>
+                    {!caps.reader && (
+                      <button className="save-btn" onClick={() => void ws.save(tab.id)} disabled={!dirty}>
+                        Save
+                      </button>
+                    )}
                 </div>
                 {active && find.open && (
                   <FindBar
@@ -1610,9 +1819,10 @@ export function App() {
                     readOnly={paneLocked}
                     onContextMenu={
                       projectPath && caps.windowChrome
-                        ? ({ x, y }) => {
-                            const sel = navs.current.get(tab.id)?.review?.selectionAt(x, y);
-                            if (sel) setTextMenu({ x, y, sel });
+                        ? ({ x, y, problem }) => {
+                            const nav = navs.current.get(tab.id);
+                            const sel = nav?.review?.selectionAt(x, y) ?? null;
+                            setTextMenu({ x, y, sel, problem, locked: paneLocked, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
                           }
                         : undefined
                     }
@@ -1628,6 +1838,10 @@ export function App() {
                     onNav={(n) => registerNav(tab.id, n)}
                     firstLine={firstRowOf(doc, tab.chapter, 'source')}
                     readOnly={paneLocked}
+                    onContextMenu={!paneLocked ? ({ x, y }) => {
+                      const nav = navs.current.get(tab.id);
+                      setTextMenu({ x, y, sel: null, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
+                    } : undefined}
                   />
                 )}
               </section>
@@ -1642,6 +1856,10 @@ export function App() {
             onComment={activeTab.mode === 'visual' && projectPath ? () => noteFromSelection(activeTab.id, 'comment') : undefined}
             onSuggest={activeTab.mode === 'visual' && projectPath ? () => noteFromSelection(activeTab.id, 'suggestion') : undefined}
             onFind={() => openFind(false)}
+            onMake={activeTab.mode === 'visual' ? (x, y) => {
+              const api = navs.current.get(activeTab.id)?.elements;
+              setTextMenu({ x, y, sel: navs.current.get(activeTab.id)?.review?.selectionAt(x, y) ?? null, api, element: null });
+            } : undefined}
           />
         )}
 
@@ -1649,6 +1867,7 @@ export function App() {
           <StatusBar
             chapterIndex={activeTab.chapter}
             chapterCount={activeDoc.chapters.length}
+            report={!!reportOf(activeDoc)}
             words={countWords(activeTab.draft ?? activeChapter.raw)}
             dirty={activeTab.draft !== null}
             autosaved={activeTab.autosavedAt !== null}
@@ -1698,9 +1917,36 @@ export function App() {
         <ContextMenu
           x={textMenu.x}
           y={textMenu.y}
-          items={[
-            { label: 'Add comment…', onClick: () => openNote('comment', textMenu.sel) },
-            { label: 'Suggest a change…', disabled: !textMenu.sel.oneBlock, onClick: () => openNote('suggestion', textMenu.sel) }
+          keepFocus
+          items={textMenu.locked ? [
+            // a chapter that cannot be changed: what can still be done with it, and nothing else
+            { label: 'Copy', onClick: () => void document.execCommand('copy') },
+            ...(textMenu.sel ? [{ label: 'Add comment…', onClick: () => textMenu.sel && openNote('comment', textMenu.sel) }] : [])
+          ] : [
+            ...(textMenu.problem
+              ? [
+                  ...textMenu.problem.suggestions.map((w) => ({ label: w, onClick: () => textMenu.problem!.replace(w) })),
+                  { label: 'Ignore', onClick: () => textMenu.problem!.ignore() },
+                  ...(textMenu.problem.kind === 'spelling'
+                    ? [{ label: 'Add to dictionary', onClick: () => (textMenu.problem!.learn(), void window.cadrelWrite.addToDictionary?.(textMenu.problem!.word)) }]
+                    : [])
+                ]
+              : []),
+            ...(spelling?.word && !textMenu.problem
+              ? [
+                  ...(spelling.suggestions.length ? spelling.suggestions.map((w) => ({ label: w, onClick: () => void window.cadrelWrite.replaceMisspelling?.(w) })) : [{ label: 'No suggestions', disabled: true, onClick: () => undefined }]),
+                  { label: 'Ignore', onClick: () => void window.cadrelWrite.ignoreWord?.(spelling.word) },
+                  { label: 'Add to dictionary', onClick: () => void window.cadrelWrite.addToDictionary?.(spelling.word) }
+                ]
+              : []),
+            ...elementItems(textMenu).filter((i) => i.row),
+            { label: 'Cut', onClick: () => void document.execCommand('cut') },
+            { label: 'Copy', onClick: () => void document.execCommand('copy') },
+            { label: 'Paste', onClick: () => void document.execCommand('paste') },
+            { label: 'Paste as plain text', onClick: () => void navigator.clipboard.readText().then((t) => t && document.execCommand('insertText', false, t), () => undefined) },
+            ...elementItems(textMenu).filter((i) => !i.row),
+            { label: 'Add comment…', disabled: !textMenu.sel, onClick: () => textMenu.sel && openNote('comment', textMenu.sel) },
+            { label: 'Suggest a change…', disabled: !textMenu.sel?.oneBlock, onClick: () => textMenu.sel && openNote('suggestion', textMenu.sel) }
           ]}
           onClose={() => setTextMenu(null)}
         />
@@ -1783,7 +2029,9 @@ export function App() {
     )}
     {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
     {showSync && syncStatus && (caps.studio ? <StudioDialog status={syncStatus} onClose={() => setShowSync(false)} /> : <SyncDialog status={syncStatus} onClose={() => setShowSync(false)} />)}
+    <style>{Object.entries(usual).map(([k, t]) => `.editor .md-fence-${k}[data-arg=""]::before { content: attr(data-label) ${JSON.stringify(` · ${t}`)}; }`).join('\n')}</style>
     {showSettings && <SettingsDialog
+      file={activeTab?.file}
         onSave={async (d) => {
           const ok = await ws.applyAppDefaults(d);
           void reloadListing();
@@ -1812,7 +2060,21 @@ export function App() {
         }}
       />
     )}
-    {showReference && s.root && <ReferenceWindow root={s.root} base={s.project?.path ?? s.root.path} onClose={() => setShowReference(false)} />}
+    {showReference && s.root && <ReferenceWindow
+      root={s.root}
+      base={s.project?.path ?? s.root.path}
+      onClose={() => setShowReference(false)}
+      onMoved={() => void ws.refresh()}
+      others={caps.reader || readMode ? [] : (seenListing?.projects ?? []).map((p) => ({ name: p.name, path: p.path }))}
+      onCopy={s.project && manage ? async (name, text) => {
+        const taken = new Set((s.root?.kind === 'dir' ? s.root.children : []).map((c) => c.name.toLowerCase()));
+        const dot = name.lastIndexOf('.');
+        let free = name;
+        for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+        await window.cadrelWrite.createFile(s.project!.path, free, text);
+        await ws.refresh();
+      } : undefined}
+    />}
     {showQuick && (
       <QuickSwitcher
         projects={caps.reader || readMode ? sharedAsSummaries(shared) : scopedListing?.projects ?? []}

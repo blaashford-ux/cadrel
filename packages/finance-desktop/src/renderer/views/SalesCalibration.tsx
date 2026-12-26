@@ -1,3 +1,4 @@
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CalibrationPreview, ImportSummary, SalesStatus } from './types.js';
 import { KdpReportImport, describeImport } from './KdpReportImport.js';
@@ -96,7 +97,7 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
                 <span className="muted">100% is the fewest borrows the pages could mean; many borrowers stop early, so the true number is higher. Lower it if you know your read-through.</span>
               </div>
               {prev.kuBooks.length > 0 && (
-                <table>
+                <Table>
                   <thead><tr><th>Book</th><th className="num">Pages read</th><th className="num">Page count (KENPC)</th><th className="num">Est. borrows</th></tr></thead>
                   <tbody>
                     {prev.kuBooks.map((b) => (
@@ -115,12 +116,12 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               )}
               {prev.noKenpc.length > 0 && <div className="err">No page count for {prev.noKenpc.map((b) => b.title ?? b.asin).join(', ')}: their readings are left out until you enter one above.</div>}
             </div>
           )}
-          {prev.paidAssumedZero && <div className="banner">No Orders report is imported, so paid sales are taken as zero. If these books also sell outside Kindle Unlimited, import the Orders report too.</div>}
+          {prev.paidAssumedZero && <Message>No Orders report is imported, so paid sales are taken as zero. If these books also sell outside Kindle Unlimited, import the Orders report too.</Message>}
 
           {prev.fit ? (
             <p>
@@ -130,7 +131,7 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
           ) : (
             <p className="muted">{prev.reason}</p>
           )}
-          <table>
+          <Table>
             <thead>
               <tr><th>Rank</th><th className="num">Published methods</th><th className="num">Your fit, paid sales only</th>{prev.kuAvailable && <th className="num">Your fit, sales + borrows</th>}</tr>
             </thead>
@@ -144,7 +145,7 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <div className="muted">Units per day at each rank. A book that sells mostly through Kindle Unlimited has a much higher “sales + borrows” figure than paid sales alone, which is why the two columns differ.</div>
           {(prev.noSales > 0 || prev.outsideRange > 0) && (
             <div className="muted">
@@ -154,10 +155,10 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
           {prev.points.length > 0 && (
             <details>
               <summary>The {prev.points.length} readings used</summary>
-              <table>
+              <Table>
                 <thead><tr><th>Book</th><th>Day</th><th className="num">Rank</th><th className="num">Paid/day</th>{ku && <th className="num">Borrows/day</th>}<th>Rank from</th></tr></thead>
                 <tbody>{prev.points.map((p, i) => <tr key={i}><td><code>{p.asin}</code></td><td>{p.day}</td><td className="num">{n(p.rank)}</td><td className="num">{n(p.paidPerDay, 2)}</td>{ku && <td className="num">{n(p.borrowsPerDay, 2)}</td>}<td>{p.source === 'capture' ? 'your capture' : 'imported'}</td></tr>)}</tbody>
-              </table>
+              </Table>
             </details>
           )}
           <p className="muted">
@@ -170,7 +171,7 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
       <div className="row">
         <button className="primary" disabled={!prev?.fit} onClick={() => void run(async () => { await api.applyCalibration({ includeKu: prev?.kuAvailable ? ku : undefined }); onApplied?.(); return `Applied: estimates now use your fit (${ku ? 'sales + borrows' : 'paid sales only'}).`; })}>Apply this fit</button>
         <button disabled={!cur} onClick={() => void run(async () => { await api.resetCalibration(); onApplied?.(); return 'Back to the default curve and the published-methods range.'; })}>Reset to defaults</button>
-        <button disabled={!status || (status.days === 0 && status.kenpDays === 0)} onClick={() => { if (window.confirm('Remove the imported sales and rank files? Your captured pages are not affected.')) void run(async () => { await api.clearSalesData(); return 'Imported sales data removed.'; }); }}>Remove imported data</button>
+        <button disabled={!status || (status.days === 0 && status.kenpDays === 0)} onClick={async () => { if ((await askConfirm({ title: 'Remove imported data', body: 'Remove the imported sales and rank files? Your captured pages are not affected.', action: 'Remove' }))) void run(async () => { await api.clearSalesData(); return 'Imported sales data removed.'; }); }}>Remove imported data</button>
       </div>
     </div>
   );

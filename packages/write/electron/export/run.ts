@@ -1,4 +1,4 @@
-import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult } from '../../src/shared/api';
+import type { ExportKind, ExportOutput, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../../src/shared/api';
 import { assembleBook, type BookBuild } from '../../src/shared/export/assemble';
 import { resolveImages } from '../../src/shared/export/images';
 import { parseManuscript, type ParseCache } from '../../src/shared/export/manuscript';
@@ -24,6 +24,7 @@ import { printFactsFor } from '../../src/shared/export/printChecks';
 import type { EpubCheckOutcome } from './epubcheck';
 import { outline, type OutlineChapter, type PageBlock } from '../../src/shared/export/structure';
 import { buildEpubPreview, type EpubPreview } from '../../src/shared/export/preview';
+import { clampLoremWords, loremManuscript } from '../../src/shared/export/lorem';
 
 /** Everything the orchestrator needs from the outside world, so it can be tested without Electron. */
 export interface ExportDeps {
@@ -41,7 +42,7 @@ export interface ExportDeps {
     signal?: AbortSignal
   ): Promise<{ bytes: Uint8Array; pages: number; gutter: number; warnings: string[] }>;
   /** Lays the book out and returns pictures of pages, calling `onImage` as each is ready (the Format page's print preview). */
-  buildPreview?(book: BookBuild, pages: number[], onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void, mode?: 'draft' | 'proof'): Promise<{ images: Uint8Array[]; pages: number; where?: Record<string, number>; problems: PrintProblem[]; staleTweaks: PrintTweak[] }>;
+  buildPreview?(book: BookBuild, pages: number[], onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void, mode?: 'draft' | 'proof', signal?: AbortSignal): Promise<{ images: Uint8Array[]; pages: number; where?: Record<string, number>; problems: PrintProblem[]; staleTweaks: PrintTweak[] }>;
   /** The files of a bundled font family (keyed by FONT_FILES names), for embedding in the EPUB. */
   loadBundledFont?(family: string): Promise<EpubFamilyFiles | null>;
   /** The Studio font library's families on this computer, made known to the export before it looks fonts up. */
@@ -54,6 +55,10 @@ export interface ExportDeps {
   author?(): Promise<AuthorLinks | null>;
   /** Runs EPUBCheck over a finished EPUB (the bundled one in the app). Absent: the export says EPUBCheck could not run. */
   epubcheck?(bytes: Uint8Array): Promise<EpubCheckOutcome>;
+  /** A picture from Art, by asset id, for a book's cover (`art:<id>`): its approved version, else the newest. Absent where Art is not reachable. */
+  artImage?(file: string, assetId: string): Promise<{ bytes: Uint8Array; version: number | null; approved: boolean; name: string } | null>;
+  /** Re-encodes a PNG as a JPEG (white behind any transparency). Null when it cannot be done here. An ebook cover is always a JPEG: Amazon will not take a PNG. */
+  toJpeg?(png: Uint8Array): Promise<Uint8Array | null>;
   now?(): Date;
   uuid?(): string;
 }
@@ -82,6 +87,11 @@ export function exportJobs(d: BookDetails, editions?: readonly Edition[]): Expor
   return KINDS.filter((k) => d.export.outputs[k]).map((kind) => ({ kind, fileName: outputFileName(kind, d.title) }));
 }
 
+/** What a print layout is, for the cover's size: the same for an export and for Format's full preview. */
+function printSpec(jd: BookDetails, book: BookBuild, edition: Edition | undefined): NonNullable<ExportOutput['spec']> {
+  return { title: jd.title, kind: edition && edition.kind !== 'ebook' && edition.kind !== 'word' ? edition.kind : 'paperback', channel: edition?.channel ?? 'kdp', trim: book.settings.pdf.trim, paper: edition?.paper ?? 'white', bleed: book.settings.pdf.bleed, isbn: jd.copyright.isbn.trim() };
+}
+
 /** Where an export would write. `unsaved` (the dialog's current edits) is used instead of the saved details if given. */
 export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists' | 'loadEditions'>, unsaved?: BookDetails, unsavedEditions?: Edition[]): Promise<ExportPlan> {
   const d = unsaved ?? (await deps.loadDetails(file));
@@ -92,6 +102,36 @@ export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetai
     outputs.push({ kind: job.kind, path: p, exists: await deps.exists(p), ...(job.edition ? { edition: job.edition.name } : {}) });
   }
   return { dir, outputs };
+}
+
+const isArtCover = (src: string): boolean => /^art:/i.test(src);
+
+/**
+ * The ebook cover a book names: a file, or a picture from Art (`art:<assetId>`, as it stands in Art, exported or not). It is always made a JPEG,
+ * because Amazon will not take a PNG: a PNG is converted, and where it cannot be the cover is left out and the book says why.
+ */
+export async function loadCover(file: string, src: string, deps: Pick<ExportDeps, 'readBytes' | 'artImage' | 'toJpeg'>): Promise<{ cover?: EpubCover; warnings: string[] }> {
+  const warnings: string[] = [];
+  let data: Uint8Array;
+  if (isArtCover(src)) {
+    const id = src.replace(/^art:/i, '').trim();
+    const got = await deps.artImage?.(file, id).catch(() => null);
+    if (!got) return { warnings: [`The cover picture from Art (${id}) couldn’t be read, so it was left out. Check that it is still in Art and that you may see it.`] };
+    if (!got.approved) warnings.push(`The cover “${got.name}” from Art is not approved yet${got.version ? ` (version ${got.version} is used)` : ''}.`);
+    data = got.bytes;
+  } else {
+    try {
+      data = await deps.readBytes(src, MAX_COVER_BYTES);
+    } catch {
+      return { warnings: [`The cover image couldn’t be read (${src}), so it was left out.`] };
+    }
+  }
+  const ext = detectCover(data);
+  if (!ext) return { warnings: [...warnings, 'The cover image isn’t a JPEG or PNG, so it was left out.'] };
+  if (ext === 'jpg') return { cover: { bytes: data, ext: 'jpg' }, warnings };
+  const jpeg = await deps.toJpeg?.(data).catch(() => null);
+  if (!jpeg) return { warnings: [...warnings, 'The cover is a PNG, and Amazon only takes a JPEG cover. It couldn’t be converted here, so it was left out. Choose a JPEG, or export from the Cadrel app.'] };
+  return { cover: { bytes: jpeg, ext: 'jpg' }, warnings: [...warnings, 'The PNG cover was converted to a JPEG, which is what Amazon takes.'] };
 }
 
 function detectCover(bytes: Uint8Array): EpubCover['ext'] | null {
@@ -112,18 +152,16 @@ const coverCache = new Map<string, { at: number; src: string | null; warning?: s
 const COVER_CACHE_MS = 15_000;
 
 /** The cover as a data: URL for the preview (read again at most every few seconds, so typing in the form does not re-read it). */
-async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: number): Promise<{ src: string | null; warning?: string }> {
-  const hit = coverCache.get(path);
+async function coverSrc(file: string, path: string, deps: Pick<ExportDeps, 'readBytes' | 'artImage'>, now: number): Promise<{ src: string | null; warning?: string }> {
+  const key = `${file}\u0000${path}`;
+  const hit = coverCache.get(key);
   if (hit && now - hit.at < COVER_CACHE_MS) return hit;
   let got: { src: string | null; warning?: string };
-  try {
-    const data = await deps.readBytes(path, MAX_COVER_BYTES);
-    const ext = detectCover(data);
-    got = ext ? { src: `data:image/${ext === 'png' ? 'png' : 'jpeg'};base64,${Buffer.from(data).toString('base64')}` } : { src: null, warning: 'The cover image isn’t a JPEG or PNG, so it would be left out.' };
-  } catch {
-    got = { src: null, warning: `The cover image couldn’t be read (${path}), so it would be left out.` };
-  }
-  coverCache.set(path, { at: now, ...got });
+  // the preview shows the picture as it is; the EPUB itself is always made with a JPEG
+  const c = await loadCover(file, path, { readBytes: deps.readBytes, artImage: deps.artImage, toJpeg: async (b) => b });
+  if (c.cover) got = { src: `data:image/${detectCover(c.cover.bytes) === 'png' ? 'png' : 'jpeg'};base64,${Buffer.from(c.cover.bytes).toString('base64')}` };
+  else got = { src: null, warning: c.warnings[0] };
+  coverCache.set(key, { at: now, ...got });
   return got;
 }
 
@@ -134,7 +172,7 @@ async function coverSrc(path: string, deps: Pick<ExportDeps, 'readBytes'>, now: 
 /** Parsed chapters of each book being previewed, so a keystroke re-parses only the chapter it changed. */
 const previewCaches = new Map<string, ParseCache>();
 
-export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts'>, details: BookDetails, edition?: Edition): Promise<PreviewResult> {
+export async function previewExport(file: string, deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'artImage'>, details: BookDetails, edition?: Edition): Promise<PreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   const errors: string[] = [];
   if (!details.title.trim()) errors.push('The book needs a title.');
@@ -148,7 +186,7 @@ export async function previewExport(file: string, deps: Pick<ExportDeps, 'readTe
   if (!assembled.build) return { preview: null, errors: [...errors, ...assembled.errors], warnings: [] };
   const warnings = [...assembled.build.warnings];
   const coverPath = details.export.epub.coverImage.trim();
-  const cover = coverPath ? await coverSrc(coverPath, deps, Date.now()) : { src: null };
+  const cover = coverPath ? await coverSrc(file, coverPath, deps, Date.now()) : { src: null };
   if (cover.warning) warnings.push(cover.warning);
   return { preview: buildEpubPreview(assembled.build, cover.src), errors, warnings };
 }
@@ -163,6 +201,8 @@ export interface PrintPreviewResult {
   problems: PrintProblem[];
   staleTweaks: PrintTweak[];
   errors: string[];
+  /** A full layout of a saved print edition: what the Studio keeps so a cover can be sized from the book. */
+  laidOut?: ExportOutput;
 }
 
 /**
@@ -171,23 +211,31 @@ export interface PrintPreviewResult {
  */
 export async function printPreviewExport(
   file: string,
-  deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview'>,
+  deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview' | 'loadEditions'>,
   details: BookDetails,
   pages: number[],
   onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void,
   edition = '',
-  mode: 'draft' | 'proof' = 'proof'
+  mode: 'draft' | 'proof' = 'proof',
+  signal?: AbortSignal
 ): Promise<PrintPreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   if (!deps.buildPreview) return { pages: 0, problems: [], staleTweaks: [], errors: ['The print preview needs the Cadrel app.'] };
-  const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  // the edition's own settings (and large print's type) apply here exactly as they do to its export, or the pages counted are not the book's
+  const chosen = edition ? (await deps.loadEditions?.(file).catch(() => undefined))?.find((e) => e.id === edition) : undefined;
+  const merged = chosen ? detailsForEdition(details, chosen) : details;
+  const shown = { ...merged, title: merged.title.trim() || 'Untitled', author: merged.author.trim() || 'Author' };
   const text = await deps.readText(file);
   const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
   const images = await picturesFor(file, text, deps, shown, cache);
   const assembled = assembleBook(text, shown, { edition, now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { pages: 0, problems: [], staleTweaks: [], errors: assembled.errors };
-  const r = await deps.buildPreview(assembled.build, pages, onImage, mode);
-  return { pages: r.pages, where: r.where ?? {}, problems: r.problems, staleTweaks: r.staleTweaks, errors: [], mode, outline: outline(assembled.build.chapters) };
+  const r = await deps.buildPreview(assembled.build, pages, onImage, mode, signal);
+  // a full layout of a print edition is as good a count as an export's, so the cover can be sized from it
+  const laidOut = mode === 'proof' && chosen && chosen.kind !== 'ebook' && chosen.kind !== 'word' && r.pages > 0 && !signal?.aborted
+    ? ({ kind: 'pdf', path: '', bytes: 0, warnings: [], edition: chosen.name, editionId: chosen.id, pages: r.pages, spec: printSpec(merged, assembled.build, chosen) } satisfies ExportOutput)
+    : undefined;
+  return { pages: r.pages, where: r.where ?? {}, problems: r.problems, staleTweaks: r.staleTweaks, errors: [], mode, outline: outline(assembled.build.chapters), ...(laidOut ? { laidOut } : {}) };
 }
 
 // ---- validation: EPUBCheck, the store's rules, accessibility and the print preflight (F7) ------------------------------------------------
@@ -366,14 +414,9 @@ export async function runExport(
         let cover: EpubCover | undefined;
         const coverPath = jd.export.epub.coverImage.trim();
         if (coverPath) {
-          try {
-            const data = await deps.readBytes(coverPath, MAX_COVER_BYTES);
-            const ext = detectCover(data);
-            if (ext) cover = { bytes: data, ext };
-            else out.warnings.push('The cover image isn’t a JPEG or PNG, so it was left out.');
-          } catch {
-            out.warnings.push(`The cover image couldn’t be read (${coverPath}), so it was left out.`);
-          }
+          const c = await loadCover(file, coverPath, deps);
+          cover = c.cover;
+          out.warnings.push(...c.warnings);
         }
         bytes = buildEpub(book, cover, epubFonts, (m) => out.warnings.push(m));
         const problems = verifyEpub(bytes);
@@ -399,7 +442,7 @@ export async function runExport(
         bytes = r.bytes;
         out.pages = r.pages;
         out.gutter = r.gutter;
-        out.spec = { title: jd.title, kind: edition && edition.kind !== 'ebook' && edition.kind !== 'word' ? edition.kind : 'paperback', channel: edition?.channel ?? 'kdp', trim: book.settings.pdf.trim, paper: edition?.paper ?? 'white', bleed: book.settings.pdf.bleed, isbn: jd.copyright.isbn.trim() };
+        out.spec = printSpec(jd, book, edition);
         out.warnings.push(...r.warnings);
         out.validation = jd.export.validate ? validatePrint(book, { pages: r.pages, gutter: r.gutter, pdf: r.bytes }, label) : SWITCHED_OFF;
         if (cancelled()) throw new Error('cancelled');
@@ -422,6 +465,42 @@ export async function runExport(
   return result;
 }
 
+
+// ---- Lorem Ipsum: a page count from stand-in text ---------------------------------------------------------------------------------
+
+/**
+ * Lays the book out in print with Lorem Ipsum in place of its manuscript, to learn how many pages it would be: the stand-in is `words` words in
+ * chapters of 2,500, set between the book's real front and back matter, in each print edition's own trim, paper and design. Nothing is written
+ * to disk (no PDF, no output folder), and the manuscript and settings are untouched. The editions' `spec` is filled in as a real export's would
+ * be, so the caller can hand the page counts to the Cover Designer.
+ */
+export async function runLorem(
+  file: string,
+  words: number,
+  deps: ExportDeps,
+  onProgress: (p: ExportProgress) => void = () => undefined,
+  signal?: AbortSignal
+): Promise<LoremResult> {
+  const target = clampLoremWords(words);
+  const level = (await deps.chapterLevel?.(file)) ?? 1;
+  const lorem = loremManuscript({ words: target, chapterLevel: level });
+  const isPrint = (e: Edition) => e.kind !== 'ebook' && e.kind !== 'word';
+  const pdfOnly = (d: BookDetails): BookDetails => ({ ...d, export: { ...d.export, validate: false, outputs: { epub: false, pdf: true, docx: false } } });
+  const stand: ExportDeps = {
+    ...deps,
+    readText: (p) => (p === file ? Promise.resolve(lorem.markdown) : deps.readText(p)),
+    loadDetails: async (p) => pdfOnly(await deps.loadDetails(p)),
+    // only the print editions are laid out; a book with none gets the one print PDF its settings describe
+    loadEditions: async (p) => ((await deps.loadEditions?.(p)) ?? []).filter(isPrint),
+    // the pages are counted, not kept: no file and no folder
+    mkdirp: () => Promise.resolve(),
+    writeBytes: () => Promise.resolve(),
+    exists: () => Promise.resolve(false)
+  };
+  const r = await runExport(file, stand, onProgress, signal);
+  const warnings = r.warnings.filter((w) => !/ISBN/.test(w));
+  return { ok: r.ok, errors: r.errors, warnings, words: lorem.words, chapters: lorem.chapters, outputs: r.outputs };
+}
 
 // ---- an omnibus: several manuscripts as one book ----------------------------------------------------------------------------------
 

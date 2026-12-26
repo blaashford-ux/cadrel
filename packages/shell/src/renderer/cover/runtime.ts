@@ -264,3 +264,24 @@ export async function rasterisePdf(bytes: Uint8Array, max = 6000): Promise<{ png
     await doc.destroy();
   }
 }
+
+/** A picture's pixels, scaled to at most `max` wide, for reading a template; null where this page cannot draw it. */
+export async function pixelsOf(url: string, max = 1600): Promise<{ data: Uint8ClampedArray; width: number; height: number } | null> {
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, max / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
+  } catch {
+    return null;
+  }
+}

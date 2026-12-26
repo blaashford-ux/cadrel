@@ -566,6 +566,29 @@ describe.skipIf(!haveEnv || !!process.env.SKIP_PERF)('F4 exit test: the 400k-wor
   }, 900_000);
 });
 
+describe.skipIf(!haveEnv)('a preview after an edit', () => {
+  it('reuses the unchanged chapters and matches a preview made from nothing', async () => {
+    const earlier = manuscript(6, 14);
+    // chapter 2 grows by several pages, so every later chapter moves
+    const later = earlier.replace('# Chapter 3', `${manuscript(1, 8).split('\n').slice(3).join('\n')}\n# Chapter 3`);
+    const want = [1, 3, 12, 13];
+    const file = path.join(mkdtempSync(path.join(work, 'earlier-')), 'earlier.md');
+    writeFileSync(file, earlier);
+    const read = async (env: Record<string, string>) => {
+      const r = await render((d) => { d.export.pdf.widows = 1; d.export.pdf.orphans = 1; }, later, {}, { PREVIEW_PAGES: want.join(','), ...env });
+      const meta = r.meta as unknown as { pages: number; problems: unknown[]; where: Record<string, number>; blocks: unknown };
+      return { pages: meta.pages, problems: meta.problems, where: meta.where, blocks: meta.blocks, images: want.map((n) => readFileSync(path.join(r.out + '.preview', `${n}.png`))) };
+    };
+    const fresh = await read({});
+    const reused = await read({ PREVIEW_EARLIER: file });
+    expect(reused.pages).toBe(fresh.pages);
+    expect(reused.problems).toEqual(fresh.problems);
+    expect(reused.where).toEqual(fresh.where);
+    expect(reused.blocks).toEqual(fresh.blocks);
+    for (const [i, png] of reused.images.entries()) expect(gridDiff(await inkGrid(png), await inkGrid(fresh.images[i])), `page ${want[i]}`).toBeLessThan(0.005);
+  }, 600_000);
+});
+
 interface Prob { page: number; kind: string; chapter: string; snippet: string; fixes: { label: string; tweak?: { kind: string; anchor: { chapter: string; quote: string; before: string; hash: string } }; set?: { path: string; value: unknown } }[] }
 const problemsOf = (r: Run): Prob[] => (r.meta as unknown as { problems: Prob[] }).problems;
 const staleOf = (r: Run) => (r.meta as unknown as { staleTweaks: unknown[] }).staleTweaks;

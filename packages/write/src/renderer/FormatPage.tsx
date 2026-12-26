@@ -1,3 +1,6 @@
+import { Modal, Tabs, Field as UiField, Message } from '@cadrel/ui';
+import { applyOverrides, diffOverrides, getPath } from '../shared/export/layers';
+import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Format page: one Book made into its final form. The manuscript, its front and back matter, its cover and every export
  * setting are edited on the left, in the order a book is put together; the right shows the EPUB as it will be, page by page, with its
@@ -11,26 +14,31 @@ import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
+import { Toolbar } from '@cadrel/ui';
+import type { ArtCoverChoice, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
+import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords, loremChapterCount } from '../shared/export/lorem';
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
 import type { EpubPreview, PreviewKind } from '../shared/export/preview';
-import { MATTER_LABEL, type MatterKind } from '../shared/matterSets';
+import { MATTER_KINDS, PAGE_GROUPS, pagePaths, MATTER_LABEL, MATTER_PATHS, type MatterKind } from '../shared/matterSets';
 import { basename } from '../shared/paths';
 import type { WriteScope } from '../shared/scope';
 import { countWords } from '../shared/words';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
-import { BookPicker, MatterSetBar, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
+import { BookPicker, NoBooks, OfferDraft, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
-import { KINDS, More, OutputsForm, TextForm } from './exportForms';
+import { FontControls, KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
-import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
+import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, OWN_FIELDS, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
 import { Field, Select, Toggle } from './formParts';
 import { setChapterOverride } from '../shared/export/printFixes';
 import { LayerProvider, LayerTag, SettingsReview } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
+import { FileLockBar } from './FileLockBar';
+import { useFileLocks } from './useFileLocks';
+import type { FileLock } from '../shared/api';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
@@ -81,19 +89,17 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
   const sets = useMatterSets(`${version}:${setsVersion}`);
   const designSets = useDesignSets(`${version}:${setsVersion}`);
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
-  // the Book chosen in the Series header is the Book formatted to begin with, but any manuscript in the Series can be picked here
-  const [file, setFile, missing] = useBookFile(books, forBook);
+  const { file, own, pick } = useBookFile(books, forBook);
 
-  if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
+  if (error) return <div className="book-page"><Message tone="error">{error}</Message></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
-  if (books.length === 0) return <NoBooks what="Format" />;
+  if (books.length === 0) return <NoBooks what="Format" scope={scope} onSet={bump} />;
   if (!file) {
-    // a Book is chosen in the header but has no manuscript of its own: say so, rather than formatting another Book's file
     return (
       <div className="book-page">
         <h2>Format</h2>
-        <p className="muted">{missing && scope?.bookName ? `${scope.bookName} has no manuscript set in Write yet. Link a Write project to it and set a file as its manuscript, or choose another manuscript here.` : 'Choose a manuscript to format.'}</p>
-        <BookPicker books={books} file={null} onPick={setFile} />
+        <p className="muted">{forBook ? `${scope?.bookName ?? 'This book'} has no manuscript set in Write yet. Link a Write project to it and set a file as its manuscript.` : 'Choose a book in the tabs above to format it.'}</p>
+        {forBook && <OfferDraft scope={scope} onSet={bump} />}
       </div>
     );
   }
@@ -108,7 +114,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
       version={version}
       onChanged={bump}
       onSaved={refreshSets}
-      picker={<BookPicker books={books} file={file} onPick={setFile} />}
+      picker={<BookPicker books={own} file={file} onPick={pick} />}
       chapterLevel={chapterLevel}
       manuscriptDirty={dirtyFiles.has(file)}
       saveManuscript={() => saveFile(file)}
@@ -161,7 +167,7 @@ function BookFormat({
   const [formatAs, setFormatAs] = useState<FormatAsSession>(NO_SESSION);
   const [previewEdition, setPreviewEdition] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'ebook' | 'print'>('ebook');
-  const anyDirty = dirty || ed.setsDirty || editionsDirty;
+  const anyDirty = dirty || editionsDirty;
   const locked = book.closed || !caps.edit;
   // zero setup: a Book with no settings yet takes its Series' default profile (or Classic) on its first visit
   const [firstSetup, setFirstSetup] = useState<{ profile: string; undo: string | null } | null>(null);
@@ -218,7 +224,6 @@ function BookFormat({
 
   const saveAll = useCallback(async () => {
     if (dirty) await saveLayer();
-    await ed.saveSets();
     if (editionsDirty && editionsDraft) {
       await window.cadrelWrite.saveEditions?.(file, editionsDraft);
       setEditionsDraft(null);
@@ -237,7 +242,10 @@ function BookFormat({
     }
   };
 
-  if (loadError) return <div className="book-page"><div className="banner error">{loadError}</div></div>;
+  // another book, another tool or the window closing: what was changed here is saved, not dropped
+  useSaveOnLeave(anyDirty && !locked, () => saveAll().then(onSaved, () => undefined));
+
+  if (loadError) return <div className="book-page"><Message tone="error">{loadError}</Message></div>;
   if (!layer || !view) return <div className="book-page"><p className="muted">Loading…</p></div>;
   const link = loaded?.matter ?? book.matter;
 
@@ -253,8 +261,8 @@ function BookFormat({
         {picker}
         <FormatAs session={formatAs} setSession={setFormatAs} file={file} books={books} current={view} bookSetup={{ design: loaded?.design?.design ?? null, front: link.front, back: link.back, editions }} designs={designSets} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
         <span className="spacer" />
-        {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
-        <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), setEditionsDraft(null), onChanged())}>
+        {anyDirty && <span className="muted small">Unsaved changes</span>}
+        <button type="button" disabled={!anyDirty || saving} onClick={() => (setEditionsDraft(null), onChanged())}>
           Discard
         </button>
         <button type="button" className="primary" disabled={!anyDirty || saving || locked} onClick={() => void save()}>
@@ -262,7 +270,7 @@ function BookFormat({
         </button>
       </header>
       {firstSetup && (
-        <div className="banner">
+        <Message>
           Set up with the <strong>{firstSetup.profile}</strong> profile: its design, matter and editions. Choose <em>Format as…</em> to use another.
           {firstSetup.undo && (
             <button
@@ -277,55 +285,44 @@ function BookFormat({
               Undo
             </button>
           )}
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
-      {book.closed && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
-      {!book.closed && !caps.edit && <div className="banner info">Your role can look at this Book’s format but not change it.</div>}
+      {error && <Message tone="error">{error}</Message>}
+      {book.closed && <Message tone="info">This Book is closed, so its formatting can’t be changed here.</Message>}
+      {!book.closed && !caps.edit && <Message tone="info">Your role can look at this Book’s format but not change it.</Message>}
       <div className="format-body">
         <aside className="format-panel">
-          <nav className="format-steps" role="tablist" aria-label="Format steps">
-            {STEPS.map((s, i) => (
-              <button key={s.id} type="button" role="tab" aria-selected={step === s.id} className={step === s.id ? 'active' : ''} onClick={() => pick(s.id)}>
+          <Tabs as="nav" className="format-steps" label="Format steps" value={step} onChange={pick} items={STEPS.map((s, i) => ({ id: s.id, label: (
+              <>
                 <span className="step-n">{i + 1}</span>
                 <span className="step-text">
                   <span className="step-label">{s.label}</span>
                   <span className="step-hint">{s.id === 'front' || s.id === 'back' ? matterSummary(s.id, view) : s.hint}</span>
                 </span>
-              </button>
-            ))}
-          </nav>
+              </>
+            ) }))} />
           <fieldset className="format-step" disabled={locked}>
             <BookToolsProvider>
               <LayerProvider value={layer}>
                 {step === 'book' && <BookStep file={file} rel={book.rel} details={view} edit={layer.edit} chapterLevel={chapterLevel} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} coverSrc={preview?.preview?.pages.find((p) => p.kind === 'cover')?.html ?? null} />}
-                {(step === 'front' || step === 'back') && (
-                  <>
-                    <h3>{MATTER_LABEL[step]}</h3>
-                    <MatterSetBar book={{ file, matter: link }} books={books} kind={step} sets={sets} linked={ed.linked[step]} current={view} saveFirst={saveAll} locked={locked} onChanged={onChanged} />
-                    {step === 'front' ? (
-                      <>
-                        <TitleCopyrightForm details={view} set={ed.set} />
-                        <FrontMatterForm details={view} set={ed.set} />
-                      </>
-                    ) : (
-                      <BackMatterForm details={view} set={ed.set} />
-                    )}
-                  </>
+                {(step === 'front' || step === 'back') && view && (
+                  <MatterStep kind={step} view={view} editions={editions} linked={ed.linked[step]?.name} kept={loaded?.kept} onChange={(next) => (setEditionsDraft(next), layer.edit((d) => applyEditions(d, next)))} />
                 )}
                 {step === 'design' && (
                   <>
                     <DesignSetBar file={file} books={books} sets={designSets} linked={designSets.find((x) => x.id === loaded?.design?.design)} current={view} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
+                    <FontControls details={view} edit={layer.edit} />
                     <DesignControls details={view} edit={layer.edit} preview={preview?.preview ?? null} onShow={goTo} canManageFonts={caps.design} />
-                    <More label="Body text and fonts">
+                    <More label="Body text">
                       <TextForm details={view} edit={layer.edit} quotesOnly />
-                      <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook text and fonts" noCover noToggle />
+                      <OutputsForm details={view} edit={layer.edit} only={['epub']} heading="Ebook text" noCover noToggle noFonts />
                     </More>
                   </>
                 )}
                 {step === 'editions' && (
                   <>
                     <EditionList
+                      file={file}
                       editions={editions}
                       locked={locked}
                       onChange={(next) => {
@@ -333,8 +330,8 @@ function BookFormat({
                         layer.edit((d) => applyEditions(d, next));
                       }}
                     />
-                    <p className="muted small">Page settings for the print and Word editions. Choose Print above the preview to see the pages.</p>
-                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle />
+                    <p className="muted small">Page settings for the print and Word editions (their fonts are in Design). Choose Print above the preview to see the pages.</p>
+                    <OutputsForm details={view} edit={layer.edit} only={['pdf', 'docx']} heading="Print and Word pages" noToggle noFonts />
                   </>
                 )}
                 {step === 'export' && (
@@ -358,14 +355,8 @@ function BookFormat({
           </div>
         </aside>
         <div className="format-preview-wrap">
-          <div className="subtabs preview-mode" role="tablist" aria-label="Preview">
-            <button type="button" role="tab" aria-selected={previewMode === 'ebook'} className={previewMode === 'ebook' ? 'active' : ''} onClick={() => setPreviewMode('ebook')}>
-              eBook
-            </button>
-            <button type="button" role="tab" aria-selected={previewMode === 'print'} className={previewMode === 'print' ? 'active' : ''} onClick={() => setPreviewMode('print')}>
-              Print
-            </button>
-          </div>
+          {previewEd && overrideNotes([previewEd]).map((n) => <p key={n} className="notice">{n}.</p>)}
+          <Tabs className="subtabs preview-mode" label="Preview" items={[{ id: 'ebook' as const, label: 'eBook' }, { id: 'print' as const, label: 'Print' }]} value={previewMode} onChange={setPreviewMode} />
           {previewMode === 'ebook' ? (
             <PreviewPane file={file} result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
           ) : (
@@ -416,12 +407,12 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
           </p>
         )}
         {manuscriptDirty && (
-          <div className="banner warn">
+          <Message tone="warn">
             The manuscript has unsaved edits; the book is made from the saved file.{' '}
             <button type="button" onClick={() => void saveManuscript()}>
               Save it now
             </button>
-          </div>
+          </Message>
         )}
       </section>
       <section className="format-cover">
@@ -434,25 +425,30 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
                 type="button"
                 onClick={async () => {
                   const p = await window.cadrelWrite.pickCoverImage();
-                  if (p) edit((d) => void (d.export.epub.coverImage = p));
+                  if (!p) return;
+                  // added to Art first, where there is one: the cover is then something Art knows
+                  const id = await window.cadrelWrite.addArtCover?.(file, p);
+                  edit((d) => void (d.export.epub.coverImage = id ? `art:${id}` : p));
                 }}
               >
                 {e.epub.coverImage ? 'Change…' : 'Choose…'}
               </button>
+              <ArtCoverPicker file={file} current={e.epub.coverImage} onPick={(src) => edit((d) => void (d.export.epub.coverImage = src))} />
               {e.epub.coverImage && (
                 <button type="button" onClick={() => edit((d) => void (d.export.epub.coverImage = ''))}>
                   Remove
                 </button>
               )}
             </div>
-            {e.epub.coverImage && <div className="muted small path">{basename(e.epub.coverImage)}</div>}
-            <p className="muted small">The ebook cover, a JPG or PNG; it opens the EPUB. The paperback cover is uploaded to KDP on its own.</p>
+            {e.epub.coverImage && <div className="muted small path">{/^art:/i.test(e.epub.coverImage) ? 'From Art' : basename(e.epub.coverImage)}</div>}
+            {!e.epub.coverImage && <ApprovedCover file={file} />}
+            <p className="muted small">The ebook cover; it opens the EPUB. Choose a file, or a picture from Art (it need not be exported). The EPUB always gets a JPEG, because Amazon will not take a PNG: a PNG is converted when the files are made. The paperback cover is uploaded to KDP on its own.</p>
           </div>
         </div>
       </section>
       <section>
         <h4>Chapters</h4>
-        {readError && <div className="banner error">{readError}</div>}
+        {readError && <Message tone="error">{readError}</Message>}
         {chapters && (
           <>
             <div className="inline">
@@ -520,6 +516,8 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   const [progress, setProgress] = useState<ExportProgress[]>([]);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [askDirty, setAskDirty] = useState(false);
+  const [checkIn, setCheckIn] = useState(() => remembered('format.checkInAfterExport') === '1');
+  const [filed, setFiled] = useState<string[]>([]);
   const edit = layer.edit;
   useEffect(() => {
     const t = setTimeout(() => void window.cadrelWrite.planExport(file, details, editions).then(setPlan, () => setPlan(null)), 250);
@@ -528,6 +526,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
   useEffect(() => window.cadrelWrite.onExportProgress?.((p) => setProgress((prev) => [...prev, p])), []);
   useEffect(() => setConfirmed(false), [details.title, details.subtitle, details.author]);
 
+  const outputPaths = useMemo(() => (plan ? plan.outputs.filter((o) => o.exists).map((o) => o.path) : []), [plan]);
   const problems = [...previewErrors];
   if (plan ? plan.outputs.length === 0 : !KINDS.some((k) => details.export.outputs[k])) problems.push('Choose at least one output (Editions).');
 
@@ -536,10 +535,13 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     if (saveFirst && !(await saveManuscript())) return;
     setProgress([]);
     setResult(null);
+    setFiled([]);
     setPhase('running');
     try {
       await saveAll();
-      setResult(await window.cadrelWrite.runExport(file));
+      const made = await window.cadrelWrite.runExport(file);
+      setResult(made);
+      setFiled(checkIn ? await checkInMade(made.outputs.map((o) => o.path)) : []);
     } catch (e) {
       setResult({ ok: false, errors: [clean(e)], warnings: [], outputs: [] });
     }
@@ -568,6 +570,14 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     return (
       <section aria-live="polite">
         <ExportOutcome result={result} fixes={(m) => <FixButton message={m} onFix={onFix} />} />
+        {filed.length > 0 && (
+          <ul className="plan" aria-label="Checked in">
+            {filed.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        )}
+        <FormatFiles manuscript={file} outputs={result.outputs.map((o) => o.path)} saveManuscript={saveManuscript} refreshKey={`${phase}:${filed.length}`} />
         <p className="muted small">The EPUB passes the built-in structure check; run it through Kindle Previewer or KDP’s uploader to confirm KDP is happy.</p>
         <button type="button" onClick={() => setPhase('form')}>
           Back to the checks
@@ -576,6 +586,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     );
   return (
     <>
+      {overrideNotes(editions).map((n) => <p key={n} className="notice">{n}.</p>)}
       <section className="readback" aria-label="Confirm title and author">
         <h4>Check these are exactly right</h4>
         <dl>
@@ -617,15 +628,27 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         )}
         {plan?.outputs.some((o) => o.kind === 'pdf') && <p className="muted small ingram-note">{INGRAM_NOTE}</p>}
       </section>
+      <FormatFiles manuscript={file} outputs={outputPaths} saveManuscript={saveManuscript} refreshKey={phase} />
       <SettingsReview layer={layer} />
+      <LoremPages file={file} hasPrint={!!plan?.outputs.some((o) => o.kind === 'pdf')} saveAll={saveAll} />
       {problems.length > 0 && (
-        <div className="banner error" role="alert">
+        <Message tone="error" role="alert">
           {problems.map((p) => (
             <div key={p}>
               {p} <FixButton message={p} onFix={onFix} />
             </div>
           ))}
-        </div>
+        </Message>
+      )}
+      {window.cadrelWrite.fileLock && (
+        <Toggle
+          label="Check the new files in to the Studio when they are made"
+          checked={checkIn}
+          onChange={(v) => {
+            setCheckIn(v);
+            remember('format.checkInAfterExport', v ? '1' : '0');
+          }}
+        />
       )}
       {askDirty ? (
         <div className="confirm-row">
@@ -646,6 +669,333 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
         </button>
       )}
     </>
+  );
+}
+
+/** The choice made last time, kept on this computer. */
+function remembered(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function remember(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // a choice that cannot be remembered still works
+  }
+}
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Checks in the files an export just made, where the files are kept in a Studio's vault. A file made for the first time is taken into the vault by its
+ * next look at the folder (a few seconds), so one the vault does not hold yet is asked about again for a while. Returns one line for each file:
+ * what was done, or why not (a file someone else holds is not touched; one that is not in the vault is left for the check-out bar).
+ */
+export async function checkInMade(paths: string[], pause = 1500): Promise<string[]> {
+  const api = window.cadrelWrite.fileLock;
+  if (!api) return [];
+  return Promise.all(paths.map((f) => checkInOne(api, f, pause)));
+}
+
+async function checkInOne(api: NonNullable<typeof window.cadrelWrite.fileLock>, f: string, pause: number): Promise<string> {
+  const lines: string[] = [];
+  {
+    const name = basename(f);
+    try {
+      let st = await api.state(f);
+      for (let i = 0; i < 8 && st.kind === 'unmanaged'; i++) {
+        await wait(pause);
+        st = await api.state(f);
+      }
+      if (st.kind === 'unmanaged') lines.push(`${name}: not in the Studio’s vault (a PDF or Word file outside a project, or the vault is off), so not checked in.`);
+      else if (st.kind === 'mine') {
+        const done = await api.checkIn(f, 'Exported from Format');
+        lines.push(`${name}: checked in${done.kind === 'free' ? ` (version ${done.version})` : ''}.`);
+      } else if (st.kind === 'other') lines.push(`${name}: checked out by ${st.by}, so not checked in.`);
+      else lines.push(`${name}: already checked in.`);
+    } catch (e) {
+      lines.push(`${name}: could not be checked in (${clean(e)}).`);
+    }
+  }
+  return lines[0]!;
+}
+
+/**
+ * Check out and check in from the Format page, where the files are kept in a Studio's vault: the manuscript, and the EPUB an export made. A file is
+ * read-only until it is checked out, and a check-in is what makes a version, so a finished EPUB can be checked in here, beside the export that made it.
+ * Nothing is shown for a file the vault does not hold.
+ */
+function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manuscript: string; outputs: string[]; saveManuscript(): Promise<boolean>; refreshKey: unknown }) {
+  const api = window.cadrelWrite.fileLock;
+  const files = useMemo(() => [...new Set([manuscript, ...outputs])], [manuscript, outputs]);
+  const locks = useFileLocks(api, files);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<{ file: string; message: string } | null>(null);
+  useEffect(() => void locks.refresh(), [refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api) return null;
+  const act = async (file: string, job: (a: NonNullable<typeof api>) => Promise<FileLock>, before?: () => Promise<boolean>) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (before && !(await before())) throw new Error('Saving the file failed, so it was not checked in.');
+      await locks.act(file, () => job(api));
+    } catch (e) {
+      setProblem({ file, message: clean(e) });
+      void locks.refresh(file);
+    }
+    setBusy(false);
+  };
+  const shown = files.filter((f) => {
+    const l = locks.lock(f);
+    return l && l.kind !== 'unmanaged';
+  });
+  if (shown.length === 0) return null;
+  return (
+    <section className="format-files" aria-label="Check out and check in">
+      <h4>Check out and check in</h4>
+      {shown.map((f) => (
+        <FileLockBar
+          key={f}
+          lock={locks.lock(f)!}
+          name={basename(f)}
+          busy={busy}
+          error={problem?.file === f ? problem.message : null}
+          onCheckOut={(keep) => void act(f, (a) => a.checkOut(f, { keepChanges: keep }))}
+          onCheckIn={(comment) => void act(f, (a) => a.checkIn(f, comment), f === manuscript ? saveManuscript : undefined)}
+          onUndo={() => void act(f, (a) => a.undoCheckOut(f))}
+          onRelease={api.release ? (reason) => void act(f, (a) => a.release!(f, reason)) : undefined}
+        />
+      ))}
+    </section>
+  );
+}
+
+/**
+ * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
+ * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
+ */
+/** "About the author is overridden for Kindle": every page an edition says differently from the Book. */
+export function overrideNotes(editions: Edition[]): string[] {
+  const groups = MATTER_KINDS.flatMap((k) => PAGE_GROUPS[k].map((g) => ({ ...g, paths: pagePaths(k, g.prefix) })));
+  return editions.flatMap((e) => [...OWN_FIELDS.filter(([p]) => p in e.overrides).map(([, label]) => `${label} is overridden for ${e.name}`), ...groups.filter((g) => g.paths.some((p) => p in e.overrides)).map((g) => `${g.label} is overridden for ${e.name}`)]);
+}
+
+const MATTER_FIELDS = new Set([...MATTER_PATHS.front, ...MATTER_PATHS.back]);
+const heading = (path: string) => (path.startsWith('back.') ? path.split('.')[1]! : path.split('.')[0]!).replace(/([A-Z])/g, ' $1').toLowerCase();
+
+/**
+ * Format's front and back matter steps. The pages belong to the Book and are written in Matter; here they are read, and one export
+ * (an edition, or all of them) can be given its own words. Nothing on this step changes the Book, its Series or a saved set.
+ */
+function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: MatterKind; view: BookDetails; editions: Edition[]; linked?: string; kept?: boolean; onChange(next: Edition[]): void }) {
+  const [target, setTarget] = useState('');
+  const chosen = target === 'all' ? editions : editions.filter((e) => e.id === target);
+  const shown = chosen[0] ? applyOverrides(view, chosen[0].overrides) : view;
+  const set = (patch: Partial<BookDetails>) => {
+    if (!chosen.length) return;
+    const changed = Object.fromEntries(Object.entries(diffOverrides(view, { ...shown, ...patch })).filter(([p]) => MATTER_FIELDS.has(p)));
+    const ids = new Set(chosen.map((e) => e.id));
+    const own = Object.fromEntries(Object.entries(changed).filter(([p]) => MATTER_PATHS[kind].includes(p)));
+    const rest = (r: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(r).filter(([p]) => !MATTER_PATHS[kind].includes(p)));
+    onChange(editions.map((e) => (ids.has(e.id) ? { ...e, overrides: { ...rest(e.overrides), ...own }, base: { ...rest(e.base), ...Object.fromEntries(Object.keys(own).map((p) => [p, e.base?.[p] ?? getPath(view, p)])) } } : e)));
+  };
+  const overridden = editions.flatMap((e) => {
+    const pages = [...new Set(Object.keys(e.overrides).filter((p) => MATTER_PATHS[kind].includes(p)).map(heading))];
+    return pages.length ? [{ edition: e, pages }] : [];
+  });
+  return (
+    <>
+      <h3>{MATTER_LABEL[kind]}</h3>
+      <p className="muted small">These are the Book’s own pages{linked ? `, from the set “${linked}”` : ''}. Write them on the Matter page.</p>
+      {window.cadrelScope?.openMatter && <button type="button" onClick={() => void window.cadrelScope!.openMatter!()}>Edit in Matter</button>}
+      {editions.length > 0 && (
+        <UiField>
+          <span className="field-label">Override for this export only</span>
+          <select aria-label="Override for" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="">No: show the Book’s pages</option>
+            {editions.length > 1 && <option value="all">Every edition</option>}
+            {editions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </UiField>
+      )}
+      {overridden.map(({ edition, pages }) => (
+        <p key={edition.id} className="notice">
+          Overridden for {edition.name}: {pages.join(', ')}.{' '}
+          {Object.entries(edition.base ?? {}).some(([p, was]) => MATTER_PATHS[kind].includes(p) && JSON.stringify(was) !== JSON.stringify(getPath(view, p))) && <strong>The Book’s page is newer than this override. </strong>}
+          <button type="button" onClick={() => onChange(editions.map((e) => (e.id === edition.id ? { ...e, overrides: Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))), base: Object.fromEntries(Object.entries(e.base ?? {}).filter(([p]) => !MATTER_PATHS[kind].includes(p))) } : e)))}>Remove override</button>
+        </p>
+      ))}
+      <fieldset className="format-matter" disabled={!chosen.length}>
+        {kind === 'front' ? (
+          <>
+            <TitleCopyrightForm details={shown} set={set} kept={kept} />
+            <FrontMatterForm details={shown} set={set} />
+          </>
+        ) : (
+          <BackMatterForm details={shown} set={set} />
+        )}
+      </fieldset>
+    </>
+  );
+}
+
+/** What the files get when no cover is chosen here: the one approved in Art, if there is one. */
+function ApprovedCover({ file }: { file: string }) {
+  const [version, setVersion] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.artCovers?.(file).then((all) => live && setVersion(all.find((c) => c.approved && c.kind === 'cover')?.version ?? null), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  return version === null ? null : <div className="muted small">Using the cover approved in Art, version {version}.</div>;
+}
+
+function ArtCoverPicker({ file, current, onPick }: { file: string; current: string; onPick(src: string): void }) {
+  const [open, setOpen] = useState(false);
+  const [choices, setChoices] = useState<ArtCoverChoice[] | null>(null);
+  const api = window.cadrelWrite;
+  useEffect(() => {
+    if (!open || choices) return;
+    let live = true;
+    void api.artCovers?.(file).then((c) => live && setChoices(c), () => live && setChoices([]));
+    return () => {
+      live = false;
+    };
+  }, [open, choices, file]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!api.artCovers) return null;
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        From Art…
+      </button>
+      {open && (
+        <Modal backdrop={null} className="art-cover-picker" aria-label="Pictures in Art">
+          {!choices && <p className="muted small">Looking in Art…</p>}
+          {choices && choices.length === 0 && <p className="muted small">Art has no PNG or JPEG pictures for this book’s project yet, or this book is not linked to a project in the Studio.</p>}
+          {choices && choices.length > 0 && (
+            <ul className="art-cover-list">
+              {choices.map((c) => (
+                <li key={c.assetId}>
+                  <ArtCoverTile file={file} choice={c} selected={current.toLowerCase() === `art:${c.assetId}`.toLowerCase()} onPick={() => (onPick(`art:${c.assetId}`), setOpen(false))} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function ArtCoverTile({ file, choice, selected, onPick }: { file: string; choice: ArtCoverChoice; selected: boolean; onPick(): void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.artCoverPicture?.(file, choice.assetId).then((p) => live && setSrc(p.dataUrl), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file, choice.assetId]);
+  return (
+    <button type="button" className={`art-cover-tile${selected ? ' selected' : ''}`} aria-pressed={selected} onClick={onPick}>
+      {src ? <img src={src} alt="" /> : <span className="art-cover-blank">{choice.format.toUpperCase()}</span>}
+      <span className="art-cover-name">{choice.name}</span>
+      <span className="muted small">
+        {choice.kind} · v{choice.version} · {choice.approved ? 'approved' : 'not approved'}
+        {choice.width && choice.height ? ` · ${choice.width}×${choice.height}` : ''}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * A page count from Lorem Ipsum, for the paperback cover in Art: the book laid out in print with stand-in text (chapters of 2,500 words) in place of
+ * the manuscript, between its real front and back matter. Makes no files. The page counts go to Art, which sizes the wrap and spine from them.
+ */
+function LoremPages({ file, hasPrint, saveAll }: { file: string; hasPrint: boolean; saveAll(): Promise<void> }) {
+  const [words, setWords] = useState('80000');
+  const [mine, setMine] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<LoremResult | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.readBookText?.(file).then((t) => live && setMine(countWords(t)), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  const target = clampLoremWords(Number(words.replace(/[,\s]/g, '')));
+  const run = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      await saveAll();
+      setResult(await window.cadrelWrite.runLorem!(file, target));
+    } catch (e) {
+      setResult({ ok: false, errors: [clean(e)], warnings: [], words: 0, chapters: 0, outputs: [] });
+    }
+    setBusy(false);
+  };
+  if (!window.cadrelWrite.runLorem) return null;
+  return (
+    <section className="lorem-pages" aria-label="Page count from Lorem Ipsum">
+      <h4>Page count for the cover</h4>
+      <p className="muted small">
+        No manuscript yet, or no wish to lay the whole book out? Fill the book with Lorem Ipsum to a word count, in chapters of {LOREM_CHAPTER_WORDS.toLocaleString()} words, to get its page count with your front and back matter. Art uses it to size the paperback wrap and spine. No files are made.
+      </p>
+      <div className="inline">
+        <label>
+          Words{' '}
+          <input inputMode="numeric" aria-label="Words of Lorem Ipsum" value={words} onChange={(ev) => setWords(ev.target.value)} disabled={busy} />
+        </label>
+        {mine ? (
+          <button type="button" disabled={busy} onClick={() => setWords(String(mine))}>
+            Use this book’s {mine.toLocaleString()}
+          </button>
+        ) : null}
+        <button type="button" disabled={busy || !hasPrint} title={!hasPrint ? 'Add a print edition (Editions) first' : undefined} onClick={() => void run()}>
+          {busy ? 'Counting pages…' : 'Count pages'}
+        </button>
+      </div>
+      <p className="muted small">
+        {target.toLocaleString()} words is {loremChapterCount(target)} chapter{loremChapterCount(target) === 1 ? '' : 's'} ({LOREM_MIN_WORDS.toLocaleString()} to {LOREM_MAX_WORDS.toLocaleString()} words allowed).
+      </p>
+      {result && (
+        <div aria-live="polite">
+          {result.errors.length > 0 && (
+            <Message tone="error" role="alert">
+              {result.errors.map((m) => (
+                <div key={m}>{m}</div>
+              ))}
+            </Message>
+          )}
+          {result.outputs.length > 0 && (
+            <>
+              <ul className="plan" aria-label="Page counts">
+                {result.outputs.map((o) => (
+                  <li key={o.editionId ?? o.path}>
+                    <strong>{o.edition ?? 'Print PDF'}:</strong> {o.pages?.toLocaleString() ?? '?'} pages{o.spec ? ` (${o.spec.trim} in, ${o.spec.paper} paper)` : ''}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted small">
+                {result.chapters} chapters of Lorem Ipsum, {result.words.toLocaleString()} words. Sent to Art. It stands until you next export the real book, which replaces it with the true count.
+              </p>
+            </>
+          )}
+          {result.warnings.map((m) => (
+            <p key={m} className="warn-text small">
+              {m}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -750,7 +1100,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
   const contents = useMemo(() => p?.pages ?? [], [p]);
   return (
     <section className="format-preview" aria-label="EPUB preview">
-      <div className="preview-bar">
+      <Toolbar className="preview-bar">
         <strong>EPUB preview</strong>
         {extra}
         {p && (
@@ -768,13 +1118,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
             </option>
           ))}
         </select>
-        <div className="subtabs device-tabs" role="tablist" aria-label="Screen">
-          {DEVICES.map((d) => (
-            <button key={d.id} type="button" role="tab" aria-selected={deviceId === d.id} className={deviceId === d.id ? 'active' : ''} onClick={() => setDevice(d.id)}>
-              {d.label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs device-tabs" label="Screen" items={DEVICES.map((d) => ({ id: d.id, label: d.label }))} value={deviceId} onChange={setDevice} />
         <div className="subtabs" role="group" aria-label="Reader text size (this preview only)" title="Reader text size, for this preview only. The book keeps its own size.">
           <button type="button" aria-label="Smaller text" disabled={scale <= 0.8} onClick={() => setScale(Math.max(0.8, Math.round((scale - 0.1) * 10) / 10))}>
             A−
@@ -793,7 +1137,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
             </button>
           ))}
         </div>
-      </div>
+      </Toolbar>
       {result && (result.errors.length > 0 || result.warnings.length > 0) && (
         <div className="preview-notes">
           {result.errors.map((e) => (

@@ -1,3 +1,4 @@
+import { Message, Table } from '@cadrel/ui';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { BookPayments as BookPaymentsData, PaymentOwed, Rollup } from './types.js';
 import { PeriodPicker } from './Royalties.js';
@@ -28,7 +29,7 @@ export function BookPayments({ asin, version, onPayments, onPayAuthors }: { asin
         ) : (
           <>
             <p className="muted">Each payment is Amazon’s lump sum for many books. This is this book’s part of it, after the tax Amazon withheld; the book’s parts add up to the payment. Allocation (freezing the amounts) is for the whole payment: do it on the <button className="link" onClick={onPayments}>Payments tab</button>.</p>
-            <table>
+            <Table>
               <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Whole payment</th><th className="num">Before tax</th><th className="num">Tax</th><th className="num">This book</th><th>Allocation</th></tr></thead>
               <tbody>
                 {d.payments.map((p) => (
@@ -44,7 +45,7 @@ export function BookPayments({ asin, version, onPayments, onPayAuthors }: { asin
                 ))}
                 <tr><th colSpan={3}>Total of this book’s parts</th><th className="num">{usd(d.totals.accrued)}</th><th className="num">{usd(d.totals.tax)}</th><th className="num">{usd(d.totals.net)}</th><th /></tr>
               </tbody>
-            </table>
+            </Table>
             {d.awaitingUsd > 0 && <p className="muted">A further {usd(d.awaitingUsd)} is earned by this book but not in any payment yet (an estimate where Kindle+ is not final).</p>}
           </>
         )}
@@ -68,7 +69,7 @@ function Calculator({ number, asin }: { number: string; asin: string }) {
     <div>
       <p className="muted">Payment {number}: {usd(o.payment.accrued)} before {usd(o.payment.tax)} tax = {usd(o.payment.net)} in all. This book’s part: {usd(o.totalAccrued)} before {usd(o.totalTax)} tax = <b>{usd(o.totalOwed)}</b>.</p>
       {o.payees.length === 0 ? <p className="muted">Nothing can be credited to anyone from this book in this payment.</p> : (
-        <table>
+        <Table>
           <thead><tr><th>Author</th><th className="num">Before tax</th><th className="num">Tax withheld</th><th className="num">Owed</th><th>{o.allocation ? 'Frozen at' : ''}</th></tr></thead>
           <tbody>
             {o.payees.map((p) => {
@@ -82,19 +83,19 @@ function Calculator({ number, asin }: { number: string; asin: string }) {
                   </tr>
                   {open === p.name && (
                     <tr><td colSpan={5}>
-                      <table>
+                      <Table>
                         <thead><tr><th>Sales month</th><th>Source</th><th className="num">Book royalty</th><th className="num">Share</th><th className="num">Owed</th></tr></thead>
                         <tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.month}</td><td>{l.source === 'kenp' ? 'Kindle+' : l.source === 'print' ? 'Print' : 'eBook'}</td><td className="num">{usd(l.grossUsd)}</td><td className="num">{l.pct}%</td><td className="num">{usd(l.usd)}</td></tr>)}</tbody>
-                      </table>
+                      </Table>
                     </td></tr>
                   )}
                 </Fragment>
               );
             })}
           </tbody>
-        </table>
+        </Table>
       )}
-      {o.allocation?.changed && <div className="banner">The splits have changed since this payment was allocated on {o.allocation.at.slice(0, 10)}; the frozen amounts are what the roll-up uses. Allocate again on the Payments tab to take the new ones.</div>}
+      {o.allocation?.changed && <Message>The splits have changed since this payment was allocated on {o.allocation.at.slice(0, 10)}; the frozen amounts are what the roll-up uses. Allocate again on the Payments tab to take the new ones.</Message>}
       <div className="row">
         <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Author"><option value="">All authors</option>{o.payees.map((p) => <option key={p.name}>{p.name}</option>)}</select>
         <button onClick={() => void save('csv')} disabled={o.payees.length === 0}>Save CSV</button>
@@ -127,13 +128,13 @@ function Rollup({ asin, version, onPayAuthors }: { asin: string; version: number
       {!range && <div className="err" role="alert">That period is not valid.</div>}
       {r && (r.payments.length === 0 ? <p className="muted">Amazon paid nothing for this book in {label}.</p> : (
         <>
-          <table>
+          <Table>
             <thead><tr><th>Author</th><th className="num">Before tax</th><th className="num">Tax withheld</th><th className="num">Owed from this book</th></tr></thead>
             <tbody>
               {r.payees.map((p) => <tr key={p.name}><td>{p.name}</td><td className="num">{usd(p.accrued)}</td><td className="num">{usd(p.tax)}</td><td className="num"><b>{usd(p.owed)}</b></td></tr>)}
               <tr><th>Total</th><th className="num">{usd(r.totals.accrued)}</th><th className="num">{usd(r.totals.tax)}</th><th className="num">{usd(r.totals.owed)}</th></tr>
             </tbody>
-          </table>
+          </Table>
           <p className="muted">From payment{r.payments.length === 1 ? '' : 's'} {r.payments.map((p) => `${p.number} (${p.paidOn})`).join(', ')}.{r.unallocated.length > 0 ? ' Not all are allocated, so some amounts are worked out from the current splits.' : ''}</p>
           <div className="row">
             <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Author"><option value="">All authors</option>{r.payees.map((p) => <option key={p.name}>{p.name}</option>)}</select>

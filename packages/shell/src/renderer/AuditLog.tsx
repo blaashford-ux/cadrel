@@ -1,3 +1,4 @@
+import { formatDateTime, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { AUDIT_PAGE, type AuditRow } from '@cadrel/kernel';
 
@@ -91,19 +92,19 @@ export function AuditLog() {
       {error && <p className="error" role="alert">{error}</p>}
       {!error && rows.length === 0 && <p className="muted small">Nothing recorded{actor || area ? ' that matches' : ''}.</p>}
       {rows.length > 0 && (
-        <table className="audit-table">
+        <Table className="audit-table">
           <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">To</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="small muted">{new Date(r.at).toLocaleString()}</td>
+                <td className="small muted">{formatDateTime(r.at)}</td>
                 <td>{name(r.actor)}</td>
                 <td title={r.action}>{auditActionText(r.action)}</td>
                 <td>{what(r)}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {more && <button type="button" onClick={() => void load(rows[rows.length - 1]?.id)}>Load older entries</button>}
     </section>

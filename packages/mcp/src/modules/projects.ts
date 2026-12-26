@@ -18,7 +18,7 @@ import type { McpModule } from '../server.js';
 import { STUDIO_HINT } from '@cadrel/write/src/shared/agent/tools';
 
 export const PROJECTS_INSTRUCTIONS =
-  'studio_stage shows where a Book is in its workflow and moves it (or closes or reopens it) through the same gates the Projects page uses: a move the gates or the person\'s role do not allow comes back with every reason, and you should tell the author rather than look for a way round. Only a Book has a stage. ' +
+  'studio_stage shows where a Book is in its workflow and moves it (or closes or reopens it) through the same gates Manage series uses: a move the gates or the person\'s role do not allow comes back with every reason, and you should tell the author rather than look for a way round. Only a Book has a stage. ' +
   'studio_people lists who is assigned to a project and with what role; studio_assign and studio_unassign change it, if the person you act for may manage roles. A person sees a project only if they are assigned to it (the Owner and Admin see all), and work can be given only to people assigned to its project, so assign someone before giving them a task. Never invent a person or role: look them up with studio_people and studio_roles.';
 
 export interface ProjectsToolOptions {
@@ -113,7 +113,7 @@ export function registerProjectsTools(server: McpServer, o: ProjectsToolOptions)
     'studio_stage',
     {
       description:
-        'Where a Book is in its workflow, and moving it. `action` "show" (default) lists the stage it is in and every stage it could go to, with whether the move is open to the person now and, if not, every reason. "move" goes to the stage `to` (its name or key); "close" moves a Book to the first closing (Done) stage the gates allow, after which it is read-only; "reopen" puts a closed Book back into a stage `to` that is not a closing one. Moves go through the workflow\'s gates (open tasks, sign-offs, a manuscript, a role) exactly as on the Projects page. A Book with a production plan follows its phases instead: its stage moves on by itself as its required tasks are done, and by hand it can only be put on hold, closed or reopened. Only a Book has a stage.',
+        'Where a Book is in its workflow, and moving it. `action` "show" (default) lists the stage it is in and every stage it could go to, with whether the move is open to the person now and, if not, every reason. "move" goes to the stage `to` (its name or key); "close" moves a Book to the first closing (Done) stage the gates allow, after which it is read-only; "reopen" puts a closed Book back into a stage `to` that is not a closing one. Moves go through the workflow\'s gates (open tasks, sign-offs, a manuscript, a role) exactly as under Manage series. A Book with a production plan follows its phases instead: its stage moves on by itself as its required tasks are done, and by hand it can only be put on hold, closed or reopened. Only a Book has a stage.',
       inputSchema: { project: projectRef, action: z.enum(['show', 'move', 'close', 'reopen']).optional(), to: z.string().optional().describe('The stage to move to (for move and reopen).') }
     },
     (a) =>

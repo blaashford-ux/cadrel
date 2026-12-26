@@ -1,5 +1,6 @@
 /** Dates for the planner. Everything is a plain calendar date (2026-11-30) and is worked out in UTC, so no time zone moves a task to another day. */
 
+import { formatMonth } from '@cadrel/ui';
 export const iso = (d: Date): string => d.toISOString().slice(0, 10);
 const at = (date: string): Date => new Date(`${date}T00:00:00Z`);
 
@@ -20,7 +21,7 @@ export function shiftMonth(year: number, month0: number, by: number): { year: nu
   return { year: d.getUTCFullYear(), month0: d.getUTCMonth() };
 }
 
-export const monthTitle = (year: number, month0: number): string => new Date(Date.UTC(year, month0, 1)).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+export const monthTitle = (year: number, month0: number): string => formatMonth(`${year}-${String(month0 + 1).padStart(2, '0')}`);
 
 interface Dated { due: string | null; state: string; kind: string; title: string }
 

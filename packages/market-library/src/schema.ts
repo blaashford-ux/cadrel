@@ -630,6 +630,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX author_entry_asin ON author_entry(asin);
   `,
+  // The comment count Reddit showed on a captured page, which can be more than the comments stored.
+  `
+  ALTER TABLE community_item ADD COLUMN reddit_comments INTEGER;
+  `,
 ];
 
 export function openDb(file: string): Db {
