@@ -48,6 +48,9 @@ describe('laying out a plan', () => {
   });
   it('a Book with no date yet has no dates; a Series is laid forwards from today after what each task waits on', () => {
     expect(layoutPlan(DEFAULT_PRODUCTION, 'book', { today: '2026-01-05' }).every((t) => !t.due && !t.start)).toBe(true);
+    // too little time: fitting squeezes every date between today and the release (step 16)
+    const tight = layoutPlan(DEFAULT_PRODUCTION, 'book', { target: '2026-03-01', today: '2026-01-05', fit: true });
+    expect(tight.every((t) => t.start! >= '2026-01-05' && t.due! >= t.start!)).toBe(true);
     const s = layoutPlan(DEFAULT_PRODUCTION, 'series', { today: '2026-01-05' });
     expect(s.find((t) => t.key === 's.premise')).toMatchObject({ start: '2026-01-05', due: '2026-01-08' });
     expect(s.find((t) => t.key === 's.genre')).toMatchObject({ start: '2026-01-08', due: '2026-01-10' });

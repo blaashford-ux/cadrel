@@ -16,6 +16,14 @@ export const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:0
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
 
+const today = () => new Date().toLocaleDateString('sv');
+const addTo = (d: string, days: number) => new Date(Date.parse(`${d}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/** The first release date on which no task of this plan would start in the past. */
+const laterRelease = (target: string, tasks: PlannedTask[]) => {
+  const first = tasks.map((t) => t.start ?? t.due).filter((d): d is string => !!d).sort()[0];
+  return first && first < today() ? addTo(target, Math.round((Date.parse(today()) - Date.parse(first)) / 86_400_000)) : target;
+};
+
 /** Where a Series or Book stands: phases, the next action, and the plan's date. */
 export function ProductionCard({ projectId, projectName, level, onChanged }: { projectId: string; projectName: string; level: PlanLevel; onChanged?: () => void }) {
   const [s, setS] = useState<ProductionState | null | undefined>(undefined);
@@ -106,6 +114,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
   const [cover, setCover] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fit, setFit] = useState(false);
   const [phaseNames, setPhaseNames] = useState<Record<string, string>>({});
   // the tasks the assistant can do (blurb, keywords, first edit pass) go to it from the start, where it may work on this Book
   const [giveAssistant, setGiveAssistant] = useState(false);
@@ -127,17 +136,17 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
   useEffect(() => {
     let live = true;
     setError(null);
-    api.work.previewPlan({ projectId, level, target: target || null }).then((x) => live && setPreview(x), (e) => live && setError((e as Error).message));
+    api.work.previewPlan({ projectId, level, target: target || null, ...(fit ? { fit } : {}) }).then((x) => live && setPreview(x), (e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [projectId, level, target]);
+  }, [projectId, level, target, fit]);
   const phases = useMemo(() => [...new Set((preview ?? []).map((t) => t.phase))], [preview]);
   const go = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.work.planProject({ projectId, level, target: target || null, assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}), ...(giveAssistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
+      const r = await api.work.planProject({ projectId, level, target: target || null, ...(fit ? { fit } : {}), assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}), ...(giveAssistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
       onDone(r.created);
     } catch (e) {
       setError((e as Error).message);
@@ -184,11 +193,16 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
         {preview && preview.length === 0 && <p className="muted">Every phase already has tasks; there is nothing to add.</p>}
         {preview && preview.length > 0 && (
           <div className="plan-preview" aria-label="What planning makes">
-            {level === 'book' && preview.some((t) => t.due && t.due < new Date().toLocaleDateString('sv')) && (
-              <p className="banner warn small" role="alert">
-                With this release date, {plural(preview.filter((t) => t.due && t.due < new Date().toLocaleDateString('sv')).length, 'task')} would already be past on the day the plan is made. Choose a later date, or go ahead and re-plan the rest of the way.
-              </p>
+            {level === 'book' && !fit && preview.some((t) => t.due && t.due < today()) && (
+              <div className="banner warn small" role="alert">
+                With this release date, {plural(preview.filter((t) => t.due && t.due < today()).length, 'task')} would already be past on the day the plan is made.
+                <div className="row gap">
+                  <button type="button" onClick={() => setFit(true)}>Fit the time left</button>
+                  <button type="button" onClick={() => setTarget(laterRelease(target, preview))}>Move the release to {day(laterRelease(target, preview))}</button>
+                </div>
+              </div>
             )}
+            {fit && <p className="muted small">The dates are squeezed into the time left. <button type="button" className="link" onClick={() => setFit(false)}>Use the usual lengths</button></p>}
             <p className="muted small">{plural(preview.length, 'task')} in {plural(phases.length, 'phase')}. Those marked ✱ tick themselves when the work is there.</p>
             {phases.map((ph) => (
               <div key={ph}>

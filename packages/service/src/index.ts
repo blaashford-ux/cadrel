@@ -1590,20 +1590,20 @@ export class StudioAs {
       return listProjectPlans(this.o.db, this.ctx(), (Array.isArray(projectIds) ? projectIds : []).filter((p) => typeof p === 'string' && (!reach || reach(p))));
     },
     /** The tasks planning would make, without making them: the phases that already have tasks are left out. */
-    previewPlan: async (i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
+    previewPlan: async (i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]> => {
       await this.mustReach(i?.projectId);
       await this.needWork('task.read', i.projectId);
       const plan = await getProjectPlan(this.o.db, this.ctx(), i.projectId);
       const template = await getProductionTemplate(this.o.db, this.ctx(), plan?.templateVersion);
       const tasks = await listTasks(this.o.db, this.ctx(), { projectId: i.projectId, state: 'any' });
       const level = i.level === 'series' ? 'series' : 'book';
-      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks) });
+      return layoutPlan(template, level, { target: level === 'book' ? cleanDate(i.target ?? plan?.targetDate, 'The release date') : null, today: this.stamp().slice(0, 10), skipPhases: phasesWithTasks(tasks), fit: !!i.fit });
     },
     /**
      * Plans a Series or Book from the template. Needs task.manage there (a Series Lead or above), and task.assign is part of that; everyone it
      * names must be assigned to the project.
      */
-    planProject: async (i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant: { queued: number; reason: string | null } }> => {
+    planProject: async (i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant: { queued: number; reason: string | null } }> => {
       await this.mustReach(i?.projectId);
       await this.needWork('task.manage', i.projectId);
       await this.mustBeAssigned([i.assignee, ...Object.values(i.assignees ?? {})], i.projectId, 'a task');

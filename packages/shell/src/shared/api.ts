@@ -1267,10 +1267,10 @@ export interface WorkApi {
   saveProductionTemplate(i: { name?: string; body: ProductionBody; basedOn: number }): Promise<ProductionTemplate>;
   plans(projectIds: string[]): Promise<ProjectPlan[]>;
   /** The tasks planning would make; phases that already have tasks are left out. */
-  previewPlan(i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
+  previewPlan(i: { /** Squeeze the dates into the days left. */ fit?: boolean; projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
   /** Makes the template's tasks for a Series or Book. Needs task.manage there. */
   /** With `assistantKeys`, the tasks of those template keys go to the assistant straight away (docs/OVERHAUL-PLAN.md step 6). */
-  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
+  planProject(i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
   /** Where a Series or Book stands, after closing what the work has finished (checked at most once a minute unless `force`). */
   productionState(projectId: string, force?: boolean): Promise<ProductionState>;
   /** Closes the planned tasks whose rule the records now meet. */

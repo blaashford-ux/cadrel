@@ -478,17 +478,20 @@ export interface PlannedTask { key: string; title: string; phase: string; track:
  * The tasks a plan would make. A Book with a target date works backwards from it; a Book with no date yet gets no dates. A Series is laid out forwards
  * from `today`, each task starting when what it waits on is due. `skipPhases` leaves out phases (those that already have tasks).
  */
-export function layoutPlan(t: ProductionBody, level: PlanLevel, o: { target?: string | null; today: string; skipPhases?: string[] }): PlannedTask[] {
+export function layoutPlan(t: ProductionBody, level: PlanLevel, o: { target?: string | null; today: string; skipPhases?: string[]; /** Squeeze the schedule into the days left, so no date is past on the day it is made. */ fit?: boolean }): PlannedTask[] {
   const skip = new Set(o.skipPhases ?? []);
   const items = t.tasks.filter((x) => x.level === level && !skip.has(x.phase));
   const keys = new Set(items.map((x) => x.key));
   const finish = new Map<string, string>();
+  const lead = leadDays(t, level, o.skipPhases);
+  const left = level === 'book' && o.target ? Math.round((Date.parse(o.target) - Date.parse(o.today)) / 86_400_000) : 0;
+  const squeeze = o.fit && lead > left && left > 0 ? left / lead : 1;
   return items.map((x) => {
     let start: string | null = null;
     let due: string | null = null;
     if (level === 'book' && o.target) {
-      due = addDays(o.target, x.offsetDays);
-      start = addDays(due, -x.durationDays);
+      due = addDays(o.target, Math.round(x.offsetDays * squeeze));
+      start = addDays(o.target, Math.round((x.offsetDays - x.durationDays) * squeeze));
     } else if (level === 'series') {
       start = (x.dependsOn ?? []).map((d) => finish.get(d)).filter((d): d is string => !!d).sort().pop() ?? o.today;
       due = addDays(start, x.durationDays);
@@ -496,6 +499,12 @@ export function layoutPlan(t: ProductionBody, level: PlanLevel, o: { target?: st
     }
     return { key: x.key, title: x.title, phase: x.phase, track: x.track ?? null, start, due, required: x.required, deadline: !!x.deadline, dependsOn: (x.dependsOn ?? []).filter((d) => keys.has(d)), rule: x.rule ?? null, notes: x.notes ?? '' };
   });
+}
+
+/** How many days before the release a Book's plan has to begin. */
+export function leadDays(t: ProductionBody, level: PlanLevel, skipPhases: string[] = []): number {
+  const skip = new Set(skipPhases);
+  return Math.max(0, ...t.tasks.filter((x) => x.level === level && !skip.has(x.phase)).map((x) => x.durationDays - x.offsetDays));
 }
 
 /** Phases that already have a task (planned or typed by hand): planning an existing project leaves them alone. */
@@ -592,14 +601,14 @@ export async function listProjectPlans(db: Db, c: Pick<Ctx, 'studioId'>, project
  * plan. Planning a project already planned adds only what is missing and keeps its template version unless `target` changes it. `assignees` maps a
  * track to the person who gets its tasks (say, the cover artist for `cover`), and `assignee` is everyone else's.
  */
-export async function planProject(db: Db, c: Ctx, i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>> }): Promise<{ plan: ProjectPlan; created: number }> {
+export async function planProject(db: Db, c: Ctx, i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>> }): Promise<{ plan: ProjectPlan; created: number }> {
   if (!i?.projectId) fail('invalid', 'A project is needed.');
   if (i.level !== 'series' && i.level !== 'book') fail('invalid', 'A plan is for a series or a book.');
   const target = i.level === 'book' ? cleanDate(i.target, 'The release date') : null;
   const existing = await getProjectPlan(db, c, i.projectId);
   const template = await getProductionTemplate(db, c, existing?.templateVersion);
   const tasks = await listTasks(db, c, { projectId: i.projectId, state: 'any' });
-  const planned = layoutPlan(template, i.level, { target, today: c.now.slice(0, 10), skipPhases: phasesWithTasks(tasks) });
+  const planned = layoutPlan(template, i.level, { target, today: c.now.slice(0, 10), skipPhases: phasesWithTasks(tasks), fit: !!i.fit });
   const ids = new Map(planned.map((p) => [p.key, newRecordId()]));
   const who = (p: PlannedTask) => (p.track && i.assignees?.[p.track] !== undefined ? i.assignees[p.track] : i.assignee) || null;
   const stmts = planned.flatMap((p) => {
