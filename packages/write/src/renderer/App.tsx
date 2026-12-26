@@ -248,6 +248,7 @@ export function App() {
           { label: 'Clear formatting', onClick: () => api.clearFormatting() }
         ]
       },
+      { label: 'Align', items: (['left', 'center', 'right', 'justify'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a[0]!.toUpperCase() + a.slice(1), onClick: () => nav?.format?.align(a) })) },
       {
         label: 'Insert here',
         items: [
@@ -1807,6 +1808,7 @@ export function App() {
             { label: 'Cut', onClick: () => void document.execCommand('cut') },
             { label: 'Copy', onClick: () => void document.execCommand('copy') },
             { label: 'Paste', onClick: () => void document.execCommand('paste') },
+            { label: 'Paste as plain text', onClick: () => void navigator.clipboard.readText().then((t) => t && document.execCommand('insertText', false, t), () => undefined) },
             ...elementItems(textMenu),
             { label: 'Add comment…', disabled: !textMenu.sel, onClick: () => textMenu.sel && openNote('comment', textMenu.sel) },
             { label: 'Suggest a change…', disabled: !textMenu.sel?.oneBlock, onClick: () => textMenu.sel && openNote('suggestion', textMenu.sel) }

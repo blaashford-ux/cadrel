@@ -301,6 +301,19 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
       <div
         className="editor"
         ref={host}
+        onKeyDown={
+          onContextMenu
+            ? (e) => {
+                if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+                e.preventDefault();
+                // the menu opens at the cursor, as a right click there would
+                const view = crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx));
+                if (!view) return;
+                const at = view.coordsAtPos(view.state.selection.head);
+                e.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left, clientY: at.bottom }));
+              }
+            : undefined
+        }
         onContextMenu={
           onContextMenu
             ? (e) => {

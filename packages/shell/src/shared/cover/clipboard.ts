@@ -42,3 +42,15 @@ export function centreIn(d: Design, ids: readonly string[], axis: 'x' | 'y', whe
   const at = axis === 'x' ? (part ? (part.x0 + part.x1) / 2 : 0.5) : wrap ? (wrap.y0 + wrap.y1) / 2 : 0.5;
   return syncScrims({ ...d, layers: d.layers.map((l) => (ids.includes(l.id) && !l.locked ? { ...l, frame: { ...l.frame, [axis]: round(at - (axis === 'x' ? l.frame.w : l.frame.h) / 2) } } : l)) });
 }
+
+/** The look of an item, without where it is or what it holds. */
+export function styleOf(layer: Layer): Record<string, unknown> {
+  const { id: _i, name: _n, locked: _l, hidden: _h, frame: _f, type, ...rest } = layer as Layer & Record<string, unknown>;
+  for (const own of ['text', 'src', 'natural', 'focus', 'zoom', 'shape', 'symbol', 'boundTo']) delete (rest as Record<string, unknown>)[own];
+  return { type, ...rest };
+}
+/** A look put on an item: all of it on one of the same kind, and the effects alone on another. */
+export function stylePatch(layer: Layer, style: Record<string, unknown>): Partial<Layer> {
+  const { type, ...all } = style;
+  return (type === layer.type ? all : { fx: all.fx }) as Partial<Layer>;
+}

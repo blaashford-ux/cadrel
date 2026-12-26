@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { centreIn, copyText, paste } from '../src/shared/cover/clipboard';
-import { addLayer, newDesign, newShape } from '../src/shared/cover/doc';
+import { centreIn, copyText, paste, styleOf, stylePatch } from '../src/shared/cover/clipboard';
+import { addLayer, newDesign, newShape, newText } from '../src/shared/cover/doc';
 
 const shape = () => ({ ...newShape('rect'), frame: { x: 0.1, y: 0.2, w: 0.4, h: 0.1, rot: 0 } });
 
@@ -23,5 +23,18 @@ describe('the cover menu’s copy, paste and place', () => {
     expect(centreIn(d, [s.id], 'x').layers[0]!.frame.x).toBeCloseTo(0.3, 6);
     const locked = { ...d, layers: [{ ...d.layers[0]!, locked: true }] };
     expect(centreIn(locked, [s.id], 'y').layers[0]!.frame.y).toBeCloseTo(0.2, 6);
+  });
+});
+
+describe('copying a look', () => {
+  it('gives the whole look to an item of the same kind and only the effects to another, never its words or place', () => {
+    const a = { ...newText('One'), weight: 700 as const, fx: { blur: 2 } };
+    const b = newText('Two');
+    const shape = newShape('rect');
+    const style = styleOf(a);
+    expect(stylePatch(b, style)).toMatchObject({ weight: 700, fx: { blur: 2 } });
+    expect(stylePatch(b, style)).not.toHaveProperty('text');
+    expect(stylePatch(b, style)).not.toHaveProperty('frame');
+    expect(stylePatch(shape, style)).toEqual({ fx: { blur: 2 } });
   });
 });
