@@ -28,30 +28,30 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 |---|---|---|---|---|
 | Built | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | Built in 1.2.0, not released |
 | 1 | 13 | Never lose work | E1-E4 | Built, not released |
-| 1 | 15 | One design system | G1-G7 | Building |
+| 1 | 15 | One design system | G1-G7 | Built, not released |
 | 2 | 3 | Renames, moves and deletes that stick | A1 | Built, not released |
 | 3 | 4 | One context | A2, A3 | Built, not released |
 | 3 | 14 | The frame: rail, header, search | F1-F5 | Built, not released |
-| 4 | 5 | Book details | C1-C8, D1, D2 | Built in part: edition numbers on the card |
-| 4 | 2 | Front and back matter | A4, D3 | Built in part: the Series tab has its own pages (decision 26) |
+| 4 | 5 | Book details | C1-C8, D1, D2 | Built, not released |
+| 4 | 2 | Front and back matter | A4, D3 | Built, not released: a Book takes the Series’ pages when told to (decision 26) |
 | 4 | 1 | Quick faults | B1-B5 | Built, not released |
-| 4 | 6 | One release date, one task list | C5, C10 | Building |
+| 4 | 6 | One release date, one task list | C5, C10 | Built, not released |
 | 4 | 9 | Editing passes on the Edit page | C9 | Built, not released |
-| 4 | 10 | World, outline and comps | C11-C13 | Built in part: saved comps lists, a sheet into the bible, the book’s outline |
-| 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Built in part |
+| 4 | 10 | World, outline and comps | C11-C13 | Built, not released |
+| 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Built, not released |
 | 5 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | Built, not released |
-| 5 | 24 | Ground for the full checker | H27, H28 | Built in part: Studio dictionary, book language, plug-in point and underlines |
-| 5 | 26 | Reports always open as reports | H33-H37 | Built in part |
-| 6 | 7 | Look outside without saving there | A3 | Built in part: read another book beside yours, copy here |
-| 6 | 8 | Reorganise files and books | A5 | Built in part: files and whole books; not from Write |
-| 7 | 21 | Repair: the book's size reaches the cover | H17-H19, H22 | Built, not released |
-| 7 | 22 | Cover size straight from Format | H20, H21, H23 | Built in part |
-| 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Built in part: template edges are not found by themselves |
+| 5 | 24 | Ground for the full checker | H27, H28 | Built, not released |
+| 5 | 26 | Reports always open as reports | H33-H37 | Built, not released |
+| 6 | 7 | Look outside without saving there | A3 | Built, not released |
+| 6 | 8 | Reorganise files and books | A5 | Built, not released: Write’s tree moves by menu, not by dragging onto a tab |
+| 7 | 21 | Repair: the book's size reaches the cover | H17-H19, H22 | Built, not released: hardcover figures not checked against a KDP template |
+| 7 | 22 | Cover size straight from Format | H20, H21, H23 | Built, not released |
+| 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Built, not released: not tried on a real KDP template (decision 33) |
 | 7 | 20 | Right click menu for the items on a cover | H16 | Built, not released |
 | 7 | 19 | Select and delete art assets | H15 | Built, not released |
-| 8 | 16 | Page by page | H1-H10 | Built in part |
-| 8 | 11 | People and money | C14, C15 | Built in part: the assistant reads the splits (decision 29) |
-| 9 | 12 | Tidy up | A6, D4, D5 | Not started |
+| 8 | 16 | Page by page | H1-H10 | Built, not released |
+| 8 | 11 | People and money | C14, C15 | Built, not released: names are shared, Finance’s records are not merged (decision 31) |
+| 9 | 12 | Tidy up | A6, D4, D5 | Built, not released |
 
 ### How it is built: one run, nine stages
 
@@ -837,10 +837,14 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 23 | The server and its database change once for all of it | **Approved by the author, 26 Dec 2026** |
 | 24 | Inside Cadrel, Write keeps its menus and the open file's name in one slim row under the header, rather than moving each menu into the app | Decided in the build (rule: no second place for one thing, and nothing lost) |
 | 25 | An element with no title, where its kind has a usual one, is written `::: texts {none}`. An older Cadrel would print those characters as a title | Decided in the build: every mark that can follow the element's name is printed by an older app |
-| 26 | The Series’ pages are kept as a saved set named after the Series, taken by front matter or back matter as a whole, and only when a book is told to. No existing book changes. Page by page, as step 2 describes, is not built | Decided in the build (rule: nobody’s pages change without being asked) |
-| 27 | No dictionaries are shipped with the app: spelling is the computer’s own checker | Decided in the build |
-| 28 | Which side a text message sits on follows who sent it (*Me* is on the right), so there is no *Swap sides* | Decided in the build (rule: no second place for one thing) |
-| 29 | Finance keeps its own list of people. The assistant can read the splits. Merging the two lists would touch payment records, so it was left for the author to decide | Decided in the build (stop rule: a payment figure could change) |
+| 26 | The Series’ pages are kept as a saved set named after the Series. A Book takes the front or back set only when told to; after that, each page can be the Book’s own and go back, page by page. So a change on the Series tab reaches the Books that took its pages, not every Book | Decided in the build (stop rule: nobody’s pages change without being asked) |
+| 27 | Replaced by 30 | |
+| 28 | *Swap sides* was first left out. It is now in the menu, as step 25 says | Reversed in the build |
+| 29 | Replaced by 31 | |
+| 30 | The computer’s own spelling checker is used where it knows the book’s language. Dictionaries that come with the app stand in where it does not | Decided in the build |
+| 31 | Finance, Profile and books offer the same names. Finance keeps its own records and ids, which are not merged | Decided in the build (stop rule: a payment figure could change) |
+| 32 | A series with one Book so far keeps showing its tabs. Only a standalone book, named as its series is, has none | Decided in the build (rule: nothing lost) |
+| 33 | From a KDP template only the spine is read; the other edges are drawn from the book’s own numbers | Decided in the build |
 
 ## 8. Not yet looked at
 
@@ -871,6 +875,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 26 Dec 2026 | Built in one run: see *What this build holds* in section 10. Steps 7, 9, 10, 11, 12, 16, 19 and 24 were not started, and several others are built in part. Version 1.3.0 |
 | 26 Dec 2026 | Second run: steps 19 and 9 built; steps 24, 10, 16, 20, 21 and 25 extended. Steps 7, 11 and 12 are not started |
 | 26 Dec 2026 | Third run, asked for by the author to complete the plan: steps 7, 8, 11, 22, 25, 2, 5, 10, 16, 18, 19, 20 and 26 extended. Added decisions 26 to 29. Step 12 is not started |
+| 26 Dec 2026 | Fourth run, asked for by the author to build all that was left: every step is built. Added decisions 30 to 33. A full test run found an empty test file and a Market app test that had been out of date since before this build; both are put right |
 
 ## 10. Your checklist
 
@@ -883,26 +888,16 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 
 ### What this build holds (1.3.0)
 
-**Only check what is listed as built.** The lists further down describe the whole plan, including what is not built yet.
+**Every step is built.** Where the build differs from the description, it is here:
 
-| Built: check it | Not built yet, so skip it |
+| Difference | What you will see |
 |---|---|
-| **Saving and look** (13): all of it | The rest of one look (15) |
-| **Context and frame** (3, 4, 14): book tabs, Ctrl+K, F1, Files follows the tab with *View all files* | The check of every page at a small window |
-| **The book** (1, 5, 2, 6): the Book card with ISBN, ASIN, price and published date; Format shows Matter and only overrides it; the Series tab of Matter has the Series' own pages, which each book takes or keeps its own; one release date; a new launch plan takes in the brief, release day and review the Planner already has | Choosing Series pages one page at a time; community links in Studio settings; a Planner rule for matter; merging the doubles on books that already have both |
-| **Editing passes** (9): on the Edit page | Carrying an unfinished old pass over |
-| **World and comps** (10): *Add to the series bible* on a character or location file; *Use this as the outline*; saved comps lists | A sheet counting towards the cast task by itself |
-| **Right click in Write** (25): as before, plus *Add a message*, *Who sent this*, *Add a line* and *Add a section*, *Link* | The menu in Source view; picture actions |
-| **Spelling** (23, 24): suggestions; *Add to dictionary* and *Ignore*; names from the World pages; on and off in Settings | Dictionaries shipped with the app; settings for a full checker |
-| **Reports** (26): drawn everywhere; *View as text*; read only, with no chapter or word count | A *Reports* place of their own; *analyse again* |
-| **Looking and moving** (7, 8): *Check Reference*, *View all books and projects*, *Copy here*; *Move to* shows what will move and offers *Keep both*; drag a file onto a book tab; moving a book (*Move to* on Manage series) says what happens first, with *Undo* | Merging two Series; moves from Write's tree |
-| **Cover size** (21, 22): as before, and a new paperback wrap starts at this book's size | *Create cover* from Format; the size redrawn as a template; an open cover updating as you write |
-| **Covers** (18, 19, 20): centring and *Align to* a part; swap a picture; paste a picture from another program; export a selection; *Retired* assets with *Use again* | Finding a KDP template's edges by itself |
-| **Pages** (16): Overview shows the next five tasks; planning warns of dates already past; plainer words; page rules folded under *How this page works* | Checked against real screenshots; People as a list with details; Settings down the side |
-| **People and money** (11): the assistant can say who is paid what share | One list of people shared with Finance |
-| | Tidy up (12) |
+| Series matter pages (decision 26) | A book shows them once you choose the Series’ set on its Matter page |
+| People (decision 31) | The same names are offered everywhere. Finance’s own records are as they were |
+| Moving from Write | *Move to another Book or Series* in the tree’s menu. Dragging onto a tab works from Files |
+| KDP templates (decision 33) | The spine is read from a template. The other edges come from the book’s own numbers |
 
-Not tried by the automatic tests: a Studio kept on a server, two computers at once through the real app, Windows, and dragging on a real KDP template.
+**Not tried at all:** Windows, a Studio kept on a server, two computers at once through the real app, a real KDP template (paperback or hardcover), and the installer itself.
 
 ### Ready now, in 1.2.0
 
@@ -976,8 +971,8 @@ Not tried by the automatic tests: a Studio kept on a server, two computers at on
 **Front and back matter** (step 2)  
 **You asked:** the sidebar's Matter page is the master, switched by the book tab. The Format step only overrides it.
 
-- [ ] On the Series tab, write an About page. Open each book's Matter. **It appears, marked *From the Series*.**
-- [ ] Choose *Change for this book* on one book and edit it. **Only that book changes. *Go back to the Series'* undoes it.**
+- [ ] On the Series tab, write an About page. On a book's Matter, choose the Series' set for back matter. **It appears, marked *From the Series*.**
+- [ ] Type a change into that page on one book. **Only that book changes. *Go back to the Series’* undoes it.**
 - [ ] Open Format's *Front* and *Back* steps. **They show the master and cannot be typed in until you choose *Override for this export*.**
 - [ ] Override a page for Kindle, export, then look at Matter. **The override is only in the Kindle file. Matter has not changed.**
 - [ ] Check Planner, Launch and Preflight for a book with an About page. **None says it is missing.**
@@ -1079,7 +1074,7 @@ Not tried by the automatic tests: a Studio kept on a server, two computers at on
 **Centre on front, back and spine** (step 18)  
 **You asked:** use the KDP template to find the centre of each part, with the same snaps as the eBook.
 
-- [ ] Import a KDP template. **It finds the spine and the edges by itself.**
+- [ ] Import a KDP template. **It finds the spine by itself.**
 - [ ] Drag a title near the middle of the front, then the back, then the spine. **It snaps to the centre of each.**
 - [ ] Use *Align to* with *Front*, *Spine* and *Back*. **It centres on that part.**
 
@@ -1113,7 +1108,7 @@ Not tried by the automatic tests: a Studio kept on a server, two computers at on
 
 - [ ] Write down a few Finance totals **before you upgrade**, and compare them after. **They are exactly the same.**
 - [ ] Ask the assistant who is owed what on a shared book. **It matches Finance's splits.**
-- [ ] Look up a co-author. **They are listed once.**
+- [ ] Add a co-author to a book. **The names offered are the ones Finance and your Profile know.**
 
 ### Stage 9: finish
 

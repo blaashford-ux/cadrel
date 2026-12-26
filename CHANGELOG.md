@@ -26,6 +26,10 @@ A Studio on a server asks to be upgraded once. Back up first.
 - **Plainer pages:** shorter Overview, a warning when a plan would start late, and clearer wording.
 - **The assistant can read Finance's royalty splits.**
 - **A launch plan no longer repeats** tasks the Planner already has, and moving a book says what will happen first.
+- **Matter:** further heading words you can add to; starting values, a folder’s own included, are all on the Matter page; a chosen blurb or keywords file is the one Preflight and store copy read.
+- **Covers:** *Create cover* from Format, a wrap drawn from the book’s numbers, and an open cover offers the new size when the book changes.
+- **One design system** across the app, **an Unfiled card** on the Studio’s home, and no tabs for a standalone book.
+- **Tidy up:** old project notes are a pinned note, *Templates* says what a new book uses, and one vocabulary (Studio, Series, Book, File).
 
 ## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
 
