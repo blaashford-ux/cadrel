@@ -4,6 +4,7 @@ import { DeskReportView } from './DeskReport';
 import { DeskNotes, ManuscriptPane, type Selected } from './DeskWorkspace';
 import { Passes } from './Editing';
 import { usePageScope } from './PageScope';
+import { PassBar } from './PassBar';
 import { ToolChecklist } from './PhaseTools';
 import { useScope } from './useScope';
 
@@ -114,13 +115,13 @@ export function Editing({ studio, onProject }: Props) {
       <div className="seg desk-tabs" role="tablist" aria-label="Editing">
         <button type="button" role="tab" aria-selected={tab === 'edit'} aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>Edit</button>
         <button type="button" role="tab" aria-selected={tab === 'report'} aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Editing Report</button>
-        <button type="button" role="tab" aria-selected={tab === 'passes'} aria-pressed={tab === 'passes'} onClick={() => setTab('passes')}>Earlier passes</button>
+        <button type="button" role="tab" aria-selected={tab === 'passes'} aria-pressed={tab === 'passes'} onClick={() => setTab('passes')}>Pass history</button>
         <button type="button" role="tab" aria-selected={tab === 'checklist'} aria-pressed={tab === 'checklist'} onClick={() => setTab('checklist')}>Checklist</button>
       </div>
       {error && <div className="banner error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></div>}
       {notice && <div className="banner info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></div>}
       {tab === 'checklist' ? (
-        <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed in Earlier passes; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
+        <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed on the Edit tab; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
       ) : tab === 'passes' ? (
         <Passes studio={studio} onProject={onProject} />
       ) : !chosen ? (
@@ -128,7 +129,10 @@ export function Editing({ studio, onProject }: Props) {
       ) : tab === 'report' ? (
         <DeskReportView key={key(chosen)} project={chosen.project} file={chosen.file} onError={setError} onNotice={setNotice} />
       ) : (
-        <Desk key={key(chosen)} project={chosen.project} file={chosen.file} onChanged={reload} onError={setError} />
+        <>
+          <PassBar key={`pass ${key(chosen)}`} scope={scope} project={chosen.project} file={chosen.file} onError={setError} />
+          <Desk key={key(chosen)} project={chosen.project} file={chosen.file} onChanged={reload} onError={setError} />
+        </>
       )}
     </div>
   );

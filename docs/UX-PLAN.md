@@ -36,7 +36,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 4 | 2 | Front and back matter | A4, D3 | Building |
 | 4 | 1 | Quick faults | B1-B5 | Built, not released |
 | 4 | 6 | One release date, one task list | C5, C10 | Building |
-| 4 | 9 | Editing passes on the Edit page | C9 | Not started |
+| 4 | 9 | Editing passes on the Edit page | C9 | Built, not released |
 | 4 | 10 | World, outline and comps | C11-C13 | Not started |
 | 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Built in part |
 | 5 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | Built, not released |
