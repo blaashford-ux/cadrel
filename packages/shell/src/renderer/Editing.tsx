@@ -44,7 +44,7 @@ export function Passes({ studio, onProject }: Props) {
       {error && <div className="banner error" role="alert">{error}</div>}
       <Waiting s={state} onDone={reload} onError={setError} />
       {state.may.assign && (planning ? <PlanForm onDone={(id) => (setPlanning(false), void reload(), id && setOpen(id))} onError={setError} /> : <p><button type="button" className="primary" onClick={() => setPlanning(true)}>Plan a pass…</button></p>)}
-      {state.passes.length === 0 && <section className="card"><p className="muted">No editorial passes yet. An editor plans one on a manuscript in the vault; it will show here.</p></section>}
+      {state.passes.length === 0 && <section className="card"><p className="muted">No editorial passes yet. An editor plans one on a manuscript in Files; it will show here.</p></section>}
       <Group title="Waiting for you" rows={waiting} onOpen={setOpen} onProject={onProject} showNext />
       <Group title="Under way" rows={under} onOpen={setOpen} onProject={onProject} />
       <Group title="Done" rows={done} onOpen={setOpen} onProject={onProject} />
@@ -313,7 +313,7 @@ function PlanForm({ onDone, onError }: { onDone: (newId?: string) => void; onErr
         )}
         <label>Title (optional)<input value={title} maxLength={200} placeholder={KINDS.find((k) => k.value === kind)!.label} onChange={(e) => setTitle(e.target.value)} /></label>
         {file && <p className="muted small">The pass covers version {fileVersion ?? file.version} of {file.path}. Later changes to the manuscript do not move what the editor was shown.</p>}
-        {plan.files.length === 0 && <p className="muted small">There is no manuscript in the vault yet. Add one on the Files page first.</p>}
+        {plan.files.length === 0 && <p className="muted small">There is no manuscript in Files yet. Add one on the Files page first.</p>}
         {plan.editors.length === 0 && projectId && <p className="muted small">Nobody is assigned to this project yet. Give the editor a role on it first (on its page, under People).</p>}
         <button type="submit" className="primary" disabled={!projectId || !fileId || !editorId}>Plan the pass</button>{' '}
         <button type="button" className="quiet" onClick={() => onDone()}>Cancel</button>

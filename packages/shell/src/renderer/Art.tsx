@@ -107,7 +107,7 @@ export function ArtPage({ studio }: Props) {
         <span className="chip" title="The project in view">{state.project.name}</span>
         {state.licencesDue.length > 0 && <span className="chip warn" title="Licences that have run out or will within 60 days">{plural(state.licencesDue.length, 'licence')} to renew</span>}
       </div>
-      <p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p>
+      <details className="rules"><summary>How this page works</summary><p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p></details>
       {error && <div className="banner error" role="alert">{error}</div>}
       {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (

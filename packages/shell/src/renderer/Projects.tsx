@@ -550,7 +550,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           <div className="modal" role="alertdialog" aria-modal="true" aria-label="Delete project">
             <h3>Delete “{del.name}”?</h3>
             <p>
-              {delKids > 0 ? `This also deletes its ${delKids} subproject${delKids === 1 ? '' : 's'}, ` : 'This '}and every note written on {delKids > 0 ? 'them' : 'it'}. Their manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
+              {delKids > 0 ? `Its ${delKids} subproject${delKids === 1 ? '' : 's'} and every note written on them are deleted too.` : 'Every note written on it is deleted.'} Manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
             </p>
             <p className="muted small">Archive instead if you may want it back.</p>
             <div className="modal-actions">

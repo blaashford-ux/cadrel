@@ -69,7 +69,7 @@ export function CanonPage({ studio, onProject }: Props) {
         {scope.bookName && <span className="chip" title="The book in view">{scope.bookName}</span>}
         {state.waitingOnMe > 0 && <span className="chip warn" title="Proposals you may approve, in every series">{state.waitingOnMe} waiting on you</span>}
       </div>
-      <p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p>
+      <details className="rules"><summary>How this page works</summary><p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p></details>
       <div className="tabs" role="tablist" aria-label="Canon">
         {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
@@ -234,7 +234,7 @@ function FactRow({ f, s, send }: { f: CanonFactRow; s: Ready; send: (c: unknown)
     <li>
       <span>{f.text}</span>
       {f.established && <span className="muted small"> · {f.established}</span>}
-      {f.source && <span className="muted small"> · “{f.source.anchor.quote.length > 60 ? `${f.source.anchor.quote.slice(0, 59)}…` : f.source.anchor.quote}” in {f.sourcePath ?? 'a file that is no longer in the vault'}, version {f.source.version}</span>}
+      {f.source && <span className="muted small"> · “{f.source.anchor.quote.length > 60 ? `${f.source.anchor.quote.slice(0, 59)}…` : f.source.anchor.quote}” in {f.sourcePath ?? 'a file that has since been removed'}, version {f.source.version}</span>}
       {s.may.propose && !mode && (
         <>
           {' '}<button type="button" className="link" onClick={() => setMode('replace')}>Replace</button>
@@ -332,11 +332,11 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   return (
     <>
       {error && <div className="banner error" role="alert">{error}</div>}
-      <p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p>
+      <details className="rules"><summary>How this page works</summary><p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p></details>
       {state.may.start && (
         <form className="row" onSubmit={async (ev) => { ev.preventDefault(); try { const k = (await continuity.call('start', book, theFile)) as { id: string }; await reload(); setOpen(k.id); } catch (e) { setError(message(e)); } }}>
           {book ? <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span> : books.length > 1 && <span className="muted small">Choose a book in the tabs above to check it.</span>}
-          {book && files.length === 0 && <span className="muted small">This book has no manuscript in the vault yet.</span>}
+          {book && files.length === 0 && <span className="muted small">This book has no manuscript in Files yet.</span>}
           {files.length === 1 ? <span className="muted small">{files[0]!.path} (version {files[0]!.version})</span> : files.length > 1 && (
             <select aria-label="Manuscript" value={theFile} onChange={(ev) => setFile(ev.target.value)}><option value="">Manuscript…</option>{files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}</select>
           )}

@@ -40,7 +40,7 @@ function MarketConnection({ m, onRefresh }: { m: NonNullable<Overview['market']>
           {busy === 'free' ? 'Quitting…' : `Quit ${h.name} and reconnect`}
         </button>
       )}
-      {tone === 'on' && <button type="button" className="link" disabled={busy !== null} onClick={() => run('disconnect', () => window.cadrel.market.forceDisconnect())}>{busy === 'disconnect' ? 'Disconnecting…' : 'Force disconnect'}</button>}
+      {tone === 'on' && <button type="button" className="link" disabled={busy !== null} onClick={() => run('disconnect', () => window.cadrel.market.forceDisconnect())}>{busy === 'disconnect' ? 'Stopping…' : 'Stop listening'}</button>}
     </>
   );
 }

@@ -60,7 +60,6 @@ export function StatusBar(p: Props) {
         </button>
       )}
       <span>{p.mode === 'source' ? 'Source' : 'Visual'}</span>
-      <span>{p.eol === '\r\n' ? 'CRLF' : 'LF'}</span>
     </footer>
   );
 }

@@ -158,7 +158,7 @@ function PreflightSection({ studio }: Props) {
       <PackNotice pack={chosenPack} />
       {error && <div className="banner error" role="alert">{error}</div>}
       {s.files.length === 0 ? (
-        <section className="card"><p className="muted">There is no EPUB in {s.project.name} yet. Export one from Write and check it into the vault.</p></section>
+        <section className="card"><p className="muted">There is no EPUB in {s.project.name} yet. Export one from Write and check it in on the Files page.</p></section>
       ) : (
         <form className="row" aria-label="Run Preflight" onSubmit={(ev) => { ev.preventDefault(); void run(); }}>
           {s.files.length === 1 ? <span className="muted small">{s.files[0]!.path} (version {s.files[0]!.version})</span> : (

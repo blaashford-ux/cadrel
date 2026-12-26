@@ -62,7 +62,7 @@ export function FileLockBar({ lock, name, busy, error, onCheckOut, onCheckIn, on
             setReason('');
           }}
         >
-          <span><strong>{lock.by}</strong> has this file checked out. Releasing it means whatever they have not checked in is not in the vault; it is kept aside on their device, never deleted, and this is recorded.</span>{' '}
+          <span><strong>{lock.by}</strong> has this file checked out. Releasing it means whatever they have not checked in has not been saved as a version; it is kept aside on their device, never deleted, and this is recorded.</span>{' '}
           <input aria-label="Reason" placeholder="Why (for example, the phone was lost)" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />{' '}
           <button type="submit" className="danger" disabled={busy || !reason.trim()}>Release the lock</button>{' '}
           <button type="button" disabled={busy} onClick={() => setReleasing(false)}>Cancel</button>

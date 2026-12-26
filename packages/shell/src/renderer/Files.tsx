@@ -249,7 +249,7 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPi
         <td className="num">{e.version ?? ''}{e.localVersion !== null && e.version !== null && e.localVersion !== e.version ? <span className="muted small"> (yours {e.localVersion})</span> : null}</td>
         <td className="num">{kb(e.size)}</td>
         <td className="wf-actions">
-          {e.status === 'untracked' && <button type="button" onClick={() => void run(() => api.add(e.path), `${e.path} is in the vault.`)}>Add to the vault</button>}
+          {e.status === 'untracked' && <button type="button" onClick={() => void run(() => api.add(e.path), `${e.path} is being tracked.`)}>Start tracking</button>}
           {(e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" onClick={() => void run(() => api.getLatest([e.path]))}>Get latest</button>}
           {(e.status === 'latest' || e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" className="primary" onClick={() => void run(() => api.checkOut(e.path))}>Check out</button>}
           {e.status === 'checked-out-by-me' && <button type="button" className="primary" onClick={() => setMode(mode === 'in' ? null : 'in')}>Check in…</button>}
@@ -273,7 +273,7 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPi
       {mode === 'force' && (
         <tr><td colSpan={5}>
           <div className="banner" role="alertdialog" aria-label="Release a check-out">
-            <p><strong>{holder} has this file checked out.</strong> Releasing it means whatever they have not checked in is not in the vault. It is kept aside on their computer, never deleted, and they are told. This is recorded.</p>
+            <p><strong>{holder} has this file checked out.</strong> Releasing it means whatever they have not checked in has not been saved as a version. It is kept aside on their computer, never deleted, and they are told. This is recorded.</p>
             <form className="row" onSubmit={(ev) => (ev.preventDefault(), void run(() => api.forceRelease(e.path, reason), 'Released.').then((r) => r.ok && (setMode(null), setReason(''))))}>
               <input aria-label="Reason" placeholder="Why" value={reason} onChange={(ev) => setReason(ev.target.value)} autoFocus />
               <button type="submit" className="danger" disabled={!reason.trim()}>Release the lock</button>
