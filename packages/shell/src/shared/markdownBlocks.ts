@@ -33,7 +33,8 @@ export function parseMarkdown(md: string): Block[] {
     if (para.length) blocks.push({ t: 'p', v: parseInline(para.join(' ')) });
     para = [];
   };
-  for (const raw of md.replace(/\r\n?/g, '\n').split('\n')) {
+  // hidden comments are data, not words: they are never drawn
+  for (const raw of md.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
     const line = raw.trimEnd();
     const h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
     const li = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);

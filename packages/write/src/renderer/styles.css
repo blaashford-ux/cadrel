@@ -1056,3 +1056,5 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 
 /* Inside Cadrel: one slim row of menus under its header. */
 .titlebar.embedded { height: 30px; min-height: 30px; width: 100%; margin-left: 0; -webkit-app-region: no-drag; }
+
+.ref-report { flex: 1; width: 100%; border: 0; background: #fff; }

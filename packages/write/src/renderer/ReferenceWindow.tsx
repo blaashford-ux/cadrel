@@ -1,3 +1,4 @@
+import { reportPage } from '../shared/analysis/page';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TreeNode } from '../shared/api';
 import { relativeTo } from '../shared/projects';
@@ -52,6 +53,7 @@ export function ReferenceWindow({ root, base, initial = null, onClose }: Props) 
     };
   }, [file]);
 
+  const report = useMemo(() => reportPage(text), [text]);
   const clamp = (x: number, y: number) => ({
     x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - 80)),
     y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - 40))
@@ -81,7 +83,11 @@ export function ReferenceWindow({ root, base, initial = null, onClose }: Props) 
       ) : (
         <>
           {error && <div className="banner error" role="alert">{error}</div>}
-          <pre className="ref-text" tabIndex={0} aria-label={`${relativeTo(base, file)} (read only)`}>{text}</pre>
+          {report ? (
+            <iframe className="ref-report" title={`${relativeTo(base, file)} (read only)`} sandbox="allow-same-origin" srcDoc={report} />
+          ) : (
+            <pre className="ref-text" tabIndex={0} aria-label={`${relativeTo(base, file)} (read only)`}>{text}</pre>
+          )}
         </>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { reportPage } from '@cadrel/write/src/shared/analysis/page';
 /**
  * What every tool shows of the production plan (docs/OVERHAUL-PLAN.md step 5), so a phase can be finished without leaving its tool: the
  * planned tasks of the tool's phases (ticked by hand, or closed by the work itself), the documents the phase is made of (premise, outline,
@@ -235,6 +236,7 @@ function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder
   if (stored === null) return err ? <div className="banner error" role="alert">{err}</div> : <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
   const view = mode ?? 'edit';
+  const report = reportPage(text);
   const id = `doc-${file.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
   return (
     <div className={`doc-editor${notes ? ' with-notes' : ''}`}>
@@ -252,7 +254,7 @@ function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder
         <button type="button" className="quiet" title="Open this file in the Write editor" onClick={() => void api.manage.open(projectId, file).catch((e) => setErr(message(e)))}>Open in Write</button>
       </div>
       {view === 'read' ? (
-        <div ref={reading}><MarkdownView text={text} /></div>
+        <div ref={reading}>{report ? <iframe className="doc-report" title={label} sandbox="allow-same-origin" srcDoc={report} /> : <MarkdownView text={text} />}</div>
       ) : (
         <textarea id={id} ref={area} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} onSelect={(e) => { const t = e.currentTarget; if (t.selectionEnd > t.selectionStart) setPicked(plainQuote(t.value.slice(t.selectionStart, t.selectionEnd))); }} />
       )}

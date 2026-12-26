@@ -6,7 +6,8 @@ export interface ReportMeta {
 }
 
 const MARK = 'cadrel-analysis v1';
-const RE = /<!-- cadrel-analysis v1 (\{.*\}) -->/;
+// across lines too: an editor that wraps long lines must not turn the report back into plain text
+const RE = /<!--\s*cadrel-analysis v1\s+(\{[\s\S]*?\})\s*-->/;
 
 /**
  * The analysis results as a one-line HTML comment for the end of the Markdown report. The report viewer reads it back,
@@ -27,7 +28,8 @@ export function extractAnalysis(text: string): { meta: ReportMeta; analysis: Ana
   const m = RE.exec(text);
   if (!m) return null;
   try {
-    const data = JSON.parse(m[1]);
+    // the data is written on one line, so any line break in it was added by wrapping
+    const data = JSON.parse(m[1]!.replace(/\r?\n/g, ' '));
     const a = data?.analysis;
     if (!a || !Array.isArray(a.chapters) || !a.totals || typeof a.totals.words !== 'number' || !a.readability || !a.sentenceLengths) return null;
     return { meta: { source: String(data.meta?.source ?? ''), generated: String(data.meta?.generated ?? '') }, analysis: a as Analysis };

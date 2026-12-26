@@ -210,3 +210,14 @@ describe('alignment fences', () => {
     expect(a.totals.words).toBe(3);
   });
 });
+
+describe('a report stays a report', () => {
+  it('is read when a chapter has been added after it, and when its data line has been wrapped', async () => {
+    const { embedAnalysis, extractAnalysis } = await import('./embed');
+    const a = analyzeManuscript('# One\n\nThe tower rose over the plain.\n');
+    const data = embedAnalysis(a, { source: 'x.md', generated: '2026-10-11' });
+    const wrapped = data.replace(/,"/g, ',\n"');
+    expect(wrapped).not.toBe(data);
+    for (const md of [`${data}\n# Later chapter\n\nMore.\n`, wrapped]) expect(extractAnalysis(md)?.meta.source).toBe('x.md');
+  });
+});

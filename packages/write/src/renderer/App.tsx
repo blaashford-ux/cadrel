@@ -79,9 +79,9 @@ trapDialogs();
 const POLL_MS = 2000;
 
 const reportCache = new WeakMap<MarkdownDoc, ReturnType<typeof extractAnalysis>>();
-/** The analysis a text-analysis report carries at the end of its last chapter (null for any other file). */
+/** The analysis a text-analysis report carries, wherever in the file it now is (null for any other file). */
 function reportOf(doc: MarkdownDoc): ReturnType<typeof extractAnalysis> {
-  if (!reportCache.has(doc)) reportCache.set(doc, extractAnalysis(doc.chapters[doc.chapters.length - 1]?.raw ?? ''));
+  if (!reportCache.has(doc)) reportCache.set(doc, extractAnalysis(doc.chapters.map((c) => c.raw).join('')));
   return reportCache.get(doc) ?? null;
 }
 
