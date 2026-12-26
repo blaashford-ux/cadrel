@@ -1755,6 +1755,7 @@ export function App() {
           <StatusBar
             chapterIndex={activeTab.chapter}
             chapterCount={activeDoc.chapters.length}
+            report={!!reportOf(activeDoc)}
             words={countWords(activeTab.draft ?? activeChapter.raw)}
             dirty={activeTab.draft !== null}
             autosaved={activeTab.autosavedAt !== null}

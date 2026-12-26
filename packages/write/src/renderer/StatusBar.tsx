@@ -1,6 +1,8 @@
 interface Props {
   chapterIndex: number;
   chapterCount: number;
+  /** A report is not a manuscript: no chapter or word counts. */
+  report?: boolean;
   words: number;
   dirty: boolean;
   autosaved: boolean;
@@ -22,10 +24,14 @@ interface Props {
 export function StatusBar(p: Props) {
   return (
     <footer className="statusbar" role="status">
-      <span>
-        Chapter {p.chapterIndex + 1} of {p.chapterCount}
-      </span>
-      <span>{p.words.toLocaleString()} {p.words === 1 ? 'word' : 'words'}</span>
+      {p.report ? <span>Report, read only</span> : (
+        <>
+          <span>
+            Chapter {p.chapterIndex + 1} of {p.chapterCount}
+          </span>
+          <span>{p.words.toLocaleString()} {p.words === 1 ? 'word' : 'words'}</span>
+        </>
+      )}
       <span className={p.dirty ? 'unsaved' : ''}>
         {p.dirty ? (p.autosaved ? 'Unsaved changes · draft autosaved' : 'Unsaved changes') : 'All changes saved'}
       </span>
