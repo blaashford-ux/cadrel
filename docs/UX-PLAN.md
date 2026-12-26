@@ -876,6 +876,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 26 Dec 2026 | Second run: steps 19 and 9 built; steps 24, 10, 16, 20, 21 and 25 extended. Steps 7, 11 and 12 are not started |
 | 26 Dec 2026 | Third run, asked for by the author to complete the plan: steps 7, 8, 11, 22, 25, 2, 5, 10, 16, 18, 19, 20 and 26 extended. Added decisions 26 to 29. Step 12 is not started |
 | 26 Dec 2026 | Fourth run, asked for by the author to build all that was left: every step is built. Added decisions 30 to 33. A full test run found an empty test file and a Market app test that had been out of date since before this build; both are put right |
+| 26 Dec 2026 | The author set the number: everything is 1.2.0, not 1.3.0, and is released from `dev` only, as a pre-release |
 
 ## 10. Your checklist
 
@@ -886,7 +887,7 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 - **If something is wrong:** say the step number and what you saw, such as "step 25, the third one, it dropped a line". It is written here as a finding.
 - Ticks are yours. The automatic tests are separate, and what they could not cover is listed here when a stage ends.
 
-### What this build holds (1.3.0)
+### What this build holds (1.2.0)
 
 **Every step is built.** Where the build differs from the description, it is here:
 
@@ -899,7 +900,7 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 
 **Not tried at all:** Windows, a Studio kept on a server, two computers at once through the real app, a real KDP template (paperback or hardcover), and the installer itself.
 
-### Ready now, in 1.2.0
+### Built first
 
 **Dragging, resizing and duplicating** (step 17)  
 **You asked:** duplicate an art asset, and find out why dragging and resizing sometimes stops.

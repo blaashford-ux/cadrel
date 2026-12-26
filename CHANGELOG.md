@@ -2,7 +2,7 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## 1.3.0 (One book at a time; one right-click menu; covers sized from the book)
+## 1.2.0 (One book at a time; one right-click menu; covers sized from the book)
 
 A Studio on a server asks to be upgraded once. Back up first.
 
@@ -30,9 +30,6 @@ A Studio on a server asks to be upgraded once. Back up first.
 - **Covers:** *Create cover* from Format, a wrap drawn from the book’s numbers, and an open cover offers the new size when the book changes.
 - **One design system** across the app, **an Unfiled card** on the Studio’s home, and no tabs for a standalone book.
 - **Tidy up:** old project notes are a pinned note, *Templates* says what a new book uses, and one vocabulary (Studio, Series, Book, File).
-
-## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
-
 - **Art: duplicate an asset.** **Duplicate…** in the list and on an asset's page makes a separate copy under a name you choose, with its own file. A cover made in the Cover Designer is copied with its design, so you can change one and keep the other. The copy starts as a draft with the original's licence; approvals, uses and comments stay with the original.
 - **Cover Designer: elements no longer stop responding to a drag or a resize.** There were several causes:
   - The handles of anything touching or larger than the cover were out of reach. They now stay where you can grab them, and the rotation knob goes where there is room.
