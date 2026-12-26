@@ -165,4 +165,4 @@ export function parseInvitation(text: string): Invitation | null {
  * The parts of the Studio's service a signed request may call. The app and the server both read this one list, and a test holds it to what the
  * service actually has: a part missing from it cannot be reached on a server Studio at all (docs/UX-PLAN.md H17).
  */
-export const SERVICE_NAMESPACES = ['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing', 'editionSpecs'] as const;
+export const SERVICE_NAMESPACES = ['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing', 'editionSpecs', 'words'] as const;

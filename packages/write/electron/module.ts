@@ -121,6 +121,10 @@ export interface WriteHost {
    * When set, the host is told after each export which print editions were made and what each laid out as (pages, trim, paper, bleed, ISBN), so it can
    * keep them for the Cover Designer. `bookKey` is the project's folder name and the manuscript's path in it. A failure here never fails the export.
    */
+  /** A word added to the dictionary from a page of Write's own, for the Studio to keep. */
+  learnWord?: (word: string) => void;
+  /** The Studio's dictionary, for a checker. */
+  words?: () => Promise<string[]>;
   onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
@@ -664,7 +668,18 @@ function registerIpc(): void {
   };
   handle('community:list', () => communities.list());
   handle('text:replace', (e, word: unknown) => void e.sender.replaceMisspelling(String(word)));
-  handle('text:learn', (e, word: unknown) => void e.sender.session.addWordToSpellCheckerDictionary(String(word)));
+  handle('text:learn', (e, word: unknown) => {
+    e.sender.session.addWordToSpellCheckerDictionary(String(word));
+    host.learnWord?.(String(word));
+  });
+  handle('text:words', async () => (await host.words?.().catch(() => [])) ?? []);
+  handle('text:language', (e, language: unknown) => {
+    // the book's own language, where this computer's checker knows it
+    const want = String(language);
+    const has = e.sender.session.availableSpellCheckerLanguages;
+    const use = has.find((l) => l === want) ?? has.find((l) => l.startsWith(`${want.split('-')[0]}-`)) ?? has.find((l) => l === want.split('-')[0]);
+    if (use) e.sender.session.setSpellCheckerLanguages([use]);
+  });
   handle('community:save', (_e, links: unknown) => communities.save(links));
   // --- saved text blocks and the author's profile, for the Book Details form ---
   const blocks = new TextBlockStore(path.join(dataDir, 'text-blocks.json'));

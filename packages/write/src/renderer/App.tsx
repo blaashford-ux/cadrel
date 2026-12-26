@@ -14,6 +14,8 @@ import { countWords } from '../shared/words';
 import { applyThemeCustom } from './applyTheme';
 import { BookDetailsDialog } from './BookDetailsDialog';
 import { ContextMenu, type MenuItem } from './ContextMenu';
+import { setCheckContext } from './problemsPlugin';
+import { type TextProblem } from './Editor';
 import { Editor } from './Editor';
 import { Icon } from './Icon';
 import { ExportDialog } from './ExportDialog';
@@ -203,9 +205,10 @@ export function App() {
   };
   const [betaFile, setBetaFile] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
-  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']> } | null>(null);
+  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']>; problem?: TextProblem | null } | null>(null);
   const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
   useEffect(() => window.cadrelWrite.onSpelling?.(setSpelling), []);
+  useEffect(() => void window.cadrelWrite.dictionaryWords?.().then((words) => setCheckContext({ words }), () => undefined), []);
   useEffect(() => void (textMenu || setSpelling(null)), [textMenu]);
   /** Formatting, "Make this" and the element's own actions, for the right-click menu. */
   const elementItems = (m: NonNullable<typeof textMenu>): MenuItem[] => {
@@ -319,6 +322,16 @@ export function App() {
   const noSee = useMemo(() => hiddenFolders(wscope), [wscope]);
   const seenListing = useMemo(() => (listing && noSee.size ? { ...listing, projects: listing.projects.filter((p) => !noSee.has(basename(p.path))) } : listing), [listing, noSee]);
   const scopedListing = useMemo(() => (seenListing && folders ? { ...seenListing, projects: inScope(seenListing.projects, folders), folders: [] } : seenListing), [seenListing, folders]);
+  // the spelling is checked in the book's own language
+  useEffect(() => {
+    if (activeTab) void window.cadrelWrite.getBookDetails?.(activeTab.file).then((d) => {
+      const language = d?.details.export.epub.language;
+      if (language) {
+        setCheckContext({ language });
+        void window.cadrelWrite.setSpellLanguage?.(language);
+      }
+    }, () => undefined);
+  }, [activeTab?.file]);
   const reviewFile = projectPath && activeTab ? activeTab.file.replace(/\\/g, '/').slice(projectPath.replace(/\\/g, '/').replace(/\/+$/, '').length + 1) : null;
   const review = useReview(
     window.cadrelWrite,
@@ -1685,10 +1698,10 @@ export function App() {
                     readOnly={paneLocked}
                     onContextMenu={
                       projectPath && caps.windowChrome
-                        ? ({ x, y }) => {
+                        ? ({ x, y, problem }) => {
                             const nav = navs.current.get(tab.id);
                             const sel = nav?.review?.selectionAt(x, y) ?? null;
-                            setTextMenu({ x, y, sel, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
+                            setTextMenu({ x, y, sel, problem, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
                           }
                         : undefined
                     }
@@ -1776,7 +1789,16 @@ export function App() {
           y={textMenu.y}
           keepFocus
           items={[
-            ...(spelling?.word
+            ...(textMenu.problem
+              ? [
+                  ...textMenu.problem.suggestions.map((w) => ({ label: w, onClick: () => textMenu.problem!.replace(w) })),
+                  { label: 'Ignore', onClick: () => textMenu.problem!.ignore() },
+                  ...(textMenu.problem.kind === 'spelling'
+                    ? [{ label: 'Add to dictionary', onClick: () => (textMenu.problem!.learn(), void window.cadrelWrite.addToDictionary?.(textMenu.problem!.word)) }]
+                    : [])
+                ]
+              : []),
+            ...(spelling?.word && !textMenu.problem
               ? [
                   ...(spelling.suggestions.length ? spelling.suggestions.map((w) => ({ label: w, onClick: () => void window.cadrelWrite.replaceMisspelling?.(w) })) : [{ label: 'No suggestions', disabled: true, onClick: () => undefined }]),
                   { label: 'Add to dictionary', onClick: () => void window.cadrelWrite.addToDictionary?.(spelling.word) }

@@ -56,3 +56,4 @@ export * from './production';
 export * from './assistant';
 export * from './assistantTools';
 export * from './editionSpec';
+export * from './words';

@@ -13,7 +13,7 @@ import {
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
-  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
+  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, listWords, addWord, removeWord, type StudioWord, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
   addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
   dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
@@ -1211,6 +1211,22 @@ export class StudioAs {
     list: async (filter: { bookKey?: string; isbn?: string } = {}): Promise<EditionSpec[]> => {
       await this.need('asset.read');
       return listEditionSpecs(this.o.db, this.o.studioId, filter);
+    }
+  };
+
+  /** The Studio's dictionary: everyone who works in it reads it, and anyone who may work on tasks adds to it. */
+  readonly words = {
+    list: async (): Promise<StudioWord[]> => {
+      await this.needWork('task.read');
+      return listWords(this.o.db, this.ctx());
+    },
+    add: async (word: string, scopeId?: string): Promise<void> => {
+      await this.needWork('task.edit');
+      await addWord(this.o.db, this.ctx(), word, scopeId);
+    },
+    remove: async (word: string, scopeId?: string): Promise<void> => {
+      await this.needWork('task.edit');
+      await removeWord(this.o.db, this.ctx(), word, scopeId);
     }
   };
 

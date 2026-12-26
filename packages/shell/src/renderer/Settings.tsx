@@ -1,3 +1,4 @@
+import { Dictionary } from './Dictionary';
 import { useEffect, useState } from 'react';
 import { AppearanceForm } from '@cadrel/write/src/renderer/AppearanceForm';
 import type { ThemeCustom } from '@cadrel/write/src/shared/theme';
@@ -256,6 +257,7 @@ export function Settings() {
         {theme && <AppearanceForm custom={theme.custom} onChange={changeColours} />}
       </section>
 
+      <Dictionary />
       <section className="card" aria-labelledby="s-where">
         <h3 id="s-where">Where things are kept</h3>
         <p className="muted small">Everything you work with lives in one Cadrel folder, in your home folder unless you move it. Each part is ready to use inside it: nothing to set up. Move any of them wherever suits you; moving the Cadrel folder takes along every part you have not placed yourself.</p>

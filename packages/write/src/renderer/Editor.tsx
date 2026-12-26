@@ -27,9 +27,19 @@ import { toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm';
 import type { Align } from '../shared/align';
 import { footnotePlugins, insertFootnoteCommand } from './footnotePlugin';
 import { findApiFor, findPlugin } from './findPlugin';
+import { ignoreWord, learnWord, problemAt, problemsPlugin } from './problemsPlugin';
 import { reviewApiFor, reviewPlugin } from './reviewPlugin';
 import { altPlugin } from './altPlugin';
 import type { SceneNav } from './sceneNav';
+
+export interface TextProblem {
+  word: string;
+  kind: string;
+  suggestions: string[];
+  replace(text: string): void;
+  ignore(): void;
+  learn(): void;
+}
 
 interface Props {
   /** The chapter as it is on disk. Read once on mount: remount (via `key`) to load another. */
@@ -51,7 +61,7 @@ interface Props {
    */
   saved: { version: number; markdown: string } | null;
   /** Right-click in the text (the browser's own menu is suppressed when this is given). */
-  onContextMenu?(at: { x: number; y: number }): void;
+  onContextMenu?(at: { x: number; y: number; problem?: TextProblem | null }): void;
   /** Reviewers read the chapter and annotate it, but can't change it. */
   readOnly?: boolean;
   /** Hands the parent a way to jump between scene breaks (null on unmount). */
@@ -135,6 +145,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     crepe.editor.use(alignPlugins); // ::: center fences
     crepe.editor.use(footnotePlugins); // [^1] footnotes, typed or inserted
     crepe.editor.use(fencePlugins); // ::: stats, ::: verse … fences
+    crepe.editor.use($prose(() => problemsPlugin)); // underlines of a plugged-in checker
     crepe.editor.use($prose(() => reviewPlugin)); // highlights for comments and suggestions
     crepe.editor.use($prose(() => altPlugin)); // the picture description field, and a flag on pictures with none
     const getView = () => (crepeRef.current ? crepeRef.current.editor.action((ctx) => ctx.get(editorViewCtx)) : null);
@@ -295,7 +306,19 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
             ? (e) => {
                 // not preventDefault: the app must still hear the click, to say what is misspelt under it
                 (window as unknown as Record<string, number>).__cadrelOwnMenuAt = Date.now();
-                onContextMenu({ x: e.clientX, y: e.clientY });
+                const view = crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx));
+                const pos = view?.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+                const found = view && pos !== undefined ? problemAt(view, pos) : null;
+                onContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  problem: view && found && {
+                    ...found,
+                    replace: (text: string) => view.dispatch(view.state.tr.insertText(text, found.start, found.end)),
+                    ignore: () => ignoreWord(found.word),
+                    learn: () => learnWord(found.word)
+                  }
+                });
               }
             : undefined
         }

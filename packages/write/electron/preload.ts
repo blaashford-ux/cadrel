@@ -210,6 +210,8 @@ const api: WriteApi = {
   },
   replaceMisspelling: (word: string) => ipcRenderer.invoke('text:replace', word),
   addToDictionary: (word: string) => ipcRenderer.invoke('text:learn', word),
+  dictionaryWords: () => ipcRenderer.invoke('text:words'),
+  setSpellLanguage: (language: string) => ipcRenderer.invoke('text:language', language),
   onWindowState: (cb) => {
     const handler = (_e: unknown, info: WindowInfo) => cb(info);
     ipcRenderer.on('window:state', handler);

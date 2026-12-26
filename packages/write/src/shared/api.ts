@@ -554,6 +554,8 @@ export interface DesktopApi {
   onSpelling?(cb: (s: { word: string; suggestions: string[] }) => void): () => void;
   replaceMisspelling?(word: string): Promise<void>;
   addToDictionary?(word: string): Promise<void>;
+  dictionaryWords?(): Promise<string[]>;
+  setSpellLanguage?(language: string): Promise<void>;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
   /** 'fullscreen' and 'windowed' set the full-screen state outright (Zone Mode uses them). */
   windowControl(action: 'minimize' | 'maximize' | 'close' | 'fullscreen' | 'windowed'): void;

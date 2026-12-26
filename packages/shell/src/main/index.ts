@@ -1,3 +1,4 @@
+import { createDictionary } from './dictionary';
 import { attachTextMenu } from '@cadrel/write/electron/textMenu';
 import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps } from './bookRecord';
 /**
@@ -9,7 +10,7 @@ import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps }
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promises as fsp, appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, screen, shell } from 'electron';
+import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, screen, shell, webContents } from 'electron';
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
 import { fileFromArgv } from '@cadrel/write/electron/launch';
@@ -822,7 +823,11 @@ function publishFiguresSoon(): void {
 }
 
 /** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
-const textMenu = (contents: Electron.WebContents): void => attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }));
+const dictionary = createDictionary(() => peopleHost, () => [...new Set(webContents.getAllWebContents().map((c) => c.session))]);
+const textMenu = (contents: Electron.WebContents): void => {
+  attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }), (word) => void dictionary.add(word).catch(() => undefined));
+  contents.on('did-finish-load', () => void dictionary.sync());
+};
 
 /** Ctrl+K, F1 and Ctrl+comma work wherever the keyboard is: in the shell's page or in a module's view. */
 function watchKeys(contents: Electron.WebContents): void {
@@ -1323,6 +1328,9 @@ function registerShellIpc(): void {
     }
   };
   const vaultHost = () => new VaultHost(peopleHost, vaultWhere(), manuscriptSource);
+  manageLike('dictionary:list', async () => dictionary.list());
+  manageLike('dictionary:add', async (word: string, scopeId?: string) => dictionary.add(String(word), scopeId ? String(scopeId) : undefined));
+  manageLike('dictionary:remove', async (word: string, scopeId?: string) => dictionary.remove(String(word), scopeId ? String(scopeId) : undefined));
   manageLike('vault:state', async () => {
     const s = await vaultHost().state();
     return s.available ? { ...s, sync: projectSync?.current() ?? null } : s;
@@ -2187,6 +2195,8 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
         const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder);
         return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id) };
       })(),
+      words: async () => (await dictionary.list()).map((w) => w.word),
+      learnWord: (word) => void dictionary.add(word).catch(() => undefined),
       onPrintEditions: async (bookKey, made) => void (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)),
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),

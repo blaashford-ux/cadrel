@@ -1060,3 +1060,10 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .ref-report { flex: 1; width: 100%; border: 0; background: #fff; }
 
 .context-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
+
+/* underlines of a plugged-in checker: a colour and a shape for each kind (docs/UX-PLAN.md step 24) */
+.problem { text-decoration-line: underline; text-decoration-thickness: from-font; text-underline-offset: 2px; }
+.problem-spelling { text-decoration-style: wavy; text-decoration-color: var(--danger, #c0392b); }
+.problem-grammar { text-decoration-style: double; text-decoration-color: var(--accent, #2f6fdd); }
+.problem-style { text-decoration-style: dotted; text-decoration-color: var(--accent, #2f6fdd); }
+.problem-consistency { text-decoration-style: dashed; text-decoration-color: var(--warn, #b7791f); }

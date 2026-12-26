@@ -118,3 +118,15 @@ describe('assets: deleting', () => {
     expect(await ada.assets.deleted()).toEqual([]);
   });
 });
+
+describe('the Studio dictionary', () => {
+  it('keeps a word once for the Studio, shared by everyone, until it is removed', async () => {
+    const { ana } = await studio();
+    await ana.words.add('Ashgrove');
+    await ana.words.add('Ashgrove');
+    expect(await ana.words.list()).toEqual([{ word: 'Ashgrove', scopeId: '' }]);
+    expect(await kind(ana.words.add('two words'))).toMatch(/one word/);
+    await ana.words.remove('Ashgrove');
+    expect(await ana.words.list()).toEqual([]);
+  });
+});

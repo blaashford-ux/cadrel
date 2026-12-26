@@ -40,7 +40,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 4 | 10 | World, outline and comps | C11-C13 | Not started |
 | 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Built in part |
 | 5 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | Built, not released |
-| 5 | 24 | Ground for the full checker | H27, H28 | Not started |
+| 5 | 24 | Ground for the full checker | H27, H28 | Built in part: Studio dictionary, book language, plug-in point and underlines |
 | 5 | 26 | Reports always open as reports | H33-H37 | Built in part |
 | 6 | 7 | Look outside without saving there | A3 | Not started |
 | 6 | 8 | Reorganise files and books | A5 | Built in part |

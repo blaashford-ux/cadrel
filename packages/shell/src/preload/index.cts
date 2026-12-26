@@ -82,6 +82,11 @@ const api: CadrelApi = {
     reopen: (bookId, to) => studioCall('shell:stages:reopen', bookId, to),
     clear: (projectId) => studioCall('shell:stages:clear', projectId)
   },
+  dictionary: {
+    list: () => studioCall('shell:dictionary:list'),
+    add: (word, scopeId) => studioCall('shell:dictionary:add', word, scopeId),
+    remove: (word, scopeId) => studioCall('shell:dictionary:remove', word, scopeId)
+  },
   vault: {
     state: () => studioCall('shell:vault:state'),
     syncNow: () => studioCall('shell:vault:sync'),
