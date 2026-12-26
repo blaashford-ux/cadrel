@@ -1,3 +1,4 @@
+import type { AppDefaults } from '../shared/appDefaults';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Matter and Export pages, shown in Write's own view in place of the editor (the shell asks for them by mode, as it does for
@@ -240,16 +241,59 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           <BookPicker books={own} file={file} onPick={pick} />
           {book.only && <p className="muted small">Using {basename(book.file)}, the only manuscript in this folder.</p>}
           <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
+          {!series && <StartingValues />}
         </>
       ) : series ? (
         <>
           <SeriesPages key={`${series}:${version}`} name={series} books={books} sets={sets} onChanged={bump} />
           <p className="muted">Choose a book in the tabs above to edit its pages.</p>
+          <StartingValues />
         </>
       ) : (
         <p className="muted">Choose a book in the tabs above to edit its pages.</p>
       )}
     </div>
+  );
+}
+
+/** What a new book's front and back matter start as (they used to be two tabs of Write's Settings). */
+export function StartingValues() {
+  const [open, setOpen] = useState(false);
+  const [defaults, setDefaults] = useState<AppDefaults | null>(null);
+  const [saved, setSaved] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open && !defaults) void window.cadrelWrite.getAppDefaults?.().then((d) => (setDefaults(d), setSaved(JSON.stringify(d))), (e) => setError(clean(e)));
+  }, [open, defaults]);
+  const dirty = !!defaults && JSON.stringify(defaults) !== saved;
+  const save = async () => {
+    if (!defaults) return;
+    try {
+      const d = await window.cadrelWrite.setAppDefaults(defaults);
+      setDefaults(d);
+      setSaved(JSON.stringify(d));
+    } catch (e) {
+      setError(clean(e));
+    }
+  };
+  const set = (patch: Partial<BookDetails>) => defaults && setDefaults({ ...defaults, book: { ...defaults.book, ...patch } });
+  return (
+    <details className="starting-values" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>Starting values for new books</summary>
+      <p className="muted small">Used the first time a book is set up. Books already set up keep their own pages.</p>
+      {error && <div className="banner error">{error}</div>}
+      {open && defaults && (
+        <>
+          <BookToolsProvider>
+            <FrontMatterForm template details={defaults.book} set={set} />
+            <BackMatterForm template details={defaults.book} set={set} />
+          </BookToolsProvider>
+          <div className="page-actions">
+            <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>Save starting values</button>
+          </div>
+        </>
+      )}
+    </details>
   );
 }
 

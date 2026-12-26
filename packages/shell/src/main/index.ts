@@ -1545,6 +1545,8 @@ function registerShellIpc(): void {
   manageLike('docs:setNote', async (projectId: string, id: string, status: 'open' | 'resolved' | 'deleted') => projectDocs.setNote(await needFolder(projectId), String(id), status));
   manageLike('docs:remove', async (projectId: string, file: string) => projectDocs.remove(await needFolder(projectId), String(file)));
   manageLike('docs:readFrom', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
+  manageLike('communities:list', () => write.communityLinks());
+  manageLike('communities:save', (links: { id?: string; name: string; url: string }[]) => write.saveCommunityLinks(links));
   manageLike('docs:designate', async (projectId: string, role: DocRole, ref: { projectId: string; file: string } | null) => {
     const own = await needFolder(projectId);
     const tree = await studio.tree();

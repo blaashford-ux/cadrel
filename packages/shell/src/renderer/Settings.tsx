@@ -1,3 +1,4 @@
+import { Communities } from './Communities';
 import { Dictionary } from './Dictionary';
 import { useEffect, useState } from 'react';
 import { AppearanceForm } from '@cadrel/write/src/renderer/AppearanceForm';
@@ -298,6 +299,8 @@ export function Settings() {
 
       <CapturesFromStudios />
       <SharedCaptures />
+
+      <Communities />
 
       <McpCard />
 

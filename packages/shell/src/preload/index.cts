@@ -112,6 +112,10 @@ const api: CadrelApi = {
     saveVersionAs: (path, version, as) => studioCall('shell:vault:call', 'saveVersionAs', path, version, as),
     openFolder: () => studioCall('shell:vault:open')
   },
+  communities: {
+    list: () => studioCall('shell:communities:list'),
+    save: (links) => studioCall('shell:communities:save', links)
+  },
   docs: {
     list: (projectId) => studioCall('shell:docs:list', projectId),
     read: (projectId, file) => studioCall('shell:docs:read', projectId, file),

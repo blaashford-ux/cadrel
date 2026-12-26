@@ -167,7 +167,9 @@ export function CommunitySection({ details, set }: { details: BookDetails; set(p
             </label>
           ))}
           {!editing && all.length > 0 && <p className="muted small">{shown === 0 ? 'None are switched on for this book, so the page is left out.' : `${shown} of ${all.length} on for this book.`}</p>}
-          {!editing ? (
+          {(window as { cadrelScope?: unknown }).cadrelScope ? (
+            <p className="muted small">The links themselves are edited in Cadrel’s Settings.</p>
+          ) : !editing ? (
             <div className="kit-row"><button type="button" onClick={() => (setDraft(all.map((x) => ({ ...x }))), setError(''), setEditing(true))}>{all.length ? 'Edit the Studio’s communities…' : 'Add a community…'}</button></div>
           ) : (
             <div className="kit-panel">

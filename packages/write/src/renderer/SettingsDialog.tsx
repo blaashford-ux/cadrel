@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { defaultAppDefaults, type AppDefaults } from '../shared/appDefaults';
 import type { BookDetails } from '../shared/export/model';
-import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
+import { TitleCopyrightForm } from './bookForms';
 import { OutputsForm, TextForm } from './exportForms';
 import { Field, Select } from './formParts';
 import { TemplateEditor, type ProjectsDraft } from './TemplateEditor';
@@ -11,7 +11,7 @@ import { AppearanceForm } from './AppearanceForm';
 import { applyThemeCustom } from './applyTheme';
 import { useEscape } from './useEscape';
 
-type Tab = 'appearance' | 'chapters' | 'title' | 'front' | 'back' | 'export' | 'projects';
+type Tab = 'appearance' | 'chapters' | 'title' | 'export' | 'projects';
 
 interface Props {
   /** Saves the settings; resolves false if that was cancelled or failed (the dialog then stays open). */
@@ -178,8 +178,6 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
               ['chapters', 'Chapters'],
               ['appearance', 'Appearance'],
               ['title', 'Title & copyright'],
-              ['front', 'Front matter'],
-              ['back', 'Back matter'],
               ['export', 'Export'],
               ['projects', 'Projects']
             ] as const
@@ -222,15 +220,13 @@ export function SettingsDialog({ onSave, beforeMove, onClose }: Props) {
             </section>
           )}
 
-          {(tab === 'title' || tab === 'front' || tab === 'back') && (
+          {tab === 'title' && (
             <p className="muted small">
-              {tab === 'title' ? 'These are the starting values' : 'This is the starting layout'} for each <em>new</em> book, i.e. a file the first time you
-              export it or open its Book Details. Books you have already set up keep their own details.
+              These are the starting values for each <em>new</em> book, i.e. a file the first time you export it or open its Book Details. Books you
+              have already set up keep their own details. The starting front and back matter is on the Matter page.
             </p>
           )}
           {tab === 'title' && <TitleCopyrightForm template details={book} set={setBook} />}
-          {tab === 'front' && <FrontMatterForm template details={book} set={setBook} />}
-          {tab === 'back' && <BackMatterForm template details={book} set={setBook} />}
 
           {tab === 'projects' &&
             (config && pdraft ? (

@@ -1956,6 +1956,8 @@ export interface CadrelApi {
   launch: LaunchApi;
   work: WorkApi;
   docs: DocsApi;
+  /** The Studio's community links (Discord, a reader group…): each Book's back matter only switches them on or off. */
+  communities: { list(): Promise<{ id: string; name: string; url: string }[]>; save(links: { id?: string; name: string; url: string }[]): Promise<{ id: string; name: string; url: string }[]> };
   editing: EditingApi;
   desk: DeskApi;
   vault: VaultApi;

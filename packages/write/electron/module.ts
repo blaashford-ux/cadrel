@@ -1193,6 +1193,9 @@ export interface WriteModule {
   matterPages(file: string): Promise<string[]>;
   /** The folder the projects live in (the person's choice, else the host's default). */
   projectsRoot(): string;
+  /** The Studio's community links, edited in Cadrel's Settings. */
+  communityLinks(): Promise<{ id: string; name: string; url: string }[]>;
+  saveCommunityLinks(links: { id?: string; name: string; url: string }[]): Promise<{ id: string; name: string; url: string }[]>;
   ensureRoot(): Promise<void>;
   templates(): ProjectTemplate[];
   createProject(name: string, templateId: string): ReturnType<typeof projects.createProject>;
@@ -1300,6 +1303,8 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
       const overrides = patch.author === undefined ? loaded.overrides : [...new Set([...loaded.overrides, 'author'])];
       await saveDetails(full, { ...loaded.details, ...patch }, overrides, defaults);
     },
+    communityLinks: () => new CommunityStore(path.join(dataDir, 'community-links.json')).list(),
+    saveCommunityLinks: (links) => new CommunityStore(path.join(dataDir, 'community-links.json')).save(links),
     projectsRoot,
     ensureRoot: async () => void (await fsp.mkdir(projectsRoot(), { recursive: true })),
     templates: templatesList,
