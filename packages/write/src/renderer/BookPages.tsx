@@ -13,6 +13,8 @@ import { isSeriesSet, MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, matt
 import { basename } from '../shared/paths';
 import { scopedFolders, type WriteScope } from '../shared/scope';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
+import { ProjectDefaultsEditor } from './ProjectDefaultsEditor';
+import type { ProjectMeta } from '../shared/projects';
 import { BookToolsProvider } from './bookTools';
 import { LayerProvider, layerEditor, type LayerEditor } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
@@ -278,7 +280,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           <BookPicker books={own} file={file} onPick={pick} />
           {book.only && <p className="muted small">Using {basename(book.file)}, the only manuscript in this folder.</p>}
           <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
-          {!series && <StartingValues />}
+          {!series && <StartingValues project={book.file.slice(0, book.file.length - book.rel.length - 1)} />}
         </>
       ) : series ? (
         <>
@@ -294,7 +296,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
 }
 
 /** What a new book's front and back matter start as (they used to be two tabs of Write's Settings). */
-export function StartingValues() {
+export function StartingValues({ project }: { project?: string }) {
   const [open, setOpen] = useState(false);
   const [defaults, setDefaults] = useState<AppDefaults | null>(null);
   const [saved, setSaved] = useState('');
@@ -328,9 +330,47 @@ export function StartingValues() {
           <div className="page-actions">
             <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>Save starting values</button>
           </div>
+          {project && <ProjectStartingValues path={project} app={defaults} />}
         </>
       )}
     </details>
+  );
+}
+
+/** What this folder's books start from where it differs from the app's own (it used to be two tabs of Project settings). */
+function ProjectStartingValues({ path, app }: { path: string; app: AppDefaults }) {
+  const [overrides, setOverrides] = useState<ProjectMeta['overrides'] | null>(null);
+  const [saved, setSaved] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.getProjectMeta?.(path).then((m) => live && m && (setOverrides(m.overrides), setSaved(JSON.stringify(m.overrides))), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [path]);
+  if (!overrides) return null;
+  const dirty = JSON.stringify(overrides) !== saved;
+  const save = async () => {
+    try {
+      const m = await window.cadrelWrite.updateProject(path, { overrides });
+      setOverrides(m.overrides);
+      setSaved(JSON.stringify(m.overrides));
+    } catch (e) {
+      setError(clean(e));
+    }
+  };
+  return (
+    <section aria-label="Starting values in this folder">
+      <h4>Where books in this folder start differently</h4>
+      {error && <Message tone="error">{error}</Message>}
+      <BookToolsProvider>
+        <ProjectDefaultsEditor tabs={['front', 'back']} app={{ chapterLevel: app.chapterLevel, book: app.book }} value={{ chapterLevel: overrides.chapterLevel, book: overrides.book }} onChange={(v) => setOverrides({ ...overrides, chapterLevel: v.chapterLevel, book: v.book })} />
+      </BookToolsProvider>
+      <div className="page-actions">
+        <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>Save for this folder</button>
+      </div>
+    </section>
   );
 }
 
