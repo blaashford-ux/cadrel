@@ -912,6 +912,12 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: 6px; }
 .format-cover .inline { align-items: flex-start; gap: 14px; }
 .format-preview { display: flex; flex-direction: column; min-height: 0; background: var(--shell); }
 .preview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 18px; flex: none; }
+/* one line at 1440px: nothing in the bar wraps; the edition picker gives way first (docs/UX-PLAN.md H2) */
+.preview-bar > * { white-space: nowrap; flex: none; }
+.preview-bar > select { flex: 0 1 auto; min-width: 60px; }
+.preview-bar { overflow: hidden; }
+.editor-head h2 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.editor-head > :not(h2) { flex: none; white-space: nowrap; }
 .preview-bar .device-tabs, .preview-bar .theme-tabs { margin: 0; }
 .device-frame { margin: 0 auto; box-sizing: content-box; padding: var(--bezel, 12px); background: var(--bezel-colour, #111); border-radius: calc(var(--bezel-radius, 20px) + var(--bezel, 12px) / 2); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
 .device-frame .preview-pages { border-radius: var(--bezel-radius, 20px); overflow: hidden; }
