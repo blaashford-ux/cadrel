@@ -362,7 +362,6 @@ const seriesSetName = (series: string) => `${SERIES_SET}${series}`;
 export function SeriesPages({ name, books, sets, onChanged }: { name: string; books: ScopeBook[]; sets: MatterSet[]; onChanged(): void }) {
   const [tab, setTab] = useState<MatterKind>('front');
   const [draft, setDraft] = useState<Overrides | null>(null);
-  const [confirm, setConfirm] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const set = sets.find((s) => s.kind === tab && s.name === seriesSetName(name));
@@ -387,7 +386,6 @@ export function SeriesPages({ name, books, sets, onChanged }: { name: string; bo
   };
   const drop = useSaveOnLeave(dirty, () => save().catch(() => undefined));
   const create = () => run(async () => void (await window.cadrelWrite.saveMatterSet?.({ kind: tab, name: seriesSetName(name), overrides: matterFrom(tab, base) })));
-  const take = (file: string) => run(async () => (await save(), await window.cadrelWrite.linkMatter?.(file, tab, set!.id)));
   return (
     <section className="matter-editor" aria-label={`Pages of the Series`}>
       <h3>{name}: the Series’ pages</h3>
@@ -399,25 +397,18 @@ export function SeriesPages({ name, books, sets, onChanged }: { name: string; bo
         </p>
       ) : (
         <>
-          <ul className="series-matter-books" aria-label="Which books use these pages">
+          <ul className="series-matter-books" aria-label="Which books have their own version of a page">
             {books.map((b) => {
               const from = b.matter[tab] === set.id;
+              const own = PAGE_GROUPS[tab].filter((g) => b.own?.includes(g.label)).map((g) => g.label);
               return (
                 <li key={b.file}>
-                  <strong>{b.label}</strong> <span className={from ? 'chip ok' : 'chip'}>{from ? 'From the Series' : b.matter[tab] ? 'Uses another set' : 'This book’s own'}</span>{' '}
-                  {from ? (
-                    <button type="button" disabled={busy || b.closed} onClick={() => void run(async () => (await save(), await window.cadrelWrite.linkMatter?.(b.file, tab, null, true)))}>Change for this book</button>
-                  ) : confirm === b.file ? (
-                    <>
-                      Its own {tab} pages are replaced. <button type="button" onClick={() => setConfirm(null)}>Cancel</button> <button type="button" className="primary" disabled={busy} onClick={() => void take(b.file)}>Use the Series’</button>
-                    </>
-                  ) : (
-                    <button type="button" disabled={busy || b.closed} onClick={() => (b.matter[tab] ? void take(b.file) : setConfirm(b.file))}>Use the Series’ pages</button>
-                  )}
+                  <strong>{b.label}</strong> <span className={from && !own.length ? 'chip ok' : 'chip'}>{from ? (own.length ? `From the Series, but its own: ${own.join(', ')}` : 'From the Series') : b.matter[tab] ? 'Uses another set' : 'This book’s own'}</span>
                 </li>
               );
             })}
           </ul>
+          <p className="muted small">To change what a Book uses, go to its tab above.</p>
           <BookToolsProvider>
             <LayerProvider value={seriesLayer!}>
               {tab === 'front' ? <FrontMatterForm details={seriesLayer!.details} set={seriesLayer!.set} /> : <BackMatterForm details={seriesLayer!.details} set={seriesLayer!.set} />}

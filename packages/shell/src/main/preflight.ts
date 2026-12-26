@@ -63,6 +63,9 @@ export class Preflight {
     private readonly pack: RulePack = KDP_PACK
   ) {}
 
+  /** The text of a file chosen as a project's blurb or keywords (Files → Use this file as…), which wins over the one in its usual place. */
+  chosen?: (projectIds: string[], role: 'blurb' | 'keywords') => Promise<string | null>;
+
   private as() {
     const svc = this.people.service;
     return svc ? svc.as(this.people.me) : null;
@@ -204,8 +207,11 @@ export class Preflight {
     // the blurb and the keywords as the marketing files hold them
     const find = (re: RegExp) => vault.filter((f) => re.test(f.path) && !!f.projectId && inside.includes(f.projectId)).sort((a, b) => a.path.length - b.path.length)[0];
     const [blurb, keys] = [find(/(^|\/)Marketing\/Blurb\.md$/i), find(/(^|\/)Marketing\/Keywords\.md$/i)];
-    if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
-    if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
+    const [ownBlurb, ownKeys] = await Promise.all([this.chosen?.(inside, 'blurb'), this.chosen?.(inside, 'keywords')]);
+    if (ownBlurb) book = { ...book, blurb: blurbOf(ownBlurb) };
+    else if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
+    if (ownKeys) book = { ...book, keywords: keywordsOf(ownKeys) };
+    else if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
     void projectId;
     return { book, edition, extra };
   }

@@ -1445,7 +1445,16 @@ function registerShellIpc(): void {
   manageLike('cover:save', async (input: Parameters<CoverDesign['save']>[0]) => cover().save(input));
   manageLike('cover:duplicate', async (id: string, name: string) => cover().duplicateAsset(String(id), String(name ?? '')));
   manageLike('cover:fonts', async (families: string[]) => cover().fonts(Array.isArray(families) ? families.map(String) : []));
-  const preflight = () => new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null);
+  const preflight = () => Object.assign(new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null), {
+    chosen: async (ids: string[], role: 'blurb' | 'keywords') => {
+      for (const id of ids) {
+        const folder = await docsFolder(id);
+        const text = folder ? await projectDocs.chosenText(folder, role) : null;
+        if (text) return text;
+      }
+      return null;
+    }
+  });
   manageLike('preflight:state', async (project?: string) => preflight().state(project ? String(project) : undefined));
   manageLike('preflight:run', async (fileId: string, editionId: string | null, packId?: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null, packId ? String(packId) : null));
   manageLike('preflight:checks', async () => preflight().checks());

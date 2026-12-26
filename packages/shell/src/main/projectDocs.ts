@@ -278,6 +278,12 @@ export class ProjectDocs {
     return found;
   }
 
+  /** The text of the file chosen for a role, or null when none is (or it is gone). */
+  async chosenText(folder: string, role: DocRole): Promise<string | null> {
+    const ref = (await this.designations(folder))[role];
+    return ref ? ((await this.read(ref.folder, ref.file))?.text ?? null) : null;
+  }
+
   async facts(folder: string | null): Promise<{ docs: string[]; exports: string[] }> {
     if (!folder) return { docs: [], exports: [] };
     const docs: string[] = [];

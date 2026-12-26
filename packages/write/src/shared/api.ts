@@ -329,6 +329,8 @@ export interface MatterBook {
   design?: import('./designSets').DesignLink;
   /** Nothing is marked as a manuscript; this is the only Markdown file there is. */
   only?: boolean;
+  /** The front and back pages this Book sets for itself, by name. */
+  own?: string[];
 }
 
 /** Export for KDP (EPUB, print PDF, DOCX) and the book details it needs. Desktop only. */

@@ -673,7 +673,14 @@ export class FormatTools {
     const known = [...((await this.o.knownLinks?.(b.project, b.title).catch(() => [])) ?? []), ...(await this.siblingLinks(b))];
     const facts = storeCopyFacts(loaded.details, loaded.editions, known);
     const read = (name: string) => fsp.readFile(path.join(this.o.root, b.project, name), 'utf8').catch(() => null);
-    const [blurb, keywords] = await Promise.all([read('Marketing/Blurb.md'), read('Marketing/Keywords.md')]);
+    // a file chosen as the blurb or the keywords (Files → Use this file as…) wins over the usual one
+    const chosen: Record<string, { folder?: string; file?: string }> = await read('.cadrel/designated-docs.json').then((t) => (t ? JSON.parse(t) : {})).catch(() => ({}));
+    const doc = async (role: 'blurb' | 'keywords', usual: string) => {
+      const r = chosen[role];
+      const inside = !!r?.folder && !!r.file && !`${r.folder}/${r.file}`.split(/[\\/]/).includes('..');
+      return (inside ? await fsp.readFile(path.join(this.o.root, r!.folder!, r!.file!), 'utf8').catch(() => null) : null) ?? (await read(usual));
+    };
+    const [blurb, keywords] = await Promise.all([doc('blurb', 'Marketing/Blurb.md'), doc('keywords', 'Marketing/Keywords.md')]);
     return {
       book: b.title,
       ...facts,

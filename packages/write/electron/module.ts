@@ -23,7 +23,7 @@ import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/fo
 import { DESIGN_PATHS, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
 import { MatterStore } from './matterSets';
-import { MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
+import { MATTER_KINDS, MATTER_PATHS, PAGE_GROUPS, pagePaths, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
 
 import { createFile, createFolder, renameNode } from './fsops';
 import { importDocxFiles, reviewDocxFiles } from './importDocx';
@@ -815,7 +815,7 @@ function registerIpc(): void {
     const dir = inBooks(project);
     const meta = await projects.readMeta(dir);
     if (!meta) return [];
-    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink; only?: boolean }[] = [];
+    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink; only?: boolean; own: string[] }[] = [];
     // nothing marked as a manuscript, but one Markdown file in the folder: that is the one, and the page says so
     const only = meta.manuscripts.length ? null : await onlyMarkdown(dir);
     for (const rel of only ? [only] : meta.manuscripts) {
@@ -823,7 +823,8 @@ function registerIpc(): void {
       const file = path.join(dir, ...rel.split('/'));
       if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
       const loaded = await loadDetails(file, await defaultsFor(file));
-      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design, ...(only ? { only: true } : {}) });
+      const own = MATTER_KINDS.flatMap((k) => PAGE_GROUPS[k].filter((g) => pagePaths(k, g.prefix).some((x) => loaded.overrides.includes(x))).map((g) => g.label));
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design, own, ...(only ? { only: true } : {}) });
     }
     return out;
   });
