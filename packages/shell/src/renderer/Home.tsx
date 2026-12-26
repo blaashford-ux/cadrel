@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { childrenOf, kindLabel } from '@cadrel/kernel';
 import type { MineState, Overview, Page, StudioState, StudiosView } from '../shared/api';
 import { captureState } from './capture';
-import { ago, formatWords, greeting, percent, wordsLabel } from './format';
+import { ago, formatWords, greeting, percent } from './format';
 import { factsFor } from './projectFacts';
 import { LensPanel } from './LensPanel';
 import { Glance, GlanceLine, StageTag, usePulse, useStages } from './Glance';

@@ -4,7 +4,7 @@ import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
 import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
-import type { FileVersion } from '@cadrel/kernel';
+
 import type { VaultState } from '../shared/api';
 
 const api = window.cadrel.vault;

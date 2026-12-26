@@ -1,12 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type WebContents } from 'electron';
 import { presentMatter } from '../src/shared/matterPresent';
-import { spawn } from 'node:child_process';
+
 import os from 'node:os';
 import path from 'node:path';
 import type { DraftRecord, ExportOutput, Prefs, Session, ThemeSource } from '../src/shared/api';
 import { printEditionsToPublish } from './printEditions';
 import { DraftStore } from './drafts';
-import { readWithStamp, statStamp, writeBytesAtomic, writeFileAtomic } from './files';
+import { readWithStamp, statStamp, writeFileAtomic } from './files';
 import { sanitizeBookDetails } from '../src/shared/export/model';
 import type { ExportDeps } from './export/run';
 import { makeExportDeps, pdfResources, setAssetsDir, setFontLibraryDir, setFontLibrarySync } from './export/deps';
@@ -20,11 +20,11 @@ import { ProfileStore } from './formatProfiles';
 import { applyProfile, defaultProfileFor, firstVisit, findProfile, NeedsConfirmation, planFor, undoFormat, type FormatSources } from './formatApply';
 import { STARTER_DESIGNS, starterMatter } from '../src/shared/formatProfiles';
 import { anyCapability, FORMAT_CHANNEL_CAPS, refusalFor } from '../src/shared/formatPermissions';
-import { DESIGN_PATHS, linkedDesign, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
+import { DESIGN_PATHS, sanitizeDesignLink, type DesignLink } from '../src/shared/designSets';
 import { sanitizeEditions } from '../src/shared/export/editions';
 import { MatterStore } from './matterSets';
-import { linkedOverrides, MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
-import { applyOverrides } from '../src/shared/export/layers';
+import { MATTER_PATHS, sanitizeLink, type MatterLink } from '../src/shared/matterSets';
+
 import { createFile, createFolder, renameNode } from './fsops';
 import { importDocxFiles, reviewDocxFiles } from './importDocx';
 import { sidecarPathFor } from '../src/shared/export/sidecar';
@@ -36,7 +36,7 @@ import { confirmDelete, confirmMarkEdited, confirmOverwrite, confirmRecover, con
 import { scanFolder } from './scan';
 import { bundledFor, computerHas, misspelt } from './spelling';
 import type { AiServerInfo } from '../src/shared/agent/config';
-import { buildKit, KIT_FOLDER, WRITE_BRAND, type KitBrand } from '../src/shared/agent/kit';
+import { buildKit, WRITE_BRAND, type KitBrand } from '../src/shared/agent/kit';
 import { AiRemote } from './aiRemote';
 import { SKILLS } from '../mcp/skills.generated';
 import { makeReviews } from '../src/shared/backend/reviews';
@@ -45,8 +45,8 @@ import { mergeReviewFiles, parseReviewFile, serializeReviewFile } from '../src/s
 import { nodeFs } from './nodeFs';
 import { bundledFont, fontFiles, previewFile, setLibraryFonts } from '../src/shared/export/fonts';
 import { listInstalledFonts } from './fonts';
-import { sanitizeAppDefaults, type AppDefaults } from '../src/shared/appDefaults';
-import { defaultRootFolder, effectiveDefaults, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
+import { sanitizeAppDefaults } from '../src/shared/appDefaults';
+import { defaultRootFolder, sanitizeProjectsSettings, withOpened, type ProjectsConfig, type ProjectStage, type ProjectSummary, type ProjectMeta, type RootListing, type ProjectTemplate } from '../src/shared/projects';
 import * as projects from './projects';
 import { existingFolder, SettingsStore } from './settings';
 import { sanitizeThemeCustom, type ThemeCustom } from '../src/shared/theme';

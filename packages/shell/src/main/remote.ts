@@ -6,8 +6,8 @@
  */
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { VAULT_STORE_METHODS, type CheckInResult, type CheckOutResult, type DataCard, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type AddFileResult, type BetaRead, type RemovedFile } from '@cadrel/kernel';
-import type { StudioService } from '@cadrel/service';
+import { type Orphan, type VaultListing, type VaultStore, type RemovedFile } from '@cadrel/kernel';
+
 import { sha256, VaultError, type BlobStore } from '@cadrel/store';
 import { StudioApiError, StudioOfflineError, type StudioClient } from './studioClient';
 

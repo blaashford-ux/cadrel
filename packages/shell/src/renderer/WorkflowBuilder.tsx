@@ -1,6 +1,6 @@
 import { askName } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, PROJECT_LEVELS, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
+import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
 import type { WorkflowState } from '../shared/api';
 
 const api = window.cadrel.workflow;

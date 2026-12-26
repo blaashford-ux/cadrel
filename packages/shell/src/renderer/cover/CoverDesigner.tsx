@@ -9,7 +9,7 @@ import { PAIRINGS } from '../../shared/cover/fonts';
 import { handleAt, HANDLES, handleSpots, hitTest, inFrame, inRect, snapAngle, toLocal, unionFrame } from '../../shared/cover/hit';
 import { GROUP_NAME, libraryItem, LIBRARY, type LibraryGroup } from '../../shared/cover/library';
 import { renderSvg } from '../../shared/cover/render';
-import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
+import { linesFor, nearestScale, SAFE_MARGIN, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
 import { centreIn, CLIP_KEY, copyText, paste, styleOf, stylePatch } from '../../shared/cover/clipboard';
 import { wrapParts } from '../../shared/cover/snap';
 import { readSpine } from '../../shared/cover/readTemplate';
