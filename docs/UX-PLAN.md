@@ -43,7 +43,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 5 | 24 | Ground for the full checker | H27, H28 | Built in part: Studio dictionary, book language, plug-in point and underlines |
 | 5 | 26 | Reports always open as reports | H33-H37 | Built in part |
 | 6 | 7 | Look outside without saving there | A3 | Built in part: read another book beside yours, copy here |
-| 6 | 8 | Reorganise files and books | A5 | Built in part: files; whole books not moved |
+| 6 | 8 | Reorganise files and books | A5 | Built in part: files and whole books; not from Write |
 | 7 | 21 | Repair: the book's size reaches the cover | H17-H19, H22 | Built, not released |
 | 7 | 22 | Cover size straight from Format | H20, H21, H23 | Built in part |
 | 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Built in part: template edges are not found by themselves |
@@ -889,13 +889,13 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 |---|---|
 | **Saving and look** (13): all of it | The rest of one look (15) |
 | **Context and frame** (3, 4, 14): book tabs, Ctrl+K, F1, Files follows the tab with *View all files* | The check of every page at a small window |
-| **The book** (1, 5, 2, 6): the Book card with ISBN, ASIN, price and published date; Format shows Matter and only overrides it; the Series tab of Matter has the Series' own pages, which each book takes or keeps its own; one release date | Choosing Series pages one page at a time; community links in Studio settings; a Planner rule for matter; launch list and Planner merged |
+| **The book** (1, 5, 2, 6): the Book card with ISBN, ASIN, price and published date; Format shows Matter and only overrides it; the Series tab of Matter has the Series' own pages, which each book takes or keeps its own; one release date; a new launch plan takes in the brief, release day and review the Planner already has | Choosing Series pages one page at a time; community links in Studio settings; a Planner rule for matter; merging the doubles on books that already have both |
 | **Editing passes** (9): on the Edit page | Carrying an unfinished old pass over |
 | **World and comps** (10): *Add to the series bible* on a character or location file; *Use this as the outline*; saved comps lists | A sheet counting towards the cast task by itself |
 | **Right click in Write** (25): as before, plus *Add a message*, *Who sent this*, *Add a line* and *Add a section*, *Link* | The menu in Source view; picture actions |
 | **Spelling** (23, 24): suggestions; *Add to dictionary* and *Ignore*; names from the World pages; on and off in Settings | Dictionaries shipped with the app; settings for a full checker |
 | **Reports** (26): drawn everywhere; *View as text*; read only, with no chapter or word count | A *Reports* place of their own; *analyse again* |
-| **Looking and moving** (7, 8): *Check Reference*, *View all books and projects*, *Copy here*; *Move to* shows what will move and offers *Keep both*; drag a file onto a book tab | Moving a whole book; moves from Write's tree |
+| **Looking and moving** (7, 8): *Check Reference*, *View all books and projects*, *Copy here*; *Move to* shows what will move and offers *Keep both*; drag a file onto a book tab; moving a book (*Move to* on Manage series) says what happens first, with *Undo* | Merging two Series; moves from Write's tree |
 | **Cover size** (21, 22): as before, and a new paperback wrap starts at this book's size | *Create cover* from Format; the size redrawn as a template; an open cover updating as you write |
 | **Covers** (18, 19, 20): centring and *Align to* a part; swap a picture; paste a picture from another program; export a selection; *Retired* assets with *Use again* | Finding a KDP template's edges by itself |
 | **Pages** (16): Overview shows the next five tasks; planning warns of dates already past; plainer words; page rules folded under *How this page works* | Checked against real screenshots; People as a list with details; Settings down the side |

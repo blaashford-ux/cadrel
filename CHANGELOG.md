@@ -25,6 +25,7 @@ A Studio on a server asks to be upgraded once. Back up first.
 - **Covers:** a new wrap starts at the book's size; swap or paste a picture; retired art can be used again.
 - **Plainer pages:** shorter Overview, a warning when a plan would start late, and clearer wording.
 - **The assistant can read Finance's royalty splits.**
+- **A launch plan no longer repeats** tasks the Planner already has, and moving a book says what will happen first.
 
 ## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
 
