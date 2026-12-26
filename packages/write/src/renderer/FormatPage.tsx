@@ -355,6 +355,7 @@ function BookFormat({
           </div>
         </aside>
         <div className="format-preview-wrap">
+          {previewEd && overrideNotes([previewEd]).map((n) => <p key={n} className="notice">{n}.</p>)}
           <Tabs className="subtabs preview-mode" label="Preview" items={[{ id: 'ebook' as const, label: 'eBook' }, { id: 'print' as const, label: 'Print' }]} value={previewMode} onChange={setPreviewMode} />
           {previewMode === 'ebook' ? (
             <PreviewPane file={file} result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
