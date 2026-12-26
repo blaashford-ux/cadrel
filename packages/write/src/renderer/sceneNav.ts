@@ -47,7 +47,9 @@ export interface FormatApi {
 /** What an editor hands its parent: scene-break jumps and find & replace. */
 /** What the right-click menu needs from the formatted editor. */
 export interface ElementApi {
-  at(x: number, y: number): { pos: number; name: string; arg: string } | null;
+  at(x: number, y: number): { pos: number; name: string; arg: string; body: string; line: number } | null;
+  setBody(pos: number, body: string): void;
+  link(href: string): void;
   make(name: import('../shared/fences').ElementName): boolean;
   unwrap(pos: number): void;
   change(pos: number, patch: { name?: import('../shared/fences').ElementName; arg?: string }): void;

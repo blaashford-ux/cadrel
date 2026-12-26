@@ -22,7 +22,7 @@ import { LineGutter, lineMarksFromBlocks, type LineMark, type PlacedBlock } from
 import { alignPlugins, setAlignCommand } from './alignPlugin';
 import { encodeElements } from '../shared/fences';
 import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
-import { changeElement, elementAt, makeElement, removeElement, unwrapElement } from './elementCommands';
+import { changeElement, elementAt, makeElement, removeElement, setElementBody, setLink, unwrapElement } from './elementCommands';
 import { toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm';
 import type { Align } from '../shared/align';
 import { footnotePlugins, insertFootnoteCommand } from './footnotePlugin';
@@ -222,6 +222,8 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           unwrap: (pos) => onView((view) => crepe.editor.action((ctx) => unwrapElement(ctx, view, pos))),
           change: (pos, patch) => onView((view) => changeElement(view, pos, patch)),
           remove: (pos) => onView((view) => removeElement(view, pos)),
+          setBody: (pos, body) => onView((view) => setElementBody(view, pos, body)),
+          link: (href) => onView((view) => setLink(view, href)),
           strike: () => run(toggleStrikethroughCommand.key),
           clearFormatting: () => onView((view) => view.dispatch(view.state.tr.removeMark(view.state.selection.from, view.state.selection.to)))
         },

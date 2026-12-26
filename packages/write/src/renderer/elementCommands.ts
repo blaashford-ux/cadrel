@@ -6,6 +6,7 @@ import type { Node as PmNode } from '@milkdown/kit/prose/model';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import type { ElementName } from '../shared/fences';
 import { fenceSchema } from './fencePlugin';
+import { lineAt } from '../shared/messageLines';
 
 /** Kinds that print a title. */
 export const TITLED = ['stats', 'system', 'notice', 'texts', 'letter', 'handwritten'] as const;
@@ -20,6 +21,24 @@ export interface ElementHere {
   pos: number;
   name: string;
   arg: string;
+  /** The words inside, and the line of them under the pointer. */
+  body: string;
+  line: number;
+}
+
+export function setElementBody(view: EditorView, pos: number, body: string): void {
+  const node = view.state.doc.nodeAt(pos);
+  if (!node || !body) return;
+  view.dispatch(view.state.tr.replaceWith(pos + 1, pos + 1 + node.content.size, view.state.schema.text(body)));
+}
+
+/** Makes the selected words a link; an empty address takes the link off. */
+export function setLink(view: EditorView, href: string): void {
+  const { from, to } = view.state.selection;
+  const link = view.state.schema.marks.link;
+  if (!link || from === to) return;
+  const tr = view.state.tr.removeMark(from, to, link);
+  view.dispatch(href ? tr.addMark(from, to, link.create({ href })) : tr);
 }
 
 export function elementAt(view: EditorView, x: number, y: number): ElementHere | null {
@@ -28,7 +47,7 @@ export function elementAt(view: EditorView, x: number, y: number): ElementHere |
   const $pos = view.state.doc.resolve(at.pos);
   for (let d = $pos.depth; d > 0; d--) {
     const node = $pos.node(d);
-    if (node.type.name === 'cadrelFence') return { pos: $pos.before(d), name: String(node.attrs.name), arg: String(node.attrs.arg) };
+    if (node.type.name === 'cadrelFence') return { pos: $pos.before(d), name: String(node.attrs.name), arg: String(node.attrs.arg), body: node.textContent, line: lineAt(node.textContent, at.pos - $pos.start(d)) };
   }
   return null;
 }

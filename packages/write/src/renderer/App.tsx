@@ -37,6 +37,7 @@ import { RelinkDialog } from './RelinkDialog';
 import { ReportView } from './ReportView';
 import { HtmlView } from './HtmlView';
 import { EditBar } from './EditBar';
+import { addLine, sentBy, speakers } from '../shared/messageLines';
 import { extractAnalysis } from '../shared/analysis/embed';
 import { SettingsDialog } from './SettingsDialog';
 import { chapterKeys, type MarkdownDoc } from '../shared/chapters';
@@ -232,6 +233,15 @@ export function App() {
                 ]
               }]
             : []),
+          ...(here.name === 'texts'
+            ? [
+                { label: 'Add a message…', onClick: () => setPrompt({ title: 'Add a message', label: 'Name: words', initial: speakers(here.body).length ? `${speakers(here.body).at(-1)}: ` : '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
+                { label: 'Who sent this', items: speakers(here.body).map((n) => ({ label: n, onClick: () => api.setBody(here.pos, sentBy(here.body, here.line, n)) })) }
+              ]
+            : []),
+          ...(here.name === 'stats'
+            ? [{ label: 'Add a line…', onClick: () => setPrompt({ title: 'Add a line', label: 'Name: value', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) }]
+            : []),
           { label: 'Turn back into ordinary text', onClick: () => api.unwrap(here.pos) },
           { label: 'Delete element', danger: true, onClick: () => api.remove(here.pos) }
         ]
@@ -247,6 +257,7 @@ export function App() {
           { label: 'Heading', onClick: () => nav?.format?.heading(2) },
           { label: 'Quote', onClick: () => nav?.format?.quote() },
           { label: 'List', onClick: () => nav?.format?.bullets() },
+          { label: 'Link…', onClick: () => setPrompt({ title: 'Link the selected words', label: 'Web address (empty takes the link off)', initial: '', confirm: 'Link', validate: () => null, onSubmit: async (v: string) => (api.link(v.trim()), null) }) },
           { label: 'Clear formatting', onClick: () => api.clearFormatting() }
         ]
       },
