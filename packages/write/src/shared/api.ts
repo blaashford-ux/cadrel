@@ -500,6 +500,8 @@ export interface DesktopApi {
   /** Saves a book's editions. */
   saveEditions?(file: string, editions: import('./export/editions').Edition[]): Promise<import('./export/editions').Edition[]>;
   /** The Studio's community links (Discord, a reader group…) for the Community back-matter page. Saving replaces the whole list. */
+  /** Adds a picture from disk to Art; the new asset's id, or null where there is no Art to add it to. */
+  addArtCover?(file: string, source: string): Promise<string | null>;
   listCommunities?(): Promise<import('./community').CommunityLink[]>;
   saveCommunities?(links: { id?: string; name: string; url: string }[]): Promise<import('./community').CommunityLink[]>;
   /** The author's profile and My Books, where Write is hosted by Cadrel. Null otherwise. */

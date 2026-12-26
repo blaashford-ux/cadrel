@@ -429,7 +429,10 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
                 type="button"
                 onClick={async () => {
                   const p = await window.cadrelWrite.pickCoverImage();
-                  if (p) edit((d) => void (d.export.epub.coverImage = p));
+                  if (!p) return;
+                  // added to Art first, where there is one: the cover is then something Art knows
+                  const id = await window.cadrelWrite.addArtCover?.(file, p);
+                  edit((d) => void (d.export.epub.coverImage = id ? `art:${id}` : p));
                 }}
               >
                 {e.epub.coverImage ? 'Change…' : 'Choose…'}

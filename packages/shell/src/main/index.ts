@@ -2244,8 +2244,8 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       // each print edition Write exports is published to the Studio (its final pages, trim, paper and ISBN) for the Cover Designer
       // Art's pictures for a book's cover, read from the vault as they stand (no export from Art needed)
       art: (() => {
-        const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder);
-        return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id) };
+        const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()).localVault : null));
+        return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id), add: (file: string, source: string) => covers().add(file, source) };
       })(),
       words: async () => dictionary.words(),
       ignoreWord: (word) => dictionary.ignore(word),

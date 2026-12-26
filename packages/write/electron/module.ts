@@ -173,6 +173,8 @@ export interface WriteHost {
   art?: {
     covers(file: string): Promise<import('../src/shared/api').ArtCoverChoice[]>;
     image(file: string, assetId: string): Promise<{ bytes: Uint8Array; version: number | null; approved: boolean; name: string } | null>;
+    /** Makes a picture from disk an asset of the manuscript's project; null when the folder belongs to none. */
+    add?(file: string, source: string): Promise<string | null>;
   };
 }
 
@@ -833,6 +835,7 @@ function registerIpc(): void {
       return false;
     }
   };
+  handle('art:addCover', async (_e, p: string, source: string) => (host.art?.add ? await host.art.add(mdPath(p), String(source)).catch(() => null) : null));
   handle('art:covers', async (_e, p: string) => (host.art ? await host.art.covers(mdPath(p)).catch(() => []) : []));
   handle('art:coverPicture', async (_e, p: string, id: unknown) => {
     const got = host.art && typeof id === 'string' ? await host.art.image(mdPath(p), id).catch(() => null) : null;
