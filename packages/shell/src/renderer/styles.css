@@ -677,3 +677,8 @@ input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [ty
 .standing-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 8px; }
 .standing-facts dt { color: var(--muted); }
 .standing-facts dd { margin: 0; }
+
+.settings.settings-split { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 20px; max-width: none; align-items: start; }
+.settings-nav { position: sticky; top: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.settings-body { min-width: 0; max-width: 760px; }
+@media (max-width: 900px) { .settings.settings-split { display: block; } .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; } }

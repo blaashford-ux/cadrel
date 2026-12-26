@@ -1,3 +1,4 @@
+import { Fold } from './Standing';
 import { Communities } from './Communities';
 import { Dictionary } from './Dictionary';
 import { useEffect, useState } from 'react';
@@ -244,7 +245,13 @@ export function Settings() {
   const changeColours = (next: ThemeCustom | undefined) => void api.theme.set({ custom: next ?? null }).then(setTheme);
 
   return (
-    <div className="settings">
+    <div className="settings settings-split">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {[['s-look', 'Appearance'], ['s-where', 'Files and folders'], ...(isAdmin ? [['s-server', 'Server']] : []), ['s-about', 'About'], ['s-advanced', 'Advanced']].map(([id, label]) => (
+          <button key={id} type="button" className="quiet" onClick={() => document.getElementById(id!)?.scrollIntoView?.({ behavior: 'smooth' })}>{label}</button>
+        ))}
+      </nav>
+      <div className="settings-body">
       <section className="card" aria-labelledby="s-look">
         <h3 id="s-look">Appearance</h3>
         <p className="muted small">One setting for the whole app: Home, Projects, Write and Market change together.</p>
@@ -297,12 +304,7 @@ export function Settings() {
         {moving && <p role="status" className="muted">Moving…</p>}
       </section>
 
-      <CapturesFromStudios />
-      <SharedCaptures />
-
       <Communities />
-
-      <McpCard />
 
       <UpdateCard info={info} />
 
@@ -320,6 +322,15 @@ export function Settings() {
         <p>Cadrel {info?.version} <span className="muted small">· Electron {info?.electron}</span></p>
         <p className="muted small">Connecting an AI app or the browser extension, and everything to download for them, is on the Extensions page.</p>
       </section>
+
+      <div id="s-advanced">
+        <Fold id="advanced" title="Advanced: the assistant, captures and connections">
+          <McpCard />
+          <CapturesFromStudios />
+          <SharedCaptures />
+        </Fold>
+      </div>
+      </div>
     </div>
   );
 }
