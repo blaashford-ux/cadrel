@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   'page-break': 'Page break',
   space: 'Extra space'
 };
-export const elementLabel = (name: string, arg: string): string => `${LABELS[name] ?? name}${arg ? ` · ${arg}` : ''}`;
+export const elementLabel = (name: string, arg: string): string => `${LABELS[name] ?? name}${arg ? ` · ${arg === '{none}' ? 'no title' : arg}` : ''}`;
 
 export const fenceRemark = $remark('cadrel-element-fences', () => () => (tree: unknown) => {
   const walk = (n: Mdast) => {

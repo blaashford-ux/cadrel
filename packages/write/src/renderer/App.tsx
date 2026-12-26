@@ -1,3 +1,4 @@
+import type { ArtCoverChoice } from '../shared/api';
 import { isTitled, NO_TITLE } from './elementCommands';
 import { isVoidElement } from '../shared/fences';
 import type { ElementApi } from './sceneNav';
@@ -37,7 +38,7 @@ import { RelinkDialog } from './RelinkDialog';
 import { ReportView } from './ReportView';
 import { HtmlView } from './HtmlView';
 import { EditBar } from './EditBar';
-import { addLine, sentBy, speakers } from '../shared/messageLines';
+import { addLine, sentBy, speakers, otherSpeaker, swapSides, pictureAlt, withPicture, withPictureAlt } from '../shared/messageLines';
 import { extractAnalysis } from '../shared/analysis/embed';
 import { SettingsDialog } from './SettingsDialog';
 import { chapterKeys, type MarkdownDoc } from '../shared/chapters';
@@ -78,7 +79,7 @@ import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
 import '@cadrel/ui/src/dialog.css';
-import { trapDialogs } from '@cadrel/ui';
+import { trapDialogs, askConfirm } from '@cadrel/ui';
 
 trapDialogs();
 
@@ -210,6 +211,34 @@ export function App() {
   const [showAi, setShowAi] = useState(false);
   const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']>; problem?: TextProblem | null } | null>(null);
   const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
+  /** The titles each kind of element prints when it has none of its own, from the open book's design. */
+  const [usual, setUsual] = useState<Record<string, string>>({});
+  const titleFile = activeTab?.file;
+  const readUsual = useCallback(() => {
+    if (!titleFile || !window.cadrelWrite.getBookDetails) return setUsual({});
+    void window.cadrelWrite.getBookDetails(titleFile).then((r) => setUsual({ ...(r.details.export.design.elements.titles ?? {}) }), () => setUsual({}));
+  }, [titleFile]);
+  useEffect(readUsual, [readUsual]);
+  const saveUsual = async (kind: string, title: string) => {
+    if (!titleFile) return;
+    const r = await window.cadrelWrite.getBookDetails(titleFile);
+    const details = structuredClone(r.details);
+    const titles: Record<string, string> = { ...(details.export.design.elements.titles ?? {}) };
+    if (title.trim()) titles[kind] = title.trim();
+    else delete titles[kind];
+    details.export.design.elements.titles = titles;
+    await window.cadrelWrite.saveBookDetails(titleFile, details, [...new Set([...r.overrides, 'export.design.elements.titles'])]);
+    readUsual();
+  };
+  /** How many elements of this kind in the open file follow its usual title. */
+  const following = (kind: string): number => (activeDoc ? activeDoc.chapters.flatMap((c) => c.raw.split('\n')).filter((l) => new RegExp(`^ {0,3}:::\\s*${kind}\\s*$`).test(l)).length : 0);
+  /** The Art pictures a picture element can take, read when its menu opens. */
+  const [artPictures, setArtPictures] = useState<ArtCoverChoice[]>([]);
+  const menuOnPicture = textMenu?.element?.name === 'image';
+  useEffect(() => {
+    const file = activeTab?.file;
+    if (menuOnPicture && file) void window.cadrelWrite.artCovers?.(file).then(setArtPictures, () => setArtPictures([]));
+  }, [menuOnPicture, activeTab?.file]);
   useEffect(() => window.cadrelWrite.onSpelling?.(setSpelling), []);
   useEffect(() => void window.cadrelWrite.dictionaryWords?.().then((words) => setCheckContext({ words }), () => undefined), []);
   useEffect(() => void (textMenu || setSpelling(null)), [textMenu]);
@@ -222,25 +251,39 @@ export function App() {
     const here = m.element;
     const own: MenuItem[] = here
       ? [
-          { label: 'Change to', items: kinds.filter((k) => k.name !== here.name).map((k) => ({ label: k.label, onClick: () => api.change(here.pos, { name: k.name }) })) },
+          { label: 'Change to', items: kinds.filter((k) => k.name !== here.name).map((k) => ({ label: k.label, onClick: () => void (async () => {
+            // a title of its own has nowhere to go in a kind that prints none
+            if (here.arg && here.arg !== NO_TITLE && isTitled(here.name) && !isTitled(k.name) && !(await askConfirm({ title: 'The title will be lost', body: `${k.label} prints no title, so “${here.arg}” goes. Undo brings it back.`, action: 'Change it' }))) return;
+            api.change(here.pos, { name: k.name });
+          })() })) },
           ...(isTitled(here.name)
             ? [{
                 label: 'Title',
                 items: [
                   { label: 'Use the usual title', disabled: !here.arg, onClick: () => api.change(here.pos, { arg: '' }) },
                   { label: 'Own title…', onClick: () => setPrompt({ title: 'Title for this element', label: 'Title', initial: here.arg === NO_TITLE ? '' : here.arg, confirm: 'Set title', validate: () => null, onSubmit: async (v: string) => (api.change(here.pos, { arg: v.trim() }), null) }) },
-                  { label: 'No title', disabled: here.arg === NO_TITLE, onClick: () => api.change(here.pos, { arg: NO_TITLE }) }
+                  { label: 'No title', disabled: here.arg === NO_TITLE, onClick: () => api.change(here.pos, { arg: NO_TITLE }) },
+                  { label: `Change the usual title${usual[here.name] ? ` (“${usual[here.name]}”)` : ''}…`, onClick: () => setPrompt({ title: 'The usual title', label: `Printed by ${following(here.name)} element${following(here.name) === 1 ? '' : 's'} in this file that have no title of their own (empty: none)`, initial: usual[here.name] ?? '', confirm: 'Set for all of them', validate: () => null, onSubmit: async (v: string) => (await saveUsual(here.name, v), null) }) }
                 ]
               }]
             : []),
           ...(here.name === 'texts'
             ? [
                 { label: 'Add a message…', onClick: () => setPrompt({ title: 'Add a message', label: 'Name: words', initial: speakers(here.body).length ? `${speakers(here.body).at(-1)}: ` : '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
+                { label: 'Swap sides', disabled: !otherSpeaker(here.body), onClick: () => api.setBody(here.pos, swapSides(here.body)) },
                 { label: 'Who sent this', items: [...new Set([...speakers(here.body), 'Me'])].map((n) => ({ label: n, onClick: () => api.setBody(here.pos, sentBy(here.body, here.line, n)) })) }
+              ]
+            : []),
+          ...(here.name === 'image'
+            ? [
+                { label: 'Choose from Art', disabled: artPictures.length === 0, items: artPictures.map((a) => ({ label: a.name, onClick: () => api.setBody(here.pos, withPicture(here.body, `art:${a.assetId}`)) })) },
+                { label: 'Describe the picture…', onClick: () => setPrompt({ title: 'Describe the picture', label: 'What a reader who cannot see it should know', initial: pictureAlt(here.body), confirm: 'Set', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, withPictureAlt(here.body, v.trim())), null) }) },
+                { label: 'Size', items: ([['', 'In the line'], ['small', 'Small'], ['chapter-head', 'At the chapter head'], ['full-page', 'Full page'], ['full-bleed', 'Full page, to the edges']] as const).map(([arg, label]) => ({ label, disabled: here.arg === arg, onClick: () => api.change(here.pos, { arg }) })) }
               ]
             : []),
           ...(here.name === 'stats'
             ? [
+                { label: 'Which character…', onClick: () => setPrompt({ title: 'Which character', label: 'The character this sheet is of', initial: here.arg === NO_TITLE ? '' : here.arg, confirm: 'Set', validate: () => null, onSubmit: async (v: string) => (api.change(here.pos, { arg: v.trim() }), null) }) },
                 { label: 'Add a line…', onClick: () => setPrompt({ title: 'Add a line', label: 'Name: value', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (api.setBody(here.pos, addLine(here.body, v)), null) }) },
                 { label: 'Add a section…', onClick: () => setPrompt({ title: 'Add a section', label: 'Its first line (Name: value)', initial: '', confirm: 'Add', validate: () => null, onSubmit: async (v: string) => (v.trim() && api.setBody(here.pos, addLine(addLine(here.body, '---'), v)), null) }) }
               ]
@@ -1919,6 +1962,7 @@ export function App() {
     )}
     {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
     {showSync && syncStatus && (caps.studio ? <StudioDialog status={syncStatus} onClose={() => setShowSync(false)} /> : <SyncDialog status={syncStatus} onClose={() => setShowSync(false)} />)}
+    <style>{Object.entries(usual).map(([k, t]) => `.editor .md-fence-${k}[data-arg=""]::before { content: attr(data-label) ${JSON.stringify(` · ${t}`)}; }`).join('\n')}</style>
     {showSettings && <SettingsDialog
         onSave={async (d) => {
           const ok = await ws.applyAppDefaults(d);

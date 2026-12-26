@@ -12,6 +12,29 @@ export function sentBy(body: string, index: number, name: string): string {
   return lines.join('\n');
 }
 
+/** The one other person in a message exchange, when there is exactly one besides “Me”. */
+export const otherSpeaker = (body: string): string | null => {
+  const others = speakers(body).filter((n) => n !== 'Me');
+  return others.length === 1 && speakers(body).includes('Me') ? others[0]! : null;
+};
+
+/** Who is on which side changes: “Me” and the other person trade names. Every word stays where it was. */
+export function swapSides(body: string): string {
+  const other = otherSpeaker(body);
+  if (!other) return body;
+  return body.split('\n').map((l) => {
+    const m = SPEAKER.exec(l);
+    const who = m?.[1]?.trim();
+    return who === 'Me' ? `${other}: ${m![2]}` : who === other ? `Me: ${m![2]}` : l;
+  }).join('\n');
+}
+
+/** The alt text of a picture element's body (`![alt](src)`), and the body with another alt or picture. */
+const PICTURE = /!\[([^\]]*)\]\(([^)]*)\)/;
+export const pictureAlt = (body: string): string => PICTURE.exec(body)?.[1] ?? '';
+export const withPictureAlt = (body: string, alt: string): string => body.replace(PICTURE, (_m, _a, src) => `![${alt.replace(/[\[\]]/g, '')}](${src})`);
+export const withPicture = (body: string, src: string): string => (PICTURE.test(body) ? body.replace(PICTURE, (_m, a) => `![${a}](${src})`) : `![](${src})`);
+
 export const addLine = (body: string, line: string): string => (line.trim() ? `${body.replace(/\n+$/, '')}\n${line.trim()}` : body);
 
 /** The line of the body that an offset into it falls on. */

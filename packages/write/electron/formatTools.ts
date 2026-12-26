@@ -103,6 +103,9 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   print_font_size: { path: 'export.pdf.fontSize', kind: 'number', note: 'The print type size in points (8 to 28; a large print edition starts at 16)' },
   line_height: { path: 'export.pdf.lineHeight', kind: 'number', note: 'Print line spacing as a multiple of the type size (1 to 2.2; 1.25 is the default, large print uses 1.5)' },
   print_footnotes: { path: 'export.pdf.footnotes', kind: 'choice', choices: ['page', 'endnotes'], note: 'Print footnotes at the foot of the page, or as endnotes at the end of each chapter' },
+  ...Object.fromEntries(
+    (['stats', 'system', 'notice', 'texts', 'letter', 'handwritten'] as const).map((k) => [`usual_title_${k}`, { path: `export.design.elements.titles.${k}`, kind: 'text' as const, note: `The title a “${k}” block prints when it has none of its own (empty: none)` }])
+  ),
   output_folder: { path: 'export.outputDir', kind: 'text', note: 'Where the files go, relative to the manuscript’s folder' }
 };
 const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed', 'store'] as const;
