@@ -23,6 +23,8 @@ import type { ServerOptions as WriteOptions } from '@cadrel/write/mcp/server';
 import { resolveLibraryRoot } from '@cadrel/market-mcp/src/config.js';
 import { appLayout } from '@cadrel/write/electron/export/pdfBridge';
 import { formatModule } from './modules/format.js';
+import { printEditionsToPublish } from '@cadrel/write/electron/printEditions';
+import type { ExportOutput } from '@cadrel/write/src/shared/api';
 import { capabilitiesOf, composeInstructions, createCadrelServer, SERVER_NAME, type McpModule } from './server.js';
 import { writeModule } from './modules/write.js';
 import { studioModule } from './modules/studio.js';
@@ -109,8 +111,10 @@ function pdfFromApp() {
   const app = appLayout({ socketPath: flag('pdf-socket')!, ...(launch ? { launch } : {}) });
   return { buildPdf: (book: Parameters<typeof app.pdf>[0], say: (m: string) => void) => app.pdf(book, say), previewPages: app.preview };
 }
+/** Set once the Studio's records are open: sends the size of each print edition an export made, for the Cover Designer. */
+let publishSizes: ((file: string, projectDir: string, outputs: ExportOutput[]) => Promise<void>) | undefined;
 /** Format tools, where Write's data and font folders were given (the app passes them). */
-const formatFor = (w: Found<{ options: WriteOptions }>): McpModule[] => (w.ok && flag('format-data') && flag('fonts') ? [formatModule({ root: w.value.options.root, dataDir: flag('format-data')!, fontsDir: flag('fonts')!, ...(flag('pdf-socket') ? pdfFromApp() : {}) })] : []);
+const formatFor = (w: Found<{ options: WriteOptions }>): McpModule[] => (w.ok && flag('format-data') && flag('fonts') ? [formatModule({ root: w.value.options.root, dataDir: flag('format-data')!, fontsDir: flag('fonts')!, onExported: async (file, dir, outputs) => publishSizes?.(file, dir, outputs), ...(flag('pdf-socket') ? pdfFromApp() : {}) })] : []);
 /** Write's options with the Project and Book resolution of the studio's tree (which folder a Project or Book means, what came before a Book). */
 const scoped = (o: WriteOptions, closed?: ClosedBooks, view?: Viewer): WriteOptions => {
   const r = makeProjectResolver({ studio, closed, view });
@@ -177,6 +181,10 @@ async function findRecords(open: boolean, write?: Found<{ options: WriteOptions 
     // The project tools (create, move, stage) change the project tree, which only the owner does on a server; they are served for a local Studio.
     const module = db ? both(both(both(both(both(parts[0]!, parts[1]!), parts[2]!), parts[3]!), parts[4]!), projectsModule({ service, personId: person, studio, view, ...(write?.ok ? { write: { fs: nodeFs, root: write.value.options.root } } : {}) })) : both(both(both(both(parts[0]!, parts[1]!), parts[2]!), parts[3]!), parts[4]!);
     const assistant = assistantModule({ service, personId: person, studio });
+    publishSizes = async (file, projectDir, outputs) => {
+      const found = printEditionsToPublish(file, projectDir, outputs, new Date().toISOString());
+      if (found) await service.as(person).editionSpecs.publish(found.made.map((m) => ({ bookKey: found.bookKey, editionId: m.editionId, title: m.spec.title, name: m.name, kind: m.spec.kind, channel: m.spec.channel, trim: m.spec.trim, paper: m.spec.paper, bleed: m.spec.bleed, pages: m.pages, isbn: m.spec.isbn, madeAt: m.madeAt })));
+    };
     return { ok: true, value: { module, assistant, close, closedBooks, view, stageForNewBook } };
   } catch (e) {
     db?.close();

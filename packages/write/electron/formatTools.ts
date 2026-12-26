@@ -21,7 +21,7 @@ import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
 import { EPUBCHECK_NOT_RUN, runExport, runLorem, runOmnibus, planOmnibus, validationMessage, type ExportDeps } from './export/run';
 import { locateEpubCheck, runEpubCheck } from './export/epubcheck';
-import type { ExportValidation } from '../src/shared/api';
+import type { ExportOutput, ExportValidation } from '../src/shared/api';
 import { BOX_CONTENTS, BOX_NUMBERING, defaultOmnibusRecipe, sanitizeOmnibusRecipe, type OmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { CHANNELS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
@@ -47,6 +47,8 @@ export interface FormatToolsOptions {
   fontsDir: string;
   /** Makes the print PDF. Absent where Chromium is not available (the AI server on its own). */
   buildPdf?: ExportDeps['buildPdf'];
+  /** Told what an export made, so the Studio learns each print edition's size (docs/UX-PLAN.md step 21). */
+  onExported?: (file: string, projectDir: string, outputs: ExportOutput[]) => Promise<void>;
   /** Store links for a Book's back-matter titles found in Market and Launch records (the Cadrel app has them; Write on its own does not). */
   knownLinks?: (project: string, book: string) => Promise<KnownLink[]>;
   /** Lays the book out and returns images of chosen pages (the app's layout). Absent where the app is not reachable. */
@@ -690,6 +692,7 @@ export class FormatTools {
       buildPdf: this.o.buildPdf ?? (async () => fail('no PDF'))
     };
     const r = await runExport(b.file, deps);
+    await this.o.onExported?.(b.file, path.join(this.o.root, b.project), r.outputs).catch(() => undefined);
     for (const e of runnable) {
       const out = r.outputs.find((o) => o.editionId === e.id);
       if (!out) results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: r.errors.filter((m) => m.startsWith(`${e.name}:`)).join(' ') || r.errors.join(' ') || 'The file was not made.', fix: 'Check format_status for problems.' });
