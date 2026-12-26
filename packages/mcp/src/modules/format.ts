@@ -46,6 +46,11 @@ export function formatModule(o: FormatToolsOptions): McpModule {
         { description: 'Changes named fields on a book (see format_options for the names), or fields of one edition. Returns an undo id.', inputSchema: { book, fields: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])).describe('Field name → new value.'), edition: z.string().optional().describe('An edition (name) whose name, isbn, trim, paper or bleed the fields change.') }, annotations: write(true) },
         ({ book: b, fields, edition }) => guarded(() => tools.set(b, fields, edition))
       );
+      server.registerTool(
+        'format_override',
+        { description: 'Gives the files of one edition (or every edition) their own front or back matter fields, leaving the Book’s own pages as they are (format_set changes those). remove: true goes back to the Book’s pages. Returns an undo id.', inputSchema: { book, fields: z.record(z.string(), z.union([z.string(), z.boolean()])).describe('Matter field name → value; with remove, the fields to give back (empty: all).'), edition: z.string().optional().describe('An edition by name; default every edition.'), remove: z.boolean().optional() }, annotations: write(true) },
+        ({ book: b, fields, edition, remove }) => guarded(() => tools.override(b, fields, edition, remove))
+      );
       server.registerTool('format_export', { description: 'Makes the files for a book\'s editions (all, or those named), applying a profile first if given. Each edition is reported made / made with warnings / not made, with the reason and a fix.', inputSchema: { book, ...parts }, annotations: write(false) }, ({ book: b, ...req }) => guarded(() => tools.export(b, req)));
       server.registerTool(
         'format_preview',

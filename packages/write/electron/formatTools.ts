@@ -1,3 +1,5 @@
+import { getPath } from '../src/shared/export/layers';
+import { MATTER_PATHS } from '../src/shared/matterSets';
 /**
  * What the AI server does about formatting a Book (FORMAT-PLAN.md, F1.5): look up what exists, read a Book's format, apply a profile or sets,
  * change named settings, make the files and undo. No Electron: the same layers, profiles and export code the Format page uses, so a Book
@@ -64,6 +66,7 @@ export interface BookRef {
 }
 
 /** The settings a person may name in `set`, with the Book field each one changes. */
+const matterKindOfField = (p: string): boolean => MATTER_PATHS.front.includes(p) || MATTER_PATHS.back.includes(p);
 const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' | 'choice'; choices?: readonly string[]; note: string }> = {
   title: { path: 'title', kind: 'text', note: 'The book’s title' },
   subtitle: { path: 'subtitle', kind: 'text', note: 'The subtitle' },
@@ -356,6 +359,44 @@ export class FormatTools {
       }
       await saveDetails(b.file, details as never, [...own], defaults);
     }
+    return { book: b.title, changed, undo };
+  }
+
+  // ---- format_override ---------------------------------------------------------------------------
+
+  /**
+   * Gives one edition (or every one) its own words on a front or back matter page. The Book's pages are not touched: format_set changes
+   * those. With `remove`, the editions go back to the Book's pages.
+   */
+  async override(ref: string, fields: Record<string, unknown>, edition?: string, remove?: boolean) {
+    await this.ready();
+    const b = await this.locate(ref);
+    const defaults = await this.sources.defaultsFor(b.file);
+    const loaded = await loadDetails(b.file, defaults);
+    const names = Object.keys(SETTABLE).filter((k) => matterKindOfField(SETTABLE[k]!.path));
+    const unknown = Object.keys(fields).filter((k) => !names.includes(k));
+    if (unknown.length) fail(`Only front and back matter can be overridden, not “${unknown.join('”, “')}”. Valid: ${names.join(', ')}.`);
+    if (!remove && Object.keys(fields).length === 0) fail('Nothing to set.');
+    const eds = loaded.editions.map((e) => ({ ...e }));
+    const chosen = edition ? [eds.find((x) => x.id === findByName(eds.map((e) => ({ id: e.id, name: e.name })), edition, 'edition').id)!] : eds;
+    const undo = await snapshotSettings(b.file);
+    const changed: string[] = [];
+    for (const e of chosen) {
+      if (remove) {
+        const gone = Object.keys(fields).length ? Object.keys(fields).map((k) => SETTABLE[k]!.path) : names.map((k) => SETTABLE[k]!.path);
+        e.overrides = Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !gone.includes(p)));
+        changed.push(`${e.name}: the Book’s pages again`);
+        continue;
+      }
+      for (const [k, v] of Object.entries(fields)) {
+        const s = SETTABLE[k]!;
+        const value = s.kind === 'bool' ? v === true : String(v);
+        e.overrides = { ...e.overrides, [s.path]: value };
+        e.base = { ...e.base, [s.path]: getPath(loaded.details, s.path) };
+        changed.push(`${e.name}: ${k} = ${String(value)}`);
+      }
+    }
+    await saveEditions(b.file, eds, defaults);
     return { book: b.title, changed, undo };
   }
 
