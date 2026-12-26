@@ -52,6 +52,7 @@ import { Editorial } from './editorial';
 import { EditingDesk } from './editingDesk';
 import { ProjectWork } from './projectWork';
 import { buildPulse } from './pulse';
+import { createTracked } from './tracked';
 import { VaultHost, type ManuscriptSource } from './vaultHost';
 import { ProjectSync, isNotesFile, vaultIgnores } from './projectSync';
 import { migrateVaultFolder } from './vaultMigration';
@@ -469,6 +470,8 @@ function startServerSync(link: NonNullable<typeof serverLink>): void {
  * The vault works in the Projects folder itself: nothing is added by hand and nothing is checked out. What the vault knows about the folder is kept in the
  * Studio's own folder, not in the Projects folder.
  */
+/** Renames and deletes inside the Projects folder go through the vault, when there is a Studio to keep it. */
+const tracked = createTracked({ dir: () => projectsFolder(), vault: () => (peopleHost?.service ? new VaultHost(peopleHost, vaultWhere()).localVault : null) });
 function vaultWhere() {
   return { dir: projectsFolder(), blobsDir: path.join(studioDir, 'vault-blobs'), machine: os.hostname(), stateDir: path.join(studioDir, 'vault-state'), ignore: vaultIgnores, alwaysWritable: isNotesFile };
 }
@@ -1438,7 +1441,7 @@ function registerShellIpc(): void {
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
-  const projectDocs = new ProjectDocs(projectsFolder);
+  const projectDocs = new ProjectDocs(projectsFolder, tracked);
   const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder) };
   /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5): the tools read and save the ones their phase needs. */
   const docsFolder = async (projectId: string) => {
@@ -2071,6 +2074,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     });
 
     write = await createWriteModule({
+      tracked,
       getWindow: () => win,
       getContents: () => views.write?.webContents ?? null,
       standalone: false,

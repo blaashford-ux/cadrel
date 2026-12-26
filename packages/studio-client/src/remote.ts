@@ -1,4 +1,6 @@
-import { SERVICE_NAMESPACES } from '@cadrel/kernel';
+import { SERVICE_NAMESPACES, UserError, type MoveResult, type RemovedFile } from '@cadrel/kernel';
+
+const isOldServer = (e: unknown) => e instanceof Error && /not something the vault does/.test(e.message);
 /**
  * A Studio's service and vault as calls to somewhere else: the Studio's server (through the app's signed client), or the app's own local door
  * (see `DoorClient`), which is how the assistant's separate process reaches a server Studio without ever holding the device key.
@@ -60,6 +62,14 @@ export class RemoteVaultStore implements VaultStore {
   checkIn = (a: Parameters<VaultStore['checkIn']>[0]) => this.call<CheckInResult>('checkIn', a);
   undoCheckOut = (a: { fileId: string; machine: string }) => this.call<boolean>('undoCheckOut', a);
   forceRelease = (a: { fileId: string; reason: string }) => this.call<ForceResult>('forceRelease', a);
+  move = (a: Parameters<VaultStore['move']>[0]) => this.newer<MoveResult>('move', a);
+  remove = (a: Parameters<VaultStore['remove']>[0]) => this.newer<MoveResult>('remove', a);
+  restore = (a: { fileIds: string[] }) => this.newer<MoveResult>('restore', a);
+  // an older server has deleted nothing, so there is nothing to list
+  removed = () => this.call<RemovedFile[]>('removed').catch((e: unknown) => (isOldServer(e) ? [] : Promise.reject(e)));
+  private newer<T>(method: (typeof VAULT_STORE_METHODS)[number], arg: unknown): Promise<T> {
+    return this.call<T>(method, arg).catch((e: unknown) => Promise.reject(isOldServer(e) ? new UserError('Your Studio’s server needs its upgrade before files can be renamed, moved or deleted. Nothing was changed. The upgrade is under Admin → Studio.') : e));
+  }
   orphans = () => this.call<Orphan[]>('orphans');
   acknowledgeOrphans = (a: { fileId: string; machine: string }) => this.call<void>('acknowledgeOrphans', a);
   references = (fileId: string) => this.call<FileRef[]>('references', fileId);

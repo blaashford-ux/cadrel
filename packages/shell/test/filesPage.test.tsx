@@ -10,7 +10,7 @@ import type { VaultState } from '../src/shared/api';
 
 const entry = (path: string, o: object = {}) => ({ path, kind: /\.(png|psd)$/.test(path) ? 'asset' : 'manuscript', fileId: `f-${path}`, status: 'latest', version: 1, localVersion: 1, modified: false, lock: null, size: 2048, state: null, ...o });
 const state = (o: object = {}): VaultState => ({
-  available: true, dir: 'C:/Projects', machine: 'pc', me: 'me', people: [{ id: 'me', name: 'Ana' }], may: { force: false }, staleDays: 14, kept: [], orphans: [], sync: null,
+  available: true, dir: 'C:/Projects', machine: 'pc', me: 'me', people: [{ id: 'me', name: 'Ana' }], may: { force: false }, staleDays: 14, kept: [], orphans: [], removed: [], duplicates: [], sync: null,
   entries: [entry('Saga/Manuscripts/One.md'), entry('Saga/Manuscripts/Two.md'), entry('Saga/Notes/Ideas.md'), entry('Saga/Art/cover.png'), entry('Other/Draft.md'), entry('loose.md', { status: 'untracked', fileId: null })],
   projects: [{ folder: 'Saga', name: 'The Saga' }, { folder: 'Other', name: 'Other' }],
   manuscripts: ['Saga/Manuscripts/One.md', 'Saga/Manuscripts/Two.md'],

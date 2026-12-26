@@ -1,3 +1,4 @@
+import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { FileVersion } from '@cadrel/kernel';
 import type { VaultState } from '../shared/api';
@@ -16,7 +17,7 @@ const STATUS: Record<Entry['status'], { label: string; hint: string }> = {
   'checked-out-by-me': { label: 'Checked out by you', hint: 'Only you can change it, and it is not saved automatically while it is checked out. Check it in to save a new version.' },
   'checked-out-by-other': { label: 'Checked out', hint: 'Someone else is editing it. You can read your copy.' },
   'modified-unprotected': { label: 'Changed without a check-out', hint: 'This copy was changed without checking the file out, so it is left exactly as it is and never overwritten. Check it out keeping your changes, then check it in to make a version; or discard the changes.' },
-  missing: { label: 'Missing from your folder', hint: 'You have it checked out but the file is gone. Undo the check-out to get it back.' }
+  missing: { label: 'Missing from your folder', hint: 'The file is gone from your folder. Restore it, or delete it from the Studio too.' }
 };
 
 const NO_PROJECT = '\u0000none';
@@ -150,6 +151,25 @@ export function Files() {
         </p>
       )}
       {menu && <ManuscriptMenu menu={menu} on={manuscripts.has(menu.path)} can={canSet(menu.path)} onClose={() => setMenu(null)} onChoose={(on) => { const m = menu; setMenu(null); void run(() => api.setManuscript(m.path, on), on ? `${m.path} is set as a manuscript.` : `${m.path} is no longer a manuscript.`); }} />}
+      {s.duplicates.length > 0 && (
+        <section className="card" aria-labelledby="f-dup">
+          <h3 id="f-dup">Duplicates</h3>
+          <p className="muted small">The same contents twice, one never changed since: usually left by an old rename. Nothing is removed unless you choose it.</p>
+          <ul className="plain">{s.duplicates.map((d) => (
+            <li key={d.stale} className="row"><span className="grow-text"><code>{d.stale}</code> <span className="muted small">is the same as {d.keep}</span></span>
+              <button type="button" onClick={() => void run(() => api.remove(d.stale), `Deleted ${d.stale}. It is under Deleted files if you want it back.`)}>Delete this copy</button></li>
+          ))}</ul>
+        </section>
+      )}
+      {s.removed.length > 0 && (
+        <details className="card">
+          <summary>Deleted files ({s.removed.length})</summary>
+          <ul className="plain">{s.removed.map((r) => (
+            <li key={r.id} className="row"><span className="grow-text"><code>{r.path}</code> <span className="muted small">deleted by {nameOf(r.by)} on {r.at.slice(0, 10)}</span></span>
+              <button type="button" onClick={() => void run(() => api.restore([r.id]), `${r.path} is back.`)}>Restore</button></li>
+          ))}</ul>
+        </details>
+      )}
       {s.orphans.length > 0 && (
         <section className="card" aria-labelledby="f-orph">
           <h3 id="f-orph">Copies kept aside</h3>
@@ -212,7 +232,9 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen }: { e: Entry
           {(e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" onClick={() => void run(() => api.getLatest([e.path]))}>Get latest</button>}
           {(e.status === 'latest' || e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" className="primary" onClick={() => void run(() => api.checkOut(e.path))}>Check out</button>}
           {e.status === 'checked-out-by-me' && <button type="button" className="primary" onClick={() => setMode(mode === 'in' ? null : 'in')}>Check in…</button>}
-          {(e.status === 'checked-out-by-me' || e.status === 'missing') && <button type="button" onClick={() => { if (!e.modified || window.confirm(`Discard your changes to ${e.path}?`)) void run(() => api.undoCheckOut(e.path)); }}>Undo check-out</button>}
+          {(e.status === 'checked-out-by-me' || (e.status === 'missing' && !!e.lock)) && <button type="button" onClick={() => { if (!e.modified || window.confirm(`Discard your changes to ${e.path}?`)) void run(() => api.undoCheckOut(e.path)); }}>Undo check-out</button>}
+          {e.status === 'missing' && !e.lock && <button type="button" className="primary" onClick={() => void run(() => api.getLatest([e.path]), `${e.path} is back.`)}>Restore</button>}
+          {e.status !== 'untracked' && e.status !== 'checked-out-by-other' && e.status !== 'modified-unprotected' && <button type="button" className="quiet" onClick={() => void run(() => api.remove(e.path)).then((r) => r.ok && offerUndo(`Deleted ${e.path}`, () => run(async () => { const now = await api.state(); if (now.available) await api.restore(now.removed.filter((x) => x.path === e.path).slice(0, 1).map((x) => x.id)); })))}>Delete</button>}
           {e.status === 'modified-unprotected' && <button type="button" className="primary" onClick={() => void run(() => api.checkOut(e.path, { keepChanges: true }), 'Checked out with your changes kept.')}>Check out, keeping my changes</button>}
           {e.status === 'modified-unprotected' && <button type="button" onClick={() => { if (window.confirm(`Discard the changes to your copy of ${e.path}? They cannot be recovered.`)) void run(() => api.discardLocalChanges(e.path)); }}>Discard changes</button>}
           {s.may.force && e.lock && !(e.lock.personId === s.me && e.lock.machine === s.machine) && <button type="button" className="quiet" onClick={() => setMode(mode === 'force' ? null : 'force')}>Release…</button>}

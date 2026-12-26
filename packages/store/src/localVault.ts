@@ -19,8 +19,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import {
   BetaReadError, DbVaultStore, FileLinkError, type BetaRead, type DataCard, type FileRef, cleanVaultPath, fileKind,
-  type Db, type FileVersion, type VaultFileRow, type VaultStore
-} from '@cadrel/kernel';
+  type Db, type FileVersion, type VaultFileRow, type VaultStore, type MoveResult, type RemovedFile } from '@cadrel/kernel';
 
 export class VaultError extends Error {
   constructor(readonly code: 'invalid' | 'denied' | 'exists' | 'not-found' | 'locked' | 'not-holder' | 'conflict', message: string) {
@@ -205,7 +204,8 @@ export class LocalVault {
     const changed = !!diskHash && !!local && diskHash !== local.hash;
     if (mine) return { ...base, status: disk ? 'checked-out-by-me' : 'missing', modified: changed };
     if (f.lock) return { ...base, status: 'checked-out-by-other', modified: changed };
-    if (!disk) return { ...base, status: 'not-local', modified: false };
+    // gone from a folder that had it: said so, never quietly fetched back
+    if (!disk) return { ...base, status: local ? 'missing' : 'not-local', modified: false };
     if (!local) return { ...base, status: diskHash === f.hash ? 'latest' : 'modified-unprotected', modified: diskHash !== f.hash, localVersion: diskHash === f.hash ? f.currentVersion : null };
     if (changed) return { ...base, status: 'modified-unprotected', modified: true };
     return { ...base, status: local.version < f.currentVersion ? 'out-of-date' : 'latest', modified: false };
@@ -213,6 +213,7 @@ export class LocalVault {
 
   /** Every file in the vault, and every file in the working folder that is not (untracked), for the files this person may read. */
   async list(): Promise<VaultEntry[]> {
+    await this.follow();
     const st = await this.state();
     const files = await this.store.list();
     const out: VaultEntry[] = [];
@@ -316,7 +317,7 @@ export class LocalVault {
     }
     // after taking the lock nobody else can change the file, so the newest version is the one to start from
     const cur = (await this.store.versions(file.id))[0];
-    if (cur && (e.status === 'not-local' || e.status === 'out-of-date' || (await this.readLocal(p)) === null)) {
+    if (cur && (e.status === 'not-local' || e.status === 'missing' || e.status === 'out-of-date' || (await this.readLocal(p)) === null)) {
       await this.writeLocal(p, await this.blob(cur.hash), true);
       st.files[p] = { fileId: file.id, version: cur.n, hash: cur.hash };
       await this.save();
@@ -458,6 +459,7 @@ export class LocalVault {
    * check-out: those are reported as skipped. A file nobody has downloaded is downloaded only when `fetchMissing` is set.
    */
   async getLatest(rels?: string[], o: { fetchMissing?: boolean } = {}): Promise<{ updated: string[]; skipped: { path: string; why: string }[] }> {
+    await this.follow();
     const wanted = rels ? new Set(rels.map((r) => this.clean(r).toLowerCase())) : null;
     const st = await this.state();
     const updated: string[] = [];
@@ -468,6 +470,7 @@ export class LocalVault {
       const e = await this.entry(f, st);
       if (e.status === 'checked-out-by-me') { skipped.push({ path: f.path, why: 'You have it checked out.' }); continue; }
       if (e.status === 'modified-unprotected') { skipped.push({ path: f.path, why: 'The copy on disk was changed without a check-out.' }); continue; }
+      if (e.status === 'missing' && !wanted) { skipped.push({ path: f.path, why: 'It was deleted from the folder outside Cadrel: restore it or remove it.' }); continue; }
       if (e.status === 'not-local' && !(o.fetchMissing || wanted)) continue;
       if (e.status === 'latest' || f.currentVersion === 0) continue;
       const cur = (await this.store.versions(f.id))[0]!;
@@ -477,6 +480,184 @@ export class LocalVault {
     }
     await this.save();
     return { updated, skipped };
+  }
+
+  // ---- renaming, moving and removing -----------------------------------------------------------------------------------------
+
+  /** The vault's files at `rel`: the file itself, or everything under it when it is a folder. */
+  private async under(rel: string): Promise<VaultFileRow[]> {
+    const p = rel.toLowerCase();
+    return (await this.store.list()).filter((f) => f.path.toLowerCase() === p || f.path.toLowerCase().startsWith(`${p}/`));
+  }
+
+  private refused(r: Extract<MoveResult, { ok: false }>): VaultError {
+    if (r.reason === 'locked') return new VaultError('locked', `${r.heldBy.personId === this.o.personId ? 'You have' : 'Someone else has'} “${r.path}” checked out${r.heldBy.personId === this.o.personId ? ' on another computer' : ''}, so nothing was changed.`);
+    if (r.reason === 'exists') return new VaultError('exists', `There is already a file called “${r.path}”. Nothing was changed.`);
+    return new VaultError('not-found', 'That file is not in the vault.');
+  }
+
+  private async moveLocal(from: string, to: string): Promise<boolean> {
+    if (!(await this.readLocal(from))) return false;
+    await fsp.mkdir(path.dirname(this.abs(to)), { recursive: true });
+    await fsp.rename(this.abs(from), this.abs(to));
+    await this.pruneEmpty(path.dirname(this.abs(from)));
+    return true;
+  }
+
+  private async pruneEmpty(dir: string): Promise<void> {
+    while (dir.startsWith(this.o.dir + path.sep) && (await fsp.readdir(dir).catch(() => ['?'])).length === 0) {
+      await fsp.rmdir(dir).catch(() => undefined);
+      dir = path.dirname(dir);
+    }
+  }
+
+  private async removeLocal(rel: string): Promise<void> {
+    await fsp.chmod(this.abs(rel), WRITABLE).catch(() => undefined);
+    await fsp.rm(this.abs(rel), { force: true });
+    await this.pruneEmpty(path.dirname(this.abs(rel)));
+  }
+
+  /**
+   * Renames or moves a file or a whole folder, whether the vault has it or not: the vault first (so a refusal changes nothing), then the disk in
+   * one rename, so everything in the folder goes together. Vault files keep their history. With `projectId` they change project too.
+   */
+  async move(from: string, to: string, o: { projectId?: string | null } = {}): Promise<string[]> {
+    const a = this.clean(from);
+    const b = this.clean(to);
+    await this.allow(a, 'write');
+    await this.allow(b, 'write');
+    await this.follow();
+    const files = await this.under(a);
+    const onDisk = await fsp.stat(this.abs(a)).catch(() => null);
+    if (!files.length && !onDisk) throw new VaultError('not-found', 'There is no such file.');
+    const caseOnly = a.toLowerCase() === b.toLowerCase();
+    if (!caseOnly && (await fsp.stat(this.abs(b)).catch(() => null))) throw new VaultError('exists', `There is already a “${b}” in the folder. Nothing was changed.`);
+    const moves = files.map((f) => ({ fileId: f.id, path: b + f.path.slice(a.length), ...(o.projectId === undefined ? {} : { projectId: o.projectId }) }));
+    if (moves.length) {
+      const r = await this.store.move({ moves, machine: this.o.machine });
+      if (!r.ok) throw this.refused(r);
+    }
+    if (onDisk) {
+      try {
+        await fsp.mkdir(path.dirname(this.abs(b)), { recursive: true });
+        await fsp.rename(this.abs(a), this.abs(b));
+      } catch (e) {
+        // the folder is in use, say: the vault goes back to how it was, so the two still agree
+        if (moves.length) await this.store.move({ moves: files.map((f) => ({ fileId: f.id, path: f.path })), machine: this.o.machine });
+        throw new VaultError('conflict', `Could not rename “${a}” (is something in it open?): ${(e as Error).message}`);
+      }
+      await this.pruneEmpty(path.dirname(this.abs(a)));
+    }
+    const st = await this.state();
+    for (const key of Object.keys(st.files)) {
+      if (key !== a && !key.startsWith(`${a}/`)) continue;
+      const known = st.files[key]!;
+      delete st.files[key];
+      st.files[b + key.slice(a.length)] = known;
+    }
+    await this.save();
+    return moves.map((m) => m.path);
+  }
+
+  /**
+   * Deletes a file or a folder: in the vault (where it can be restored) and then here. `discard` disposes of what is on disk (a host passes the
+   * recycle bin); without it only the vault's own files are deleted and anything else is left.
+   */
+  async remove(rel: string, o: { discard?: (abs: string) => Promise<void> } = {}): Promise<string[]> {
+    const p = this.clean(rel);
+    await this.allow(p, 'write');
+    await this.follow();
+    const files = await this.under(p);
+    const onDisk = await fsp.stat(this.abs(p)).catch(() => null);
+    if (!files.length && !(onDisk && o.discard)) throw new VaultError('not-found', 'There is no such file.');
+    const st = await this.state();
+    // a copy changed here since it was last saved would be lost with the delete (a recycle bin keeps it, so it may go then)
+    if (!o.discard)
+      for (const f of files) {
+        const disk = await this.readLocal(f.path);
+        if (disk && st.files[f.path] && sha256(disk) !== st.files[f.path]!.hash) throw new VaultError('conflict', `“${f.path}” has changes that are not saved to the vault yet. Save them first, then delete it. Nothing was changed.`);
+      }
+    if (files.length) {
+      const r = await this.store.remove({ fileIds: files.map((f) => f.id), machine: this.o.machine });
+      if (!r.ok) throw this.refused(r);
+    }
+    if (o.discard) {
+      for (const f of files) await fsp.chmod(this.abs(f.path), WRITABLE).catch(() => undefined);
+      if (onDisk) await o.discard(this.abs(p));
+    } else for (const f of files) await this.removeLocal(f.path);
+    for (const f of files) delete st.files[f.path];
+    await this.save();
+    return files.map((f) => f.path);
+  }
+
+  /** Brings deleted files back, into the vault and this folder. */
+  async restore(fileIds: string[]): Promise<string[]> {
+    const gone = (await this.store.removed()).filter((f) => fileIds.includes(f.id));
+    for (const f of gone) await this.allow(f.path, 'write');
+    const r = await this.store.restore({ fileIds });
+    if (!r.ok) throw this.refused(r);
+    const paths = gone.map((f) => f.path);
+    await this.getLatest(paths);
+    return paths;
+  }
+
+  removed(): Promise<RemovedFile[]> {
+    return this.store.removed();
+  }
+
+  /**
+   * Pairs of files with the same contents under the same top folder (one Series or Book), where one has a single version and so was never changed
+   * since it was added: what renaming before this left behind. Only listed; the person chooses.
+   */
+  async duplicates(): Promise<{ keep: string; stale: string }[]> {
+    const groups = new Map<string, VaultFileRow[]>();
+    for (const f of await this.store.list()) {
+      if (!f.hash || !f.size) continue;
+      const key = `${f.path.split('/')[0]!.toLowerCase()} ${f.hash}`;
+      groups.set(key, [...(groups.get(key) ?? []), f]);
+    }
+    const out: { keep: string; stale: string }[] = [];
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      // the one to keep has the most history
+      const [keep, ...rest] = [...g].sort((a, b) => b.currentVersion - a.currentVersion || a.path.localeCompare(b.path));
+      for (const f of rest) if (f.currentVersion === 1) out.push({ keep: keep!.path, stale: f.path });
+    }
+    return out;
+  }
+
+  /**
+   * Applies here the moves and deletes made on other computers: a copy of ours follows its file to the new name, and goes when the file was
+   * deleted. A copy with changes of its own is never deleted or overwritten.
+   */
+  private async follow(): Promise<void> {
+    const st = await this.state();
+    const files = await this.store.list();
+    const byId = new Map(files.map((f) => [f.id, f]));
+    const lost = Object.entries(st.files).filter(([p, v]) => byId.get(v.fileId)?.path !== p);
+    if (!lost.length) return;
+    const gone = lost.some(([, v]) => !byId.has(v.fileId)) ? new Set((await this.store.removed()).map((f) => f.id)) : new Set<string>();
+    for (const [was, v] of lost) {
+      const now = byId.get(v.fileId);
+      if (now) {
+        const taken = now.path.toLowerCase() !== was.toLowerCase() && (await this.readLocal(now.path));
+        if (taken && sha256(taken) !== v.hash) {
+          // something else is already under the new name: ours stays where it is, for the person to sort out
+          delete st.files[was];
+          continue;
+        }
+        if (taken) await this.removeLocal(was);
+        else await this.moveLocal(was, now.path);
+        delete st.files[was];
+        st.files[now.path] = v;
+      } else if (gone.has(v.fileId)) {
+        const disk = await this.readLocal(was);
+        if (disk && sha256(disk) === v.hash) await this.removeLocal(was);
+        delete st.files[was];
+      }
+      // otherwise this person may no longer read it: left alone
+    }
+    await this.save();
   }
 
   /** Puts an older version at another path in the working folder (never over the file itself), so it can be compared or added as a new file. */

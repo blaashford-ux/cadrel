@@ -4,7 +4,7 @@
  * card names, or at the studio when it names none. So a guest given one project sees that project's files and nothing else, an Author who
  * may write manuscripts cannot change an asset, and only `vault.force` takes a lock from someone. The person is fixed when this is made.
  */
-import { DbVaultStore, cleanVaultPath, fileKind, type AddFileResult, type CheckInResult, type CheckOutResult, type BetaRead, type DataCard, type Db, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore } from '@cadrel/kernel';
+import { DbVaultStore, cleanVaultPath, fileKind, type AddFileResult, type CheckInResult, type CheckOutResult, type BetaRead, type DataCard, type Db, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type MoveResult, type RemovedFile, type VaultMove } from '@cadrel/kernel';
 import { PermissionDenied } from './errors';
 import type { StudioAs } from './index';
 
@@ -141,5 +141,34 @@ export class VaultAs implements VaultStore {
     const f = await this.file(a.fileId, 'write');
     if (fileKind(f.path) !== 'manuscript') throw new Error('Only a manuscript can be shared for beta reading.');
     return this.store.setBetaRead(a);
+  }
+  // ---- renames, moves and deletes: write access is needed where the file is and where it is going ----------------------------
+  async move(a: { moves: VaultMove[]; machine: string }): Promise<MoveResult> {
+    const moves: VaultMove[] = [];
+    for (const m of a.moves) {
+      const f = await this.file(m.fileId, 'write');
+      const c = cleanVaultPath(m.path);
+      if (!c.ok) throw new Error(c.reason);
+      await this.need({ path: c.path, projectId: m.projectId === undefined ? f.projectId : m.projectId }, 'write');
+      moves.push({ ...m, path: c.path });
+    }
+    return this.store.move({ moves, machine: a.machine });
+  }
+  async remove(a: { fileIds: string[]; machine: string }): Promise<MoveResult> {
+    for (const id of a.fileIds) await this.file(id, 'write');
+    return this.store.remove(a);
+  }
+  async restore(a: { fileIds: string[] }): Promise<MoveResult> {
+    const gone = await this.store.removed();
+    for (const id of a.fileIds) {
+      const f = gone.find((x) => x.id === id);
+      if (!f) return { ok: false, reason: 'no-such-file', path: id };
+      await this.need(f, 'write');
+    }
+    return this.store.restore(a);
+  }
+  async removed(): Promise<RemovedFile[]> {
+    const mayAt = await this.o.as.checkerAt();
+    return (await this.store.removed()).filter((f) => mayAt(this.cap(f.path, 'read'), f.projectId));
   }
 }

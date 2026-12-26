@@ -13,6 +13,7 @@ import { ASSISTANT_SKILLS, type JobNote } from '@cadrel/kernel';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
+import type { Tracked } from './tracked';
 
 /** A file a person chose by hand to be the series bible or the outline: any text file in the Series' or its Books' folders. */
 export type DocRole = 'bible' | 'outline';
@@ -48,7 +49,7 @@ export const OUTLINE_SKELETON = (title: string) =>
   `# ${title} — chapter outline\n\n## Act one\n\n### Chapter 1\n\n- POV:\n- What happens:\n- How it ends:\n\n## Act two\n\n### Chapter 2\n\n- POV:\n- What happens:\n- How it ends:\n\n## Act three\n\n### Chapter 3\n\n- POV:\n- What happens:\n- How it ends:\n`;
 
 export class ProjectDocs {
-  constructor(private readonly root: () => string) {}
+  constructor(private readonly root: () => string, private readonly tracked?: Tracked) {}
 
   private ctx(): AgentContext {
     return { fs: nodeFs, root: this.root(), agent: 'cadrel', agentName: 'Cadrel' };
@@ -147,7 +148,7 @@ export class ProjectDocs {
     if (!(await fsp.stat(src).catch(() => null))?.isFile()) throw new Error('That file is not there.');
     if (await fsp.stat(dst).catch(() => null)) throw new Error(`${b} already exists.`);
     await fsp.mkdir(path.dirname(dst), { recursive: true });
-    await fsp.rename(src, dst);
+    if (!(await this.tracked?.rename(src, dst))) await fsp.rename(src, dst);
     return { file: b };
   }
 
@@ -161,7 +162,8 @@ export class ProjectDocs {
     if (!(await fsp.stat(src).catch(() => null))?.isFile()) return;
     const keep = path.join(dir, '.cadrel', 'trash');
     await fsp.mkdir(keep, { recursive: true });
-    await fsp.rename(src, path.join(keep, `${rel.replace(/\//g, '~')}.${new Date().toISOString().replace(/[:.]/g, '-')}`));
+    const discard = (x: string) => fsp.rename(x, path.join(keep, `${rel.replace(/\//g, '~')}.${new Date().toISOString().replace(/[:.]/g, '-')}`));
+    if (!(await this.tracked?.remove(src, discard))) await discard(src);
   }
 
   async read(folder: string, file: string): Promise<{ file: string; text: string } | null> {

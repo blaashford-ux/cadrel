@@ -829,6 +829,10 @@ export type VaultState =
       me: string;
       people: { id: string; name: string }[];
       may: { force: boolean };
+      /** Deleted files, newest first; each can be restored. */
+      removed: { id: string; path: string; by: string; at: string }[];
+      /** Pairs left by the old rename fault: the same contents in one Series, `stale` never changed since it was added. */
+      duplicates: { keep: string; stale: string }[];
       /** Days after which a check-out is flagged as stale (the Studio's security policy). Nothing is ever released because of it. */
       staleDays: number;
       entries: {
@@ -875,6 +879,9 @@ export interface VaultApi {
   checkIn(path: string, comment?: string): Promise<{ unchanged: boolean }>;
   undoCheckOut(path: string): Promise<void>;
   discardLocalChanges(path: string): Promise<void>;
+  /** Deletes a file or folder; it keeps its history and can be restored. */
+  remove(path: string): Promise<void>;
+  restore(fileIds: string[]): Promise<void>;
   /** Updates read-only copies to the newest versions (files you have checked out are never touched). */
   getLatest(paths?: string[], o?: { fetchMissing?: boolean }): Promise<{ updated: string[]; skipped: { path: string; why: string }[] }>;
   /** An administrator releases someone else's check-out; their unsaved work is kept aside on their computer. Needs a reason. */

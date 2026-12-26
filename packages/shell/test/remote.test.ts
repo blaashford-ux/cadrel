@@ -717,3 +717,25 @@ describe('what the books earned, over the wire to a Studio’s server', () => {
     expect(await remoteService(cat).as('ignored').finance.books()).toEqual([]);
   });
 });
+
+describe('renames and deletes on a server Studio', () => {
+  it('follow to another computer, and are refused where the person may not write', async () => {
+    const s = await studio();
+    const boss = await computer(s.owner, 'boss-pc');
+    const laptop = await computer(s.owner, 'laptop');
+    await boss.write('draft.md', 'one');
+    await boss.vault.add('draft.md');
+    await laptop.vault.getLatest(undefined, { fetchMissing: true });
+    await boss.vault.move('draft.md', 'final.md');
+    await laptop.vault.getLatest(undefined, { fetchMissing: true });
+    expect((await laptop.vault.list()).map((e) => [e.path, e.status])).toEqual([['final.md', 'latest']]);
+    const reader = await computer(await s.person('marketing', 'Mo'), 'mo-pc');
+    await expect(reader.vault.remove('final.md')).rejects.toBeTruthy();
+    await boss.vault.remove('final.md');
+    await laptop.vault.getLatest(undefined, { fetchMissing: true });
+    expect(await laptop.vault.list()).toEqual([]);
+    const [gone] = await laptop.vault.removed();
+    await laptop.vault.restore([gone!.id]);
+    expect(await laptop.read('final.md')).toBe('one');
+  });
+});

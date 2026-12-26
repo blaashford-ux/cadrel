@@ -11,7 +11,7 @@ import type { PeopleHost } from './people';
 export class VaultHostError extends Error {}
 
 /** The changes the page may ask for, by name. A list, so inherited names such as `constructor` are not reachable. */
-export const VAULT_CALL_NAMES = ['add', 'checkOut', 'checkIn', 'undoCheckOut', 'discardLocalChanges', 'getLatest', 'forceRelease', 'saveVersionAs', 'addReference', 'setReferenceVersion', 'removeReference', 'setCard'] as const;
+export const VAULT_CALL_NAMES = ['add', 'checkOut', 'checkIn', 'undoCheckOut', 'discardLocalChanges', 'getLatest', 'forceRelease', 'saveVersionAs', 'addReference', 'setReferenceVersion', 'removeReference', 'setCard', 'remove', 'restore'] as const;
 
 /**
  * Which files are manuscripts: a setting each project keeps in its own metadata (Write's "Set as Manuscript"), read and changed here so the Files
@@ -64,7 +64,9 @@ export class VaultHost {
     // the rest also comes from the server: when it is away they are empty, not an error
     const [people, force, orphans, staleDays] = await Promise.all([this.people.peopleList().catch(() => []), this.people.may('vault.force').catch(() => false), v.orphans(), this.people.staleCheckoutDays()]);
     const d = await this.designations();
-    return { available: true, dir: this.where.dir, machine: this.where.machine, me: this.people.me, people, may: { force }, staleDays, entries, kept, orphans, sync: null, projects: d.projects, manuscripts: d.manuscripts, ...(away() ? { offline: true } : {}) };
+    const removed = (await v.removed().catch(() => [])).map((f) => ({ id: f.id, path: f.path, by: f.deletedBy, at: f.deletedAt }));
+    const duplicates = await v.duplicates().catch(() => []);
+    return { removed, duplicates, available: true, dir: this.where.dir, machine: this.where.machine, me: this.people.me, people, may: { force }, staleDays, entries, kept, orphans, sync: null, projects: d.projects, manuscripts: d.manuscripts, ...(away() ? { offline: true } : {}) };
   }
 
   async call(name: string, args: unknown[]): Promise<unknown> {

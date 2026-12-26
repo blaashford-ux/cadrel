@@ -124,6 +124,11 @@ export interface WriteHost {
   onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
+  /**
+   * When set, renames and deletes go through the host first, so the Studio's vault learns of them and they stay done after a sync. Each returns
+   * false when the path is not the host's to keep, and Write does it itself.
+   */
+  tracked?: { rename(from: string, to: string): Promise<boolean>; remove(path: string, discard: (path: string) => Promise<void>): Promise<boolean> };
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
   projectsFolder?: () => string;
   /** When set, the project templates are the host's (Cadrel's Admin page governs them); Write's own are ignored and not editable. */
@@ -411,9 +416,17 @@ async function fontPreview(family: string): Promise<string | null> {
   return data ? `data:font/${f.format === 'opentype' ? 'otf' : 'ttf'};base64,${data.toString('base64')}` : null;
 }
 
+/** A rename or delete, through the host when it keeps the path in a vault. */
+async function moveTracked(from: string, to: string): Promise<void> {
+  if (!(await host.tracked?.rename(from, to))) await nodeFs.rename(from, to);
+}
+async function trashTracked(p: string): Promise<void> {
+  if (!(await host.tracked?.remove(p, (x) => shell.trashItem(x)))) await shell.trashItem(p);
+}
+
 async function renameProjectFolder(p: string, name: string): Promise<string> {
   const from = projectPath(p);
-  const to = await projects.renameProject(from, String(name));
+  const to = await projects.renameProject(from, String(name), moveTracked);
   if (openRoot && (openRoot === from || openRoot.startsWith(from + path.sep))) openRoot = to + openRoot.slice(from.length);
   return to;
 }
@@ -560,16 +573,16 @@ function registerIpc(): void {
   );
   handle('fs:renameNode', async (_e, p: string, newName: string) => {
     const from = inRoot(p);
-    const to = await renameNode(from, newName);
+    const to = await renameNode(from, newName, moveTracked);
     if (isMarkdown(from)) await renameSidecar(from, to).catch(() => undefined); // export settings follow the file
     return to;
   });
   handle('fs:trashNode', async (_e, p: string) => {
     const full = inRoot(p);
-    await shell.trashItem(full);
+    await trashTracked(full);
     if (isMarkdown(full)) {
       const sidecar = await existingSidecar(full);
-      if (sidecar) await shell.trashItem(sidecar).catch(() => undefined);
+      if (sidecar) await trashTracked(sidecar).catch(() => undefined);
     }
   });
 
@@ -957,7 +970,7 @@ function registerIpc(): void {
   handle('projects:update', (_e, p: string, patch: Record<string, unknown>) => projects.updateMeta(projectPath(p), patch as never));
   handle('projects:rename', (_e, p: string, name: string) => renameProjectFolder(p, name));
   handle('projects:duplicate', (_e, p: string, name: string) => projects.duplicateProject(projectPath(p), String(name)));
-  handle('projects:delete', (_e, p: string) => projects.deleteProject(projectPath(p), (x) => shell.trashItem(x)));
+  handle('projects:delete', (_e, p: string) => projects.deleteProject(projectPath(p), trashTracked));
   handle('projects:convert', (_e, p: string) => projects.convertToProject(projectPath(p)));
   handle('projects:addMissing', (_e, p: string, templateId: string) => {
     const t = templatesList().find((x) => x.id === templateId);
@@ -1216,7 +1229,7 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
     createProject: createProjectFolder,
     renameProject: renameProjectFolder,
     duplicateProject: (p, name) => projects.duplicateProject(projectPath(p), String(name)),
-    deleteProject: (p) => projects.deleteProject(projectPath(p), (x) => shell.trashItem(x)),
+    deleteProject: (p) => projects.deleteProject(projectPath(p), trashTracked),
     updateProject: (p, patch) => projects.updateMeta(projectPath(p), patch as never),
     readProject: (p) => projects.readMeta(path.resolve(p)),
     convertFolder: (p) => projects.convertToProject(projectPath(p)),

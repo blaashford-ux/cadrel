@@ -285,14 +285,14 @@ export function makeProjects(fs: FsPort) {
   }
 
   /** Renames a project's folder and its recorded name. Returns the new path. */
-  async function renameProject(dir: string, newName: string): Promise<string> {
+  async function renameProject(dir: string, newName: string, move: (from: string, to: string) => Promise<void> = (a, b) => fs.rename(a, b)): Promise<string> {
     const root = dirname(dir);
     const clean = newName.trim();
     const siblings = (await childNames(root)).filter((n) => n.toLowerCase() !== basename(dir).toLowerCase());
     const bad = projectNameError(clean, siblings);
     if (bad) throw new Error(bad);
     const to = joinPath(root, clean);
-    if (to !== dir) await fs.rename(dir, to);
+    if (to !== dir) await move(dir, to);
     await updateMeta(to, { name: clean }).catch(() => undefined);
     return to;
   }

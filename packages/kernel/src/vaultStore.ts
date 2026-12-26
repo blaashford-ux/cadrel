@@ -4,7 +4,7 @@
  * functions behind its permission checks (the service's `VaultAs`). Either way the person is fixed when the store is made, so a caller
  * cannot act as someone else. Contents are not here: they are kept apart, by hash (see `BlobStore` in the store package).
  */
-import { acknowledgeOrphans, addVaultFile, checkIn, checkOut, fileVersions, forceRelease, listVaultFiles, pendingOrphans, undoCheckOut, type CheckInResult, type CheckOutResult, type Db, type FileVersion, type ForceResult, type VaultFileRow } from './vault';
+import { acknowledgeOrphans, addVaultFile, checkIn, checkOut, fileVersions, forceRelease, moveVaultFiles, removedVaultFiles, removeVaultFiles, restoreVaultFiles, type MoveResult, type RemovedFile, type VaultMove, listVaultFiles, pendingOrphans, undoCheckOut, type CheckInResult, type CheckOutResult, type Db, type FileVersion, type ForceResult, type VaultFileRow } from './vault';
 import { addReference, getCard, referencesOf, removeReference, setCard, setReferenceVersion, whereUsed, type DataCard, type FileRef } from './fileLinks';
 import { getBetaRead, setBetaRead, type BetaRead } from './betaRead';
 import { newRecordId } from './ids';
@@ -41,10 +41,17 @@ export interface VaultStore {
   betaRead(fileId: string): Promise<BetaRead>;
   /** Replaces the chapters Beta Readers are sent; an empty list turns beta reading of the file off. */
   setBetaRead(a: { fileId: string; level: number; chapters: string[] }): Promise<BetaRead>;
+  /** Renames or moves files, all or none. Refused when somebody else has one checked out. */
+  move(a: { moves: VaultMove[]; machine: string }): Promise<MoveResult>;
+  /** Marks files deleted; they can be restored. */
+  remove(a: { fileIds: string[]; machine: string }): Promise<MoveResult>;
+  restore(a: { fileIds: string[] }): Promise<MoveResult>;
+  /** The deleted files, newest first. */
+  removed(): Promise<RemovedFile[]>;
 }
 
 /** The names a caller (the server's dispatcher, a remote client) may use on a `VaultStore`. A list, so inherited names are not reachable. */
-export const VAULT_STORE_METHODS = ['list', 'versions', 'addFile', 'checkOut', 'checkIn', 'undoCheckOut', 'forceRelease', 'orphans', 'acknowledgeOrphans', 'references', 'whereUsed', 'addReference', 'setReferenceVersion', 'removeReference', 'card', 'setCard', 'betaRead', 'setBetaRead'] as const;
+export const VAULT_STORE_METHODS = ['list', 'versions', 'addFile', 'checkOut', 'checkIn', 'undoCheckOut', 'forceRelease', 'orphans', 'acknowledgeOrphans', 'references', 'whereUsed', 'addReference', 'setReferenceVersion', 'removeReference', 'card', 'setCard', 'betaRead', 'setBetaRead', 'move', 'remove', 'restore', 'removed'] as const;
 
 /** The vault on a records file, with no permission checks of its own: the caller (the local vault, or the server's `VaultAs`) makes them. */
 export class DbVaultStore implements VaultStore {
@@ -116,5 +123,17 @@ export class DbVaultStore implements VaultStore {
   }
   setBetaRead(a: { fileId: string; level: number; chapters: string[] }): Promise<BetaRead> {
     return setBetaRead(this.o.db, { ...a, actor: this.o.personId, now: this.now() });
+  }
+  move(a: { moves: VaultMove[]; machine: string }): Promise<MoveResult> {
+    return moveVaultFiles(this.o.db, { ...a, studioId: this.o.studioId, personId: this.o.personId, now: this.now() });
+  }
+  remove(a: { fileIds: string[]; machine: string }): Promise<MoveResult> {
+    return removeVaultFiles(this.o.db, { ...a, studioId: this.o.studioId, personId: this.o.personId, now: this.now() });
+  }
+  restore(a: { fileIds: string[] }): Promise<MoveResult> {
+    return restoreVaultFiles(this.o.db, { ...a, studioId: this.o.studioId, personId: this.o.personId, now: this.now() });
+  }
+  removed(): Promise<RemovedFile[]> {
+    return removedVaultFiles(this.o.db, this.o.studioId);
   }
 }

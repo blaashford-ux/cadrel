@@ -6,7 +6,7 @@
  */
 import { promises as fsp } from 'node:fs';
 import path from 'node:path';
-import { VAULT_STORE_METHODS, type CheckInResult, type CheckOutResult, type DataCard, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type AddFileResult, type BetaRead } from '@cadrel/kernel';
+import { VAULT_STORE_METHODS, type CheckInResult, type CheckOutResult, type DataCard, type FileRef, type FileVersion, type ForceResult, type Orphan, type VaultListing, type VaultStore, type AddFileResult, type BetaRead, type RemovedFile } from '@cadrel/kernel';
 import type { StudioService } from '@cadrel/service';
 import { sha256, VaultError, type BlobStore } from '@cadrel/store';
 import { StudioApiError, StudioOfflineError, type StudioClient } from './studioClient';
@@ -87,6 +87,10 @@ export class OfflineAwareStore implements VaultStore {
   checkIn = (a: Parameters<VaultStore['checkIn']>[0]) => this.changing(() => this.need(() => this.inner.checkIn(a)));
   undoCheckOut = (a: { fileId: string; machine: string }) => this.changing(() => this.need(() => this.inner.undoCheckOut(a)));
   forceRelease = (a: { fileId: string; reason: string }) => this.changing(() => this.need(() => this.inner.forceRelease(a)));
+  move = (a: Parameters<VaultStore['move']>[0]) => this.changing(() => this.need(() => this.inner.move(a)));
+  remove = (a: Parameters<VaultStore['remove']>[0]) => this.changing(() => this.need(() => this.inner.remove(a)));
+  restore = (a: { fileIds: string[] }) => this.changing(() => this.need(() => this.inner.restore(a)));
+  removed = async () => (await this.seen(() => this.inner.removed()).catch((e) => (e instanceof StudioOfflineError ? [] : Promise.reject(e)))) as RemovedFile[];
   orphans = async () => (await this.seen(() => this.inner.orphans()).catch((e) => (e instanceof StudioOfflineError ? [] : Promise.reject(e)))) as Orphan[];
   acknowledgeOrphans = (a: { fileId: string; machine: string }) => this.changing(() => this.need(() => this.inner.acknowledgeOrphans(a)));
   references = (fileId: string) => this.need(() => this.inner.references(fileId));
