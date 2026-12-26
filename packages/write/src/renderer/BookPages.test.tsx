@@ -288,18 +288,26 @@ describe('Format page', () => {
     expect(bridge.saveBookDetails).toHaveBeenCalledWith(ONE, expect.anything(), expect.arrayContaining(['export.excludedChapters']));
   });
 
-  it('edits the front and back matter in place, a linked set for every Book that uses it, with the steps saying what each adds', async () => {
+  it('shows the Book’s front and back matter read-only, and overrides it for one edition without touching the Book or a set', async () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     const steps = [...host.querySelectorAll('.format-steps [role="tab"]')].map((t) => t.querySelector('.step-label')!.textContent);
     expect(steps).toEqual(['Manuscript & cover', 'Front matter', 'Back matter', 'Design', 'Editions', 'Export']);
-    expect(host.querySelector('.format-steps')!.textContent).toContain('Title page · Copyright page · Dedication');
     await click([...host.querySelectorAll('.format-steps [role="tab"]')].find((t) => t.textContent?.includes('Back matter')));
-    expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
+    const locked = () => (host.querySelector('fieldset.format-matter') as HTMLFieldSetElement).disabled;
+    expect(locked()).toBe(true);
+    const target = host.querySelector('select[aria-label="Override for"]') as HTMLSelectElement;
+    await choose('Override for', (target.options[1] as HTMLOptionElement).value);
+    expect(locked()).toBe(false);
     const bio = [...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio')!;
     await typeIn(bio, 'New bio');
-    await waitFor(() => !!shadow()?.textContent?.includes('New bio'), 'the preview to show the new bio');
+    expect(host.textContent).toContain('Overridden for');
+    await click(button('Remove override'));
+    while (button('Remove override')) await click(button('Remove override'));
+    expect(host.textContent).not.toContain('Overridden for');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio')!, 'New bio');
     await click(button('Save'));
-    expect(bridge.saveMatterSet).toHaveBeenCalledWith({ id: 'back1', overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) });
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
+    expect(bridge.saveEditions).toHaveBeenCalledWith(ONE, expect.arrayContaining([expect.objectContaining({ overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) })]));
   });
 
   it('exports from the last step once the title and author are confirmed, and shows what it made', async () => {

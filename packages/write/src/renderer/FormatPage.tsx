@@ -1,3 +1,4 @@
+import { applyOverrides, diffOverrides } from '../shared/export/layers';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Format page: one Book made into its final form. The manuscript, its front and back matter, its cover and every export
@@ -17,12 +18,12 @@ import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords,
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
 import type { EpubPreview, PreviewKind } from '../shared/export/preview';
-import { MATTER_LABEL, type MatterKind } from '../shared/matterSets';
+import { MATTER_LABEL, MATTER_PATHS, type MatterKind } from '../shared/matterSets';
 import { basename } from '../shared/paths';
 import type { WriteScope } from '../shared/scope';
 import { countWords } from '../shared/words';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
-import { BookPicker, MatterSetBar, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
+import { BookPicker, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { FontControls, KINDS, More, OutputsForm, TextForm } from './exportForms';
@@ -304,19 +305,8 @@ function BookFormat({
             <BookToolsProvider>
               <LayerProvider value={layer}>
                 {step === 'book' && <BookStep file={file} rel={book.rel} details={view} edit={layer.edit} chapterLevel={chapterLevel} manuscriptDirty={manuscriptDirty} saveManuscript={saveManuscript} coverSrc={preview?.preview?.pages.find((p) => p.kind === 'cover')?.html ?? null} />}
-                {(step === 'front' || step === 'back') && (
-                  <>
-                    <h3>{MATTER_LABEL[step]}</h3>
-                    <MatterSetBar book={{ file, matter: link }} books={books} kind={step} sets={sets} linked={ed.linked[step]} current={view} saveFirst={saveAll} locked={locked} onChanged={onChanged} />
-                    {step === 'front' ? (
-                      <>
-                        <TitleCopyrightForm details={view} set={ed.set} kept={loaded?.kept} />
-                        <FrontMatterForm details={view} set={ed.set} />
-                      </>
-                    ) : (
-                      <BackMatterForm details={view} set={ed.set} />
-                    )}
-                  </>
+                {(step === 'front' || step === 'back') && view && (
+                  <MatterStep kind={step} view={view} editions={editions} linked={ed.linked[step]?.name} kept={loaded?.kept} onChange={(next) => (setEditionsDraft(next), layer.edit((d) => applyEditions(d, next)))} />
                 )}
                 {step === 'design' && (
                   <>
@@ -788,6 +778,61 @@ function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manu
  * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
  * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
  */
+const MATTER_FIELDS = new Set([...MATTER_PATHS.front, ...MATTER_PATHS.back]);
+const heading = (path: string) => (path.startsWith('back.') ? path.split('.')[1]! : path.split('.')[0]!).replace(/([A-Z])/g, ' $1').toLowerCase();
+
+/**
+ * Format's front and back matter steps. The pages belong to the Book and are written in Matter; here they are read, and one export
+ * (an edition, or all of them) can be given its own words. Nothing on this step changes the Book, its Series or a saved set.
+ */
+function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: MatterKind; view: BookDetails; editions: Edition[]; linked?: string; kept?: boolean; onChange(next: Edition[]): void }) {
+  const [target, setTarget] = useState('');
+  const chosen = target === 'all' ? editions : editions.filter((e) => e.id === target);
+  const shown = chosen[0] ? applyOverrides(view, chosen[0].overrides) : view;
+  const set = (patch: Partial<BookDetails>) => {
+    if (!chosen.length) return;
+    const changed = Object.fromEntries(Object.entries(diffOverrides(view, { ...shown, ...patch })).filter(([p]) => MATTER_FIELDS.has(p)));
+    const ids = new Set(chosen.map((e) => e.id));
+    onChange(editions.map((e) => (ids.has(e.id) ? { ...e, overrides: { ...Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))), ...Object.fromEntries(Object.entries(changed).filter(([p]) => MATTER_PATHS[kind].includes(p))) } } : e)));
+  };
+  const overridden = editions.flatMap((e) => {
+    const pages = [...new Set(Object.keys(e.overrides).filter((p) => MATTER_PATHS[kind].includes(p)).map(heading))];
+    return pages.length ? [{ edition: e, pages }] : [];
+  });
+  return (
+    <>
+      <h3>{MATTER_LABEL[kind]}</h3>
+      <p className="muted small">These are the Book’s own pages{linked ? `, from the set “${linked}”` : ''}. Write them on the Matter page.</p>
+      {editions.length > 0 && (
+        <label className="field">
+          <span className="field-label">Override for this export only</span>
+          <select aria-label="Override for" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <option value="">No: show the Book’s pages</option>
+            {editions.length > 1 && <option value="all">Every edition</option>}
+            {editions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+        </label>
+      )}
+      {overridden.map(({ edition, pages }) => (
+        <p key={edition.id} className="notice">
+          Overridden for {edition.name}: {pages.join(', ')}.{' '}
+          <button type="button" onClick={() => onChange(editions.map((e) => (e.id === edition.id ? { ...e, overrides: Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))) } : e)))}>Remove override</button>
+        </p>
+      ))}
+      <fieldset className="format-matter" disabled={!chosen.length}>
+        {kind === 'front' ? (
+          <>
+            <TitleCopyrightForm details={shown} set={set} kept={kept} />
+            <FrontMatterForm details={shown} set={set} />
+          </>
+        ) : (
+          <BackMatterForm details={shown} set={set} />
+        )}
+      </fieldset>
+    </>
+  );
+}
+
 /** What the files get when no cover is chosen here: the one approved in Art, if there is one. */
 function ApprovedCover({ file }: { file: string }) {
   const [version, setVersion] = useState<number | null>(null);

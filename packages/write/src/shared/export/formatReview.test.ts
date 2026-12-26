@@ -53,6 +53,11 @@ describe('format review', () => {
     expect(r.notes[1]).toMatchObject({ quote: 'DEX: 14' });
   });
 
+  it('counts an About the Author chapter written into the manuscript as the About page', () => {
+    const r = reviewFormat({ file: 'Book.md', markdown: `${prose}\n# About the Author\n\nShe writes.\n`, problems: [], details: defaultBookDetails(), editions: [] });
+    expect(r.missing.map((m) => m.id)).not.toContain('about');
+  });
+
   it('lists missing matter and editions', () => {
     const d = defaultBookDetails();
     const r = reviewFormat({ file: 'Book.md', markdown: prose, problems: [], details: d, editions: [editionFromTemplate(EDITION_TEMPLATES.find((t) => t.kind === 'paperback')!, [])] });
