@@ -1,3 +1,6 @@
+import { isTitled, NO_TITLE } from './elementCommands';
+import { isVoidElement } from '../shared/fences';
+import type { ElementApi } from './sceneNav';
 import { INSERTABLE } from './fencePlugin';
 import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -200,10 +203,58 @@ export function App() {
   };
   const [betaFile, setBetaFile] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
-  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
+  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']> } | null>(null);
   const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
   useEffect(() => window.cadrelWrite.onSpelling?.(setSpelling), []);
   useEffect(() => void (textMenu || setSpelling(null)), [textMenu]);
+  /** Formatting, "Make this" and the element's own actions, for the right-click menu. */
+  const elementItems = (m: NonNullable<typeof textMenu>): MenuItem[] => {
+    const api = m.api;
+    if (!api) return [];
+    const nav = navs.current.get(activeTab?.id ?? '');
+    const kinds = INSERTABLE.filter((i) => !isVoidElement(i.name) && i.name !== 'image');
+    const here = m.element;
+    const own: MenuItem[] = here
+      ? [
+          { label: 'Change to', items: kinds.filter((k) => k.name !== here.name).map((k) => ({ label: k.label, onClick: () => api.change(here.pos, { name: k.name }) })) },
+          ...(isTitled(here.name)
+            ? [{
+                label: 'Title',
+                items: [
+                  { label: 'Use the usual title', disabled: !here.arg, onClick: () => api.change(here.pos, { arg: '' }) },
+                  { label: 'Own title…', onClick: () => setPrompt({ title: 'Title for this element', label: 'Title', initial: here.arg === NO_TITLE ? '' : here.arg, confirm: 'Set title', validate: () => null, onSubmit: async (v: string) => (api.change(here.pos, { arg: v.trim() }), null) }) },
+                  { label: 'No title', disabled: here.arg === NO_TITLE, onClick: () => api.change(here.pos, { arg: NO_TITLE }) }
+                ]
+              }]
+            : []),
+          { label: 'Turn back into ordinary text', onClick: () => api.unwrap(here.pos) },
+          { label: 'Delete element', danger: true, onClick: () => api.remove(here.pos) }
+        ]
+      : [{ label: 'Make this', items: kinds.map((k) => ({ label: k.label, onClick: () => void api.make(k.name) })) }];
+    return [
+      ...own,
+      {
+        label: 'Format',
+        items: [
+          { label: 'Bold', onClick: () => nav?.format?.bold() },
+          { label: 'Italic', onClick: () => nav?.format?.italic() },
+          { label: 'Strikethrough', onClick: () => api.strike() },
+          { label: 'Heading', onClick: () => nav?.format?.heading(2) },
+          { label: 'Quote', onClick: () => nav?.format?.quote() },
+          { label: 'List', onClick: () => nav?.format?.bullets() },
+          { label: 'Clear formatting', onClick: () => api.clearFormatting() }
+        ]
+      },
+      {
+        label: 'Insert here',
+        items: [
+          { label: 'Scene break', onClick: () => nav?.format?.sceneBreak() },
+          { label: 'Footnote', onClick: () => nav?.format?.insertFootnote() },
+          ...INSERTABLE.map((k) => ({ label: k.label, onClick: () => nav?.format?.insertElement(k.name) }))
+        ]
+      }
+    ];
+  };
   const [noteRequest, setNoteRequest] = useState<{ id: number; kind: 'comment' | 'suggestion'; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
   const [showJoin, setShowJoin] = useState(false);
   /** Cadrel Reader: an invitation link the app was opened with, to pre-fill the Open invitation dialog. */
@@ -1635,8 +1686,9 @@ export function App() {
                     onContextMenu={
                       projectPath && caps.windowChrome
                         ? ({ x, y }) => {
-                            const sel = navs.current.get(tab.id)?.review?.selectionAt(x, y);
-                            if (sel) setTextMenu({ x, y, sel });
+                            const nav = navs.current.get(tab.id);
+                            const sel = nav?.review?.selectionAt(x, y) ?? null;
+                            setTextMenu({ x, y, sel, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
                           }
                         : undefined
                     }
@@ -1733,8 +1785,9 @@ export function App() {
             { label: 'Cut', onClick: () => void document.execCommand('cut') },
             { label: 'Copy', onClick: () => void document.execCommand('copy') },
             { label: 'Paste', onClick: () => void document.execCommand('paste') },
-            { label: 'Add comment…', onClick: () => openNote('comment', textMenu.sel) },
-            { label: 'Suggest a change…', disabled: !textMenu.sel.oneBlock, onClick: () => openNote('suggestion', textMenu.sel) }
+            ...elementItems(textMenu),
+            { label: 'Add comment…', disabled: !textMenu.sel, onClick: () => textMenu.sel && openNote('comment', textMenu.sel) },
+            { label: 'Suggest a change…', disabled: !textMenu.sel?.oneBlock, onClick: () => textMenu.sel && openNote('suggestion', textMenu.sel) }
           ]}
           onClose={() => setTextMenu(null)}
         />

@@ -95,6 +95,17 @@ function withOrnaments(store: ImageStore, ...ids: string[]): ImageStore {
   return out;
 }
 
+/** An element with no title of its own takes its kind's usual one; `{none}` means none here. Copies: parsed blocks are cached. */
+function withUsualTitles(blocks: Block[], usual: BookDetails['export']['design']['elements']['titles']): Block[] {
+  return blocks.map((b) => {
+    if (b.t !== 'stats' && b.t !== 'box' && b.t !== 'texts' && b.t !== 'letter') return b;
+    const own = b.title ?? '';
+    const kind = b.t === 'box' ? b.kind : b.t === 'letter' ? (b.hand ? 'handwritten' : 'letter') : b.t;
+    const title = own === '{none}' ? '' : own || usual?.[kind] || '';
+    return title === own ? b : { ...b, title };
+  });
+}
+
 export function assembleBook(
   source: string,
   details: BookDetails,
@@ -128,7 +139,7 @@ export function assembleBook(
   const chapters: BuiltChapter[] = manuscript.chapters.map((c) => {
     const part = c.kind === 'part';
     const heading = part ? { prefix: c.title, rest: null, plain: c.title } : formatChapterHeading(c.title, s.chapterHeading, s.design.heading.prefix);
-    const built: BuiltChapter = { id: part ? `part${++nPart}` : `chapter${++nChapter}`, title: c.title, heading, blocks: c.blocks, words: c.words };
+    const built: BuiltChapter = { id: part ? `part${++nPart}` : `chapter${++nChapter}`, title: c.title, heading, blocks: withUsualTitles(c.blocks, s.design.elements.titles), words: c.words };
     if (part) built.kind = 'part';
     if (c.subtitle) built.subtitle = c.subtitle;
     if (c.epigraph) built.epigraph = c.epigraph;

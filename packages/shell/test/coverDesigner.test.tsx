@@ -532,7 +532,7 @@ describe('sizing a paperback wrap from the book (F7)', () => {
 
   it('says why it has no size to offer until Write has exported a print edition, and what to do meanwhile', async () => {
     await open(opened(null), []);
-    expect(section().textContent).toContain('Export a paperback or hardcover from Write');
+    expect(section().textContent).toContain('let its print preview finish');
     expect(section().textContent).toContain('import the KDP template');
   });
   it('lists the published editions, and sizes the canvas to the wrap with a guide on each edge of the spine', async () => {

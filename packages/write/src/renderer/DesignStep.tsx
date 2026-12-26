@@ -246,6 +246,11 @@ export function DesignControls({ details, edit, preview, onShow, canManageFonts 
           <Colour label="Notice fill" value={el.notice.fill} path="export.design.elements.notice.fill" onChange={(v) => edit((d) => void (d.export.design.elements.notice.fill = v))} />
         </div>
         <div className="row3">
+          {([['stats', 'stat sheets'], ['system', 'system messages'], ['notice', 'notifications'], ['texts', 'text messages'], ['letter', 'letters'], ['handwritten', 'handwritten notes']] as const).map(([k, name]) => (
+            <Field key={k} label={`Usual title of ${name}`} placeholder="None" value={el.titles?.[k] ?? ''} onChange={(v) => edit((d) => void (d.export.design.elements.titles = { ...d.export.design.elements.titles, [k]: v }))} />
+          ))}
+        </div>
+        <div className="row3">
           <Colour label="Message bubble (left)" value={el.texts.left} path="export.design.elements.texts.left" onChange={(v) => edit((d) => void (d.export.design.elements.texts.left = v))} />
           <Colour label="Message bubble (right)" value={el.texts.right} path="export.design.elements.texts.right" onChange={(v) => edit((d) => void (d.export.design.elements.texts.right = v))} />
           <NumberField label="Verse indent step" unit="/10 em" min={0} max={40} step={1} value={el.verseIndent} path="export.design.elements.verseIndent" onChange={(v) => edit((d) => void (d.export.design.elements.verseIndent = v))} />

@@ -22,6 +22,8 @@ import { LineGutter, lineMarksFromBlocks, type LineMark, type PlacedBlock } from
 import { alignPlugins, setAlignCommand } from './alignPlugin';
 import { encodeElements } from '../shared/fences';
 import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
+import { changeElement, elementAt, makeElement, removeElement, unwrapElement } from './elementCommands';
+import { toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm';
 import type { Align } from '../shared/align';
 import { footnotePlugins, insertFootnoteCommand } from './footnotePlugin';
 import { findApiFor, findPlugin } from './findPlugin';
@@ -103,8 +105,10 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
       features: {
         [CrepeFeature.AI]: false,
         [CrepeFeature.ImageBlock]: false,
+        // one menu, on the right click: selecting only selects (docs/UX-PLAN.md step 25)
+        [CrepeFeature.Toolbar]: false,
         [CrepeFeature.Latex]: false,
-        ...(TOUCH ? { [CrepeFeature.Toolbar]: false, [CrepeFeature.BlockEdit]: false, [CrepeFeature.Cursor]: false } : {})
+        ...(TOUCH ? { [CrepeFeature.BlockEdit]: false, [CrepeFeature.Cursor]: false } : {})
       }
     });
     let disposed = false;
@@ -187,7 +191,29 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
         crepe.editor.action(callCommand(cmd as never, payload as never));
         view.focus(); // keep the keyboard and the selection
       };
+      const onView = (act: (view: NonNullable<ReturnType<typeof getView>>) => void) => {
+        const view = getView();
+        if (!view || !view.editable) return;
+        act(view);
+        view.focus();
+      };
       onNavRef.current?.({
+        elements: {
+          at: (x, y) => {
+            const view = getView();
+            return view ? elementAt(view, x, y) : null;
+          },
+          make: (name) => {
+            let done = false;
+            onView((view) => void (done = crepe.editor.action((ctx) => makeElement(ctx, view, name))));
+            return done;
+          },
+          unwrap: (pos) => onView((view) => crepe.editor.action((ctx) => unwrapElement(ctx, view, pos))),
+          change: (pos, patch) => onView((view) => changeElement(view, pos, patch)),
+          remove: (pos) => onView((view) => removeElement(view, pos)),
+          strike: () => run(toggleStrikethroughCommand.key),
+          clearFormatting: () => onView((view) => view.dispatch(view.state.tr.removeMark(view.state.selection.from, view.state.selection.to)))
+        },
         format: {
           bold: () => run(toggleStrongCommand.key),
           italic: () => run(toggleEmphasisCommand.key),

@@ -66,6 +66,8 @@ export interface DesignSettings {
     textFont: string;
     /** Indent per step in verse, in tenths of an em. */
     verseIndent: number;
+    /** The usual title of each titled element, used where an element has none of its own. Absent means none. */
+    titles?: Partial<Record<'stats' | 'system' | 'notice' | 'texts' | 'letter' | 'handwritten', string>>;
     /** Print in greys only (a black-and-white interior). */
     bwSafe: boolean;
   };
@@ -333,9 +335,18 @@ export function sanitizeDesign(raw: unknown): DesignSettings {
       systemFont: family(e.systemFont),
       textFont: family(e.textFont),
       verseIndent: Math.round(num(e.verseIndent, d.elements.verseIndent, 5, 40)),
-      bwSafe: bool(e.bwSafe, d.elements.bwSafe)
+      bwSafe: bool(e.bwSafe, d.elements.bwSafe),
+      ...usualTitles(e.titles)
     }
   };
+}
+
+function usualTitles(v: unknown): { titles?: DesignSettings['elements']['titles'] } {
+  const kept = (['stats', 'system', 'notice', 'texts', 'letter', 'handwritten'] as const).flatMap((k) => {
+    const t = (v as Record<string, unknown> | null | undefined)?.[k];
+    return typeof t === 'string' && t.trim() ? [[k, t.replace(/\s+/g, ' ').slice(0, 80)] as const] : [];
+  });
+  return kept.length ? { titles: Object.fromEntries(kept) } : {};
 }
 
 /** The families a design asks for beyond the book's own fonts (letters, handwriting, system boxes, text bubbles), each once. */

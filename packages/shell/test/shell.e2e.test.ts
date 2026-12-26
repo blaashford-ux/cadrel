@@ -1623,4 +1623,39 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.close();
   }, 120_000);
 
+
+  it('Write: one right-click menu makes an element from the words selected and turns it back', async () => {
+    // a Studio of its own, so it starts on an empty Projects page whatever ran before
+    const { app, shell } = await launch({ userData: path.join(tmp, 'menu-data'), home: fs.mkdtempSync(path.join(tmp, 'menu-home-')) });
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
+    const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
+    write.setDefaultTimeout(20_000);
+    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await write.evaluate(async () => {
+      const api = (window as any).cadrelWrite;
+      const cfg = await api.getProjectsConfig();
+      await api.createProject('Menu test', cfg.templates[0].id);
+    });
+    await write.reload();
+    await write.getByText('Menu test').first().click();
+    await write.locator('[role=treeitem]', { hasText: 'Manuscript' }).first().click();
+    await write.locator('[role=treeitem] >> text=.md').first().click();
+    const editor = write.locator('.ProseMirror').first();
+    await editor.waitFor();
+    await editor.click();
+    await write.keyboard.press('Control+End');
+    await write.keyboard.press('Enter');
+    await write.keyboard.type('Mara: are you there');
+    await editor.getByText('Mara: are you there').click({ button: 'right' });
+    await write.getByRole('menuitem', { name: 'Make this' }).click();
+    await write.getByRole('menuitem', { name: 'Text messages' }).click();
+    const box = editor.locator('[data-fence=texts]');
+    await box.waitFor();
+    expect(await box.innerText()).toContain('Mara: are you there');
+    await box.click({ button: 'right' });
+    await write.getByRole('menuitem', { name: 'Turn back into ordinary text' }).click();
+    await box.waitFor({ state: 'detached' });
+    await editor.getByText('Mara: are you there').waitFor();
+    await app.evaluate(({ app: a }) => a.exit(0)).catch(() => undefined); // closing would ask about the unsaved words
+  }, 150_000);
 });
