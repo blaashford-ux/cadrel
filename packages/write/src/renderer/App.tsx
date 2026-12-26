@@ -1805,6 +1805,7 @@ export function App() {
             ...(spelling?.word && !textMenu.problem
               ? [
                   ...(spelling.suggestions.length ? spelling.suggestions.map((w) => ({ label: w, onClick: () => void window.cadrelWrite.replaceMisspelling?.(w) })) : [{ label: 'No suggestions', disabled: true, onClick: () => undefined }]),
+                  { label: 'Ignore', onClick: () => void window.cadrelWrite.ignoreWord?.(spelling.word) },
                   { label: 'Add to dictionary', onClick: () => void window.cadrelWrite.addToDictionary?.(spelling.word) }
                 ]
               : []),

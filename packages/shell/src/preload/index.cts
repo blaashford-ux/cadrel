@@ -83,6 +83,8 @@ const api: CadrelApi = {
     clear: (projectId) => studioCall('shell:stages:clear', projectId)
   },
   dictionary: {
+    enabled: () => studioCall('shell:dictionary:enabled'),
+    setEnabled: (on) => studioCall('shell:dictionary:setEnabled', on),
     list: () => studioCall('shell:dictionary:list'),
     add: (word, scopeId) => studioCall('shell:dictionary:add', word, scopeId),
     remove: (word, scopeId) => studioCall('shell:dictionary:remove', word, scopeId)

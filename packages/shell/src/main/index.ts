@@ -9,7 +9,7 @@ import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps }
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promises as fsp, appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { promises as fsp, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, screen, shell, webContents } from 'electron';
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
@@ -823,9 +823,19 @@ function publishFiguresSoon(): void {
 }
 
 /** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
-const dictionary = createDictionary(() => peopleHost, () => [...new Set(webContents.getAllWebContents().map((c) => c.session))]);
+const spellingOff = () => path.join(app.getPath('userData'), 'spelling-off');
+const dictionary = createDictionary(() => peopleHost, () => [...new Set(webContents.getAllWebContents().map((c) => c.session))], {
+  names: async () => {
+    const canon = peopleHost.service?.as(peopleHost.me).canon;
+    if (!canon) return [];
+    const top = (await studio.tree()).projects.filter((p) => !p.parentId && p.status !== 'archived');
+    const found = await Promise.all(top.map((p) => canon.listEntries({ projectId: p.id }).catch(() => [])));
+    return found.flat().flatMap((e) => [e.name, ...e.aliases]);
+  },
+  enabled: { get: () => !existsSync(spellingOff()), set: (on) => (on ? rmSync(spellingOff(), { force: true }) : writeFileSync(spellingOff(), '')) }
+});
 const textMenu = (contents: Electron.WebContents): void => {
-  attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }), (word) => void dictionary.add(word).catch(() => undefined));
+  attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }), (word) => void dictionary.add(word).catch(() => undefined), (word) => dictionary.ignore(word));
   contents.on('did-finish-load', () => void dictionary.sync());
 };
 
@@ -1328,6 +1338,8 @@ function registerShellIpc(): void {
     }
   };
   const vaultHost = () => new VaultHost(peopleHost, vaultWhere(), manuscriptSource);
+  manageLike('dictionary:enabled', async () => dictionary.enabled());
+  manageLike('dictionary:setEnabled', async (on: boolean) => dictionary.setEnabled(on === true));
   manageLike('dictionary:list', async () => dictionary.list());
   manageLike('dictionary:add', async (word: string, scopeId?: string) => dictionary.add(String(word), scopeId ? String(scopeId) : undefined));
   manageLike('dictionary:remove', async (word: string, scopeId?: string) => dictionary.remove(String(word), scopeId ? String(scopeId) : undefined));
@@ -2195,7 +2207,8 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
         const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder);
         return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id) };
       })(),
-      words: async () => (await dictionary.list()).map((w) => w.word),
+      words: async () => dictionary.words(),
+      ignoreWord: (word) => dictionary.ignore(word),
       learnWord: (word) => void dictionary.add(word).catch(() => undefined),
       onPrintEditions: async (bookKey, made) => (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)) !== null,
       theme: { get: themeState, set: setTheme },
@@ -2359,6 +2372,7 @@ app.on('before-quit', (e) => {
 // Windows are closed and nothing can cancel the quit now (a person still deciding about unsaved edits has not got here): from this point the process is
 // gone within 8 s whatever is still winding down, because a Cadrel that is "closed" but still running is what stops the next install or update.
 app.on('will-quit', () => {
+  dictionary.forget();
   pdfServer?.close();
   void assistantDoor.stop();
   setTimeout(() => app.exit(0), 8000).unref();

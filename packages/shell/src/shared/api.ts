@@ -1950,7 +1950,7 @@ export interface CadrelApi {
   desk: DeskApi;
   vault: VaultApi;
   /** The Studio's dictionary (step 24). */
-  dictionary: { list(): Promise<{ word: string; scopeId: string }[]>; add(word: string, scopeId?: string): Promise<void>; remove(word: string, scopeId?: string): Promise<void> };
+  dictionary: { enabled(): Promise<boolean>; setEnabled(on: boolean): Promise<void>; list(): Promise<{ word: string; scopeId: string }[]>; add(word: string, scopeId?: string): Promise<void>; remove(word: string, scopeId?: string): Promise<void> };
   people: PeopleApi;
   myBooks: MyBooksApi;
   backup: BackupApi;

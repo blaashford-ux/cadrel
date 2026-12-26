@@ -7,11 +7,14 @@ export function Dictionary() {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => window.cadrel.dictionary.list().then(setWords, () => setWords([])), []);
   useEffect(() => void load(), [load]);
+  const [on, setOn] = useState(true);
+  useEffect(() => void window.cadrel.dictionary.enabled?.().then(setOn, () => undefined), []);
   const run = (job: () => Promise<unknown>) => void job().then(() => (setError(null), load()), (e) => setError(String((e as Error).message ?? e).replace(/^.*?Error: /, '')));
   return (
     <section className="card" aria-labelledby="s-words">
       <h3 id="s-words">Dictionary</h3>
       <p className="muted small">Words spelt right in this Studio. They are shared with everyone in it and checked on every computer.</p>
+      <label className="small"><input type="checkbox" checked={on} onChange={(e) => (setOn(e.target.checked), run(() => window.cadrel.dictionary.setEnabled(e.target.checked)))} /> Check spelling on this computer</label>
       {error && <div className="banner error" role="alert">{error}</div>}
       <form className="row" onSubmit={(e) => (e.preventDefault(), word.trim() && run(async () => { await window.cadrel.dictionary.add(word.trim()); setWord(''); }))}>
         <input aria-label="New word" value={word} onChange={(e) => setWord(e.target.value)} />

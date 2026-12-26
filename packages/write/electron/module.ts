@@ -123,6 +123,8 @@ export interface WriteHost {
    */
   /** A word added to the dictionary from a page of Write's own, for the Studio to keep. */
   learnWord?: (word: string) => void;
+  /** Left alone until Cadrel closes. */
+  ignoreWord?: (word: string) => void;
   /** The Studio's dictionary, for a checker. */
   words?: () => Promise<string[]>;
   onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<boolean | void> | boolean | void;
@@ -671,6 +673,10 @@ function registerIpc(): void {
   handle('text:learn', (e, word: unknown) => {
     e.sender.session.addWordToSpellCheckerDictionary(String(word));
     host.learnWord?.(String(word));
+  });
+  handle('text:ignore', (e, word: unknown) => {
+    e.sender.session.addWordToSpellCheckerDictionary(String(word));
+    host.ignoreWord?.(String(word));
   });
   handle('text:words', async () => (await host.words?.().catch(() => [])) ?? []);
   handle('text:language', (e, language: unknown) => {

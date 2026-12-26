@@ -13,3 +13,15 @@ describe('the Studio’s dictionary', () => {
     expect(session.removeWordFromSpellCheckerDictionary).toHaveBeenCalledWith('Mara');
   });
 });
+
+describe('names and ignored words', () => {
+  it('knows the names in the World pages, and forgets an ignored word on the way out', async () => {
+    const session = { addWordToSpellCheckerDictionary: vi.fn(), removeWordFromSpellCheckerDictionary: vi.fn(), setSpellCheckerEnabled: vi.fn() };
+    const d = createDictionary(() => ({ me: 'a', service: null }) as never, () => [session] as never, { names: async () => ['Kaelith Vane'] });
+    await d.sync();
+    expect(d.words()).toEqual(['Kaelith', 'Vane']);
+    d.ignore('teh');
+    d.forget();
+    expect(session.removeWordFromSpellCheckerDictionary.mock.calls).toEqual([['teh']]);
+  });
+});
