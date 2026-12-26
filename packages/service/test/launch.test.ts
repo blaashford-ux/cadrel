@@ -217,3 +217,23 @@ describe('ARC readers, the review and market figures', () => {
     expect(await kind(ann.as.marketing.decide({ editionId: 'ed1', kind: 'price', reason: 'x' }))).toBe('denied');
   });
 });
+
+describe('one release date', () => {
+  it('moving it in a release plan moves the production plan and the other release plans, and no task twice', async () => {
+    const { ana: me, svc } = await studio();
+    void me;
+    const ana = { as: svc.as('ana') };
+    await ana.as.work.planProject({ projectId: 'b4', level: 'book', target: '2027-03-31' });
+    const [first, second] = await ana.as.launch.templates();
+    const { plan } = await ana.as.launch.create({ projectId: 'b4', templateId: first!.id, releaseDate: '2027-03-31' });
+    const other = await ana.as.launch.create({ projectId: 'b4', templateId: second!.id, releaseDate: '2027-03-31' });
+    const before = (await ana.as.work.tasks({ projectId: 'b4' })).filter((t) => t.due);
+    const proposal = await ana.as.launch.proposeDate(plan.id, '2027-04-30');
+    await ana.as.launch.applyDate(proposal.id);
+    expect((await ana.as.launch.plan(other.plan.id))!.plan.releaseDate).toBe('2027-04-30');
+    expect((await ana.as.work.plans(['b4']))[0]!.targetDate).toBe('2027-04-30');
+    const after = new Map((await ana.as.work.tasks({ projectId: 'b4' })).map((t) => [t.id, t.due]));
+    const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
+    for (const t of before) expect(days(t.due!, after.get(t.id)!), t.title).toBeLessThanOrEqual(30);
+  });
+});

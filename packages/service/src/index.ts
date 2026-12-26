@@ -15,7 +15,7 @@ import {
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
   listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
-  addReader, applyDateProposal, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
+  addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
   dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
   listCampaigns, listCompSets, listFigures, listMarketDecisions, listPlans, listReports, listRequests, listTemplates, markItem, openReview, pinBriefComps, planRevision, planView, proposeDate, publishFigures,
   readersOf, recordMarketDecision, refreshReview, rejectDateProposal, reportReviews, requestFacts, requestView, reviewCrossCheck, reviseTemplate, saveReport, getReport, setReaderState, syncItems, syncRequest,
@@ -988,7 +988,10 @@ export class StudioAs {
       const p = d ? await getPlan(this.o.db, this.ctx(), d.planId) : null;
       if (!d || !p || !(await this.mayReadPlan(p))) throw new Error('That change of date is not there.');
       await this.needWork(p.state === 'approved' ? 'launch.approve' : 'launch.manage', p.projectId);
-      return applyDateProposal(this.o.db, this.ctx(), proposalId);
+      const done = await applyDateProposal(this.o.db, this.ctx(), proposalId);
+      // the Book's production plan and its other release plans follow
+      await followReleaseDate(this.o.db, this.ctx(), done.plan.projectId, done.plan.releaseDate, done.proposal.changes.map((c) => c.taskId));
+      return done;
     },
     rejectDate: async (proposalId: string, reason: string): Promise<DateProposalRecord> => {
       const d = await getDateProposal(this.o.db, this.ctx(), proposalId);
@@ -1610,7 +1613,9 @@ export class StudioAs {
     applyReplan: async (projectId: string, proposal: ReplanProposal): Promise<ProjectPlan> => {
       await this.mustReach(projectId);
       await this.needWork('task.manage', projectId);
-      return applyReplan(this.o.db, this.ctx(), projectId, proposal);
+      const moved = await applyReplan(this.o.db, this.ctx(), projectId, proposal);
+      if (moved.targetDate) await followReleaseDate(this.o.db, this.ctx(), projectId, moved.targetDate, proposal.changes.map((c) => c.taskId));
+      return moved;
     },
     markRead: async (ids?: string[] | null): Promise<void> => markNotificationsRead(this.o.db, this.ctx(), this.personId, Array.isArray(ids) ? ids.filter((x) => typeof x === 'string') : null),
     setState: async (id: string, state: TaskState): Promise<TaskRecord> => (await this.mineToChange(id), setTaskState(this.o.db, this.ctx(), id, state)),

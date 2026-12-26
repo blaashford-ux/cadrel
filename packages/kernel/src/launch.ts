@@ -13,7 +13,8 @@
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
-import { WorkError, addDependency, createTask, getTask, removeDependency, setTaskState, updateTask, type TaskRecord } from './work';
+import { applyReplan, getProjectPlan, proposeReplan } from './production';
+import { WorkError, addDependency, createTask, getTask, listTasks, removeDependency, setTaskState, updateTask, type TaskRecord } from './work';
 
 export type Requirement =
   | { kind: 'manual' }
@@ -660,6 +661,26 @@ export async function rejectDateProposal(db: Db, c: Ctx, id: string, reason: str
   if (p.state !== 'open') return fail('conflict', `That change of date has already been ${p.state}.`);
   await db.batch([{ sql: "UPDATE date_proposal SET state = 'rejected', reason = ?, decided_by = ?, decided_at = ? WHERE id = ? AND state = 'open'", params: [clean(reason, 'The reason', 500), c.actor, c.now, id] }, audit(c, 'launch.date_reject', p.planId, {})]);
   return (await getDateProposal(db, c, id))!;
+}
+
+/**
+ * A Book has one release date: after it is moved in one place (the production plan or a release plan), the other follows. `moved` are the tasks
+ * that move has already placed, so they are not shifted a second time.
+ */
+export async function followReleaseDate(db: Db, c: Ctx, projectId: string, to: string, moved: Iterable<string> = []): Promise<void> {
+  const done = new Set(moved);
+  const production = await getProjectPlan(db, c, projectId);
+  if (production?.targetDate && production.targetDate !== to) {
+    const tasks = (await listTasks(db, c, { projectId, state: 'open' })).filter((t) => !done.has(t.id));
+    await applyReplan(db, c, projectId, proposeReplan(tasks, production.targetDate, to));
+  }
+  for (const plan of await listPlans(db, c, { projectId })) {
+    if (plan.releaseDate === to || plan.state === 'cancelled' || plan.state === 'live') continue;
+    await db.batch([
+      { sql: 'UPDATE release_plan SET release_date = ?, updated_at = ? WHERE id = ? AND studio_id = ?', params: [to, c.now, plan.id, c.studioId] },
+      audit(c, 'launch.date_follow', plan.id, { from: plan.releaseDate, to })
+    ]);
+  }
 }
 
 // ---- approval and the states ---------------------------------------------------------------------------------------------------------
