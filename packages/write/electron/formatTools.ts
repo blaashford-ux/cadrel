@@ -276,13 +276,15 @@ export class FormatTools {
       updated: ''
     };
     try {
-      const r = await applyProfile(this.sources, b.file, profile, { replaceOwn: req.replace_own === true });
+      const r = await applyProfile(this.sources, b.file, profile, { replaceOwn: req.replace_own === true, matter: [...(req.front ? ['front' as const] : []), ...(req.back ? ['back' as const] : [])] });
       return {
         book: b.title,
         applied: profile.name,
         changed: r.plan.links.map((l) => `${l.kind}: ${l.from ?? 'own'} → ${l.to}`).concat(r.plan.addedEditions.map((e) => `added edition ${e.name}`)),
         nothing_to_change: r.undo === null,
         replaced_own_fields: r.plan.replacedFields,
+        // a profile's matter sets are only offered: apply one by naming it in front or back
+        suggested_matter: (['front', 'back'] as const).flatMap((k) => (profile[k] && !(k === 'front' ? req.front : req.back) ? matter.filter((m) => m.id === profile[k]).map((m) => `${k}: ${m.name}`) : [])),
         skipped: r.plan.missing,
         undo: r.undo ?? undefined
       };

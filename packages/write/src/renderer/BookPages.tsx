@@ -297,6 +297,25 @@ export function StartingValues() {
   );
 }
 
+/** The front or back set the Series' usual format goes with, offered here: a format never changes a Book's matter by itself. */
+function SuggestedSet({ file, kind, sets, linked, locked, use }: { file: string; kind: MatterKind; sets: MatterSet[]; linked: MatterSet | undefined; locked: boolean; use(id: string): void }) {
+  const [profile, setProfile] = useState<{ name: string; front: string | null; back: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.defaultFormatProfile?.(file).then((p) => live && setProfile(p), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  const suggested = profile && sets.find((s) => s.id === profile[kind] && s.kind === kind);
+  if (!suggested || linked) return null;
+  return (
+    <p className="muted small">
+      The {profile!.name} format suggests the set “{suggested.name}” for this. <button type="button" disabled={locked} onClick={() => use(suggested.id)}>Use it</button>
+    </p>
+  );
+}
+
 const seriesSetName = (series: string) => `${SERIES_SET}${series}`;
 
 /**
@@ -470,6 +489,7 @@ function MatterEditor({
           })}
         </ul>
       )}
+      <SuggestedSet file={book.file} kind={tab} sets={sets} linked={set} locked={locked || busy} use={(id) => void run(async () => (await saveAll(), void (await window.cadrelWrite.linkMatter?.(book.file, tab, id))))} />
       {locked && <div className="banner info">This Book is closed, so its matter can’t be changed here.</div>}
       {error && <div className="banner error">{error}</div>}
       <fieldset className="matter-forms" disabled={locked}>

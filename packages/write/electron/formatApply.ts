@@ -61,10 +61,12 @@ export class NeedsConfirmation extends Error {
  * Links the profile's sets and adds its editions. A copy of the settings is kept first (the returned `undo` id puts them back). The Book's own
  * design fields are only replaced when `replaceOwn` is true; otherwise this throws `NeedsConfirmation` and changes nothing.
  */
-export async function applyProfile(src: FormatSources, file: string, profile: FormatProfile, opts: { replaceOwn?: boolean } = {}): Promise<{ plan: ProfilePlan; undo: string | null }> {
+export async function applyProfile(src: FormatSources, file: string, profile: FormatProfile, opts: { replaceOwn?: boolean; matter?: ('front' | 'back')[] } = {}): Promise<{ plan: ProfilePlan; undo: string | null }> {
   const state = await bookState(src, file);
   const kept = planningState(state, profile);
   const plan = planProfile(profile, kept, { design: await src.designSets(), matter: await src.matterSets() });
+  // a format is design and editions: front and back matter are only linked when asked for by name (docs/UX-PLAN.md step 2)
+  plan.links = plan.links.filter((l) => l.kind === 'design' || (opts.matter ?? []).includes(l.kind as 'front' | 'back'));
   if (plan.replacedFields.length > 0 && !opts.replaceOwn) throw new NeedsConfirmation(plan.replacedFields);
   if (plan.links.length === 0 && plan.addedEditions.length === 0) return { plan, undo: null };
   const undo = await snapshotSettings(file);
