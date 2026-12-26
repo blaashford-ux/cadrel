@@ -4,6 +4,7 @@
  * they are a **rule pack**, data with a version, the date each limit was last read from the retailer and where, so the page can say how old they
  * are. Where a retailer's own pages disagree, the pack grades the strict reading as an error only when every page agrees, and the other as a warning.
  */
+import { isMatterHeading } from './matterPages';
 import type { Finding } from './preflight';
 import type { ColourModel, ImageFormat } from './imageInfo';
 
@@ -330,8 +331,8 @@ function matterRules({ epub }: PreflightFacts): Finding[] {
   const out: Finding[] = [];
   if (!has(/title/i)) out.push({ ruleId: 'matter.titlepage', grade: 'warning', what: 'There is no title page.', location: '', measured: 'none found', expected: 'a title page' });
   if (!has(/copyright/i)) out.push({ ruleId: 'matter.copyright', grade: 'warning', what: 'There is no copyright page.', location: '', measured: 'none found', expected: 'a copyright page' });
-  if (!has(/about[-\s]*(the)?[-\s]*author|author[-\s]*bio/i)) out.push({ ruleId: 'matter.about', grade: 'suggestion', what: 'There is no “About the author” page.', location: '', measured: 'none found', expected: 'an about-the-author page' });
-  if (!has(/also[-\s]*by|other[-\s]*books|by[-\s]*the[-\s]*same/i)) out.push({ ruleId: 'matter.alsoby', grade: 'suggestion', what: 'There is no “Also by” page.', location: '', measured: 'none found', expected: 'an also-by page, for a book with others to offer' });
+  if (!has(/about[-\s]*(the)?[-\s]*author|author[-\s]*bio/i) && !epub.documents.some((d) => isMatterHeading('about', d.heading ?? ''))) out.push({ ruleId: 'matter.about', grade: 'suggestion', what: 'There is no “About the author” page.', location: '', measured: 'none found', expected: 'an about-the-author page' });
+  if (!has(/also[-\s]*by|other[-\s]*books|by[-\s]*the[-\s]*same/i) && !epub.documents.some((d) => isMatterHeading('alsoBy', d.heading ?? ''))) out.push({ ruleId: 'matter.alsoby', grade: 'suggestion', what: 'There is no “Also by” page.', location: '', measured: 'none found', expected: 'an also-by page, for a book with others to offer' });
   return out;
 }
 

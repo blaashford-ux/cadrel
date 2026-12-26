@@ -62,8 +62,10 @@ export type Rule =
   /** A project document (blurb, keywords, premise, arc) is written in the Book's or Series' Write folder. */
   | { kind: 'doc'; doc: string }
   /** An export of this format (epub, pdf, docx) is in the Write folder's Exports. */
-  | { kind: 'export'; format: string };
-export const RULE_KINDS = ['manual', 'brief', 'canon', 'manuscript', 'outline', 'words', 'edit_pass', 'continuity', 'cover_approved', 'preflight_clear', 'approval', 'market_links', 'comps', 'release_plan', 'launch_review', 'doc', 'export'] as const;
+  | { kind: 'export'; format: string }
+  /** The book has its copyright page and its About the author page. */
+  | { kind: 'matter' };
+export const RULE_KINDS = ['manual', 'brief', 'canon', 'manuscript', 'outline', 'words', 'edit_pass', 'continuity', 'cover_approved', 'preflight_clear', 'approval', 'market_links', 'comps', 'release_plan', 'launch_review', 'doc', 'export', 'matter'] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
 /** What the rules read about one Series or Book. The caller gathers it (the shell: from the tree, Write and the Studio's records). */
@@ -71,6 +73,8 @@ export interface ProductionFacts {
   briefs: string[];
   canon: Record<string, number>;
   hasManuscript: boolean;
+  /** The matter pages the book has (ids of MATTER_PAGES). */
+  matter?: string[];
   hasOutline: boolean;
   words: number;
   /** The Book's word goal, or null. */
@@ -167,6 +171,10 @@ export function evaluateRule(rule: unknown, f: ProductionFacts): { met: boolean;
       return f.releasePlans.reviewed > 0 ? yes('The launch has been reviewed.') : no('The launch has not been reviewed yet.');
     case 'doc':
       return f.docs.includes(r.doc) ? yes(`The ${docName(r.doc)} is written.`) : no(`There is no ${docName(r.doc)} yet.`);
+    case 'matter': {
+      const missing = (['copyright', 'about'] as const).filter((p) => !(f.matter ?? []).includes(p));
+      return missing.length ? no(`Not there yet: ${missing.map((p) => (p === 'about' ? 'About the author' : 'the copyright page')).join(' and ')}.`) : yes('The front and back matter is there.');
+    }
     case 'export': {
       const fmt = String(r.format).toUpperCase();
       return f.exports.includes(String(r.format).toLowerCase()) ? yes(`The ${fmt} is exported.`) : no(`There is no ${fmt} export yet.`);
@@ -195,6 +203,7 @@ export function describeRule(rule: unknown): string {
     case 'release_plan': return 'When the release plan is made';
     case 'launch_review': return 'When the launch is reviewed';
     case 'doc': return `When the ${docName(r.doc)} is written`;
+    case 'matter': return 'When the copyright and About the author pages are there';
     case 'export': return `When the ${String(r.format).toUpperCase()} is exported`;
     default: return 'Ticked by hand';
   }
@@ -340,7 +349,7 @@ export const DEFAULT_PRODUCTION: ProductionTemplate = {
     T('b.blurb', 'Blurb', 'book', 'publish', { offsetDays: -35, durationDays: 5, track: 'marketing', dependsOn: ['b.dev'], rule: { kind: 'doc', doc: 'blurb' } }),
     T('b.keywords', 'Keywords (7 × 50 characters)', 'book', 'publish', { offsetDays: -33, durationDays: 2, track: 'marketing', dependsOn: ['b.blurb'], rule: { kind: 'doc', doc: 'keywords' } }),
     T('b.categories', 'Categories', 'book', 'publish', { offsetDays: -35, durationDays: 1, track: 'marketing', rule: { kind: 'market_links', min: 1 } }),
-    T('b.matter', 'Front and back matter', 'book', 'publish', { offsetDays: -30, durationDays: 2, track: 'manuscript', dependsOn: ['b.copy'] }),
+    T('b.matter', 'Front and back matter', 'book', 'publish', { offsetDays: -30, durationDays: 2, track: 'manuscript', dependsOn: ['b.copy'], rule: { kind: 'matter' } }),
     T('b.epub', 'EPUB through Preflight', 'book', 'publish', { offsetDays: -21, durationDays: 4, track: 'manuscript', dependsOn: ['b.matter', 'b.continuity'], rule: { kind: 'preflight_clear' } }),
     T('b.print', 'Print PDF', 'book', 'publish', { offsetDays: -21, durationDays: 3, track: 'manuscript', dependsOn: ['b.matter'], required: false, rule: { kind: 'export', format: 'pdf' } }),
     T('b.wrap', 'Print cover wrap', 'book', 'publish', { offsetDays: -14, durationDays: 7, track: 'cover', dependsOn: ['b.cover_ok', 'b.print'], required: false, notes: 'Needs the page count from the print PDF.' }),

@@ -5,6 +5,7 @@
  * goes in the summary). Pure: the layout's problems and the Book's details come in as data.
  */
 import { flattenMarkdownBlocks } from '../agent/flatten';
+import { headingsIn, isMatterHeading } from '@cadrel/kernel';
 import { splitChapters } from '../chapters';
 import { segmentFences } from '../fences';
 import { isPrint, type Edition } from './editions';
@@ -132,7 +133,7 @@ export function reviewFormat(input: {
   if (!d.author.trim()) missing.push({ id: 'author', message: 'The book has no author.', fix: 'format_set with author' });
   if (!d.copyright.year.trim() && !d.copyright.publisher.trim()) missing.push({ id: 'copyright', message: 'The copyright page has no year and no publisher.', fix: 'format_set copyright.year (and copyright.publisher)' });
   // written as a chapter of the manuscript, it is there just as much as one filled in on the Matter page
-  const written = input.markdown.split('\n').some((l) => /^#{1,6}\s+about\s+(the\s+authors?|the\s+writer|me)\b/i.test(l));
+  const written = headingsIn(input.markdown).some((h) => isMatterHeading('about', h));
   if (!written && (!d.back.about.enabled || !d.back.about.text.trim())) missing.push({ id: 'about', message: 'There is no About the author page in the back matter.', fix: 'format_set back.about.enabled and back.about.text' });
   const ebooks = input.editions.filter((e) => e.kind === 'ebook');
   if (ebooks.length && !(d.back.links.enabled && d.back.links.items.length) && !(d.back.alsoBy.enabled && d.back.alsoBy.items.length)) missing.push({ id: 'links', message: 'The back matter has no links (to your other books or where to find you), so an ebook reader has nowhere to go next.', fix: 'format_set back.links, or format_store_links' });

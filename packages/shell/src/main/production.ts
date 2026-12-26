@@ -5,7 +5,7 @@
  */
 import { ancestorsOf, getProject, linksOf, viewLevel, type ProjectTree } from '@cadrel/kernel';
 
-export interface LocalFacts { hasManuscript: boolean; hasOutline: boolean; words: number; goalWords: number | null; marketLinks: number; comps: number; docs: string[]; exports: string[] }
+export interface LocalFacts { hasManuscript: boolean; hasOutline: boolean; words: number; goalWords: number | null; marketLinks: number; comps: number; docs: string[]; exports: string[]; matter?: string[] }
 export interface LocalSources {
   /** The Write projects in the Projects folder: name (the folder), words and goal. */
   write(): Promise<{ name: string; words: number | null; goalWords: number | null }[]>;
@@ -13,6 +13,8 @@ export interface LocalSources {
   hasOutline(folder: string): Promise<boolean>;
   /** The project documents written in a Write folder (blurb, keywords…) and the export formats in it; absent, none. */
   docs?(folder: string): Promise<{ docs: string[]; exports: string[] }>;
+  /** The matter pages a Write folder's manuscript has, filled in or written as chapters. */
+  matter?(folder: string): Promise<string[]>;
 }
 
 /** What this computer knows about a project. A Book counts the Market links of its Series too, since categories are usually picked once per Series. */
@@ -31,7 +33,8 @@ export async function localFacts(tree: ProjectTree, projectId: string, src: Loca
     marketLinks: count('market'),
     comps: count('comp'),
     docs: docs.docs,
-    exports: docs.exports
+    exports: docs.exports,
+    matter: folder && src.matter ? await src.matter(folder).catch(() => []) : []
   };
 }
 

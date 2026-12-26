@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type WebContents } from 'electron';
+import { presentMatter } from '../src/shared/matterPresent';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -1182,6 +1183,8 @@ export interface WriteModule {
   /** A manuscript's title, subtitle and author as its export settings have them, for a host that keeps the Book's details. */
   bookIdentity(file: string): Promise<{ saved: boolean; title: string; subtitle: string; author: string }>;
   setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
+  /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
+  matterPages(file: string): Promise<string[]>;
   /** The folder the projects live in (the person's choice, else the host's default). */
   projectsRoot(): string;
   ensureRoot(): Promise<void>;
@@ -1278,6 +1281,11 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
     async bookIdentity(file) {
       const loaded = await loadDetails(path.resolve(file), await defaultsFor(path.resolve(file)));
       return { saved: loaded.exists, title: loaded.details.title, subtitle: loaded.details.subtitle, author: loaded.details.author };
+    },
+    async matterPages(file) {
+      const full = path.resolve(file);
+      const { details } = await loadDetails(full, await defaultsFor(full));
+      return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''));
     },
     async setBookIdentity(file, patch) {
       const full = path.resolve(file);
