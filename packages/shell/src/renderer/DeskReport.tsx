@@ -1,3 +1,4 @@
+import { useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskReport, ReportPatch, ReportSectionView } from '../shared/api';
 
@@ -59,6 +60,8 @@ export function DeskReportView({ project, file, onError, onNotice }: { project: 
       setBusy(false);
     }
   };
+
+  useSaveOnLeave(dirty, () => api.saveReport(project, file, { summary, round, editor, sections }).catch((e) => onError(message(e))));
 
   if (!rep) return <p className="muted">Loading…</p>;
   const s = rep.stats;

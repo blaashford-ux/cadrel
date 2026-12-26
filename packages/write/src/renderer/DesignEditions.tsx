@@ -1,3 +1,4 @@
+import { askName } from '@cadrel/ui';
 /**
  * The Design bar (saved whole-book looks) and the Editions step of Format (FORMAT-PLAN.md, F1). A design set works like a matter set: named,
  * Studio-wide, linked by a Book and laid under the Book's own choices. Editions are the outputs one Book makes: Kindle, Wide, paperback…
@@ -408,10 +409,9 @@ export function FormatAs({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => {
-                      const name = window.prompt('Rename the profile', profile.name)?.trim();
+                    onClick={() => void askName({ title: 'Rename the profile', value: profile.name, action: 'Rename' }).then((name) => {
                       if (name && name !== profile.name) void run(async () => reload((await api.saveFormatProfile!({ id: profile.id, name })).id));
-                    }}
+                    })}
                   >
                     Rename
                   </button>

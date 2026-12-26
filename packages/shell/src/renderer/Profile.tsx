@@ -1,3 +1,4 @@
+import { useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, UserView } from '../shared/api';
 import { IMAGE_MIME } from '@cadrel/kernel';
@@ -52,10 +53,12 @@ export function Profile() {
     }
   };
 
+  const dirty = !!view && (
+    form.displayName.trim() !== view.profile.displayName || form.email.trim() !== view.profile.email || form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).join(', ') !== view.profile.penNames.join(', ') || form.bio.trim() !== view.profile.bio || form.patreonUrl.trim() !== view.profile.patreonUrl || form.patreonCta.trim() !== view.profile.patreonCta);
+  useSaveOnLeave(dirty, () => save());
   if (!view) return <p className="muted">{error ?? 'Loading…'}</p>;
   const p = view.profile;
-  const dirty =
-    form.displayName.trim() !== p.displayName || form.email.trim() !== p.email || form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean).join(', ') !== p.penNames.join(', ') || form.bio.trim() !== p.bio || form.patreonUrl.trim() !== p.patreonUrl || form.patreonCta.trim() !== p.patreonCta;
+
   const problem = (a: Attachment) => view.problems.find((x) => x.id === a.id);
 
   return (

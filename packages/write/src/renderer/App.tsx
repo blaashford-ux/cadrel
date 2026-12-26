@@ -71,6 +71,7 @@ import type { WriteMode } from '../shared/api';
 import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
+import '@cadrel/ui/src/dialog.css';
 
 const POLL_MS = 2000;
 

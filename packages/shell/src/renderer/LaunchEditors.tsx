@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useState } from 'react';
 import { mergeItems, type ParsedChecklist, type Requirement, type TemplateItem } from '@cadrel/kernel';
 import type { LaunchItemRow, LaunchPlanView, LaunchState } from '../shared/api';
@@ -95,7 +96,7 @@ function ItemRows({ items, onChange }: { items: TemplateItem[]; onChange: (items
 
 /** Pasting a checklist: read into items the person looks over, with what was guessed, before anything is added. */
 function PasteChecklist({ onRead, action }: { onRead: (r: ParsedChecklist) => void; action: string }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText('checklist:paste');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const read = async () => {

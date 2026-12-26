@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { BriefKind, BriefRecord, BriefVersion } from '@cadrel/kernel';
 import type { EditingBriefs } from '../shared/api';
@@ -41,8 +42,8 @@ export function BriefCard({ projectId, projectName }: { projectId: string; proje
 
 function NewBrief({ s, projectId, onDone, onError }: { s: Ready; projectId: string; onDone: () => void; onError: (m: string | null) => void }) {
   const [kind, setKind] = useState<BriefKind>(s.may.manuscript ? 'manuscript' : 'edit');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useKeptText(`brief:new:${projectId}:title`);
+  const [body, setBody] = useKeptText(`brief:new:${projectId}`);
   return (
     <form
       className="brief-form"
@@ -69,8 +70,8 @@ function NewBrief({ s, projectId, onDone, onError }: { s: Ready; projectId: stri
 function Brief({ b, s, onChanged, onError }: { b: BriefRecord; s: Ready; onChanged: () => void; onError: (m: string | null) => void }) {
   const [revising, setRevising] = useState(false);
   const [history, setHistory] = useState<BriefVersion[] | null>(null);
-  const [title, setTitle] = useState(b.title);
-  const [body, setBody] = useState(b.current.body);
+  const [title, setTitle] = useKeptText(`brief:${b.id}:title`, b.title);
+  const [body, setBody] = useKeptText(`brief:${b.id}`, b.current.body);
   const [note, setNote] = useState('');
   const may = b.kind === 'manuscript' ? s.may.manuscript : s.may.edit;
   const who = (id: string) => s.people.find((p) => p.id === id)?.name ?? 'someone';

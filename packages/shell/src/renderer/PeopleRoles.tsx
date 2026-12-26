@@ -1,3 +1,4 @@
+import { askName } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
@@ -372,7 +373,7 @@ function RoleEditor({ role, s, act, onPick, where, until, nameOf }: { role: Role
       )}
       {s.may.roles && !owner && (
         <div className="row">
-          <button type="button" onClick={() => { const n = window.prompt('Name for the copy', `${role.name} (copy)`); if (n) void act(() => api.createRole({ name: n, copyFrom: role.id })).then((r) => r && onPick(r.id)); }}>Copy…</button>
+          <button type="button" onClick={() => void askName({ title: `Copy ${role.name}`, value: `${role.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.createRole({ name: n, copyFrom: role.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
           {role.templateKey && <button type="button" onClick={() => { if (window.confirm(`Put “${role.name}” back to what Cadrel ships?`)) void act(() => api.resetRole(role.id)); }}>Reset to default</button>}
           {role.holders > 0 && (
             <select aria-label="Move its people to" value={replacement} onChange={(e) => setReplacement(e.target.value)}>

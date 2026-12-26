@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { Fragment, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { DeskChapter, DeskNote, DeskText, NewDeskNote } from '../shared/api';
 
@@ -170,7 +171,7 @@ function AddNote({ picked, rounds, onAdd, onCancel }: { picked: Selected; rounds
     }
   })();
   const [kind, setKind] = useState<'comment' | 'suggestion'>('comment');
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`desknote:${picked.quote}`);
   const [replacement, setReplacement] = useState(picked.quote);
   const [category, setCategory] = useState('');
   const [editType, setEditType] = useState('');
@@ -228,7 +229,7 @@ function AddNote({ picked, rounds, onAdd, onCancel }: { picked: Selected; rounds
 }
 
 function NoteCard({ n, me, focus, onFocus, onStatus, onTag, onReply, onRemove }: { n: DeskNote; me: string; focus: boolean } & Pick2) {
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useKeptText(`deskreply:${n.id}`);
   const [replying, setReplying] = useState(false);
   const mine = n.origin !== 'ai' && n.author === me;
   return (

@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -429,7 +430,7 @@ function Picture({ fileId, version, marks = [], onPin, pin }: { fileId: string; 
 }
 
 function CommentForm({ target, version, pin, onDone, run }: { target: { targetKind: 'asset' | 'concept'; targetId: string }; version: number; pin: Region | null; onDone: () => void; run: (j: () => Promise<unknown>) => Promise<void> }) {
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`artcomment:${target.targetId}:${version}`);
   return (
     <form className="row" aria-label="Comment" onSubmit={(ev) => { ev.preventDefault(); void run(() => window.cadrel.art.call('comment', { ...target, fileVersion: version, region: pin, body })).then(() => (setBody(''), onDone())); }}>
       <input aria-label="Comment" placeholder={pin ? 'About the marked part' : 'About the whole picture'} value={body} onChange={(ev) => setBody(ev.target.value)} />
@@ -459,8 +460,8 @@ function FeedbackList({ items, canResolve, run }: { items: FeedbackRow[]; canRes
 
 function BriefsTab({ s, act, onOpen }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void }) {
   const [kind, setKind] = useState<'cover' | 'art'>('cover');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useKeptText('artbrief:new:title');
+  const [body, setBody] = useKeptText('artbrief:new');
   return (
     <>
       {s.may.brief && (
@@ -505,7 +506,7 @@ function BriefDetail({ id, onBack, act }: { id: string; onBack: () => void; act:
 }
 
 function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void> }) {
-  const [body, setBody] = useState(v.brief.body);
+  const [body, setBody] = useKeptText(`artbrief:${v.brief.id}`, v.brief.body);
   const [note, setNote] = useState('');
   const [file, setFile] = useState('');
   const chosenFile = v.candidates.some((c) => c.fileId === file) ? file : v.candidates.length === 1 ? v.candidates[0]!.fileId : '';

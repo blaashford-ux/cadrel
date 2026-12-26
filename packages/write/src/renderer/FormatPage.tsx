@@ -1,3 +1,4 @@
+import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Format page: one Book made into its final form. The manuscript, its front and back matter, its cover and every export
  * setting are edited on the left, in the order a book is put together; the right shows the EPUB as it will be, page by page, with its
@@ -240,6 +241,9 @@ function BookFormat({
       setSaving(false);
     }
   };
+
+  // another book, another tool or the window closing: what was changed here is saved, not dropped
+  useSaveOnLeave(anyDirty && !locked, () => saveAll().then(onSaved, () => undefined));
 
   if (loadError) return <div className="book-page"><div className="banner error">{loadError}</div></div>;
   if (!layer || !view) return <div className="book-page"><p className="muted">Loading…</p></div>;

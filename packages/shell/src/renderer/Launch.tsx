@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -393,9 +394,9 @@ function RequestsTab({ s, act }: { s: Ready; act: Run }) {
 
 function Review({ v, run }: { v: PlanReady; run: Run }) {
   const r = v.review;
-  const [worked, setWorked] = useState(r?.worked ?? '');
-  const [didNot, setDidNot] = useState(r?.didNot ?? '');
-  const [next, setNext] = useState(r?.next ?? '');
+  const [worked, setWorked] = useKeptText(`review:${v.plan.id}:worked`, r?.worked ?? '');
+  const [didNot, setDidNot] = useKeptText(`review:${v.plan.id}:didnot`, r?.didNot ?? '');
+  const [next, setNext] = useKeptText(`review:${v.plan.id}:next`, r?.next ?? '');
   if (!r && !(v.may.manage && (v.plan.state === 'live' || v.plan.state === 'reviewed'))) return null;
   return (
     <section className="card" aria-label="Review">
@@ -425,8 +426,8 @@ function Review({ v, run }: { v: PlanReady; run: Run }) {
 
 function BriefsTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string) => void }) {
   const [kind, setKind] = useState<'launch' | 'campaign'>('launch');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useKeptText('mktbrief:new:title');
+  const [body, setBody] = useKeptText('mktbrief:new');
   return (
     <>
       {s.may.manage && (
@@ -464,7 +465,7 @@ function BriefDetail({ id, onBack, act }: { id: string; onBack: () => void; act:
 }
 
 function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run: Run }) {
-  const [body, setBody] = useState(v.brief.body);
+  const [body, setBody] = useKeptText(`mktbrief:${v.brief.id}`, v.brief.body);
   const [note, setNote] = useState('');
   const [asins, setAsins] = useState(v.comps.map((c) => c.asin).join(' '));
   return (

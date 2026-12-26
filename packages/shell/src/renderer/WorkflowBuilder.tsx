@@ -1,3 +1,4 @@
+import { askName } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, PROJECT_LEVELS, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
 import type { WorkflowState } from '../shared/api';
@@ -233,7 +234,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
           {!w.defaultFor.includes('subproject') && (
             <button type="button" disabled={dirty} title={dirty ? 'Save first' : undefined} onClick={() => void act(() => api.setDefault(w.id, ['subproject']), `“${w.name}” is now the default for new books.`)}>Default for new books</button>
           )}
-          <button type="button" onClick={() => { const n = window.prompt('Name for the copy', `${w.name} (copy)`); if (n) void act(() => api.create({ name: n, copyFrom: w.id })).then((r) => r && onPick(r.id)); }}>Copy…</button>
+          <button type="button" onClick={() => void askName({ title: `Copy ${w.name}`, value: `${w.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.create({ name: n, copyFrom: w.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
           <button type="button" className="link" disabled={w.defaultFor.length > 0 || (s.usage[w.id]?.projects ?? 0) > 0} title={w.defaultFor.length ? 'Make another workflow the default first' : (s.usage[w.id]?.projects ?? 0) ? 'Projects still use this workflow' : undefined} onClick={() => { if (window.confirm(`Delete “${w.name}”?`)) void act(() => api.delete(w.id)).then(() => onPick(null)); }}>Delete</button>
         </div>
       )}

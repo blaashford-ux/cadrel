@@ -1,3 +1,4 @@
+import { useKeptText } from './draft';
 import { useMemo, useState } from 'react';
 import { queryNotes, STANDARD_TOPICS, type NoteStatus, type NoteView } from '@cadrel/kernel';
 import { ago } from './time';
@@ -26,7 +27,7 @@ export interface NotesPanelProps {
 const MODULE_NAMES: Record<string, string> = { write: 'Write', market: 'Market' };
 
 function NoteCard({ n, api, projectName, act, onOpenModule }: { n: NoteView; api: NotesApi } & Pick<NotesPanelProps, 'projectName' | 'act' | 'onOpenModule'>) {
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useKeptText(`notereply:${n.id}`);
   const [replying, setReplying] = useState(false);
   const mine = n.source === 'studio';
   const open = n.status === 'open';
@@ -85,7 +86,7 @@ export function NotesPanel({ notes, api, addTo, projectName, act, onOpenModule }
   const [status, setStatus] = useState<NoteStatus | 'any'>('open');
   const [text, setText] = useState('');
   const [mod, setMod] = useState('');
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`note:${addTo?.label ?? ''}`);
   const [topic, setTopic] = useState('');
 
   const modules = useMemo(() => [...new Set(notes.map((n) => n.target?.module).filter((m): m is string => !!m))].sort(), [notes]);

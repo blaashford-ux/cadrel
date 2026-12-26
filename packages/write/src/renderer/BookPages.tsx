@@ -1,3 +1,4 @@
+import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Matter and Export pages, shown in Write's own view in place of the editor (the shell asks for them by mode, as it does for
  * Read). Matter: the front and back matter of each Book, as saved sets that any Book can use, or the Book's own. Export: one Book put
@@ -344,7 +345,8 @@ function MatterEditor({
     setError(null);
     try {
       await job();
-      if (after) onChanged();
+      // the page is rebuilt from what the action wrote: nothing on screen may be saved over it
+      if (after) (drop(), onChanged());
     } catch (e) {
       setError(clean(e));
     } finally {
@@ -355,6 +357,8 @@ function MatterEditor({
     if (dirty) await saveLayer();
     await ed.saveSets();
   };
+  // another book, another tool or the window closing: what was changed here is saved, not dropped
+  const drop = useSaveOnLeave(anyDirty && !book.closed, () => saveAll().catch(() => undefined));
 
   if (loadError) return <div className="banner error">{loadError}</div>;
   if (!layer || !ed.view) return <p className="muted">Loading…</p>;
@@ -401,7 +405,7 @@ function MatterEditor({
       </fieldset>
       <div className="page-actions">
         {anyDirty && <span className="muted small">{ed.setsDirty && set ? `Saving changes the set for every book that uses it.` : 'Unsaved changes'}</span>}
-        <button type="button" disabled={!anyDirty || busy} onClick={() => (ed.discard(), onChanged())}>
+        <button type="button" disabled={!anyDirty || busy} onClick={() => (drop(), ed.discard(), onChanged())}>
           Discard
         </button>
         <button type="button" className="primary" disabled={!anyDirty || busy || locked} onClick={() => void run(saveAll)}>

@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
 import { useScope } from './useScope';
@@ -150,7 +151,7 @@ function EntryForm({ verb, onSend }: { verb: string; onSend: (change: unknown) =
   const [kind, setKind] = useState<(typeof KINDS)[number]>('character');
   const [name, setName] = useState('');
   const [aliases, setAliases] = useState('');
-  const [summary, setSummary] = useState('');
+  const [summary, setSummary] = useKeptText(`canon:new:${verb}`);
   return (
     <form className="card" onSubmit={(ev) => { ev.preventDefault(); onSend({ change: 'add_entry', kind, name, aliases: aliases.split(',').map((a) => a.trim()).filter(Boolean), summary }); }}>
       <div className="row">
@@ -169,7 +170,7 @@ function Entry({ e, s, verb, send, book: inView }: { e: CanonEntryRow; s: Ready;
   const [text, setText] = useState('');
   const [book, setBook] = useState(inView && s.books.some((b) => b.id === inView) ? inView : ''); // the book in view is where a new fact was most likely established
   const [chapter, setChapter] = useState('');
-  const [summary, setSummary] = useState(e.summary);
+  const [summary, setSummary] = useKeptText(`canon:${e.id}`, e.summary);
   const [reason, setReason] = useState('');
   const done = async (ok: Promise<boolean>) => {
     if (await ok) (setMode(null), setText(''), setChapter(''), setReason(''));
@@ -426,7 +427,7 @@ function Finding({ f, v, act }: { f: FindingView; v: CheckReady; act: (job: () =
   const [mode, setMode] = useState<'dismiss' | 'accept' | null>(null);
   const [reason, setReason] = useState('');
   const [factId, setFactId] = useState(f.facts.find((x) => x.status === 'canon')?.id ?? '');
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText(`canonfinding:${f.id}`);
   const k = v.check;
   const decidable = v.may.decide && k.state === 'delivered' && f.state === 'open';
   return (

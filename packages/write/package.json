@@ -121,6 +121,7 @@
   "private": true,
   "dependencies": {
     "@cadrel/kernel": "*",
+    "@cadrel/ui": "*",
     "@cadrel/studio-client": "*",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.5.2",

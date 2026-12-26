@@ -15,7 +15,7 @@ import { buildPrintHtml } from './printHtml';
 
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex').slice(0, 16);
 /** A zip's entries, hashed one by one (the container itself carries clock times). */
-const entries = (zip: Uint8Array) => Object.entries(unzipSync(zip)).sort(([a], [b]) => a.localeCompare(b)).map(([name, bytes]) => `${name} ${sha(bytes)}`);
+const entries = (zip: Uint8Array) => Object.entries(unzipSync(zip)).sort(([a], [b]) => a.localeCompare(b)).map(([name, bytes]) => `${name} ${sha(name === 'docProps/core.xml' ? new TextDecoder().decode(bytes).replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'DATE') : bytes)}`);
 const env = { now: new Date('2031-01-01T00:00:00Z'), uuid: () => '123e4567-e89b-42d3-a456-426614174000' };
 
 describe('export baseline', () => {

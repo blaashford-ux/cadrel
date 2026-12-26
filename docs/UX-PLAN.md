@@ -27,7 +27,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | Stage | Step | What | Fixes | Status |
 |---|---|---|---|---|
 | Built | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | Built in 1.2.0, not released |
-| 1 | 13 | Never lose work | E1-E4 | Proposed |
+| 1 | 13 | Never lose work | E1-E4 | Built, not released |
 | 1 | 15 | One design system | G1-G7 | Proposed |
 | 2 | 3 | Renames, moves and deletes that stick | A1 | Proposed |
 | 3 | 4 | One context | A2, A3 | Proposed |

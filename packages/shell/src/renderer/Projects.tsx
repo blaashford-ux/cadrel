@@ -1,3 +1,4 @@
+import { askConfirm, offerUndo } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import {
   KIND_SUGGESTIONS, ancestorsOf, childrenOf, getProject, kindLabel, linksOf, outline, queryNotes, subtreeIds, viewBooks, viewLevel, type Project, type ProjectTree
@@ -6,7 +7,7 @@ import type { NotesApi } from '@cadrel/ui';
 import { type ManuscriptMeta, type ManuscriptTemplate, type ModuleId, type Overview, type ProjectStageView, type StageMoveOption, type StudioState, type WorkflowState } from '../shared/api';
 import type { WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
-import { NotesPanel } from '@cadrel/ui';
+import { NotesPanel, useKeptText } from '@cadrel/ui';
 import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
 import { BriefCard } from './BriefCard';
@@ -129,7 +130,7 @@ function moveTargets(tree: ProjectTree, id: string): { id: string | null; label:
 /** What the project's manuscript folder is: its notes, and the way into Write (which only opens it and lets you write). */
 function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: Props['act'] }) {
   const [m, setM] = useState<{ folder: string; meta: ManuscriptMeta & { templateId: string } } | null | undefined>(undefined);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useKeptText(`project-notes:${p.id}`, m?.meta.notes ?? '');
   const [templates, setTemplates] = useState<ManuscriptTemplate[]>([]);
   const [template, setTemplate] = useState('novel');
   const [added, setAdded] = useState('');
@@ -137,7 +138,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
     let live = true;
     setM(undefined);
     setAdded('');
-    void manage.manuscript(p.id).then((x) => live && (setM(x), setNotes(x?.meta.notes ?? '')), () => live && setM(null));
+    void manage.manuscript(p.id).then((x) => live && setM(x), () => live && setM(null));
     return () => {
       live = false;
     };
@@ -204,13 +205,13 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
       </p>
       {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Admin → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
       {info.current?.category !== 'done' && info.options.some((o) => o.category === 'done') && (
-        <p><button type="button" onClick={() => void act(() => stagesApi.close(p.id))} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
+        <p><button type="button" onClick={() => void closing(p.id, p.name, info.current?.key, () => stagesApi.close(p.id), act)} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
       )}
       {info.options.length === 0 ? (info.followsPhases ? null : <p className="muted small">No moves are set up from here.</p>) : (
         <ul className="plain stage-moves" aria-label="Move to">
           {info.options.map((o) => (
             <li key={o.key}>
-              <button type="button" disabled={!o.allowed} onClick={() => void act(() => stagesApi.move(p.id, o.key))}>Move to {o.name}</button>
+              <button type="button" disabled={!o.allowed} onClick={() => void (o.category === 'done' ? closing(p.id, p.name, info.current?.key, () => stagesApi.move(p.id, o.key), act, o.name) : act(() => stagesApi.move(p.id, o.key)))}>Move to {o.name}</button>
               {!o.allowed && o.reasons.length > 0 && <span className="muted small"> {o.reasons.join(' · ')}</span>}
             </li>
           ))}
@@ -218,6 +219,15 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
       )}
     </section>
   );
+}
+
+/** Closing a book takes it off the tabs: what is still open is listed first, and it can be taken back. */
+async function closing(id: string, name: string, from: string | undefined, move: () => Promise<unknown>, act: Props['act'], to?: string) {
+  const open = await window.cadrel.work.state(id).then((s) => (s.available ? s.tasks.filter((t) => t.state === 'open').map((t) => t.title) : []), () => [] as string[]);
+  const action = to ? `Move to ${to}` : 'Close book';
+  if (open.length && !(await askConfirm({ title: `${action}: ${name}`, body: `${open.length === 1 ? 'One task is' : `${open.length} tasks are`} still open on this book.`, items: open, action }))) return;
+  await act(move);
+  if (from) offerUndo(`${name} is closed`, () => act(() => stagesApi.reopen(id, from)));
 }
 
 /** A Project's Books: each with its stage, closing and reopening, and the way to add the first one. A Project has no stage of its own. */
@@ -274,7 +284,7 @@ function BooksCard({ p, studio, act, onSelect, openDialog }: { p: Project; studi
                 {closed ? <span className="chip">closed</span> : null}
                 {b.status === 'archived' ? null : closed
                   ? <button type="button" onClick={() => void reopen(b.id)}>Reopen…</button>
-                  : <button type="button" onClick={() => void act(() => stagesApi.close(b.id))} title="Move it to its closing stage and hide it from the scope">Close book</button>}
+                  : <button type="button" onClick={() => void closing(b.id, b.name, st?.key, () => stagesApi.close(b.id), act)} title="Move it to its closing stage and hide it from the scope">Close book</button>}
               </li>
             );
           })}
@@ -351,7 +361,7 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
             {moveTargets(tree, p.id).filter((t) => t.id !== p.parentId).map((t) => <option key={t.id ?? 'top'} value={t.id ?? '__top'}>{t.label}</option>)}
           </select>
         </label>}
-        <button type="button" onClick={() => void act(() => manage.archive(p.id, p.status !== 'archived'))}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
+        <button type="button" onClick={() => { const archiving = p.status !== 'archived'; void act(() => manage.archive(p.id, archiving)).then(() => archiving && offerUndo(`Archived “${p.name}”`, () => act(() => manage.archive(p.id, false)))); }}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
         <button type="button" className="quiet" onClick={() => openDialog({ kind: 'delete', id: p.id })}>Delete…</button>
       </div>
 

@@ -1,3 +1,4 @@
+import { useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import type { EditingCompare, EditingItem, EditingLaterVersion, EditingPassRow, EditingPassState, EditingPlanning, EditingState, EditingText, StudioState } from '../shared/api';
@@ -156,7 +157,7 @@ function PassView({ id, onBack, onProject }: { id: string; onBack: () => void; o
 
 function Item({ item: i, s, run }: { item: EditingItem; s: PassReady; run: (job: () => Promise<unknown>) => Promise<boolean> }) {
   const p = s.pass;
-  const [answer, setAnswer] = useState(i.response ?? '');
+  const [answer, setAnswer] = useKeptText(`answer:${i.id}`, i.response ?? '');
   const [choose, setChoose] = useState<'reject' | 'defer' | null>(null);
   const [reason, setReason] = useState('');
   const [date, setDate] = useState('');
@@ -328,7 +329,7 @@ function TextPanel({ pass, canRaise, onRaised, onError }: { pass: EditingPassRow
   const pre = useRef<HTMLPreElement>(null);
   const [picked, setPicked] = useState<{ start: number; end: number; text: string } | null>(null);
   const [kind, setKind] = useState<EditingItem['kind']>('query');
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`query:${pass.id}`);
   const [replacement, setReplacement] = useState('');
   const [category, setCategory] = useState('');
   const [whole, setWhole] = useState(false);

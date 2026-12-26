@@ -1,3 +1,4 @@
+import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkState } from '../shared/api';
 
@@ -68,7 +69,7 @@ function Tasks({ s, projectId, projectName, run }: Sub) {
                 {waiting.length > 0 && <span className="muted small"> · waiting for {waiting.map(titleOf).join(', ')}</span>}
                 {t.state === 'cancelled' && <span className="muted small"> · cancelled</span>}
               </span>
-              {t.state === 'open' && mayChange(t.assigneeId) && <button type="button" className="quiet" onClick={() => void run(() => api.setState(t.id, 'cancelled'))}>Cancel</button>}
+              {t.state === 'open' && mayChange(t.assigneeId) && <button type="button" className="quiet" onClick={() => void run(() => api.setState(t.id, 'cancelled')).then((r) => r.ok && offerUndo(`Cancelled “${t.title}”`, () => run(() => api.setState(t.id, 'open'))))}>Cancel</button>}
             </li>
           );
         })}

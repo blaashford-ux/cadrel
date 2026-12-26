@@ -4,6 +4,7 @@
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useAutoText, useKeptText } from '@cadrel/ui';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
 import { parseMarkdown, plainQuote, type Inline } from '../shared/markdownBlocks';
@@ -192,12 +193,24 @@ export function MarkdownView({ text }: { text: string }) {
  * One document, edited in place: read from the Write folder, saved back (the old copy is kept in the folder's history). Saving tells the plan,
  * so a task the document closes (Blurb, Keywords) closes at once.
  */
-export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved, notes = false }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void; /** Offer notes on the document (the same ones Write's Notes panel shows). */ notes?: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  const [saved, setSaved] = useState('');
-  const [busy, setBusy] = useState(false);
+type DocProps = Parameters<typeof DocBody>[0];
+/** One document, edited in place. Each file gets its own editor, so what was typed can never be saved to another. */
+export function DocEditor(props: DocProps) {
+  return <DocBody key={`${props.projectId}|${props.file}`} {...props} />;
+}
+
+function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder, onSaved, notes = false }: { projectId: string; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string; onSaved?: () => void; /** Offer notes on the document (the same ones Write's Notes panel shows). */ notes?: boolean }) {
+  const [stored, setStored] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const auto = useAutoText(`doc:${projectId}:${file}`, stored, async (text) => {
+    await api.docs.save(projectId, file, text);
+    setNote('Saved.');
+    await api.work.syncProduction(projectId).catch(() => null);
+    changed();
+    onSaved?.();
+  });
+  const { text, setText } = auto;
   /** Read formatted or edit the Markdown; a document that has something in it opens to reading. */
   const [mode, setMode] = useState<'read' | 'edit' | null>(null);
   const area = useRef<HTMLTextAreaElement | null>(null);
@@ -216,31 +229,12 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
   }, []);
   useEffect(() => {
     let live = true;
-    setText(null);
-    setMode(null);
-    setNote(null);
-    api.docs.read(projectId, file).then((r) => live && (setText(r?.text ?? ''), setSaved(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && (setText(''), setErr(message(e))));
+    api.docs.read(projectId, file).then((r) => live && (setStored(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && setErr(message(e)));
     return () => void (live = false);
   }, [projectId, file]);
-  if (text === null) return <p className="muted small">Loading {label.toLowerCase()}…</p>;
+  if (stored === null) return err ? <div className="banner error" role="alert">{err}</div> : <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
   const view = mode ?? 'edit';
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      await api.docs.save(projectId, file, text);
-      setSaved(text);
-      setNote('Saved.');
-      await api.work.syncProduction(projectId).catch(() => null);
-      changed();
-      onSaved?.();
-    } catch (e) {
-      setErr(message(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   const id = `doc-${file.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
   return (
     <div className={`doc-editor${notes ? ' with-notes' : ''}`}>
@@ -263,10 +257,18 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
         <textarea id={id} ref={area} rows={rows} value={text} placeholder={placeholder} onChange={(e) => (setText(e.target.value), setNote(null))} onSelect={(e) => { const t = e.currentTarget; if (t.selectionEnd > t.selectionStart) setPicked(plainQuote(t.value.slice(t.selectionStart, t.selectionEnd))); }} />
       )}
       <div className="row">
-        <button type="button" disabled={busy || text === saved} onClick={() => void save()}>Save</button>
-        {note && <span className="muted small" role="status">{note}</span>}
+        <button type="button" disabled={auto.state === 'saved' || auto.state === 'saving'} onClick={auto.flush}>Save</button>
+        {auto.state === 'saved' && note && <span className="muted small" role="status">{note}</span>}
+        {auto.state === 'unsaved' && <span className="muted small">Saves by itself</span>}
+        {auto.error && <span className="banner error" role="alert">Not saved: {auto.error}. Your text is kept here.</span>}
         {err && <span className="banner error" role="alert">{err}</span>}
       </div>
+      {auto.other !== null && (
+        <div className="banner warn" role="alert">
+          This was changed elsewhere since you last typed in it. <button type="button" onClick={auto.takeOther}>Restore what you typed</button>{' '}
+          <button type="button" className="quiet" onClick={auto.dropOther}>Keep the newer text</button>
+        </div>
+      )}
       </div>
       {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} onUsed={() => setPicked('')} />}
     </div>
@@ -279,11 +281,12 @@ export function DocEditor({ projectId, file, label, hint, minWords, rows = 8, pl
  */
 export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId: string; file: string; picked: string; text: string; onUsed?(): void }) {
   const [list, setList] = useState<DocNote[]>([]);
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`docnote:${projectId}:${file}`);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [composing, setComposing] = useState(false);
-  const [wholeDoc, setWholeDoc] = useState(false);
+  // a note half written when the page was left is opened again
+  const [composing, setComposing] = useState(() => !!body);
+  const [wholeDoc, setWholeDoc] = useState(() => !!body);
   useEffect(() => {
     let live = true;
     setList([]);
