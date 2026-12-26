@@ -5,6 +5,8 @@ import { PermissionDenied, type StudioService } from '@cadrel/service';
 import type { Studio } from '@cadrel/studio';
 import { agentFromClient } from '@cadrel/write/mcp/server';
 import type { McpModule } from '../server.js';
+import { carryWith } from '@cadrel/write/src/shared/backend/carry';
+import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import { STUDIO_HINT } from '@cadrel/write/src/shared/agent/tools';
 
 export const RECORDS_INSTRUCTIONS =
@@ -21,7 +23,9 @@ export interface RecordsToolOptions {
   studio: Studio;
   studioId: string;
   /** The vault's files and references (a local records file, or the Studio's server through the app). */
-  vault: Pick<VaultStore, 'list' | 'references'>;
+  vault: Pick<VaultStore, 'list' | 'references' | 'move'>;
+  /** The Projects folder, when it is on this computer, so a moved manuscript takes its notes and marks. */
+  root?: string;
 }
 
 const reply = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] });
@@ -334,6 +338,53 @@ export function registerRecordsTools(server: McpServer, o: RecordsToolOptions): 
           });
         }
         return { files: out };
+      })
+  );
+
+  server.registerTool(
+    'files_move',
+    {
+      description:
+        'Move files to another Book or Series, with their history, review notes, export settings and manuscript marks. Call it first without `confirm`: nothing moves and you get what would happen; tell the author, and call again with confirm true only if they agree.',
+      inputSchema: { files: z.array(z.string()).min(1).describe('Paths as files_list shows them.'), to: z.string().describe('The project: its id, name or path.'), confirm: z.boolean().optional() }
+    },
+    (a) =>
+      guarded(async () => {
+        await allowed();
+        const tree = (await o.studio.read()).tree;
+        const projectId = resolveProject(tree, a.to);
+        const folder = tree.links.find((l) => l.module === 'write' && l.projectId === projectId)?.ref;
+        if (!folder) throw new Error(`There is no folder for "${pathOf(tree, projectId)}": give it one in Cadrel first.`);
+        const all = await o.vault.list();
+        const known = new Set(all.map((f) => f.path));
+        const names = await people();
+        const plan = a.files.map((p) => {
+          const f = all.find((x) => x.path === p);
+          if (!f) throw new Error(`There is no file "${p}". Use files_list to see them.`);
+          return { f, to: `${folder}/${p.includes('/') ? p.slice(p.indexOf('/') + 1) : p}` };
+        });
+        for (const m of plan) {
+          const cap = /\.(md|markdown|txt|docx?)$/i.test(m.f.path) ? 'manuscript.write' : 'asset.write';
+          if (!(await as().canAt(cap, m.f.projectId ?? null)) || !(await as().canAt(cap, projectId))) throw new PermissionDenied(cap, `your role cannot move "${m.f.path}" there`);
+          if (known.has(m.to)) throw new Error(`There is already a "${m.to}". Nothing was moved.`);
+        }
+        const preview = {
+          moves: plan.map((m) => ({ from: m.f.path, to: m.to })),
+          checkedOut: plan.filter((m) => m.f.lock).map((m) => `${m.f.path} is checked out by ${personName(names, m.f.lock!.personId)}`),
+          access: `Who can see them follows "${pathOf(tree, projectId)}" afterwards.`
+        };
+        if (a.confirm !== true) return { ...preview, moved: false, next: 'Tell the author, and call again with confirm: true if they agree.' };
+        const r = await o.vault.move({ moves: plan.map((m) => ({ fileId: m.f.id, path: m.to, projectId })), machine: 'assistant' });
+        if (!r.ok) throw new Error(`Nothing was moved: "${r.path}" ${r.reason === 'locked' ? 'is checked out by someone' : r.reason === 'exists' ? 'is already there' : 'is not there'}.`);
+        if (o.root)
+          for (const m of plan) {
+            if (!/\.(md|markdown)$/i.test(m.f.path)) continue;
+            const at = (p: string) => ({ dir: `${o.root}/${p.slice(0, p.indexOf('/'))}`, rel: p.slice(p.indexOf('/') + 1) });
+            const [from, to] = [at(m.f.path), at(m.to)];
+            await carryWith(nodeFs, { fromDir: from.dir, fromRel: from.rel, toDir: to.dir, toRel: to.rel }).catch(() => undefined);
+          }
+        await viaAssistant('files_move', projectId);
+        return { ...preview, moved: true };
       })
   );
 }

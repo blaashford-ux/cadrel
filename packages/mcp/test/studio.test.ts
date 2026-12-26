@@ -124,8 +124,8 @@ describe('studio tools', () => {
     const { call } = await connect();
     await call('studio_create_project', { name: 'A' });
     await call('studio_create_project', { name: 'B' });
-    expect((await call('studio_update_project', { project: 'B', parent: 'A', name: 'B2' })).json().path).toBe('A / B2');
-    const loop = await call('studio_update_project', { project: 'A', parent: 'B2' });
+    expect((await call('studio_update_project', { project: 'B', parent: 'A', name: 'B2', confirm: true })).json().path).toBe('A / B2');
+    const loop = await call('studio_update_project', { project: 'A', parent: 'B2', confirm: true });
     expect(loop.isError).toBe(true);
     expect(loop.text).toMatch(/into itself/);
     expect((await call('studio_update_project', { project: 'nope', name: 'x' })).text).toMatch(/There is no project "nope"/);

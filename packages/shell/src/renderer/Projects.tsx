@@ -1,4 +1,5 @@
 import { BookCard } from './BookCard';
+import { accessOn } from './projectAccess';
 import { askConfirm, offerUndo } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -25,6 +26,18 @@ const stagesApi = window.cadrel.stages;
 const workflowApi = window.cadrel.workflow;
 
 /** The shared Notes panel's view of the studio, for notes written on one project. */
+/** Who gains or loses access when something moves under `to`: roles given on the Series reach its Books. */
+async function accessLines(tree: ProjectTree, id: string, to: string | null): Promise<string[]> {
+  const people = await window.cadrel.people?.state().catch(() => null);
+  if (!people?.available) return [];
+  const names = (moved: ProjectTree) => new Set(accessOn(moved, people.assignments, id, people.studioId).map((h) => (h.assignment.subject.kind === 'team' ? people.teams.find((t) => t.id === h.assignment.subject.id)?.name : people.people.find((x) => x.id === h.assignment.subject.id)?.name) ?? 'Someone'));
+  const before = names(tree);
+  const after = names({ ...tree, projects: tree.projects.map((x) => (x.id === id ? { ...x, parentId: to } : x)) });
+  const gain = [...after].filter((n) => !before.has(n));
+  const lose = [...before].filter((n) => !after.has(n));
+  return [...(gain.length ? [`Gains access: ${gain.join(', ')}`] : []), ...(lose.length ? [`Loses access: ${lose.join(', ')}`] : [])];
+}
+
 export const projectNotes = (projectId: string | null): NotesApi => ({
   add: (o) => api.addNote({ projectId, ...o }),
   setStatus: api.setNoteStatus,
@@ -360,13 +373,36 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
               const toName = moveTargets(tree, p.id).find((t) => t.id === to)?.label ?? 'the top level';
               const from = p.parentId ?? null;
               // what moves is said first, and Undo puts it back (docs/UX-PLAN.md step 8)
-              void askConfirm({ title: `Move “${p.name}” to ${toName.trim()}?`, body: 'Its files, notes, tasks and Write folder stay with it. Who can see it follows its new place.', action: 'Move' }).then((yes) => {
+              void accessLines(tree, p.id, to).then((items) => askConfirm({ title: `Move “${p.name}” to ${toName.trim()}?`, body: 'Its files, notes, tasks, stage and Write folder stay with it. It joins the end of the books there. Who can see it follows its new place.', items, action: 'Move' })).then((yes) => {
                 if (yes) void act(() => api.moveProject(p.id, to)).then(() => offerUndo(`Moved “${p.name}”`, () => act(() => api.moveProject(p.id, from))));
               });
             }}
           >
             <option value="">Choose…</option>
             {moveTargets(tree, p.id).filter((t) => t.id !== p.parentId).map((t) => <option key={t.id ?? 'top'} value={t.id ?? '__top'}>{t.label}</option>)}
+          </select>
+        </label>}
+        {!focused && level === 'project' && childrenOf(tree, p.id).length > 0 && <label className="inline">
+          <span className="muted small">Merge into</span>
+          <select
+            value=""
+            aria-label="Merge into"
+            onChange={(e) => {
+              const into = tree.projects.find((x) => x.id === e.target.value);
+              if (!into) return;
+              const books = childrenOf(tree, p.id);
+              void accessLines(tree, books[0]!.id, into.id).then((access) => askConfirm({ title: `Merge “${p.name}” into “${into.name}”?`, body: `Its books move to the end of “${into.name}”, each with its files, notes, tasks and stage. The series’ own material stays in “${p.name}”, which is left empty.`, items: [...books.map((b) => b.name), ...access], action: 'Merge' })).then((yes) => {
+                if (!yes) return;
+                void act(async () => {
+                  for (const b of books) await api.moveProject(b.id, into.id);
+                }).then(() => offerUndo(`Merged “${p.name}” into “${into.name}”`, () => act(async () => {
+                  for (const [i, b] of books.entries()) await api.moveProject(b.id, p.id, i);
+                })));
+              });
+            }}
+          >
+            <option value="">Choose…</option>
+            {childrenOf(tree, null).filter((s) => s.id !== p.id && s.status !== 'archived').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </label>}
         <button type="button" onClick={() => { const archiving = p.status !== 'archived'; void act(() => manage.archive(p.id, archiving)).then(() => archiving && offerUndo(`Archived “${p.name}”`, () => act(() => manage.archive(p.id, false)))); }}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
