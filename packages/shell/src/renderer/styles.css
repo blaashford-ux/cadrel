@@ -657,3 +657,7 @@ input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [ty
 .keys th { text-align: left; padding: 3px 16px 3px 0; }
 
 .doc-report { width: 100%; height: 70vh; border: 0; background: #fff; border-radius: 8px; }
+
+.cv-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
+.cv-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; }
+.cv-menu li.gap { border-top: 1px solid var(--border, #8884); margin-top: 4px; padding-top: 4px; }

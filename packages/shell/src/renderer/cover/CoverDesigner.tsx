@@ -9,6 +9,9 @@ import { handleAt, HANDLES, handleSpots, hitTest, inFrame, inRect, snapAngle, to
 import { GROUP_NAME, libraryItem, LIBRARY, type LibraryGroup } from '../../shared/cover/library';
 import { renderSvg } from '../../shared/cover/render';
 import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
+import { centreIn, CLIP_KEY, copyText, paste } from '../../shared/cover/clipboard';
+import { wrapParts } from '../../shared/cover/snap';
+import { LayerMenu, type MenuEntry } from './LayerMenu';
 import { fitTextFrames, type Measure } from '../../shared/cover/text';
 import { canRedo, canUndo, commit, redo, settle, startHistory, undo, type History } from '../../shared/cover/history';
 import { PaintEditor, Properties, type Edit } from './Panels';
@@ -506,6 +509,78 @@ export function CoverDesigner(props: DesignerProps) {
     done();
   };
 
+  // ---- the right-click menu ----------------------------------------------------------------------------------------------------
+
+  const [menu, setMenu] = useState<{ x: number; y: number; stack: Layer[] } | null>(null);
+  const clip = () => { try { return localStorage.getItem(CLIP_KEY); } catch { return null; } };
+  const copy = (ids: string[]) => { if (ids.length) { try { localStorage.setItem(CLIP_KEY, copyText(designRef.current, ids)); } catch { setError('That is too much to copy.'); } } };
+  const drop = (ids: string[]) => { edit((d) => removeLayers(d, ids)); setSel([]); };
+  const pasteIn = () => { const r = paste(designRef.current, clip()); if (r.ids.length) { edit(() => r.design); setSel(r.ids); } };
+  const copies = (ids: string[]) => {
+    let next = designRef.current;
+    const made: string[] = [];
+    for (const id of ids) { const r = duplicate(next, id); next = r.design; if (r.id) made.push(r.id); }
+    edit(() => next);
+    setSel(made);
+  };
+  const order = (ids: string[], step: 1 | -1 | 'front' | 'back') => edit((d) => {
+    // keep their order among themselves
+    const inOrder = d.layers.filter((l) => ids.includes(l.id)).map((l) => l.id);
+    return (step === 1 || step === 'back' ? [...inOrder].reverse() : inOrder).reduce((acc, id) => reorder(acc, id, step), d);
+  });
+  const openMenu = (ids: string[], x: number, y: number, stack: Layer[] = []) => { setSel(ids); setMenu({ x, y, stack }); };
+  const onContext = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const d = designRef.current;
+    const p = frac(e as unknown as React.PointerEvent);
+    if (!p) return;
+    const stack = [...d.layers].reverse().filter((l) => !l.hidden && inFrame(l.frame, d.canvas, p.x, p.y));
+    const hit = under(d, p).hit ?? stack[0] ?? null;
+    openMenu(hit ? (selRef.current.includes(hit.id) ? selRef.current : [hit.id]) : [], e.clientX, e.clientY, stack);
+  };
+  const menuEntries = (): MenuEntry[] => {
+    const d = designRef.current;
+    const ids = selRef.current;
+    const nothing = clip() === null;
+    if (!ids.length)
+      return [
+        { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, onPick: pasteIn },
+        { label: 'Add words', onPick: () => addText(false) },
+        { label: 'Select all', keys: 'Ctrl+A', disabled: !d.layers.length, onPick: () => setSel(d.layers.map((l) => l.id)) }
+      ];
+    const chosen = d.layers.filter((l) => ids.includes(l.id));
+    const locked = chosen.every((l) => l.locked);
+    const hidden = chosen.every((l) => l.hidden);
+    const patchAll = (patch: { locked?: boolean; hidden?: boolean }) => edit((dd) => ids.reduce((acc, id) => patchLayer(acc, id, patch), dd));
+    const out: MenuEntry[] = [
+      { label: 'Cut', keys: 'Ctrl+X', onPick: () => (copy(ids), drop(ids)) },
+      { label: 'Copy', keys: 'Ctrl+C', onPick: () => copy(ids) },
+      { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, onPick: pasteIn },
+      { label: 'Duplicate', keys: 'Ctrl+D', onPick: () => copies(ids) },
+      { label: 'Delete', keys: 'Delete', onPick: () => drop(ids) },
+      { gap: true, label: 'Bring to front', onPick: () => order(ids, 'front') },
+      { label: 'Bring forward', keys: 'Ctrl+]', onPick: () => order(ids, 1) },
+      { label: 'Send backward', keys: 'Ctrl+[', onPick: () => order(ids, -1) },
+      { label: 'Send to back', onPick: () => order(ids, 'back') },
+      { gap: true, label: 'Centre across', disabled: locked, onPick: () => edit((dd) => centreIn(dd, ids, 'x')) },
+      { label: 'Centre up and down', disabled: locked, onPick: () => edit((dd) => centreIn(dd, ids, 'y')) },
+      ...(wrapParts(d)?.parts.map((p) => ({ label: `Centre on the ${p.name}`, disabled: locked, onPick: () => edit((dd) => centreIn(centreIn(dd, ids, 'x', p.name), ids, 'y', p.name)) })) ?? [])
+    ];
+    if (ids.length > 1)
+      out.push(
+        { gap: true, label: 'Align left', onPick: () => edit((dd) => align(dd, ids, 'left', 'selection')) },
+        { label: 'Align centres', onPick: () => edit((dd) => align(dd, ids, 'centre', 'selection')) },
+        { label: 'Space evenly down', disabled: ids.length < 3, onPick: () => edit((dd) => distribute(dd, ids, 'y')) },
+        { label: 'Stack', onPick: () => edit((dd) => stack(dd, ids)) },
+        { label: 'Match width', onPick: () => edit((dd) => matchSize(dd, ids, 'width')) }
+      );
+    out.push({ gap: true, label: locked ? 'Unlock' : 'Lock', onPick: () => patchAll({ locked: !locked }) }, { label: hidden ? 'Show' : 'Hide', onPick: () => patchAll({ hidden: !hidden }) });
+    // anything under the pointer, so an item beneath another can be reached
+    const beneath = menu!.stack.filter((l) => !ids.includes(l.id));
+    out.push(...beneath.map((l, i) => ({ gap: i === 0, label: `Select ${l.name}${l.locked ? ' (locked)' : ''}`, onPick: () => setSel([l.id]) })));
+    return out;
+  };
+
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
@@ -513,6 +588,12 @@ export function CoverDesigner(props: DesignerProps) {
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); setH((c) => (e.shiftKey ? redo(c) : undo(c))); return; }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); setH((c) => redo(c)); return; }
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
+    if (mod && e.key.toLowerCase() === 'c' && sel.length) { e.preventDefault(); copy(sel); return; }
+    if (mod && e.key.toLowerCase() === 'x' && sel.length) { e.preventDefault(); copy(sel); drop(sel); return; }
+    if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteIn(); return; }
+    if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(designRef.current.layers.map((l) => l.id)); return; }
+    if (mod && (e.key === ']' || e.key === '[') && sel.length) { e.preventDefault(); order(sel, e.key === ']' ? 1 : -1); return; }
+    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = stageRef.current!.getBoundingClientRect(); openMenu(sel, r.left + 20, r.top + 20); return; }
     if (mod && e.key.toLowerCase() === 'd' && one) { e.preventDefault(); const r = duplicate(designRef.current, one.id); if (r.id) { edit(() => r.design); setSel([r.id]); } return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel.length) { e.preventDefault(); edit((d) => removeLayers(d, sel)); setSel([]); return; }
     if (e.key === 'Escape') { setSel([]); return; }
@@ -735,7 +816,7 @@ export function CoverDesigner(props: DesignerProps) {
               <button type="button" onClick={() => { edit((d) => removeLayers(d, sel)); setSel([]); }} disabled={sel.length === 0}>Delete</button>
             </div>
           <div className="cv-work" ref={workRef}>
-          <div className="cv-pad" ref={padRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} onDragStart={(e) => e.preventDefault()}>
+          <div className="cv-pad" ref={padRef} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} onDragStart={(e) => e.preventDefault()} onContextMenu={onContext}>
           <div
             className="cv-stage"
             ref={stageRef}
@@ -787,7 +868,7 @@ export function CoverDesigner(props: DesignerProps) {
             {design.layers.length === 0 ? <p className="muted small">Nothing on the cover yet. Add a picture, some words or a shape.</p> : (
               <ul className="plain">
                 {stackOrder.map((l) => (
-                  <li key={l.id} className={sel.includes(l.id) ? 'on' : ''}>
+                  <li key={l.id} className={sel.includes(l.id) ? 'on' : ''} onContextMenu={(e) => (e.preventDefault(), openMenu(sel.includes(l.id) ? sel : [l.id], e.clientX, e.clientY))}>
                     <button type="button" className="cv-pick" aria-pressed={sel.includes(l.id)} onClick={(e) => setSel(e.shiftKey ? (sel.includes(l.id) ? sel.filter((x) => x !== l.id) : [...sel, l.id]) : [l.id])}>
                       <span className="cv-kind" aria-hidden="true">{l.type === 'text' ? 'T' : l.type === 'image' ? '▣' : l.type === 'scrim' ? '◐' : '◆'}</span> {l.name}
                     </button>
@@ -809,6 +890,7 @@ export function CoverDesigner(props: DesignerProps) {
           )}
         </aside>
       </div>
+      {menu && <LayerMenu x={menu.x} y={menu.y} entries={menuEntries()} onClose={() => setMenu(null)} />}
     </div>
   );
 }

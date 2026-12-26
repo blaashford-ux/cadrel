@@ -241,6 +241,32 @@ describe('layers', () => {
   });
 });
 
+describe('the right-click menu on a cover', () => {
+  const item = (name: string) => [...host.querySelectorAll('.cv-menu [role=menuitem]')].find((b) => b.querySelector('span')!.textContent === name) as HTMLButtonElement | undefined;
+  const rightClick = async (el: Element, x = 0, y = 0) => act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); });
+
+  it('acts on the item clicked, from the cover and from its row, and copies and pastes', async () => {
+    localStorage.clear();
+    await mount();
+    await click(button('Add a title'));
+    await click(button('Box'));
+    await rightClick(pick('Title')!.closest('li')!);
+    expect(item('Paste')!.disabled).toBe(true);
+    await click(item('Copy'));
+    expect(q('.cv-menu')).toBeNull();
+    await rightClick(pick('Title')!.closest('li')!);
+    await click(item('Paste'));
+    expect(layers()).toEqual(['Title', 'Rectangle', 'Title']);
+    const { w, h } = stageBox();
+    await rightClick(q('.cv-stage')!, w * 0.5, h * 0.42);
+    await click(item('Delete'));
+    expect(layers()).toHaveLength(2);
+    await rightClick(q('.cv-stage')!, 2, 2);
+    expect(item('Select all')).toBeTruthy();
+    expect(item('Delete')).toBeUndefined();
+  });
+});
+
 describe('moving and snapping', () => {
   it('drags a layer, snaps it to the middle with a guide line, and a nudge moves it a little', async () => {
     await mount();
