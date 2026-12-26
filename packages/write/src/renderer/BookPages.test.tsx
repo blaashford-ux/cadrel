@@ -219,6 +219,13 @@ describe('Matter page', () => {
     expect(books[TWO].matter.back).toBe('back1');
   });
 
+  it('gives the Series its own pages on the Series tab, which a Book takes or gives back', async () => {
+    await draw(<MatterPage scope={{ ...scope, book: null, bookName: null }} />);
+    await click(tab('Back matter'));
+    await click(button('Write the Series’ back matter'));
+    expect(bridge.saveMatterSet).toHaveBeenCalledWith(expect.objectContaining({ kind: 'back', name: `Series: ${scope.projectName}` }));
+  });
+
   it('edits a linked set for every Book that uses it, and the Book’s own fields for the Book alone', async () => {
     await draw(<MatterPage scope={scope} />);
     await click(tab('Back matter'));

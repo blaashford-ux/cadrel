@@ -7,13 +7,13 @@ import { useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MatterBook } from '../shared/api';
 import { getPath, LEAF_PATHS, setPath, type Overrides } from '../shared/export/layers';
-import type { BookDetails } from '../shared/export/model';
-import { MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, type MatterKind, type MatterSet } from '../shared/matterSets';
+import { defaultBookDetails, type BookDetails } from '../shared/export/model';
+import { MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, matterOverrides, type MatterKind, type MatterSet } from '../shared/matterSets';
 import { basename } from '../shared/paths';
 import { scopedFolders, type WriteScope } from '../shared/scope';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
 import { BookToolsProvider } from './bookTools';
-import { LayerProvider, type LayerEditor } from './layerEditor';
+import { LayerProvider, layerEditor, type LayerEditor } from './layerEditor';
 import { useBookLayers } from './useBookLayers';
 
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -261,6 +261,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
   if (booksError) return <div className="book-page"><div className="banner error">{booksError}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
   if (books.length === 0 || (forBook && !file)) return <NoBooks what="Front & back matter" />;
+  const series = scope?.project && !forBook && books.length > 1 ? scope.projectName ?? 'Series' : null;
   const book = books.find((b) => b.file === file);
   return (
     <div className="book-page matter-page" aria-label="Front and back matter">
@@ -302,10 +303,101 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           <BookPicker books={own} file={file} onPick={pick} />
           <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
         </>
+      ) : series ? (
+        <>
+          <SeriesPages key={`${series}:${version}`} name={series} books={books} sets={sets} onChanged={bump} />
+          <p className="muted">Choose a book in the tabs above to edit its pages.</p>
+        </>
       ) : (
         <p className="muted">Choose a book in the tabs above to edit its pages.</p>
       )}
     </div>
+  );
+}
+
+const seriesSetName = (series: string) => `Series: ${series}`;
+
+/**
+ * The Series tab's own pages (docs/UX-PLAN.md step 2). They are kept as a set named after the Series: a Book that takes them says *From the
+ * Series*, and *This book's own* gives it a copy to change. Nothing changes for a Book until it is asked to.
+ */
+export function SeriesPages({ name, books, sets, onChanged }: { name: string; books: ScopeBook[]; sets: MatterSet[]; onChanged(): void }) {
+  const [tab, setTab] = useState<MatterKind>('front');
+  const [draft, setDraft] = useState<Overrides | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = sets.find((s) => s.kind === tab && s.name === seriesSetName(name));
+  const base = useMemo(() => defaultBookDetails({ title: '', author: '' }), []);
+  const seriesLayer = set ? layerEditor({ inherited: base, state: { overrides: draft ?? set.overrides }, scope: 'project', onChange: (s) => setDraft(matterOverrides(tab, s.overrides)) }) : null;
+  const dirty = !!draft && JSON.stringify(draft) !== JSON.stringify(set?.overrides);
+  const run = async (job: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await job();
+      drop();
+      onChanged();
+    } catch (e) {
+      setError(clean(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const save = async () => {
+    if (set && draft) await window.cadrelWrite.saveMatterSet?.({ id: set.id, overrides: draft });
+  };
+  const drop = useSaveOnLeave(dirty, () => save().catch(() => undefined));
+  const create = () => run(async () => void (await window.cadrelWrite.saveMatterSet?.({ kind: tab, name: seriesSetName(name), overrides: matterFrom(tab, base) })));
+  const take = (file: string) => run(async () => (await save(), await window.cadrelWrite.linkMatter?.(file, tab, set!.id)));
+  return (
+    <section className="matter-editor" aria-label={`Pages of the Series`}>
+      <h3>{name}: the Series’ pages</h3>
+      <div className="subtabs" role="tablist">
+        {MATTER_KINDS.map((k) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => void (async () => (await save(), setDraft(null), setTab(k), dirty && onChanged()))()}>
+            {MATTER_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {error && <div className="banner error">{error}</div>}
+      {!set ? (
+        <p>
+          The Series has no {MATTER_LABEL[tab].toLowerCase()} of its own yet. <button type="button" className="primary" disabled={busy} onClick={() => void create()}>Write the Series’ {MATTER_LABEL[tab].toLowerCase()}</button>
+        </p>
+      ) : (
+        <>
+          <ul className="series-matter-books" aria-label="Which books use these pages">
+            {books.map((b) => {
+              const from = b.matter[tab] === set.id;
+              return (
+                <li key={b.file}>
+                  <strong>{b.label}</strong> <span className={from ? 'chip ok' : 'chip'}>{from ? 'From the Series' : b.matter[tab] ? 'Uses another set' : 'This book’s own'}</span>{' '}
+                  {from ? (
+                    <button type="button" disabled={busy || b.closed} onClick={() => void run(async () => (await save(), await window.cadrelWrite.linkMatter?.(b.file, tab, null, true)))}>Change for this book</button>
+                  ) : confirm === b.file ? (
+                    <>
+                      Its own {tab} pages are replaced. <button type="button" onClick={() => setConfirm(null)}>Cancel</button> <button type="button" className="primary" disabled={busy} onClick={() => void take(b.file)}>Use the Series’</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={busy || b.closed} onClick={() => (b.matter[tab] ? void take(b.file) : setConfirm(b.file))}>Use the Series’ pages</button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <BookToolsProvider>
+            <LayerProvider value={seriesLayer!}>
+              {tab === 'front' ? <FrontMatterForm details={seriesLayer!.details} set={seriesLayer!.set} /> : <BackMatterForm details={seriesLayer!.details} set={seriesLayer!.set} />}
+            </LayerProvider>
+          </BookToolsProvider>
+          <div className="page-actions">
+            {dirty && <span className="muted small">Saving changes every Book that is From the Series.</span>}
+            <button type="button" className="primary" disabled={!dirty || busy} onClick={() => void run(save)}>Save</button>
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
