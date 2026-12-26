@@ -92,7 +92,8 @@ export class Art {
         .filter((r) => r.state !== 'retired' && r.licenceDaysLeft !== null && r.licenceDaysLeft <= LICENCE_SOON_DAYS)
         .map((r) => ({ assetId: r.id, name: r.name, days: r.licenceDaysLeft! }))
         .sort((a, b) => a.days - b.days);
-      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may, assets: rows, briefs, candidates, licencesDue };
+      const deleted = (await as.assets.deleted()).filter((a) => inside.has(a.projectId)).map((a) => ({ id: a.id, name: a.name, fileId: a.fileId, deletedAt: a.deletedAt }));
+      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may, assets: rows, briefs, candidates, licencesDue, deleted };
     } catch (e) {
       if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see the art of this project.' };
       throw e;
@@ -218,6 +219,8 @@ export class Art {
       case 'update': return as.assets.update(String(a[0]), a[1]);
       case 'submit': return as.assets.submit(String(a[0]));
       case 'retire': return as.assets.retire(String(a[0]), a[1]);
+      case 'delete': return as.assets.delete(String(a[0]));
+      case 'restore': return as.assets.restore(String(a[0]));
       case 'approve': return as.assets.approve(String(a[0]), a[1], a[2]);
       case 'revoke': return as.assets.revoke(String(a[0]), a[1], a[2]);
       case 'addUse': return as.assets.addUse(String(a[0]), a[1]);

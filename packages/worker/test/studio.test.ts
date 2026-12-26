@@ -34,7 +34,7 @@ describe('the Studio server', () => {
     env.DB = { ...real, prepare: (q: string) => real.prepare(q), batch: async () => { throw new Error('D1_ERROR: no such table: nope'); } } as unknown as D1Database;
     const r = await worker.fetch(new Request('https://studio.test/v1/info'), env);
     expect(r.status).toBe(503);
-    expect(((await r.json()) as { error: string }).error).toMatch(/database step 1 of 32 failed: D1_ERROR: no such table: nope/);
+    expect(((await r.json()) as { error: string }).error).toMatch(/database step 1 of 33 failed: D1_ERROR: no such table: nope/);
   });
 
   it('reports a schema version equal to the number of migrations', () => {
@@ -45,7 +45,7 @@ describe('the Studio server', () => {
     const { owner, call, env } = await studio();
     const info = await call('GET', '/v1/info', null);
     expect(info.status).toBe(200);
-    expect(info.body).toEqual({ studioId: 'st1', ownerFingerprint: await fingerprint(owner.publicKey), apiVersion: 1, schemaVersion: 32, workerRevision: STUDIO_WORKER_REVISION, mail: false });
+    expect(info.body).toEqual({ studioId: 'st1', ownerFingerprint: await fingerprint(owner.publicKey), apiVersion: 1, schemaVersion: 33, workerRevision: STUDIO_WORKER_REVISION, mail: false });
     const health = await worker.fetch(new Request('https://studio.test/v1/health'), env);
     expect(health.status).toBe(200);
   });

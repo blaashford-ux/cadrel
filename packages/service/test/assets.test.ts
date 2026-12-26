@@ -100,3 +100,21 @@ describe('assets: who may do what', () => {
     expect(await kind(art.preflight.waive(run.run.id, 1, 'x'))).toBe('denied');
   });
 });
+
+describe('assets: deleting', () => {
+  it('takes it from every list and brings it back with its approval, and needs the permission retiring does', async () => {
+    const { person } = await studio();
+    const ada = await person('Ada Art', 'role_art_director', 'series');
+    const art = await person('Artie', 'role_artist', 'b4');
+    const a = await art.assets.create({ projectId: 'b4', fileId: 'cov', kind: 'cover' });
+    await ada.assets.approve(a.id, 2);
+    expect(await kind(art.assets.delete(a.id))).toBe('denied');
+    await ada.assets.delete(a.id);
+    expect(await ada.assets.list({ state: 'any' })).toEqual([]);
+    expect(await ada.assets.get(a.id)).toBeNull();
+    expect((await ada.assets.deleted()).map((x) => x.id)).toEqual([a.id]);
+    await ada.assets.restore(a.id);
+    expect((await ada.assets.approved(a.id)).map((r) => r.version)).toEqual([2]);
+    expect(await ada.assets.deleted()).toEqual([]);
+  });
+});

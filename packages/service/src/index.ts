@@ -13,7 +13,7 @@ import {
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
-  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
+  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
   addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
   dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
@@ -723,6 +723,23 @@ export class StudioAs {
       const a = await this.assetToRead(id);
       await this.needWork('asset.write', a.projectId);
       return submitForReview(this.o.db, this.ctx(), id);
+    },
+    /** Deleting needs the permission retiring does. */
+    delete: async (id: string): Promise<void> => {
+      const a = await this.assetToRead(id);
+      await this.needWork('asset.manage', a.projectId);
+      await setAssetDeleted(this.o.db, this.ctx(), id, true);
+    },
+    restore: async (id: string): Promise<void> => {
+      const a = (await deletedAssets(this.o.db, this.ctx())).find((x) => x.id === id);
+      if (!a) throw new WorkError('not-found', 'That asset is not among the deleted ones.');
+      await this.needWork('asset.manage', a.projectId);
+      await setAssetDeleted(this.o.db, this.ctx(), id, false);
+    },
+    deleted: async (): Promise<DeletedAsset[]> => {
+      await this.needWork('asset.read');
+      const reach = await this.reach('asset.read');
+      return (await deletedAssets(this.o.db, this.ctx())).filter((a) => !reach || reach(a.projectId));
     },
     retire: async (id: string, reason: string): Promise<Asset> => {
       const a = await this.assetToRead(id);

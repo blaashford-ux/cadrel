@@ -10,6 +10,7 @@ import type { ArtState, AssetView, PreflightRunView, PreflightState } from '../s
 const scopeListeners: ((s: unknown) => void)[] = [];
 const scopeOf = (project: string | null, book: string | null = null) => ({ project, book, projectName: project && 'Dragon Rider', bookName: book && 'Book Four', bookImplied: false, links: [], hidden: [] });
 const bridge = {
+  vault: { remove: vi.fn(async () => undefined) },
   art: { state: vi.fn(), asset: vi.fn(), brief: vi.fn(), call: vi.fn(), preview: vi.fn(), exportVersion: vi.fn() },
   preflight: { state: vi.fn(), run: vi.fn(), get: vi.fn(), waive: vi.fn(), checks: vi.fn(), checkCall: vi.fn() },
   cover: { context: vi.fn(), open: vi.fn(), image: vi.fn(), importPicture: vi.fn(), save: vi.fn(), duplicateAsset: vi.fn(), fonts: vi.fn() },
@@ -59,7 +60,7 @@ const T = '2026-11-19T10:00:00.000Z';
 const licence = (o: object = {}) => ({ kind: '', licensor: '', ref: '', expires: null, territory: '', creditLine: '', fileId: null, ...o });
 const asset = (o: object = {}) => ({ id: 'a1', projectId: 'b4', fileId: 'cov', kind: 'cover', name: 'Cover', channel: '', state: 'approved', licence: licence(), createdAt: T, createdBy: 'art', updatedAt: T, projectName: 'Book Four', path: 'Book Four/Art/cover.psd', latestVersion: 3, approved: [{ version: 2, hash: 'h2', at: T, byName: 'Ada' }], approvedNow: 2, licenceDaysLeft: null, licenceExpired: false, needUpdate: 0, uses: 1, openFeedback: 0, newerThanApproved: true, ...o });
 const may = (o: object = {}) => ({ read: true, write: true, comment: true, approve: true, manage: true, brief: true, ...o });
-const state = (o: object = {}): ArtState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: may(), assets: [asset()], briefs: [], candidates: [], licencesDue: [], ...o }) as never;
+const state = (o: object = {}): ArtState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: may(), assets: [asset()], briefs: [], candidates: [], licencesDue: [], deleted: [], ...o }) as never;
 const drawArt = async (s: ArtState) => {
   bridge.art.state.mockResolvedValue(s);
   await act(async () => root.render(<ArtPage studio={null} />));
@@ -172,6 +173,16 @@ describe('the Art page', () => {
     expect(t).toContain('newer version not approved');
     expect(t).toContain('Licence runs out in 12 days');
     expect(t).toContain('1 licence to renew');
+  });
+
+  it('deletes the ticked assets together, without asking when nothing would be missed', async () => {
+    const quiet = (o: object) => asset({ state: 'draft', uses: 0, approvedNow: null, approved: [], ...o });
+    bridge.art.call.mockResolvedValue(undefined);
+    await drawArt(state({ assets: [quiet({}), quiet({ id: 'a2', name: 'Back', fileId: 'c2', path: 'Book Four/Art/back.png' })] }));
+    await click(host.querySelector('[aria-label="Select all assets"]') as HTMLElement);
+    await click(byText('Delete 2 assets'));
+    await act(async () => undefined);
+    expect(bridge.art.call.mock.calls.filter((c) => c[0] === 'delete').map((c) => c[1])).toEqual(['a1', 'a2']);
   });
 
   it('follows the book in view, and a change of project, without asking which', async () => {

@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { askConfirm, offerUndo, useKeptText } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -141,6 +141,40 @@ export function ArtPage({ studio }: Props) {
 type Duplicate = (id: string, name: string) => Promise<boolean>;
 
 function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; onDuplicate: Duplicate; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+  const [picked, setChosen] = useState<string[]>([]);
+  const last = useRef<string | null>(null);
+  const setPicked = (ids: string[]) => setChosen(ids);
+  /** Ticks one, or with Shift everything from the one ticked before. */
+  const tick = (id: string, on: boolean, range: boolean) => {
+    const order = s.assets.map((a) => a.id);
+    const from = range && last.current ? order.indexOf(last.current) : -1;
+    const ids = from < 0 ? [id] : order.slice(Math.min(from, order.indexOf(id)), Math.max(from, order.indexOf(id)) + 1);
+    setChosen((c) => (on ? [...new Set([...c, ...ids])] : c.filter((x) => !ids.includes(x))));
+    last.current = id;
+  };
+  /** Puts deleted assets and their files back. */
+  const restore = async (gone: { id: string; fileId: string }[]) => {
+    for (const a of gone) await art.call('restore', a.id);
+    const vault = await window.cadrel.vault.state();
+    const files = vault.available ? vault.removed.filter((f) => gone.some((a) => a.fileId === f.id)).map((f) => f.id) : [];
+    if (files.length) await window.cadrel.vault.restore(files);
+  };
+  const remove = async () => {
+    const rows = s.assets.filter((a) => picked.includes(a.id));
+    // asked about only when something would be missed
+    const matter = rows.filter((a) => a.state === 'approved' || a.uses > 0 || (designFor(a.path) && designFor(a.path)!.imagePath !== a.path));
+    if (matter.length && !(await askConfirm({ title: `Delete ${plural(rows.length, 'asset')}?`, body: 'Some of these are approved or in use. They can be restored.', items: matter.map((a) => `${a.name}: ${[a.state === 'approved' ? 'approved' : '', a.uses ? `used in ${plural(a.uses, 'place')}` : 'has a design'].filter(Boolean).join(', ')}`), action: 'Delete' }))) return;
+    const done = await act(async () => {
+      for (const a of rows) {
+        await art.call('delete', a.id);
+        const design = designFor(a.path);
+        for (const file of [a.path, design?.path]) if (file) await window.cadrel.vault.remove(file).catch(() => undefined);
+      }
+    });
+    if (!done) return;
+    setChosen([]);
+    offerUndo(rows.length === 1 ? `Deleted ${rows[0]!.name}` : `Deleted ${rows.length} assets`, () => void act(() => restore(rows)));
+  };
   return (
     <>
       {s.licencesDue.length > 0 && (
@@ -163,9 +197,16 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
         <section className="card"><p className="muted">No assets in {s.project.name} yet.{s.may.write && s.candidates.length > 0 ? ' Add one from the files above.' : ''}</p></section>
       ) : (
         <section className="card" aria-label="Assets">
+          {s.may.manage && (
+            <div className="row">
+              <label className="small"><input type="checkbox" aria-label="Select all assets" checked={picked.length === s.assets.length} onChange={(e) => setPicked(e.target.checked ? s.assets.map((a) => a.id) : [])} /> Select all</label>
+              {picked.length > 0 && <button type="button" onClick={() => void remove()}>Delete {plural(picked.length, 'asset')}</button>}
+            </div>
+          )}
           <ul className="plain work-list">
             {s.assets.map((a) => (
               <li key={a.id}>
+                {s.may.manage && <input type="checkbox" aria-label={`Select ${a.name}`} checked={picked.includes(a.id)} onClick={(e) => tick(a.id, (e.target as HTMLInputElement).checked, e.shiftKey)} readOnly />}{' '}
                 <button type="button" className="link" onClick={() => onOpen(a.id)}>{a.name}</button>{' '}
                 <span className="chip">{KIND_NAME[a.kind]}</span> <span className={`chip ${a.state === 'approved' ? 'ok' : ''}`}>{STATE_NAME[a.state]}</span>
                 {a.approvedNow !== null && <span className="muted small"> version {a.approvedNow} approved</span>}
@@ -183,6 +224,17 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
             ))}
           </ul>
         </section>
+      )}
+      {s.deleted.length > 0 && (
+        <details className="card">
+          <summary>Deleted ({s.deleted.length})</summary>
+          <ul className="plain">
+            {s.deleted.map((d) => (
+              <li key={d.id}>{d.name} <span className="muted small">deleted {d.deletedAt.slice(0, 10)}</span>{' '}
+                {s.may.manage && <button type="button" onClick={() => void act(() => restore([d]))}>Restore</button>}</li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

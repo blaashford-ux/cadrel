@@ -48,7 +48,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 7 | 22 | Cover size straight from Format | H20, H21, H23 | Building |
 | 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Built, not released |
 | 7 | 20 | Right click menu for the items on a cover | H16 | Built in part |
-| 7 | 19 | Select and delete art assets | H15 | Not started |
+| 7 | 19 | Select and delete art assets | H15 | Built, not released |
 | 8 | 16 | Page by page | H1-H10 | Not started |
 | 8 | 11 | People and money | C14, C15 | Not started |
 | 9 | 12 | Tidy up | A6, D4, D5 | Not started |
