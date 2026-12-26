@@ -12,6 +12,10 @@ interface Props {
   /** A file to show at once, if one was asked for. */
   initial?: string | null;
   onClose(): void;
+  /** Every other book and project, for *View all*. Their files are read here and never saved to (docs/UX-PLAN.md step 7). */
+  others?: { name: string; path: string }[];
+  /** Puts a copy of a file from elsewhere into the open project. */
+  onCopy?(name: string, text: string): Promise<void>;
 }
 
 const W = 460;
@@ -21,7 +25,11 @@ const H = 520;
  * Check Reference: another file, read-only, in a window that floats over the app. It is not a modal: nothing is dimmed or blocked, it keeps
  * its place in front when the editor has focus, and it can be dragged and resized, so the writer can read it while typing into their own document.
  */
-export function ReferenceWindow({ root, base, initial = null, onClose }: Props) {
+export function ReferenceWindow({ root, base, initial = null, onClose, others = [], onCopy }: Props) {
+  const [all, setAll] = useState(false);
+  /** The project being looked into, once one is picked under View all. */
+  const [other, setOther] = useState<{ name: string; path: string; files: string[] } | null>(null);
+  const [copied, setCopied] = useState('');
   const [file, setFile] = useState<string | null>(initial);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -54,6 +62,10 @@ export function ReferenceWindow({ root, base, initial = null, onClose }: Props) 
   }, [file]);
 
   const report = useMemo(() => reportPage(text), [text]);
+  const outside = !!file && !file.startsWith(`${base}/`) && !file.startsWith(`${base}\\`);
+  const elsewhere = others.find((o) => file?.startsWith(`${o.path}/`) || file?.startsWith(`${o.path}\\`));
+  const look = (o: { name: string; path: string }) =>
+    void window.cadrelWrite.scanFolder(o.path).then((tree) => setOther({ ...o, files: rowsFiles(tree) }), (e) => setError(String((e as Error)?.message ?? e)));
   const clamp = (x: number, y: number) => ({
     x: Math.min(Math.max(0, x), Math.max(0, window.innerWidth - 80)),
     y: Math.min(Math.max(0, y), Math.max(0, window.innerHeight - 40))
@@ -71,18 +83,35 @@ export function ReferenceWindow({ root, base, initial = null, onClose }: Props) 
   return (
     <div ref={box} className="ref-window" role="dialog" aria-label="Reference" style={{ left: pos.x, top: pos.y, width: W, height: H }}>
       <div className="ref-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
-        <strong className="ref-title">{file ? relativeTo(base, file) : 'Check Reference'}</strong>
-        {file && <button type="button" title="Choose another file" onClick={() => (setFile(null), setText(''))}>Change</button>}
+        <strong className="ref-title">{file ? relativeTo(elsewhere && outside ? elsewhere.path : base, file) : 'Check Reference'}</strong>
+        {file && <button type="button" title="Choose another file" onClick={() => (setFile(null), setText(''), setCopied(''))}>Change</button>}
         <button type="button" aria-label="Close reference" title="Close" onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
       {!file ? (
         <div className="ref-pick">
           <input autoFocus aria-label="Find a file" placeholder="Find a file to read…" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && shown[0] && setFile(shown[0].path)} />
           {shown.length === 0 ? <p className="muted">No files match.</p> : shown.map((f) => <button key={f.path} type="button" className="ref-item" onClick={() => setFile(f.path)}>{f.rel}</button>)}
+          {others.length > 0 && !all && <button type="button" onClick={() => setAll(true)}>View all books and projects</button>}
+          {all && !other && others.filter((o) => o.path !== base).map((o) => <button key={o.path} type="button" className="ref-item" onClick={() => look(o)}>{o.name} ›</button>)}
+          {all && other && (
+            <>
+              <button type="button" onClick={() => setOther(null)}>‹ All books and projects</button>
+              <p className="muted small">{other.name}: read only</p>
+              {other.files.filter((p) => !query.trim() || relativeTo(other.path, p).toLowerCase().includes(query.trim().toLowerCase())).slice(0, 200).map((p) => (
+                <button key={p} type="button" className="ref-item" onClick={() => setFile(p)}>{relativeTo(other.path, p)}</button>
+              ))}
+            </>
+          )}
         </div>
       ) : (
         <>
           {error && <div className="banner error" role="alert">{error}</div>}
+          {outside && (
+            <div className="banner info" role="status">
+              From {elsewhere?.name ?? 'another project'}, read only.{' '}
+              {onCopy && <button type="button" disabled={!text || !!copied} onClick={() => void onCopy(file!.split(/[\\/]/).pop()!, text).then(() => setCopied('Copied.'), (e) => setError(String((e as Error)?.message ?? e)))}>Copy here</button>} {copied}
+            </div>
+          )}
           {report ? (
             <iframe className="ref-report" title={`${relativeTo(base, file)} (read only)`} sandbox="allow-same-origin" srcDoc={report} />
           ) : (

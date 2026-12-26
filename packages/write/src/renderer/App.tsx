@@ -1938,7 +1938,20 @@ export function App() {
         }}
       />
     )}
-    {showReference && s.root && <ReferenceWindow root={s.root} base={s.project?.path ?? s.root.path} onClose={() => setShowReference(false)} />}
+    {showReference && s.root && <ReferenceWindow
+      root={s.root}
+      base={s.project?.path ?? s.root.path}
+      onClose={() => setShowReference(false)}
+      others={caps.reader || readMode ? [] : (seenListing?.projects ?? []).map((p) => ({ name: p.name, path: p.path }))}
+      onCopy={s.project && manage ? async (name, text) => {
+        const taken = new Set((s.root?.kind === 'dir' ? s.root.children : []).map((c) => c.name.toLowerCase()));
+        const dot = name.lastIndexOf('.');
+        let free = name;
+        for (let n = 2; taken.has(free.toLowerCase()); n++) free = `${name.slice(0, dot)} (${n})${name.slice(dot)}`;
+        await window.cadrelWrite.createFile(s.project!.path, free, text);
+        await ws.refresh();
+      } : undefined}
+    />}
     {showQuick && (
       <QuickSwitcher
         projects={caps.reader || readMode ? sharedAsSummaries(shared) : scopedListing?.projects ?? []}
