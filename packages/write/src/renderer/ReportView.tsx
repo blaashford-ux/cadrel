@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { textMark } from '../shared/analysis/embed';
+import { dirname, joinPath } from '../shared/paths';
 import type { Analysis } from '../shared/analysis/analyze';
 import { renderReportHtml } from '../shared/analysis/html';
 import type { ReportMeta } from '../shared/analysis/embed';
@@ -10,10 +12,23 @@ interface Props {
   /** Saving as a web page or PDF needs the desktop app. */
   canSave: boolean;
   onEdit(): void;
+  /** Analyses the manuscript the report is of, again. */
+  onAgain?(manuscript: string): void;
 }
 
 /** A text-analysis report drawn as a page of charts and tables, with buttons to save it as HTML or PDF. */
-export function ReportView({ file, report, canSave, onEdit }: Props) {
+export function ReportView({ file, report, canSave, onEdit, onAgain }: Props) {
+  // the manuscript is beside the Reports folder the report is in (or beside an old report)
+  const manuscript = joinPath(/[\\/]Reports$/.test(dirname(file)) ? dirname(dirname(file)) : dirname(file), report.meta.source);
+  const [changed, setChanged] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setChanged(false);
+    if (report.meta.of) void window.cadrelWrite.readFile(manuscript).then((r) => live && setChanged(textMark(r.text) !== report.meta.of), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [manuscript, report]);
   const html = useMemo(() => renderReportHtml(report.analysis, report.meta), [report]);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -34,7 +49,9 @@ export function ReportView({ file, report, canSave, onEdit }: Props) {
     <div className="report-view">
       <div className="report-bar">
         <strong>Text analysis</strong>
-        <span className="muted">of {report.meta.source || 'the manuscript'}</span>
+        <span className="muted">of {report.meta.source || 'the manuscript'}, made {report.meta.generated}</span>
+        {changed && <span className="chip">The manuscript has changed since</span>}
+        {onAgain && report.meta.source && <button type="button" onClick={() => onAgain(manuscript)}>Analyse again</button>}
         {msg && <span className="report-msg" role="status">{msg}</span>}
         <span className="spacer" />
         {canSave && (

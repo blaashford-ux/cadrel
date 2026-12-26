@@ -1542,12 +1542,18 @@ export function App() {
             if (report && !rawReports.has(tab.id)) {
               return (
                 <section key={tab.id} className="pane report" hidden={!active} aria-label={basename(tab.file)}>
-                  <ReportView file={tab.file} report={report} canSave={caps.export} onEdit={() => showRaw(tab.id, true)} />
+                  <ReportView file={tab.file} report={report} canSave={caps.export} onEdit={() => showRaw(tab.id, true)} onAgain={(m) => void ws.analyzeFile(m)} />
                 </section>
               );
             }
             return (
               <section key={tab.id} className={'pane' + (inPair ? (isOriginal ? ' rw-left' : ' rw-right') : '')} hidden={!active && !inPair} data-file={tab.file} aria-label={basename(tab.file) + (isOriginal ? ' (original, read only)' : inPair ? ' (rewrite)' : '')}>
+                {!report && / - Analysis( \d+)?\.md$/i.test(tab.file) && (
+                  <div className="banner warn" role="alert">
+                    The report’s data is no longer in this file, so only its text can be shown.{' '}
+                    <button type="button" onClick={() => void ws.analyzeFile(joinPath(dirname(tab.file).replace(/[\\/]Reports$/, ''), basename(tab.file).replace(/ - Analysis( \d+)?\.md$/i, '.md')))}>Analyse again</button>
+                  </div>
+                )}
                 {tab.conflict?.kind === 'changed' && (
                   <div className="banner warn" role="alert">
                     {basename(tab.file)} was changed on disk while you have unsaved edits.{' '}

@@ -367,7 +367,7 @@ async function reviewHost(): Promise<ReviewSharingApi> {
 const touched = () => sync?.syncSoon();
 /** Channels that change the user's files: a pass follows them. */
 const SYNC_TRIGGERS = new Set([
-  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
+  'fs:writeFile', 'fs:createFile', 'fs:importDocx', 'fs:importDocxReview', 'fs:importDocxApply', 'fs:createFolder', 'fs:renameNode', 'fs:toReports', 'fs:trashNode', 'export:saveDetails', 'export:setMarked', 'export:relink', 'matter:link', 'design:link', 'design:save', 'design:delete', 'editions:save', 'format:apply', 'format:firstVisit', 'format:undo', 'format:saveProfile', 'format:deleteProfile', 'format:setDefault',
   'projects:create', 'projects:update', 'projects:rename', 'projects:duplicate', 'projects:delete', 'projects:convert', 'projects:progress', 'projects:addMissing'
 ]);
 
@@ -591,6 +591,16 @@ function registerIpc(): void {
     const from = inRoot(p);
     const to = await renameNode(from, newName, moveTracked);
     if (isMarkdown(from)) await renameSidecar(from, to).catch(() => undefined); // export settings follow the file
+    return to;
+  });
+  /** An analysis report left beside its manuscript (where they used to be made) goes to the folder's Reports, with its history. */
+  handle('fs:toReports', async (_e, p: string) => {
+    const from = inRoot(p);
+    const dir = path.join(path.dirname(from), 'Reports');
+    const to = path.join(dir, path.basename(from));
+    if (path.basename(path.dirname(from)) === 'Reports' || (await fsp.stat(to).then(() => true, () => false))) return null;
+    await fsp.mkdir(dir, { recursive: true });
+    await moveTracked(from, to);
     return to;
   });
   handle('fs:trashNode', async (_e, p: string) => {

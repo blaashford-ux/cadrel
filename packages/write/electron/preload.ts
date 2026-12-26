@@ -105,6 +105,7 @@ const api: WriteApi = {
   saveEditions: (file, editions) => ipcRenderer.invoke('editions:save', file, editions),
   matterBooks: (project) => ipcRenderer.invoke('matter:books', project),
   linkMatter: (file, kind, id, copy) => ipcRenderer.invoke('matter:link', file, kind, id, copy === true),
+  moveToReports: (file) => ipcRenderer.invoke('fs:toReports', file),
   addArtCover: (file, source) => ipcRenderer.invoke('art:addCover', file, source),
   listCommunities: () => ipcRenderer.invoke('community:list'),
   saveCommunities: (links) => ipcRenderer.invoke('community:save', links),

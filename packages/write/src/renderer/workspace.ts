@@ -22,7 +22,7 @@ import { addRewriteLink, dropRewriteLinksUnder, pairChapter, remapRewriteLinks, 
 import { collectFiles, collectOrphans, findNode, flattenPaths } from '../shared/tree';
 import { analyzeManuscript, type ChapterInput } from '../shared/analysis/analyze';
 import { renderReport } from '../shared/analysis/report';
-import { embedAnalysis } from '../shared/analysis/embed';
+import { embedAnalysis, extractAnalysis, textMark } from '../shared/analysis/embed';
 
 export type Conflict = { kind: 'changed'; text: string; stamp: FileStamp } | { kind: 'missing' };
 
@@ -291,11 +291,37 @@ export class Workspace {
         return false;
       }
       await this.openPath(path, true);
+      void this.gatherReports();
       return true;
     } catch (e) {
       this.set({ error: String(e instanceof Error ? e.message : e) });
       return false;
     }
+  }
+
+  /** Reports made beside their manuscripts, before they had a folder of their own, move to Reports. */
+  async gatherReports(): Promise<void> {
+    const root = this.state.root;
+    if (!root || root.kind !== 'dir' || !this.api.moveToReports) return;
+    const found: string[] = [];
+    const walk = (node: typeof root) => {
+      for (const c of node.children) {
+        if (c.kind === 'dir') {
+          if (c.name !== 'Reports') walk(c);
+        } else if (/ - Analysis( \d+)?\.md$/i.test(c.name)) found.push(c.path);
+      }
+    };
+    walk(root);
+    let moved = 0;
+    for (const file of found) {
+      try {
+        if (this.tabForFile(file) || !extractAnalysis((await this.api.readFile(file)).text)) continue;
+        if (await this.api.moveToReports(file)) moved++;
+      } catch {
+        // left where it is
+      }
+    }
+    if (moved) await this.refresh();
   }
 
   /** Back to the Projects home: closes the open project or folder (unsaved edits are resolved first). */
@@ -1242,15 +1268,27 @@ export class Workspace {
       // a preamble with no prose (just a title page or nothing) would only add an empty row
       const inputs = chapters.filter((c) => !c.isPreamble || /\p{L}/u.test(c.raw.replace(/^\s*#.*$/gm, '')));
       const analysis = await analyzeManuscript(inputs);
-      const meta = { source: basename(file), generated: localDay(new Date()) };
+      const meta = { source: basename(file), generated: localDay(new Date()), of: textMark(text) };
       const report = renderReport(analysis, { ...meta, level: this.state.chapterLevel }) + embedAnalysis(analysis, meta);
-      const dir = dirname(file);
-      const folder = this.state.root ? findNode(this.state.root, dir) : undefined;
-      const taken = folder && folder.kind === 'dir' ? folder.children.map((c) => c.name.toLowerCase()) : [];
+      // one report for a manuscript, under Reports: running it again replaces it, and the one before is kept
+      const parent = dirname(file);
+      const dir = joinPath(parent, 'Reports');
       const stem = stripExt(basename(file));
-      let name = `${stem} - Analysis.md`;
-      for (let n = 2; taken.includes(name.toLowerCase()) && n < 1000; n++) name = `${stem} - Analysis ${n}.md`;
-      const created = await this.api.createFile(dir, name, report);
+      const name = `${stem} - Analysis.md`;
+      const has = (p: string) => (this.state.root ? findNode(this.state.root, p) : undefined);
+      if (!has(dir)) await this.api.createFolder(parent, 'Reports').catch(() => undefined);
+      const target = joinPath(dir, name);
+      let created = target;
+      const old = has(target) ? (await this.api.readFile(target)).text : null;
+      if (old === null) created = await this.api.createFile(dir, name, report);
+      else {
+        await this.api.createFolder(dir, '.history').catch(() => undefined);
+        const was = extractAnalysis(old)?.meta.generated ?? 'earlier';
+        await this.api.createFile(joinPath(dir, '.history'), `${stem} - Analysis ${was} ${Date.now()}.md`, old).catch(() => undefined);
+        await this.api.writeFile(target, report);
+        const open = this.tabForFile(target);
+        if (open) await this.loadDoc(target);
+      }
       await this.refresh();
       this.expandPath(created);
       await this.openInBackground(created, file);

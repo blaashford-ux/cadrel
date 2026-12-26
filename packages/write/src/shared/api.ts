@@ -238,6 +238,8 @@ export interface CoreApi {
   createFolder(dir: string, name: string): Promise<string>;
   /** Renames within the same folder. Returns the new path. */
   renameNode(path: string, newName: string): Promise<string>;
+  /** Moves a report into its folder's Reports; null if it is there already or the name is taken. */
+  moveToReports?(file: string): Promise<string | null>;
   /** Moves to the Recycle Bin. */
   trashNode(path: string): Promise<void>;
   /** Chapter heading level and the template new books start from. */

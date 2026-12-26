@@ -114,7 +114,8 @@ export function makeProjects(fs: FsPort) {
 
   /** Words, file count and last edit of a project's Markdown files, leaving out `excluded` folders (relative, "/" separated). */
   async function countProject(dir: string, excluded: readonly string[] = []): Promise<{ words: number; files: number; lastEdited: number | null }> {
-    const skip = excluded.map((e) => e.toLowerCase());
+    // reports are not manuscripts: they are never counted
+    const skip = [...excluded.map((e) => e.toLowerCase()), 'reports'];
     let words = 0;
     let files = 0;
     let lastEdited: number | null = null;
