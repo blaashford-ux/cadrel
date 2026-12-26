@@ -129,6 +129,8 @@ export interface WriteHost {
    * false when the path is not the host's to keep, and Write does it itself.
    */
   tracked?: { rename(from: string, to: string): Promise<boolean>; remove(path: string, discard: (path: string) => Promise<void>): Promise<boolean> };
+  /** When set, the host says whether a file may be saved now (a closed Book may not), and a save it refuses is not made. */
+  writable?: (file: string) => Promise<boolean>;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
   projectsFolder?: () => string;
   /** When set, the project templates are the host's (Cadrel's Admin page governs them); Write's own are ignored and not editable. */
@@ -514,6 +516,7 @@ function registerIpc(): void {
   handle('fs:writeFile', async (_e, p: string, content: string) => {
     const full = inRoot(p);
     if (!isMarkdown(full)) throw new Error('Refusing to write a non-Markdown file');
+    if (host.writable && !(await host.writable(full))) throw new Error('This book is closed, so it cannot be changed. Reopen it on the Overview to edit it.');
     // in a Studio's vault a file is changed by checking it out; this is the last guard, the editor is read-only until it is
     const lock = host.files ? await host.files.state(full) : null;
     if (lock && (lock.kind === 'free' || lock.kind === 'other' || lock.kind === 'unprotected')) {
@@ -1206,7 +1209,7 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
   registerWindowChrome(() => host.getWindow(), () => host.getContents());
   installMenu(
     { get: () => (host.theme ? host.theme.get().source : settings.get().theme ?? 'system'), set: setTheme },
-    { getContents: () => host.getContents(), asApplicationMenu: host.standalone, reader: h.reader === true }
+    { getContents: () => host.getContents(), asApplicationMenu: host.standalone, reader: h.reader === true, scoped: !host.standalone }
   );
   void ensureSync().then((svc) => svc.syncNow()); // does nothing unless Google Drive is connected
   return {

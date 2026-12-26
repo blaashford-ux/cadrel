@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderInScope, inScope, scopedFolderOf, scopedFolders, type ScopeLink, type WriteScope } from './scope';
+import { folderInScope, inScope, scopedFolderOf, scopedFolders, type ScopeLink, type WriteScope, folderToOpen } from './scope';
 
 const link = (ref: string, over: Partial<ScopeLink> = {}): ScopeLink => ({ module: 'write', ref, projectId: 'p', projectName: 'Dragon Rider', level: 'book', bookId: 'b', bookName: ref, closed: false, ...over });
 const scope = (links: ScopeLink[]): WriteScope => ({ project: 'p', projectName: 'Dragon Rider', book: null, bookName: null, showClosed: false, links });
@@ -38,5 +38,20 @@ describe('the folders in scope', () => {
     expect(folderInScope('/w/Other', f)).toBe(false);
     expect(scopedFolderOf('/w/Ash', f)?.role).toBe('book');
     expect(scopedFolderOf('/w/Other', f)).toBeUndefined();
+  });
+});
+
+describe('what a tab shows and opens', () => {
+  const link = (ref: string, level: 'project' | 'book', bookName: string | null = null) => ({ module: 'write', ref, projectId: ref, projectName: ref, level, bookId: bookName, bookName, closed: false });
+  const links = [link('Saga', 'project'), link('Book One', 'book', 'Book One'), link('Book Two', 'book', 'Book Two')];
+  const scope = (book: string | null, ls = links) => ({ project: 'p', projectName: 'Saga', book: book, bookName: book, showClosed: false, links: ls });
+  it('a Book tab: that Book’s manuscripts only, and opens it', () => {
+    const f = scopedFolders(scope('Book Two', [links[0]!, links[2]!]));
+    expect(f?.map((x) => x.folder)).toEqual(['Book Two']);
+    expect(folderToOpen(f)).toBe('Book Two');
+  });
+  it('the Series tab: everything, and opens the Series’ own; with none of its own it shows the list', () => {
+    expect(folderToOpen(scopedFolders(scope(null)))).toBe('Saga');
+    expect(folderToOpen(scopedFolders(scope(null, links.slice(1))))).toBeNull();
   });
 });

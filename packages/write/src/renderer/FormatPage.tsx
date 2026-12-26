@@ -86,19 +86,16 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
   const sets = useMatterSets(`${version}:${setsVersion}`);
   const designSets = useDesignSets(`${version}:${setsVersion}`);
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
-  // the Book chosen in the Series header is the Book formatted to begin with, but any manuscript in the Series can be picked here
-  const [file, setFile, missing] = useBookFile(books, forBook);
+  const { file, own, pick } = useBookFile(books, forBook);
 
   if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
   if (books.length === 0) return <NoBooks what="Format" />;
   if (!file) {
-    // a Book is chosen in the header but has no manuscript of its own: say so, rather than formatting another Book's file
     return (
       <div className="book-page">
         <h2>Format</h2>
-        <p className="muted">{missing && scope?.bookName ? `${scope.bookName} has no manuscript set in Write yet. Link a Write project to it and set a file as its manuscript, or choose another manuscript here.` : 'Choose a manuscript to format.'}</p>
-        <BookPicker books={books} file={null} onPick={setFile} />
+        <p className="muted">{forBook ? `${scope?.bookName ?? 'This book'} has no manuscript set in Write yet. Link a Write project to it and set a file as its manuscript.` : 'Choose a book in the tabs above to format it.'}</p>
       </div>
     );
   }
@@ -113,7 +110,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
       version={version}
       onChanged={bump}
       onSaved={refreshSets}
-      picker={<BookPicker books={books} file={file} onPick={setFile} />}
+      picker={<BookPicker books={own} file={file} onPick={pick} />}
       chapterLevel={chapterLevel}
       manuscriptDirty={dirtyFiles.has(file)}
       saveManuscript={() => saveFile(file)}

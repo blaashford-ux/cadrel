@@ -83,15 +83,16 @@ export function viewScopeOf(t: ProjectTree, id: string): ViewScope | null {
 
 /**
  * Whether a record that belongs to `projectId` (null: to the studio, not to any project) is inside the scope. A Project scope covers the
- * Project and everything under it. A Book scope covers that Book and everything under it, and also what belongs to the Project itself
- * (series level: its bible, characters, notes), because a Book reads those. A record of the studio is outside every scope.
+ * Project and everything under it. A Book scope covers that Book and everything under it, and nothing else: what belongs to the Series is on
+ * the Series tab, unless `series` asks for it too (a few places read it from a Book). A Project's only Book is the Project. A record of the
+ * studio is outside every scope.
  */
-export function inViewScope(t: ProjectTree, scope: Pick<ResolvedViewScope, 'project' | 'book'> & Partial<Pick<ResolvedViewScope, 'showClosed' | 'closed'>>, projectId: string | null): boolean {
+export function inViewScope(t: ProjectTree, scope: Pick<ResolvedViewScope, 'project' | 'book'> & Partial<Pick<ResolvedViewScope, 'showClosed' | 'closed' | 'bookImplied'>>, projectId: string | null, o: { series?: boolean } = {}): boolean {
   if (!scope.project || !projectId) return false;
   // What is inside a closed Book is hidden along with it, unless closed Books are being shown.
   if (!scope.showClosed && scope.closed?.some((b) => b !== scope.book && subtreeIds(t, b).includes(projectId))) return false;
-  if (!scope.book) return subtreeIds(t, scope.project).includes(projectId);
-  return projectId === scope.project || subtreeIds(t, scope.book).includes(projectId);
+  if (!scope.book || scope.bookImplied) return subtreeIds(t, scope.project).includes(projectId);
+  return (o.series === true && projectId === scope.project) || subtreeIds(t, scope.book).includes(projectId);
 }
 
 /** True when two scopes name the same Project and Book. */
@@ -123,7 +124,8 @@ export interface ScopeLink {
 export function viewScopeLinks(t: ProjectTree, scope: ResolvedViewScope): ScopeLink[] {
   const out: ScopeLink[] = [];
   for (const l of t.links) {
-    if (!inViewScope(t, scope, l.projectId)) continue;
+    // a module is given the Series' records too, marked by `level`, and leaves them out where only the Book is wanted
+    if (!inViewScope(t, scope, l.projectId, { series: true })) continue;
     const level = viewLevel(t, l.projectId);
     if (!level) continue;
     let bookId: string | null = null;

@@ -23,7 +23,7 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, isSeriesPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
+import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
 import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
@@ -818,13 +818,15 @@ function publishFiguresSoon(): void {
 }
 
 /** Inside a Series the shell's header sits across the top, and a module's view (Write) sits below it. */
-const moduleTop = (): number => (isSeriesPage(page) ? SERIES_BAR_HEIGHT : 0);
+let seriesContext = false;
+const moduleTop = (): number => (seriesContext ? SERIES_BAR_HEIGHT : 0);
 
 function showPage(next: Page): void {
   if ((next === 'admin' || next === 'people') && !admin.isAdmin()) next = 'home'; // only administrators have the Admin and People pages
   if (next === 'read' && !canRead()) next = 'write';
   if (!win || win.isDestroyed()) return;
   page = next;
+  seriesContext = inSeriesAfter(next, seriesContext);
   layout();
   for (const id of ['write', 'market', 'finance'] as const) views[id]?.setVisible(false);
   if (next === 'finance') authorFigures()?.invalidate(); // an Author looking at Finance sees what has been published since they last looked
@@ -2075,6 +2077,16 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
 
     write = await createWriteModule({
       tracked,
+      // a closed Book is read-only here too, whatever the page believes
+      writable: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === folder);
+        if (!link) return true;
+        const closed = await stages.closedBooks().catch(() => new Set<string>());
+        const tree = await studio.tree();
+        for (let p = tree.projects.find((x) => x.id === link.projectId); p; p = tree.projects.find((x) => x.id === p!.parentId)) if (closed.has(p.id)) return false;
+        return true;
+      },
       getWindow: () => win,
       getContents: () => views.write?.webContents ?? null,
       standalone: false,

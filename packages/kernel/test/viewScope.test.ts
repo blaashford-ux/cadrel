@@ -102,10 +102,12 @@ describe('what is inside a scope', () => {
     expect(inViewScope(s.t, all, s.only)).toBe(false);
   });
 
-  it('one Book: that Book and what is under it, plus the Project’s own (series-level) records, not the other Books', () => {
+  it('one Book: that Book and what is under it only; the Series’ own records only when asked for', () => {
     expect(inViewScope(s.t, book2, s.b2)).toBe(true);
     expect(inViewScope(s.t, book2, s.sub)).toBe(true);
-    expect(inViewScope(s.t, book2, s.dragon)).toBe(true);
+    expect(inViewScope(s.t, book2, s.dragon)).toBe(false);
+    expect(inViewScope(s.t, book2, s.dragon, { series: true })).toBe(true);
+    expect(inViewScope(s.t, { ...book2, bookImplied: true }, s.dragon)).toBe(true); // a Project's only Book is the Project
     expect(inViewScope(s.t, book2, s.b1)).toBe(false);
     expect(inViewScope(s.t, book2, s.lost)).toBe(false);
   });

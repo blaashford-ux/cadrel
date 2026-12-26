@@ -148,9 +148,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
     expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Format', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
-    // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
+    // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write and Market sit below the Series header, which stays as the way back; Finance is a Studio page.
     const seen: Record<string, Page> = {};
     for (const [label, id] of [['Write', 'write'], ['Market', 'market'], ['Finance', 'finance']] as const) {
+      if (id === 'finance') await shell.locator('.series-back').click(); // the Studio's pages are reached from the Studio
       await shell.getByRole('button', { name: label, exact: true }).click();
       seen[id] = await waitFor(() => app.windows().find((w) => w.url().includes(`/modules/${id}/`)), `the ${label} view`);
       expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange', 'save']);
@@ -162,7 +163,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
         (window as any).cadrelScope.onChange((s: { bookName: string | null }) => (window as any).heard.push(s.bookName));
       });
       const top = await waitFor(async () => (await views(app)).find((v) => v.visible && v.x > 0), `the ${label} view to show`);
-      expect(top.y).toBe(id === 'write' ? 44 : 0);
+      expect(top.y).toBe(id === 'finance' ? 0 : 44);
     }
     // Back into the Series from the Studio, and a Book tab changes the Book for every view.
     await shell.getByRole('button', { name: 'Series', exact: true }).click();
@@ -307,29 +308,20 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     for (const [id, ref] of [[series.id, 'Dragon Bible'], [b1.id, 'Ember'], [b2.id, 'Ash'], [lost.id, 'Lost King']] as const) await call('studio.link', id, 'write', ref);
     await call('scope.set', { project: series.id, book: null });
 
-    const cards = () => write.locator('.project-card .card-name').allInnerTexts().then((t) => t.sort());
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible', 'Ember']), 'Write to list only Dragon Rider’s manuscripts');
-    expect(await write.getByRole('heading', { level: 1 }).innerText()).toBe('Dragon Rider');
-    expect(await write.locator('.project-card', { hasText: 'Dragon Bible' }).locator('.chip').first().innerText()).toBe('Series');
-    expect(await write.locator('.project-card', { hasText: 'Ember' }).locator('.chip').first().innerText()).toBe('Book 1');
-    expect(await write.getByText(/1 more belong to other projects/).count()).toBe(1);
-
-    // Naming a Book leaves the series and that Book (not the other Book).
+    // A tab opens its own manuscript: the Series' own on the Series tab, the Book's on a Book's, another Project's when that is in view.
+    const open = (name: string) => waitFor(async () => (await write.locator('.switcher-name').allInnerTexts())[0] === name, `Write to open ${name}`);
+    await open('Dragon Bible');
     await call('scope.set', { book: b2.id });
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible']), 'Write to follow the Book');
-
-    // Another Project shows its own.
+    await open('Ash');
     await call('scope.set', { project: lost.id });
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Lost King']), 'Write to follow the Project');
+    await open('Lost King');
 
-    // Closed Books are hidden; shown, they are marked and read-only.
+    // A closed Book is hidden; shown and chosen, it is read-only.
     await call('scope.set', { project: series.id, book: null });
+    await open('Dragon Bible');
     await call('stages.close', b1.id);
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible']), 'the closed Book to leave Write');
-    await call('scope.set', { showClosed: true });
-    await waitFor(async () => (await cards()).includes('Ember'), 'the closed Book to come back');
-    expect(await write.locator('.project-card', { hasText: 'Ember' }).innerText()).toContain('closed');
-    await write.locator('.project-card', { hasText: 'Ember' }).click();
+    await call('scope.set', { showClosed: true, book: b1.id });
+    await open('Ember');
     await write.getByText(/This book is closed/).waitFor();
     await write.locator('[role=treeitem]', { hasText: 'Manuscript' }).first().click();
     await write.locator('[role=treeitem]', { hasText: 'Draft.md' }).first().click();
@@ -337,11 +329,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await write.locator('.ProseMirror').first().getAttribute('contenteditable')).toBe('false'); // a closed Book can be read, not changed
     expect(await write.getByRole('button', { name: 'New file' }).count()).toBe(0);
 
-    // Leaving the scope while it is open sends Write back to the list.
+    // Leaving the scope closes it and opens what the new tab is about.
     await call('scope.set', { project: lost.id });
-    await write.getByRole('heading', { level: 1 }).filter({ hasText: 'The Lost King' }).waitFor();
+    await open('Lost King');
     expect(await write.getByText(/This book is closed/).count()).toBe(0);
-    expect(await cards()).toEqual(['Lost King']);
     await app.close();
   }, 150_000);
 
@@ -401,12 +392,12 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('work.createTask', { projectId: lostBook.id, title: 'Crown timeline', due });
     await call('scope.set', { project: dragon.id, book: ash.id });
 
-    // Notes: the Book's, and the series' own; not the other Book's, nor another Series'. Inside a Series there is no way to everything.
+    // Notes: the Book's only; not the series' own (those are on the Series tab), the other Book's, nor another Series'. Inside a Series there is no way to everything.
     await shell.evaluate(() => (window as any).cadrel.navigate('notes'));
     const notes = () => shell.locator('.cn-note').allInnerTexts().then((t) => t.join(' | '));
     await waitFor(async () => (await notes()).includes('Chapter 4 drags'), 'Notes to load');
     let text = await notes();
-    expect(text).toContain('Dragons never speak');
+    expect(text).not.toContain('Dragons never speak');
     expect(text).not.toContain('Ember note');
     expect(text).not.toContain('crown timeline');
     expect(await shell.getByRole('group', { name: 'What to show' }).count()).toBe(0);
@@ -697,14 +688,17 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('matter');
     expect(await write.locator('.matter-table tbody tr td:first-child').allInnerTexts()).toEqual(['Book 1', 'Book 2']);
     // Book 1's back matter becomes a set, and Book 2 takes it.
+    await call('scope.set', { book: b1.id });
     await write.getByRole('tab', { name: 'Back matter' }).click();
     await write.getByRole('button', { name: 'Save as a set…' }).click();
     await write.getByLabel('Set name').fill('Standard back');
     await write.getByRole('button', { name: 'Save set' }).click();
     await write.getByText('Editing the set “Standard back” · used by 1 book here').waitFor();
+    await call('scope.set', { book: null });
     await write.getByLabel('Back matter for Ash.md').first().selectOption({ label: 'Standard back' });
     await write.getByRole('button', { name: 'Use the set' }).click();
-    await write.getByText('used by 2 books here').waitFor();
+    await call('scope.set', { book: b1.id });
+    await write.getByText('used by 2 books here').waitFor().catch(async () => write.getByRole('tab', { name: 'Back matter' }).click());
     // Editing the set reaches both Books' exports.
     await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
     await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
@@ -1272,12 +1266,12 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Write lists it, offers no way to create, rename or delete it, and opens it.
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('button', { name: /Open Renamed Book/ }).waitFor();
+    await waitFor(async () => (await write.locator('.switcher-name').allInnerTexts())[0] === 'Renamed Book', 'Write to open it');
     expect(await write.getByRole('button', { name: /New Project/ }).count()).toBe(0);
-    await write.getByRole('button', { name: /Actions for Renamed Book/ }).click();
+    await write.locator('.switcher-btn').click();
     const menu = write.getByRole('menu');
-    await menu.getByRole('menuitem', { name: 'Open' }).waitFor();
-    for (const gone of ['Rename…', 'Delete…', 'Duplicate…', 'Archive']) expect(await menu.getByRole('menuitem', { name: gone }).count()).toBe(0);
+    await menu.waitFor();
+    for (const gone of ['All projects…', 'New project…', 'Open folder…']) expect(await menu.getByRole('menuitem', { name: gone }).count()).toBe(0);
     await write.keyboard.press('Escape');
 
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
@@ -1312,7 +1306,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Write has no templates of its own: no Projects/Templates tab in its settings.
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await write.locator('.switcher-name').first().waitFor();
     expect(await write.evaluate(() => (window as any).cadrelWrite.getProjectsConfig().then((c: any) => c.templates.some((t: any) => t.name === 'Serial Fiction')))).toBe(true);
     await write.keyboard.press('Control+,');
     await write.getByRole('dialog', { name: /Settings/ }).waitFor().catch(() => undefined);

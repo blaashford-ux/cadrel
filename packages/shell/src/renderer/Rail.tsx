@@ -76,8 +76,7 @@ const SETTINGS: Item = { page: 'settings', label: 'Settings', icon: svg('M12 15.
  * The left rail. Inside a Series it lists that Series' tools and nothing that leads to another Series (the way out is the header's *Studio*
  * button). Outside one it lists the Studio's pages. Market is global, so it is in both; settings and the profile are at the foot of both.
  */
-export function Rail({ page, onGo, isAdmin, canRead, updateAvailable, unread = 0 }: { page: Page; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean; /** Unread notifications, for the Inbox's badge. */ unread?: number }) {
-  const inSeries = isSeriesPage(page);
+export function Rail({ page, inSeries = isSeriesPage(page), onGo, isAdmin, canRead, updateAvailable, unread = 0 }: { page: Page; inSeries?: boolean; onGo: (p: Page) => void; isAdmin: boolean; canRead: boolean; updateAvailable: boolean; /** Unread notifications, for the Inbox's badge. */ unread?: number }) {
   const item = (it: Item) => (
     <li key={it.page}>
       <button type="button" className="rail-btn" aria-label={it.label} aria-current={page === it.page ? 'page' : undefined} title={it.label} onClick={() => onGo(it.page)}>

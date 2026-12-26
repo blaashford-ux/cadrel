@@ -52,10 +52,10 @@ import { BetaReadDialog } from './BetaReadDialog';
 import { JoinDialog } from './JoinDialog';
 import { ReaderHome, sharedAsSummaries } from './ReaderHome';
 import { appName } from './appName';
-import { useShowAllManuscripts, useWriteScope } from './useWriteScope';
+import { useWriteScope } from './useWriteScope';
 import { useFileLocks } from './useFileLocks';
 import { FileLockBar } from './FileLockBar';
-import { folderInScope, hiddenFolders, inScope, scopedFolderOf, scopedFolders } from '../shared/scope';
+import { folderInScope, hiddenFolders, inScope, scopedFolderOf, scopedFolders, folderToOpen } from '../shared/scope';
 import type { SharedProject } from '../shared/review/sharedProject';
 import type { Anchor } from '../shared/review/comments';
 import { loadIdentity, saveIdentity, useReview } from './useReview';
@@ -218,8 +218,9 @@ export function App() {
   const meHere = { id: sharedHere?.reviewerId ?? 'owner', name: me.name };
   // Inside Cadrel, Write shows only the manuscripts of the Project and Book Cadrel is showing (docs/UI-MODEL.md); a closed Book is read-only.
   const wscope = useWriteScope();
-  const [showAll, setShowAll] = useShowAllManuscripts();
-  const folders = useMemo(() => (showAll ? null : scopedFolders(wscope)), [wscope, showAll]);
+  const folders = useMemo(() => scopedFolders(wscope), [wscope]);
+  /** Inside Cadrel its header picks the Series and Book, so Write has no switching of its own. */
+  const scoped = !!wscope?.project;
   const closedHere = !!projectPath && scopedFolderOf(projectPath, folders)?.closed === true;
   /** Nothing here can be changed: Cadrel Reader, a project shared for review, or a closed Book. */
   const locked = isReviewer || closedHere;
@@ -892,6 +893,20 @@ export function App() {
     if (await ws.closeProject()) void reloadListing();
   };
   goHomeRef.current = goHome;
+  // A tab opens its own manuscript, with the files it had open: once for each change of tab, so closing it is not undone behind the person's back.
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scoped || readMode || caps.reader) return;
+    const want = folderToOpen(folders);
+    // what the tab should open is part of the key: a manuscript linked to the tab later is opened too
+    const tab = `${wscope!.project}|${wscope!.bookName ?? ''}|${want ?? ''}`;
+    if (openedFor.current === tab || !scopedListing) return;
+    const target = want ? scopedListing.projects.find((p) => basename(p.path) === want) : undefined;
+    if (want && !target) return; // the list has not caught up yet
+    openedFor.current = tab;
+    if (target && target.path !== projectPath) void openProject(target.path);
+    else if (!want && projectPath) void goHomeRef.current();
+  }, [scoped, wscope?.project, wscope?.bookName, folders, scopedListing, readMode, caps.reader]);
   // Changing between Write and Read leaves a project of the other side: the one open is either the author's own or one shared with this person.
   const seenMode = useRef(readMode);
   useEffect(() => {
@@ -939,21 +954,21 @@ export function App() {
   const homeProps = {
     config: pConfig,
     listing: scopedListing,
-    scope: wscope?.project ? { title: wscope.bookName ? `${wscope.projectName}: ${wscope.bookName}` : wscope.projectName ?? '', folders: folders ?? [], all: showAll, setAll: setShowAll, hidden: Math.max(0, (seenListing?.projects.length ?? 0) - (scopedListing?.projects.length ?? 0)) } : undefined,
+    scope: scoped ? { title: wscope!.bookName ? `${wscope!.projectName}: ${wscope!.bookName}` : wscope!.projectName ?? '', folders: folders ?? [] } : undefined,
     loading: listing_loading,
     onOpen: (p: string) => void openProject(p),
     shared,
     onOpenShared: (dir: string) => void openProject(dir),
     onJoin: caps.review ? () => setShowJoin(true) : undefined,
-    onNew: manage ? () => setShowNewProject(true) : undefined,
-    onOpenFolder: caps.folderPicker ? () => void ws.openFolder() : undefined,
-    onChangeRoot: caps.folderPicker && manage ? () => void changeRoot() : undefined,
+    onNew: manage && !scoped ? () => setShowNewProject(true) : undefined,
+    onOpenFolder: caps.folderPicker && !scoped ? () => void ws.openFolder() : undefined,
+    onChangeRoot: caps.folderPicker && manage && !scoped ? () => void changeRoot() : undefined,
     onRetry: () => void reloadListing(),
     onConvert: manage ? (p: string) => void projectCall(() => window.cadrelWrite.convertFolder(p)) : undefined,
-    onRename: manage ? (p: ProjectSummary) => promptProjectName('Rename project', p.name, 'Rename', (n) => window.cadrelWrite.renameProject(p.path, n)) : undefined,
-    onDuplicate: manage ? (p: ProjectSummary) =>
+    onRename: manage && !scoped ? (p: ProjectSummary) => promptProjectName('Rename project', p.name, 'Rename', (n) => window.cadrelWrite.renameProject(p.path, n)) : undefined,
+    onDuplicate: manage && !scoped ? (p: ProjectSummary) =>
       promptProjectName('Duplicate project', uniqueName(`${p.name} copy`, existingNames), 'Duplicate', (n) => window.cadrelWrite.duplicateProject(p.path, n)) : undefined,
-    onDelete: manage ? (p: ProjectSummary) =>
+    onDelete: manage && !scoped ? (p: ProjectSummary) =>
       setPrompt({
         title: `Delete “${p.name}”?`,
         hint: `Its folder and everything in it (${p.files} file${p.files === 1 ? '' : 's'}) goes to the Recycle Bin.`,
@@ -1083,16 +1098,16 @@ export function App() {
 
   // Shortcuts and the native menu share the same actions. The ref keeps listeners stable.
   const actions: Record<MenuAction | 'toggle-mode' | 'focus-filter', () => void> = {
-    'new-project': () => manage && setShowNewProject(true),
-    'projects-home': () => void goHome(),
+    'new-project': () => manage && !scoped && setShowNewProject(true),
+    'projects-home': () => void (scoped || goHome()),
     'open-invitation': () => caps.review && setShowJoin(true),
     sync: () => caps.sync && setShowSync(true),
     about: () => setShowAbout(true),
-    'switch-project': () => setShowQuick(true),
+    'switch-project': () => !scoped && setShowQuick(true),
     'project-settings': () => s.project && setProjectSettings(s.project.path),
     'project-progress': () => s.project && setShowProgress(true),
     save: () => void ws.save(),
-    'change-folder': () => caps.folderPicker && void ws.openFolder(),
+    'change-folder': () => caps.folderPicker && !scoped && void ws.openFolder(),
     refresh: () => void ws.refresh(),
     'new-file': () => s.root && promptNewFile(dirFor(null)),
     'new-folder': () => s.root && promptNewFolder(dirFor(null)),
@@ -1263,7 +1278,7 @@ export function App() {
       <aside className="sidebar">
         <div className="toolbar">
           <ProjectSwitcher
-            name={wscope?.project && !showAll ? wscope.projectName ?? '' : s.project ? s.project.meta.name : s.root?.name ?? ''}
+            name={s.project ? s.project.meta.name : s.root?.name ?? ''}
             isProject={s.project !== null}
             projects={caps.reader || readMode ? sharedAsSummaries(shared) : scopedListing?.projects ?? []}
             currentPath={s.project?.path ?? null}
@@ -1275,7 +1290,7 @@ export function App() {
             onSettings={caps.reader ? undefined : () => s.project && setProjectSettings(s.project.path)}
             onProgress={caps.reader ? undefined : () => setShowProgress(true)}
             onCheckReference={s.root ? () => setShowReference(true) : undefined}
-            scoped={!!wscope?.project && !showAll}
+            scoped={scoped}
           />
           <button
             onClick={() => void ws.refresh()}

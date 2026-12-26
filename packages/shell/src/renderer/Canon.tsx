@@ -312,7 +312,6 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   const [state, setState] = useState<ContinuityState | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosenBook, setChosenBook] = useState('');
   const [file, setFile] = useState('');
   const reload = useCallback(() => continuity.state(view).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [view]);
   useEffect(() => {
@@ -320,7 +319,7 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   }, [reload, studio]);
   // The book to check follows the book in view; with only one to choose from, that one. Only when there is a real choice is there a choice to make.
   const books = state && state.available ? state.books : [];
-  const book = scopedBook && books.some((b) => b.id === scopedBook) ? scopedBook : books.some((b) => b.id === chosenBook) ? chosenBook : books.length === 1 ? books[0]!.id : '';
+  const book = scopedBook && books.some((b) => b.id === scopedBook) ? scopedBook : books.length === 1 ? books[0]!.id : '';
   // and its manuscripts are the files whose data cards name that book (or something in it)
   const files = state && state.available && book ? state.manuscripts.filter((f) => (studio ? subtreeIds(studio.tree, book).includes(f.projectId) : true)) : [];
   const theFile = files.some((f) => f.fileId === file) ? file : files.length === 1 ? files[0]!.fileId : '';
@@ -336,11 +335,7 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
       <p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p>
       {state.may.start && (
         <form className="row" onSubmit={async (ev) => { ev.preventDefault(); try { const k = (await continuity.call('start', book, theFile)) as { id: string }; await reload(); setOpen(k.id); } catch (e) { setError(message(e)); } }}>
-          {books.length > 1 && !scopedBook ? (
-            <select aria-label="Book" value={book} onChange={(ev) => (setChosenBook(ev.target.value), setFile(''))}><option value="">Book…</option>{books.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-          ) : (
-            book && <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span>
-          )}
+          {book ? <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span> : books.length > 1 && <span className="muted small">Choose a book in the tabs above to check it.</span>}
           {book && files.length === 0 && <span className="muted small">This book has no manuscript in the vault yet.</span>}
           {files.length === 1 ? <span className="muted small">{files[0]!.path} (version {files[0]!.version})</span> : files.length > 1 && (
             <select aria-label="Manuscript" value={theFile} onChange={(ev) => setFile(ev.target.value)}><option value="">Manuscript…</option>{files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}</select>

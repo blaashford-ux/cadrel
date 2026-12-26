@@ -491,3 +491,12 @@ describe('Format page', () => {
     expect(matterSummary('back', d)).toContain('Custom page');
   });
 });
+
+describe('the Series tab', () => {
+  it('lists the Books and asks for one to be chosen in the header, rather than taking the first', async () => {
+    await draw(<MatterPage scope={{ ...scope, book: null, bookName: null }} />);
+    expect(host.querySelectorAll('.matter-table tbody tr')).toHaveLength(2);
+    expect(host.textContent).toContain('Choose a book in the tabs above to edit its pages.');
+    expect(tab('Back matter')).toBeUndefined();
+  });
+});

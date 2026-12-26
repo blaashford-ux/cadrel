@@ -30,7 +30,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 1 | 13 | Never lose work | E1-E4 | Built, not released |
 | 1 | 15 | One design system | G1-G7 | Building |
 | 2 | 3 | Renames, moves and deletes that stick | A1 | Built, not released |
-| 3 | 4 | One context | A2, A3 | Proposed |
+| 3 | 4 | One context | A2, A3 | Built, not released |
 | 3 | 14 | The frame: rail, header, search | F1-F5 | Proposed |
 | 4 | 5 | Book details | C1-C8, D1, D2 | Proposed |
 | 4 | 2 | Front and back matter | A4, D3 | Proposed |
@@ -93,6 +93,7 @@ Stage 2 comes before the screens because almost everything after it needs it. St
 | 0 | 26 Dec 2026 | Starting point: every test passes (35 skipped). `write/src/shared/export/baseline.test.ts` pins the EPUB, print and Word output of all 15 edition templates. Pictures of 18 pages were taken for comparison; they are not kept in the repository. The app tests that drive the built app (`shell/test/*.e2e.test.ts`) serve as the app test, and each stage adds its faults to them or to tests beside the code. Server Studios need no saved copy: the database only ever gains, which stage 2 tests with data in it |
 | 1 | 26 Dec 2026 | Step 13 built. Of step 15: the shared dialog, name and confirm boxes, Undo bar and saving text in `ui/`; readable light text, field edges and chosen tabs (G1, G2); Tab stays in every modal (G3); a test that stops new hand-made dialogs. Table, Field, EmptyState and dates (G4, G5) arrive with the pages that use them |
 | 2 | 26 Dec 2026 | Step 3 built: move, delete and restore in the vault (database step 32, server revision 23), followed by the sync on other computers; Write's, documents' and Series and Book renames go through it; Files has Delete, Deleted files and Duplicates. H17 fixed, with one shared list of services. The database additions later stages need are made with those stages, not now: nothing is released until the end, so it is still one upgrade to accept |
+| 3 | 26 Dec 2026 | Step 4 built: a Book's tab holds only that Book; a tab opens its own manuscript in Write (the Series' own on the Series tab); Write has no switcher, project list or "All manuscripts" inside Cadrel; Files follows the tab, with *View all files* to look outside; Matter and Format edit the tab's book and ask on the Series tab; Market keeps the Series header; a closed Book cannot be saved to |
 
 **Needed from the author**
 

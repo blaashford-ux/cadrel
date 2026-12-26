@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { isSeriesPage, type Overview, type Page, type UpdateStatus, type WindowInfo } from '../shared/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isSeriesPage, inSeriesAfter, type Overview, type Page, type UpdateStatus, type WindowInfo } from '../shared/api';
 import { SeriesBar } from './SeriesBar';
 import { shellCss } from '../shared/theme';
 import { Admin } from './Admin';
@@ -57,13 +57,8 @@ export function App() {
   const [page, setPage] = useState<Page>('home');
   const [win, setWin] = useState<WindowInfo | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [selected, setSelected] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('cadrel.project');
-    } catch {
-      return null;
-    }
-  });
+  // the project picked on the Projects page, for this visit: what is in view is the scope's, and is remembered there
+  const [selected, setSelected] = useState<string | null>(null);
   const studio = useStudio(NEEDS_STUDIO.has(page), page);
   // The Inbox's badge: counted when the page changes, when the window comes back, when the Inbox reads something, and every few minutes while the window is showing.
   const [unread, setUnread] = useState(0);
@@ -95,15 +90,7 @@ export function App() {
     };
   }, []);
 
-  const select = useCallback((id: string | null) => {
-    setSelected(id);
-    try {
-      if (id) localStorage.setItem('cadrel.project', id);
-      else localStorage.removeItem('cadrel.project');
-    } catch {
-      /* the choice just is not remembered */
-    }
-  }, []);
+  const select = setSelected;
 
   // Opening a project from another page (the Series list, a task, a book) opens its Series at that Series or Book: it becomes the scope and the
   // Series' Overview shows. Browsing the tree on the Projects page (managing series) does not change the scope.
@@ -113,9 +100,9 @@ export function App() {
       const tree = studio.state?.tree;
       const want = tree ? viewScopeOf(tree, id) : null;
       if (!want) return;
-      void api.scope.set(want).then(() => api.navigate('overview'), () => undefined);
+      void api.scope.set(want).then(() => (isSeriesPage(page) ? undefined : api.navigate('overview')), () => undefined);
     },
-    [select, studio.state?.tree]
+    [select, studio.state?.tree, page]
   );
   /** In the Overview, choosing the Series or one of its Books (the Books card) changes the Book in scope, as the header's tabs do. */
   const chooseInSeries = useCallback(
@@ -129,6 +116,8 @@ export function App() {
 
   // A Series' tools need a Series: with none in scope (the last one was archived or deleted, or none exists yet) go back to the Studio.
   const inSeries = isSeriesPage(page);
+  const context = useRef(false);
+  context.current = inSeriesAfter(page, context.current);
   useEffect(() => {
     if (inSeries && scope && !scope.project) void api.navigate('home');
   }, [inSeries, scope]);
@@ -154,10 +143,10 @@ export function App() {
   // maximised or full-screen, where the window has no corners).
   const rounded = !!win?.overlay && !win?.maximized && !win?.fullscreen;
 
-  const bar = inSeries && scope?.project ? scope : null;
+  const bar = context.current && scope?.project ? scope : null;
   return (
     <div className={`shell${rounded ? ' rounded' : ''}${win?.overlay ? ' has-controls' : ''}${bar ? ' in-series' : ''}`}>
-      <Rail page={page} onGo={go} unread={unread} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
+      <Rail page={page} inSeries={context.current} onGo={go} unread={unread} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
       <div className="workspace">
       {bar && <SeriesBar scope={bar} onGo={go} overlay={!!win?.overlay} />}
       <main className={`content${own ? '' : ' hidden'}`} aria-label={TITLES[page]}>
@@ -170,7 +159,7 @@ export function App() {
           {page === 'home' && <Home overview={overview} studio={studio.state} studios={studios} onGo={go} onProject={openProject} onRefresh={refresh} />}
           {blocked && <NotConnected studio={studios!.studios.find((s) => s.id === studios!.activeId)!} />}
           {!blocked && page === 'projects' && (
-            <Projects studio={studio.state} overview={overview} error={studio.error} clearError={studio.clearError} act={studio.act} onGo={go} selected={selected} onSelect={select} />
+            <Projects studio={studio.state} overview={overview} error={studio.error} clearError={studio.clearError} act={studio.act} onGo={go} selected={selected ?? scope?.project ?? null} onSelect={select} />
           )}
           {!blocked && page === 'overview' && bar?.project && (
             <Projects studio={studio.state} overview={overview} error={studio.error} clearError={studio.clearError} act={studio.act} onGo={go} selected={bar.book ?? bar.project} onSelect={chooseInSeries} series={bar.project} onLeave={() => go('home')} />

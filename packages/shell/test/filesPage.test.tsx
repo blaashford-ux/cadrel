@@ -16,7 +16,9 @@ const state = (o: object = {}): VaultState => ({
   manuscripts: ['Saga/Manuscripts/One.md', 'Saga/Manuscripts/Two.md'],
   ...o
 }) as never;
-const bridge = { vault: { state: vi.fn(), syncNow: vi.fn(), add: vi.fn(), setManuscript: vi.fn(), checkOut: vi.fn(), checkIn: vi.fn(), undoCheckOut: vi.fn(), discardLocalChanges: vi.fn(), getLatest: vi.fn(), forceRelease: vi.fn(), history: vi.fn(), detail: vi.fn() } };
+const link = (ref: string, level: 'project' | 'book', bookName: string | null = null) => ({ module: 'write', ref, projectId: ref, projectName: ref, level, bookId: bookName, bookName, closed: false });
+const view = { project: 'p', projectName: 'The Saga', book: null, bookName: null, showClosed: false, links: [link('Saga', 'project')] };
+const bridge = { scope: { get: vi.fn(async () => view), onChange: vi.fn(() => () => undefined), set: vi.fn() }, vault: { state: vi.fn(), syncNow: vi.fn(), add: vi.fn(), setManuscript: vi.fn(), checkOut: vi.fn(), checkIn: vi.fn(), undoCheckOut: vi.fn(), discardLocalChanges: vi.fn(), getLatest: vi.fn(), forceRelease: vi.fn(), history: vi.fn(), detail: vi.fn() } };
 let Files: typeof import('../src/renderer/Files').Files;
 let root: Root;
 let host: HTMLElement;
@@ -44,65 +46,49 @@ const draw = async () => {
   await act(async () => undefined);
 };
 const paths = () => [...host.querySelectorAll('tr[data-path]')].map((r) => r.getAttribute('data-path'));
-const pick = async (el: Element | null, value: string) => {
-  const sel = el as HTMLSelectElement;
-  await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(sel, value);
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-};
 const click = async (el: Element | null | undefined) => {
   expect(el, 'the control is there').toBeTruthy();
   await act(async () => (el as HTMLElement).click());
 };
 const menuOn = async (path: string) => act(async () => void host.querySelector(`tr[data-path="${path}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 50 })));
-const project = () => host.querySelector('select[aria-label="Project"]') as HTMLSelectElement;
+const all = () => [...host.querySelectorAll('label')].find((l) => l.textContent!.includes('View all files'))!.querySelector('input') as HTMLInputElement;
 const only = () => [...host.querySelectorAll('label')].find((l) => l.textContent!.includes('Manuscripts only'))!.querySelector('input') as HTMLInputElement;
 
 describe('the Files page’s filters', () => {
-  it('lists every file at first, with a marker on the manuscripts and the project filter offering each project', async () => {
+  it('lists the Series in view, with a marker on the manuscripts, and everything only when asked', async () => {
     await draw();
-    expect(paths()).toHaveLength(6);
-    expect([...project().options].map((o) => o.textContent)).toEqual(['All projects', 'The Saga', 'Other', 'Not in a project']);
-    expect(host.querySelectorAll('tr .chip.ok')).toHaveLength(2);
-    expect(host.querySelector('tr[data-path="Saga/Manuscripts/One.md"] .chip.ok')!.textContent).toContain('set as manuscript');
-    expect(host.textContent).not.toContain('Showing');
-  });
-
-  it('narrows to one project, to the files that are in no project, and back', async () => {
-    await draw();
-    await pick(project(), 'Saga');
     expect(paths()).toEqual(['Saga/Manuscripts/One.md', 'Saga/Manuscripts/Two.md', 'Saga/Notes/Ideas.md', 'Saga/Art/cover.png']);
     expect(host.textContent).toContain('Showing 4 of 6 files');
-    await pick(project(), '\u0000none');
-    expect(paths()).toEqual(['loose.md']);
-    await pick(project(), '');
+    expect(host.querySelectorAll('tr .chip.ok')).toHaveLength(2);
+    expect(host.querySelector('tr[data-path="Saga/Manuscripts/One.md"] .chip.ok')!.textContent).toContain('set as manuscript');
+    await click(all());
     expect(paths()).toHaveLength(6);
+    expect(host.textContent).not.toContain('Showing');
+    expect(host.querySelector('select[aria-label="Project"]')).toBeNull();
   });
 
-  it('shows only the manuscripts when asked, and the two filters and the search work together', async () => {
+  it('shows only the manuscripts when asked, works with the search, and remembers that choice but not View all', async () => {
     await draw();
     await click(only());
     expect(paths()).toEqual(['Saga/Manuscripts/One.md', 'Saga/Manuscripts/Two.md']);
-    expect(host.textContent).toContain('Showing 2 of 6 files');
-    await pick(project(), 'Other');
-    expect(paths()).toEqual([]); // nothing in Other is a manuscript
-    expect(host.textContent).toContain('No files match.');
-    await pick(project(), 'Saga');
     const search = host.querySelector('input[aria-label="Search files"]') as HTMLInputElement;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'two');
+    const type = (v: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, v);
       search.dispatchEvent(new Event('input', { bubbles: true }));
     });
+    await type('two');
     expect(paths()).toEqual(['Saga/Manuscripts/Two.md']);
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'zzz');
-      search.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await type('zzz');
+    expect(host.textContent).toContain('No files match.');
     await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Show all files'));
     await act(async () => undefined);
     expect(paths()).toHaveLength(6);
-    expect(only().checked).toBe(false);
+    await click(only());
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await draw();
+    expect(only().checked).toBe(true);
+    expect(all().checked).toBe(false);
   });
 
   it('says how to set a manuscript when none is set, instead of an empty page', async () => {
@@ -114,22 +100,6 @@ describe('the Files page’s filters', () => {
     expect(host.textContent).toContain('Set as Manuscript');
   });
 
-  it('remembers both filters, and ignores a project that is no longer there', async () => {
-    await draw();
-    await pick(project(), 'Saga');
-    await click(only());
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await draw();
-    expect(project().value).toBe('Saga');
-    expect(only().checked).toBe(true);
-    expect(paths()).toEqual(['Saga/Manuscripts/One.md', 'Saga/Manuscripts/Two.md']);
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    bridge.vault.state.mockResolvedValue(state({ projects: [{ folder: 'Other', name: 'Other' }] }));
-    await draw();
-    expect(project().value).toBe(''); // Saga is gone: the list is not narrowed to nothing
-  });
 });
 
 describe('the right-click menu of a file', () => {
@@ -155,6 +125,7 @@ describe('the right-click menu of a file', () => {
 
   it('is not offered for a picture or a file outside a project, and says why', async () => {
     await draw();
+    await click(all());
     for (const p of ['Saga/Art/cover.png', 'loose.md']) {
       await menuOn(p);
       const item = host.querySelector('[role=menuitem]') as HTMLButtonElement;

@@ -9,6 +9,8 @@ interface MenuHost {
   asApplicationMenu: boolean;
   /** Cadrel Reader: the short menu, with nothing for writing, sharing or exporting. */
   reader?: boolean;
+  /** Inside Cadrel: no opening or switching of projects, which its header does. */
+  scoped?: boolean;
 }
 
 /** The menu this module owns (drawn by the in-window menu bar). */
@@ -41,12 +43,11 @@ export function installMenu(theme: ThemeHooks, menuHost: MenuHost): void {
     {
       label: '&File',
       submenu: [
-        { label: 'Open Project…', click: send('projects-home') },
-        { label: 'Switch Project…\tCtrl+K', click: send('switch-project') },
-        { type: 'separator' },
+        // inside Cadrel its header picks the Series and Book
+        ...(menuHost.scoped ? [] : ([{ label: 'Open Project…', click: send('projects-home') }, { label: 'Switch Project…\tCtrl+K', click: send('switch-project') }, { type: 'separator' }] as MenuItemConstructorOptions[])),
         { label: 'New File…\tCtrl+N', click: send('new-file') },
         { label: 'New Folder…\tCtrl+Shift+N', click: send('new-folder') },
-        { label: 'Open Folder…\tCtrl+O', click: send('change-folder') },
+        ...(menuHost.scoped ? [] : [{ label: 'Open Folder…\tCtrl+O', click: send('change-folder') }]),
         { label: 'Refresh\tF5', click: send('refresh') },
         { type: 'separator' },
         { label: 'Project Settings…', click: send('project-settings') },

@@ -21,6 +21,10 @@ export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'mark
  */
 export const SERIES_PAGES = ['overview', 'planner', 'canon', 'outline', 'write', 'editing', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
 export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
+/** Pages that belong to no Series: visited from one, its header and tools stay, as the way back. */
+const PASSING: readonly Page[] = ['market', 'inbox', 'profile', 'settings'];
+/** Whether the window is still in a Series on `page`, given whether it was before. */
+export const inSeriesAfter = (page: Page, was: boolean): boolean => isSeriesPage(page) || (was && PASSING.includes(page));
 
 export interface WindowInfo {
   platform: string;

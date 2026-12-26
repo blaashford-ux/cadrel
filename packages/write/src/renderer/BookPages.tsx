@@ -68,26 +68,14 @@ export function useScopeBooks(scope: WriteScope | null, reloadKey: unknown) {
 }
 
 /**
- * The manuscript a page works on: the Book chosen in Cadrel's Series header (the page follows it when it changes), else the one the person
- * picked here, else the first. Returns the file and a way to pick another.
+ * The manuscript a page works on, which the Series header decides: on a Book's tab that Book's (with a choice only among its own, when it has
+ * more than one); on the Series tab none, unless the Series has only one. No page picks another Book for itself.
  */
-export function useBookFile(books: ScopeBook[] | null, forBook: string | null | undefined): readonly [string | null, (file: string) => void, boolean] {
-  const [file, setFile] = useState<string | null>(null);
-  /** A Book is chosen in the header but none of the manuscripts listed belongs to it: never quietly work on another Book's file. */
-  const [missing, setMissing] = useState(false);
-  const followed = useRef<string | null | undefined>(undefined);
-  useEffect(() => {
-    if (!books) return;
-    if (forBook !== undefined && followed.current !== forBook) {
-      followed.current = forBook;
-      const mine = forBook ? books.find((b) => b.current) : undefined;
-      setMissing(!!forBook && !mine);
-      return void setFile(mine ? mine.file : forBook ? null : books[0]?.file ?? null);
-    }
-    if (file && !books.some((b) => b.file === file)) setFile(null);
-    else if (!file && !missing) setFile(books[0]?.file ?? null);
-  }, [books, forBook, file, missing]);
-  return [file, (f: string) => (setMissing(false), setFile(f)), missing] as const;
+export function useBookFile(books: ScopeBook[] | null, forBook: string | null | undefined): { file: string | null; own: ScopeBook[]; pick(file: string): void } {
+  const [picked, setPicked] = useState<string | null>(null);
+  const own = !books ? [] : forBook ? books.filter((b) => b.current) : books.length === 1 ? books : [];
+  const file = own.some((b) => b.file === picked) ? picked : own[0]?.file ?? null;
+  return { file, own, pick: setPicked };
 }
 
 /** The Studio's saved sets. */
@@ -107,8 +95,8 @@ export function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: 
   if (books.length < 2) return null;
   return (
     <label className="field inline-field">
-      <span>Book</span>
-      <select aria-label="Book" value={file ?? ''} onChange={(e) => onPick(e.target.value)}>
+      <span>Manuscript</span>
+      <select aria-label="Manuscript" value={file ?? ''} onChange={(e) => onPick(e.target.value)}>
         {books.map((b) => (
           <option key={b.file} value={b.file}>
             {b.label}
@@ -267,13 +255,13 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
   const bump = () => setVersion((v) => v + 1);
   const { books, error: booksError, forBook } = useScopeBooks(scope, version);
   const sets = useMatterSets(version);
-  const [file, setFile] = useBookFile(books, forBook);
+  const { file, own, pick } = useBookFile(books, forBook);
   const [tab, setTab] = useState<MatterKind>('front');
 
   if (booksError) return <div className="book-page"><div className="banner error">{booksError}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
-  if (books.length === 0 || !file) return <NoBooks what="Front & back matter" />;
-  const book = books.find((b) => b.file === file)!;
+  if (books.length === 0 || (forBook && !file)) return <NoBooks what="Front & back matter" />;
+  const book = books.find((b) => b.file === file);
   return (
     <div className="book-page matter-page" aria-label="Front and back matter">
       <header className="book-page-head">
@@ -298,11 +286,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           <tbody>
             {books.map((b) => (
               <tr key={b.file} className={b.file === file ? 'current' : ''}>
-                <td>
-                  <button type="button" className="link" onClick={() => setFile(b.file)}>
-                    {b.label}
-                  </button>
-                </td>
+                <td>{b.label}</td>
                 {MATTER_KINDS.map((k) => (
                   <td key={k}>
                     <MatterChooser book={b} kind={k} sets={sets} disabled={b.closed} onChanged={bump} />
@@ -313,7 +297,14 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           </tbody>
         </table>
       </section>
-      <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
+      {book ? (
+        <>
+          <BookPicker books={own} file={file} onPick={pick} />
+          <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
+        </>
+      ) : (
+        <p className="muted">Choose a book in the tabs above to edit its pages.</p>
+      )}
     </div>
   );
 }

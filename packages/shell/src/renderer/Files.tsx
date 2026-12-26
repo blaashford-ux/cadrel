@@ -1,3 +1,5 @@
+import { scopedFolders } from '@cadrel/write/src/shared/scope';
+import { useScope } from './useScope';
 import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { FileVersion } from '@cadrel/kernel';
@@ -20,7 +22,6 @@ const STATUS: Record<Entry['status'], { label: string; hint: string }> = {
   missing: { label: 'Missing from your folder', hint: 'The file is gone from your folder. Restore it, or delete it from the Studio too.' }
 };
 
-const NO_PROJECT = '\u0000none';
 function remembered(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -63,10 +64,10 @@ export function Files() {
   const [note, setNote] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
   const [open, setOpen] = useState<string | null>(null);
-  /** Narrowing the list: to one project, and to files set as manuscripts. Both are remembered. */
-  const [project, setProjectState] = useState(() => remembered('cadrel.files.project') ?? '');
+  /** The list is the Series or Book in view; `everything` looks outside it, for this visit only. */
+  const scope = useScope();
+  const [everything, setEverything] = useState(false);
   const [onlyMs, setOnlyMsState] = useState(() => remembered('cadrel.files.manuscripts') === '1');
-  const setProject = (v: string) => (setProjectState(v), remember('cadrel.files.project', v));
   const setOnlyMs = (v: boolean) => (setOnlyMsState(v), remember('cadrel.files.manuscripts', v ? '1' : '0'));
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const load = useCallback(() => api.state().then((v) => (setS(v), v), (e) => (setError(clean(e)), null)), []);
@@ -97,11 +98,11 @@ export function Files() {
   const nameOf = (id: string) => s.people.find((p) => p.id === id)?.name ?? 'someone';
   const q = filter.trim().toLowerCase();
   const manuscripts = new Set(s.manuscripts);
-  // a project that is no longer there cannot narrow the list, or the list would look empty for no visible reason
-  const folder = project === NO_PROJECT || s.projects.some((p) => p.folder === project) ? project : '';
-  const inProject = (path: string) => (folder === '' ? true : folder === NO_PROJECT ? !path.includes('/') : path === folder || path.startsWith(`${folder}/`));
-  const rows = s.entries.filter((e) => (!q || e.path.toLowerCase().includes(q)) && inProject(e.path) && (!onlyMs || manuscripts.has(e.path)));
-  const narrowed = folder !== '' || onlyMs || q !== '';
+  const here = everything ? null : scopedFolders(scope);
+  const inView = (path: string) => !here || here.some((f) => path === f.folder || path.startsWith(`${f.folder}/`));
+  const shownTitle = scope?.bookName ? `${scope.projectName}: ${scope.bookName}` : scope?.projectName ?? '';
+  const rows = s.entries.filter((e) => (!q || e.path.toLowerCase().includes(q)) && inView(e.path) && (!onlyMs || manuscripts.has(e.path)));
+  const narrowed = !!here || onlyMs || q !== '';
   const mine = s.entries.filter((e) => e.status === 'checked-out-by-me').length;
   const stale = s.entries.filter((e) => e.status === 'out-of-date').length;
 
@@ -120,11 +121,11 @@ export function Files() {
       {note && <div className="banner info" role="status">{note}</div>}
       <div className="row">
         <input aria-label="Search files" placeholder="Search files" value={filter} onChange={(e) => setFilter(e.target.value)} />
-        <select aria-label="Project" value={folder} onChange={(e) => setProject(e.target.value)}>
-          <option value="">All projects</option>
-          {s.projects.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}
-          <option value={NO_PROJECT}>Not in a project</option>
-        </select>
+        {!!scope?.project && (
+          <label className="small" title={`Off: only the files of ${shownTitle}`}>
+            <input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} /> View all files
+          </label>
+        )}
         <label className="small" title="Show only the files set as manuscripts (right-click a file and choose Set as Manuscript)">
           <input type="checkbox" checked={onlyMs} onChange={(e) => setOnlyMs(e.target.checked)} /> Manuscripts only
         </label>
@@ -147,7 +148,7 @@ export function Files() {
       {s.entries.length > 0 && rows.length === 0 && (
         <p className="muted" role="status">
           {onlyMs && manuscripts.size === 0 ? 'No file is set as a manuscript yet. Right-click a file and choose “Set as Manuscript”, or turn off Manuscripts only.' : 'No files match.'}{' '}
-          <button type="button" className="link" onClick={() => { setFilter(''); setProject(''); setOnlyMs(false); }}>Show all files</button>
+          <button type="button" className="link" onClick={() => { setFilter(''); setEverything(true); setOnlyMs(false); }}>Show all files</button>
         </p>
       )}
       {menu && <ManuscriptMenu menu={menu} on={manuscripts.has(menu.path)} can={canSet(menu.path)} onClose={() => setMenu(null)} onChoose={(on) => { const m = menu; setMenu(null); void run(() => api.setManuscript(m.path, on), on ? `${m.path} is set as a manuscript.` : `${m.path} is no longer a manuscript.`); }} />}
