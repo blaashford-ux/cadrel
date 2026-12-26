@@ -1,4 +1,5 @@
 import { DRAGGED_FILES, moveFiles } from './moveFiles';
+import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
 import { offerUndo } from '@cadrel/ui';
@@ -346,7 +347,7 @@ function History({ path, entries, canWrite, onChanged }: { path: string; entries
           </ul>
           {canWrite && others.length > 0 && (
             <div className="row">
-              <select aria-label="File to use" value={to} onChange={(e) => setTo(e.target.value)}><option value="">Use another file…</option>{others.map((e) => <option key={e.path} value={e.path}>{e.path}</option>)}</select>
+              <FileSelect aria-label="File to use" placeholder="Use another file…" value={to} onPick={setTo} items={others.map((e) => ({ value: e.path, path: e.path }))} />
               <button type="button" disabled={!to} onClick={() => void go(() => api.addReference(path, to, null)).then(() => setTo(''))}>Add (always the latest)</button>
             </div>
           )}

@@ -109,7 +109,7 @@ export function LaunchPage({ studio }: Props) {
 /** Steps a book has twice, once from the Planner and once from a launch plan: one click keeps one of them. */
 function Doubled({ projectId, act }: { projectId: string; act: Run }) {
   const [rows, setRows] = useState<{ planId: string; itemId: string; title: string }[]>([]);
-  const load = useCallback(() => void api.call('doubles', projectId).then((r) => setRows((r as typeof rows) ?? []), () => setRows([])), [projectId]);
+  const load = useCallback(() => void Promise.resolve(api.call('doubles', projectId)).then((r) => setRows((r as typeof rows) ?? []), () => setRows([])), [projectId]);
   useEffect(load, [load]);
   if (!rows.length) return null;
   return (

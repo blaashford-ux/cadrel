@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { FileSelect } from './FileSelect';
 import { useScope } from './useScope';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { ProjectDoc, ToolChecklist, toolTarget, useDocs } from './PhaseTools';
@@ -162,7 +163,7 @@ function PreflightSection({ studio }: Props) {
       ) : (
         <form className="row" aria-label="Run Preflight" onSubmit={(ev) => { ev.preventDefault(); void run(); }}>
           {s.files.length === 1 ? <span className="muted small">{s.files[0]!.path} (version {s.files[0]!.version})</span> : (
-            <select aria-label="EPUB" value={chosenFile} onChange={(ev) => setFile(ev.target.value)}><option value="">EPUB…</option>{s.files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version}){f.latest ? (f.latest.ready ? ', ready' : `, ${plural(f.latest.errors, 'error')}`) : ''}</option>)}</select>
+            <FileSelect aria-label="EPUB" placeholder="EPUB…" value={chosenFile} onPick={setFile} items={s.files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})${f.latest ? (f.latest.ready ? ', ready' : `, ${plural(f.latest.errors, 'error')}`) : ''}` }))} />
           )}
           {s.editions.length > 1 && <select aria-label="Edition" value={chosenEdition} onChange={(ev) => setEdition(ev.target.value)}><option value="">Edition…</option>{s.editions.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select>}
           {s.editions.length === 1 && <span className="muted small">{s.editions[0]!.label}</span>}

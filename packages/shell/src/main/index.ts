@@ -1874,6 +1874,20 @@ function registerShellIpc(): void {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('matter');
   });
+  // Check Reference's ways out of another Book (docs/UX-PLAN.md step 7): go to it, or bring the file here.
+  ipcMain.handle('scope:openFolder', async (e, folder: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const tree = await studio.tree();
+    const link = tree.links.find((l) => l.module === 'write' && l.ref === String(folder));
+    const want = link && viewScopeOf(tree, link.projectId);
+    if (want) await scope.set({ ...want, ...(want.book && (await stages.closedBooks()).has(want.book) ? { showClosed: true } : {}) });
+  });
+  ipcMain.handle('scope:moveHere', async (e, file: unknown, folder: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const rel = path.relative(projectsFolder(), String(file)).split(path.sep).join('/');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('That file is not in the Projects folder.');
+    await new VaultHost(peopleHost, vaultWhere()).call('move', [[rel], path.basename(String(folder)), true]);
+  });
   ipcMain.handle('scope:openFiles', (e) => {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('files');

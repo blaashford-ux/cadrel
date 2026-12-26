@@ -1080,3 +1080,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .source-problems { width: 220px; flex: none; margin: 0; padding: 8px; overflow: auto; list-style: none; font-size: 12.5px; border-left: 1px solid var(--line, #ddd); }
 .source-problems button { padding: 1px 6px; }
 .source-wrap:has(.source-problems) { display: flex; }
+
+.ref-outside { background: color-mix(in srgb, #d98a00 22%, var(--bg, #fff)); border-left: 4px solid #d98a00; }
+.ref-window[data-beside] { left: auto; right: 0; top: 0; bottom: 0; width: 42vw; height: auto; }
+body.ref-beside #root { margin-right: 42vw; }

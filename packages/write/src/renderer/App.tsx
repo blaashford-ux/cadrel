@@ -2047,6 +2047,7 @@ export function App() {
       root={s.root}
       base={s.project?.path ?? s.root.path}
       onClose={() => setShowReference(false)}
+      onMoved={() => void ws.refresh()}
       others={caps.reader || readMode ? [] : (seenListing?.projects ?? []).map((p) => ({ name: p.name, path: p.path }))}
       onCopy={s.project && manage ? async (name, text) => {
         const taken = new Set((s.root?.kind === 'dir' ? s.root.children : []).map((c) => c.name.toLowerCase()));

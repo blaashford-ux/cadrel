@@ -1,4 +1,5 @@
 import { useKeptText } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import type { EditingCompare, EditingItem, EditingLaterVersion, EditingPassRow, EditingPassState, EditingPlanning, EditingState, EditingText, StudioState } from '../shared/api';
@@ -278,9 +279,7 @@ function PlanForm({ onDone, onError }: { onDone: (newId?: string) => void; onErr
         </label>
         <label>
           Manuscript
-          <select value={fileId} onChange={(e) => (setFileId(e.target.value), setFileVersion(null))}>
-            {plan.files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}
-          </select>
+          <FileSelect value={fileId} onPick={(v) => (setFileId(v), setFileVersion(null))} items={plan.files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})` }))} />
         </label>
         {file && file.version > 1 && (
           <label>

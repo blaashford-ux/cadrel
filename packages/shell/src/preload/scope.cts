@@ -14,6 +14,10 @@ contextBridge.exposeInMainWorld('cadrelScope', {
   openFiles: (): Promise<void> => ipcRenderer.invoke('scope:openFiles'),
   /** Format's *Edit in Matter*: the same Book, on the Matter page. */
   openMatter: (): Promise<void> => ipcRenderer.invoke('scope:openMatter'),
+  /** The Series or Book a project folder belongs to, shown. */
+  openFolder: (folder: string): Promise<void> => ipcRenderer.invoke('scope:openFolder', folder),
+  /** Moves a file from another project into the folder given, with its history. */
+  moveHere: (file: string, folder: string): Promise<void> => ipcRenderer.invoke('scope:moveHere', file, folder),
   onChange: (cb: (scope: ScopeView) => void): (() => void) => {
     const h = (_e: unknown, v: ScopeView) => cb(v);
     ipcRenderer.on('scope:changed', h);

@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { reportPage } from '../shared/analysis/page';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { TreeNode } from '../shared/api';
@@ -16,6 +17,8 @@ interface Props {
   others?: { name: string; path: string }[];
   /** Puts a copy of a file from elsewhere into the open project. */
   onCopy?(name: string, text: string): Promise<void>;
+  /** After a file was moved here. */
+  onMoved?(): void;
 }
 
 const W = 460;
@@ -25,11 +28,19 @@ const H = 520;
  * Check Reference: another file, read-only, in a window that floats over the app. It is not a modal: nothing is dimmed or blocked, it keeps
  * its place in front when the editor has focus, and it can be dragged and resized, so the writer can read it while typing into their own document.
  */
-export function ReferenceWindow({ root, base, initial = null, onClose, others = [], onCopy }: Props) {
+export function ReferenceWindow({ root, base, initial = null, onClose, others = [], onCopy, onMoved }: Props) {
+  // Cadrel's own ways of getting to a file's home or bringing it here; Write on its own has neither
+  const scope = (window as unknown as { cadrelScope?: { openFolder?(f: string): Promise<void>; moveHere?(file: string, folder: string): Promise<void> } }).cadrelScope;
   const [all, setAll] = useState(false);
   /** The project being looked into, once one is picked under View all. */
   const [other, setOther] = useState<{ name: string; path: string; files: string[] } | null>(null);
   const [copied, setCopied] = useState('');
+  /** Docked to the right of the chapter, so both can be read side by side. */
+  const [beside, setBeside] = useState(false);
+  useEffect(() => {
+    document.body.classList.toggle('ref-beside', beside);
+    return () => document.body.classList.remove('ref-beside');
+  }, [beside]);
   const [file, setFile] = useState<string | null>(initial);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
@@ -81,10 +92,11 @@ export function ReferenceWindow({ root, base, initial = null, onClose, others = 
   const onUp = () => (drag.current = null);
 
   return (
-    <div ref={box} className="ref-window" role="dialog" aria-label="Reference" style={{ left: pos.x, top: pos.y, width: W, height: H }}>
+    <div ref={box} className="ref-window" role="dialog" aria-label="Reference" style={beside ? undefined : { left: pos.x, top: pos.y, width: W, height: H }} data-beside={beside || undefined}>
       <div className="ref-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <strong className="ref-title">{file ? relativeTo(elsewhere && outside ? elsewhere.path : base, file) : 'Check Reference'}</strong>
         {file && <button type="button" title="Choose another file" onClick={() => (setFile(null), setText(''), setCopied(''))}>Change</button>}
+        <button type="button" aria-pressed={beside} title="Keep it beside the chapter" onClick={() => setBeside((v) => !v)}>Beside</button>
         <button type="button" aria-label="Close reference" title="Close" onClick={onClose}><Icon name="close" size={14} /></button>
       </div>
       {!file ? (
@@ -107,8 +119,10 @@ export function ReferenceWindow({ root, base, initial = null, onClose, others = 
         <>
           {error && <div className="banner error" role="alert">{error}</div>}
           {outside && (
-            <div className="banner info" role="status">
-              From {elsewhere?.name ?? 'another project'}, read only.{' '}
+            <div className="banner ref-outside" role="status">
+              From <strong>{elsewhere?.name ?? 'another project'}</strong>, read only.{' '}
+              {elsewhere && scope?.openFolder && <button type="button" onClick={() => void scope.openFolder!(elsewhere.path.split(/[\\/]/).pop()!).then(onClose)}>Go to it</button>}{' '}
+              {elsewhere && scope?.moveHere && onCopy && <button type="button" onClick={() => void askConfirm({ title: 'Move it here?', body: `It leaves ${elsewhere.name} and comes into this one, with its history and notes.`, action: 'Move' }).then(async (yes) => yes && (await scope.moveHere!(file!, base).then(() => (onMoved?.(), onClose()), (e) => setError(String((e as Error)?.message ?? e)))))}>Move here</button>}{' '}
               {onCopy && <button type="button" disabled={!text || !!copied} onClick={() => void onCopy(file!.split(/[\\/]/).pop()!, text).then(() => setCopied('Copied.'), (e) => setError(String((e as Error)?.message ?? e)))}>Copy here</button>} {copied}
             </div>
           )}

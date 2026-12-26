@@ -1,4 +1,5 @@
 import { useKeptText } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
 import { useScope } from './useScope';
@@ -338,7 +339,7 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
           {book ? <span className="chip" title="The book in view">{books.find((b) => b.id === book)?.name}</span> : books.length > 1 && <span className="muted small">Choose a book in the tabs above to check it.</span>}
           {book && files.length === 0 && <span className="muted small">This book has no manuscript in Files yet.</span>}
           {files.length === 1 ? <span className="muted small">{files[0]!.path} (version {files[0]!.version})</span> : files.length > 1 && (
-            <select aria-label="Manuscript" value={theFile} onChange={(ev) => setFile(ev.target.value)}><option value="">Manuscript…</option>{files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}</select>
+            <FileSelect aria-label="Manuscript" placeholder="Manuscript…" value={theFile} onPick={setFile} items={files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})` }))} />
           )}
           <button type="submit" disabled={!book || !theFile}>Start a check</button>
         </form>

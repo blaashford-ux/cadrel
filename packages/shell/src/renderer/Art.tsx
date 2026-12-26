@@ -1,4 +1,5 @@
 import { askConfirm, offerUndo, useKeptText } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -264,7 +265,7 @@ function AddAsset({ s, act }: { s: Ready; act: (j: () => Promise<unknown>) => Pr
   return (
     <form className="row" aria-label="Add an asset" onSubmit={(ev) => { ev.preventDefault(); void act(() => window.cadrel.art.call('create', { projectId: s.project.id, fileId: chosen, kind })); }}>
       {s.candidates.length === 1 ? <span className="muted small">{s.candidates[0]!.path}</span> : (
-        <select aria-label="File" value={chosen} onChange={(ev) => setFile(ev.target.value)}><option value="">File…</option>{s.candidates.map((c) => <option key={c.fileId} value={c.fileId}>{c.path}</option>)}</select>
+        <FileSelect aria-label="File" placeholder="File…" value={chosen} onPick={setFile} items={s.candidates.map((c) => ({ value: c.fileId, path: c.path }))} />
       )}
       <select aria-label="Kind" value={kind} onChange={(ev) => setKind(ev.target.value)}>{Object.entries(KIND_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <button type="submit" disabled={!chosen}>Add as an asset</button>
@@ -592,7 +593,7 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
       {v.may.write && v.candidates.length > 0 && (
         <form className="row" aria-label="Offer a concept" onSubmit={(ev) => { ev.preventDefault(); void run(() => window.cadrel.art.call('submitConcept', { briefId: v.brief.id, fileId: chosenFile })); }}>
           {v.candidates.length === 1 ? <span className="muted small">{v.candidates[0]!.path} (version {v.candidates[0]!.version})</span> : (
-            <select aria-label="Concept file" value={chosenFile} onChange={(ev) => setFile(ev.target.value)}><option value="">File…</option>{v.candidates.map((c: ArtCandidate) => <option key={c.fileId} value={c.fileId}>{c.path} (version {c.version})</option>)}</select>
+            <FileSelect aria-label="Concept file" placeholder="File…" value={chosenFile} onPick={setFile} items={v.candidates.map((c: ArtCandidate) => ({ value: c.fileId, path: c.path, label: `${c.path} (version ${c.version})` }))} />
           )}
           <button type="submit" disabled={!chosenFile}>Offer as a concept</button>
         </form>
