@@ -1,4 +1,4 @@
-import { useKeptText, askConfirm } from '@cadrel/ui';
+import { useKeptText, askConfirm, Message } from '@cadrel/ui';
 import { useState } from 'react';
 import { mergeItems, type ParsedChecklist, type Requirement, type TemplateItem } from '@cadrel/kernel';
 import type { LaunchItemRow, LaunchPlanView, LaunchState } from '../shared/api';
@@ -116,7 +116,7 @@ function PasteChecklist({ onRead, action }: { onRead: (r: ParsedChecklist) => vo
     <div>
       <textarea aria-label="Pasted checklist" rows={7} style={{ width: '100%' }} placeholder={'One item a line. Say when: "2 weeks before launch", "launch day", "3 days after".\nAdd community links to the back matter - 5 weeks before\nSchedule preorder posts on social media - 3 weeks before'} value={text} onChange={(ev) => setText(ev.target.value)} />
       <button type="button" disabled={!text.trim() || busy} onClick={() => void read()}>{action}</button>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </div>
   );
 }

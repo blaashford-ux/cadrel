@@ -1,4 +1,4 @@
-import { Modal, Tabs } from '@cadrel/ui';
+import { Modal, Tabs, Field as UiField, Message } from '@cadrel/ui';
 import { applyOverrides, diffOverrides, getPath } from '../shared/export/layers';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
@@ -91,7 +91,7 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
   const refreshSets = useCallback(() => setSetsVersion((v) => v + 1), []);
   const { file, own, pick } = useBookFile(books, forBook);
 
-  if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
+  if (error) return <div className="book-page"><Message tone="error">{error}</Message></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
   if (books.length === 0) return <NoBooks what="Format" scope={scope} onSet={bump} />;
   if (!file) {
@@ -245,7 +245,7 @@ function BookFormat({
   // another book, another tool or the window closing: what was changed here is saved, not dropped
   useSaveOnLeave(anyDirty && !locked, () => saveAll().then(onSaved, () => undefined));
 
-  if (loadError) return <div className="book-page"><div className="banner error">{loadError}</div></div>;
+  if (loadError) return <div className="book-page"><Message tone="error">{loadError}</Message></div>;
   if (!layer || !view) return <div className="book-page"><p className="muted">Loading…</p></div>;
   const link = loaded?.matter ?? book.matter;
 
@@ -270,7 +270,7 @@ function BookFormat({
         </button>
       </header>
       {firstSetup && (
-        <div className="banner">
+        <Message>
           Set up with the <strong>{firstSetup.profile}</strong> profile: its design, matter and editions. Choose <em>Format as…</em> to use another.
           {firstSetup.undo && (
             <button
@@ -285,11 +285,11 @@ function BookFormat({
               Undo
             </button>
           )}
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
-      {book.closed && <div className="banner info">This Book is closed, so its formatting can’t be changed here.</div>}
-      {!book.closed && !caps.edit && <div className="banner info">Your role can look at this Book’s format but not change it.</div>}
+      {error && <Message tone="error">{error}</Message>}
+      {book.closed && <Message tone="info">This Book is closed, so its formatting can’t be changed here.</Message>}
+      {!book.closed && !caps.edit && <Message tone="info">Your role can look at this Book’s format but not change it.</Message>}
       <div className="format-body">
         <aside className="format-panel">
           <Tabs as="nav" className="format-steps" label="Format steps" value={step} onChange={pick} items={STEPS.map((s, i) => ({ id: s.id, label: (
@@ -406,12 +406,12 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
           </p>
         )}
         {manuscriptDirty && (
-          <div className="banner warn">
+          <Message tone="warn">
             The manuscript has unsaved edits; the book is made from the saved file.{' '}
             <button type="button" onClick={() => void saveManuscript()}>
               Save it now
             </button>
-          </div>
+          </Message>
         )}
       </section>
       <section className="format-cover">
@@ -447,7 +447,7 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
       </section>
       <section>
         <h4>Chapters</h4>
-        {readError && <div className="banner error">{readError}</div>}
+        {readError && <Message tone="error">{readError}</Message>}
         {chapters && (
           <>
             <div className="inline">
@@ -631,13 +631,13 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
       <SettingsReview layer={layer} />
       <LoremPages file={file} hasPrint={!!plan?.outputs.some((o) => o.kind === 'pdf')} saveAll={saveAll} />
       {problems.length > 0 && (
-        <div className="banner error" role="alert">
+        <Message tone="error" role="alert">
           {problems.map((p) => (
             <div key={p}>
               {p} <FixButton message={p} onFix={onFix} />
             </div>
           ))}
-        </div>
+        </Message>
       )}
       {window.cadrelWrite.fileLock && (
         <Toggle
@@ -811,14 +811,14 @@ function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: Ma
       <p className="muted small">These are the Book’s own pages{linked ? `, from the set “${linked}”` : ''}. Write them on the Matter page.</p>
       {window.cadrelScope?.openMatter && <button type="button" onClick={() => void window.cadrelScope!.openMatter!()}>Edit in Matter</button>}
       {editions.length > 0 && (
-        <label className="field">
+        <UiField>
           <span className="field-label">Override for this export only</span>
           <select aria-label="Override for" value={target} onChange={(e) => setTarget(e.target.value)}>
             <option value="">No: show the Book’s pages</option>
             {editions.length > 1 && <option value="all">Every edition</option>}
             {editions.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
-        </label>
+        </UiField>
       )}
       {overridden.map(({ edition, pages }) => (
         <p key={edition.id} className="notice">
@@ -967,11 +967,11 @@ function LoremPages({ file, hasPrint, saveAll }: { file: string; hasPrint: boole
       {result && (
         <div aria-live="polite">
           {result.errors.length > 0 && (
-            <div className="banner error" role="alert">
+            <Message tone="error" role="alert">
               {result.errors.map((m) => (
                 <div key={m}>{m}</div>
               ))}
-            </div>
+            </Message>
           )}
           {result.outputs.length > 0 && (
             <>

@@ -1,4 +1,4 @@
-import { Tabs } from '@cadrel/ui';
+import { Tabs, Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AssistantsView } from '../shared/api';
 import { AssistantRunners } from './AssistantRunners';
@@ -42,8 +42,8 @@ export function Assistants() {
 
   return (
     <div className="settings assistants">
-      {note && <div className="banner info" role="status">{note}</div>}
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {note && <Message tone="info" role="status">{note}</Message>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
 
       <AssistantRunners />
 
@@ -105,7 +105,7 @@ export function Assistants() {
             <button type="button" className={remote.enabled ? '' : 'primary'} onClick={() => void api.assistants.setRemote(!remote.enabled).then((r) => setV({ ...v, remote: r }), (e) => setError((e as Error).message))}>{remote.enabled ? 'Turn off' : 'Turn on'}</button>
             <span className={remote.running ? '' : 'muted'}>{remote.running ? 'On: listening on this PC' : 'Off'}</span>
           </div>
-          {remote.error && <div className="banner error" role="alert">{remote.error}</div>}
+          {remote.error && <Message tone="error" role="alert">{remote.error}</Message>}
           {remote.enabled && (
             <>
               <dl className="kv">

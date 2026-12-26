@@ -1,4 +1,4 @@
-import { askConfirm, formatDateTime } from '@cadrel/ui';
+import { askConfirm, formatDateTime, Table } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { CommunityJob, CommunitySource, SyncResult } from '../../shared/api.js';
 
@@ -97,7 +97,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
       )}
       {err && <div className="err" role="alert">{err}</div>}
       {sources.length > 0 && (
-        <table>
+        <Table>
           <thead><tr><th>Subreddit</th><th className="num">Threads</th><th className="num">Comments</th><th>Threads from</th><th>Last synced</th><th>Order</th><th /></tr></thead>
           <tbody>
             {sources.map((s, i) => (
@@ -121,7 +121,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {results.map((r) => (
         <div key={r.subreddit} role="status" className={r.truncated || r.cancelled || r.error || r.notFound || r.gaps ? 'err' : 'muted'} style={{ marginTop: 6 }}>

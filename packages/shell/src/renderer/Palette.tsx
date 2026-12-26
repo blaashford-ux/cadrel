@@ -1,7 +1,7 @@
 // Ctrl+K anywhere: go to any series, book, page or file, or do something (docs/UX-PLAN.md step 14). F1 lists the shortcuts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { childrenOf } from '@cadrel/kernel';
-import { Dialog } from '@cadrel/ui';
+import { Dialog, Table } from '@cadrel/ui';
 import type { Page, PaletteMode, StudioState } from '../shared/api';
 
 export interface PaletteItem {
@@ -68,7 +68,7 @@ export function Palette({ mode, pages, studio, onGo, onProject, onFile, onClose 
   if (mode === 'keys') {
     return (
       <Dialog title="Keyboard shortcuts" onClose={onClose}>
-        <table className="keys"><tbody>{SHORTCUTS.map(([k, what]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{what}</td></tr>)}</tbody></table>
+        <Table className="keys"><tbody>{SHORTCUTS.map(([k, what]) => <tr key={k}><th scope="row"><kbd>{k}</kbd></th><td>{what}</td></tr>)}</tbody></Table>
         <div className="cd-actions"><button type="button" autoFocus onClick={onClose}>Close</button></div>
       </Dialog>
     );

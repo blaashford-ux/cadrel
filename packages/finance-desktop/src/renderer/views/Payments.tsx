@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { Fragment, useEffect, useState } from 'react';
 import type { PaymentOwed, PaymentsReport } from './types.js';
 import { KdpReportImport } from './KdpReportImport.js';
@@ -33,10 +33,10 @@ export function Payments({ version, onImported }: { version: number; onImported:
       <div className="row"><KdpReportImport onImported={() => { load(); onImported(); }} label="Import a KDP payment report…" /></div>
       {err && <div className="err" role="alert">{err}</div>}
       {r && r.payments.length === 0 && <p className="muted">No payments imported yet.</p>}
-      {r && r.unmatched.length > 0 && <div className="banner">Payment lines with no royalty report for their month ({[...new Set(r.unmatched.map((u) => u.month))].join(', ')}): {usd(r.unmatched.reduce((a, u) => a + u.net, 0))} after tax cannot be credited to a book. Import the royalty report covering those months (Books tab).</div>}
-      {r && r.differences.length > 0 && <div className="banner">Amazon paid {r.differences.length} line{r.differences.length === 1 ? '' : 's'} differently from the royalty report: it revised the month after paying it. See the lines marked below.</div>}
+      {r && r.unmatched.length > 0 && <Message>Payment lines with no royalty report for their month ({[...new Set(r.unmatched.map((u) => u.month))].join(', ')}): {usd(r.unmatched.reduce((a, u) => a + u.net, 0))} after tax cannot be credited to a book. Import the royalty report covering those months (Books tab).</Message>}
+      {r && r.differences.length > 0 && <Message>Amazon paid {r.differences.length} line{r.differences.length === 1 ? '' : 's'} differently from the royalty report: it revised the month after paying it. See the lines marked below.</Message>}
       {r && r.payments.length > 0 && (
-        <table>
+        <Table>
           <thead><tr><th>Payment</th><th>Paid on</th><th>Sales</th><th className="num">Accrued</th><th className="num">Tax withheld</th><th className="num">Net (USD)</th><th className="num">To your bank</th><th>Status</th><th>Authors</th><th /></tr></thead>
           <tbody>
             {r.payments.map((p) => (
@@ -56,7 +56,7 @@ export function Payments({ version, onImported }: { version: number; onImported:
                     <td colSpan={10}>
                       <PaymentCalculator number={p.number} onChanged={load} />
                       <h3>Lines</h3>
-                      <table>
+                      <Table>
                         <thead><tr><th>Sales month</th><th>Source</th><th className="num">Accrued</th><th className="num">Tax</th><th className="num">Net</th><th>Royalty report</th></tr></thead>
                         <tbody>
                           {p.lines.map((l, i) => {
@@ -70,20 +70,20 @@ export function Payments({ version, onImported }: { version: number; onImported:
                             );
                           })}
                         </tbody>
-                      </table>
+                      </Table>
                     </td>
                   </tr>
                 )}
               </Fragment>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {r && unpaidByCur.size > 0 && (
         <>
           <h2>Earned but not paid yet</h2>
           <p className="muted">Royalties for these sales are not in any imported payment. Amazon pays each balance once it passes its minimum, so small currencies can wait many months; the USD values use your exchange rates (or the app's defaults) and are estimates.</p>
-          <table>
+          <Table>
             <thead><tr><th>Currency</th><th>Sales months</th><th className="num">Amount</th><th className="num">About (USD)</th></tr></thead>
             <tbody>
               {[...unpaidByCur].sort((a, b) => b[1].usd - a[1].usd).map(([c, v]) => (
@@ -91,13 +91,13 @@ export function Payments({ version, onImported }: { version: number; onImported:
               ))}
               <tr><th colSpan={3}>Total (estimate)</th><th className="num">{usd([...unpaidByCur.values()].reduce((a, v) => a + v.usd, 0))}</th></tr>
             </tbody>
-          </table>
+          </Table>
           <details className="table-view">
             <summary>By month and source</summary>
-            <table>
+            <Table>
               <thead><tr><th>Sales month</th><th>Source</th><th>Currency</th><th className="num">Amount</th><th className="num">About (USD)</th></tr></thead>
               <tbody>{r!.unpaid.filter((u) => u.state !== 'pending').map((u, i) => <tr key={i}><td>{u.month}</td><td>{SRC[u.source]}</td><td>{u.currency}</td><td className="num">{money(u.amount, u.currency)}</td><td className="num">{usd(u.usd)}</td></tr>)}</tbody>
-            </table>
+            </Table>
           </details>
           <div className="muted">{int(r!.unpaid.length)} lines.</div>
         </>
@@ -123,9 +123,9 @@ function PaymentCalculator({ number, onChanged }: { number: string; onChanged: (
     <div className="card">
       <h3 style={{ marginTop: 0 }}>Owed to collaborators from this payment</h3>
       <p className="muted">Each line of the payment is split by the percentages for the month it was earned in, after the tax Amazon withheld. {usd(o.totalAccrued)} before {usd(o.totalTax)} tax = <b>{usd(o.totalOwed)}</b>, in USD.</p>
-      {o.unmatchedNet > 0 && <div className="banner">{usd(o.unmatchedNet)} of this payment is for months with no royalty report imported, so no author can be credited with it yet.</div>}
+      {o.unmatchedNet > 0 && <Message>{usd(o.unmatchedNet)} of this payment is for months with no royalty report imported, so no author can be credited with it yet.</Message>}
       {o.payees.length === 0 ? <p className="muted">Nothing can be credited to anyone from this payment yet.</p> : (
-        <table>
+        <Table>
           <thead><tr><th>Author</th><th className="num">Before tax</th><th className="num">Tax withheld</th><th className="num">Owed</th><th>{a ? 'Allocated' : ''}</th></tr></thead>
           <tbody>
             {o.payees.map((p) => {
@@ -139,10 +139,10 @@ function PaymentCalculator({ number, onChanged }: { number: string; onChanged: (
                   </tr>
                   {open === p.name && (
                     <tr><td colSpan={5}>
-                      <table>
+                      <Table>
                         <thead><tr><th>Sales month</th><th>Book</th><th>Source</th><th className="num">Book royalty</th><th className="num">Share</th><th className="num">Owed</th></tr></thead>
                         <tbody>{p.lines.map((l, i) => <tr key={i}><td>{l.month}</td><td>{l.title}</td><td>{l.source === 'kenp' ? 'Kindle+' : l.source === 'print' ? 'Print' : 'eBook'}</td><td className="num">{usd(l.grossUsd)}</td><td className="num">{l.pct}%</td><td className="num">{usd(l.usd)}</td></tr>)}</tbody>
-                      </table>
+                      </Table>
                     </td></tr>
                   )}
                 </Fragment>
@@ -150,9 +150,9 @@ function PaymentCalculator({ number, onChanged }: { number: string; onChanged: (
             })}
             <tr><th>Total</th><th className="num">{usd(o.totalAccrued)}</th><th className="num">{usd(o.totalTax)}</th><th className="num">{usd(o.totalOwed)}</th><th /></tr>
           </tbody>
-        </table>
+        </Table>
       )}
-      {a?.changed && <div className="banner">The splits (or the royalty reports) have changed since this payment was allocated on {a.at.slice(0, 10)}: the frozen amounts above are what the quarterly roll-up uses. Allocate again to take the new ones.</div>}
+      {a?.changed && <Message>The splits (or the royalty reports) have changed since this payment was allocated on {a.at.slice(0, 10)}: the frozen amounts above are what the quarterly roll-up uses. Allocate again to take the new ones.</Message>}
       <div className="row">
         <button className="primary" onClick={() => void run(() => api.allocatePayment(number))} disabled={o.payees.length === 0} title="Freeze these amounts so a later change of split does not rewrite them">{a ? 'Allocate again' : 'Allocate this payment'}</button>
         {a && <button onClick={() => void run(() => api.unallocatePayment(number))}>Remove allocation</button>}

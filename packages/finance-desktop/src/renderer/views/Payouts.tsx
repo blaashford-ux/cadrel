@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Rollup } from './types.js';
 import { PeriodPicker } from './Royalties.js';
@@ -35,15 +35,15 @@ export function Payouts({ version, onChanged }: { version: number; onChanged: ()
       {r && (
         <>
           {r.payments.length === 0 && r.scheduled.length === 0 && <p className="muted">Amazon paid nothing in {label}.</p>}
-          {r.scheduled.length > 0 && <div className="banner">Not counted yet: {r.scheduled.map((p) => `payment ${p.number} is scheduled for ${p.paidOn} (${usd(p.net)} after tax)`).join('; ')}. It has not been received.</div>}
+          {r.scheduled.length > 0 && <Message>Not counted yet: {r.scheduled.map((p) => `payment ${p.number} is scheduled for ${p.paidOn} (${usd(p.net)} after tax)`).join('; ')}. It has not been received.</Message>}
           {r.unallocated.length > 0 && (
-            <div className="banner">
+            <Message>
               {r.unallocated.length === 1 ? 'One payment has' : `${r.unallocated.length} payments have`} not been allocated, so {r.unallocated.length === 1 ? 'its amounts are' : 'their amounts are'} worked out from the current splits and can still change.{' '}
               <button onClick={() => void run(async () => { const done = await api.allocateRollup(range!.from, range!.to); setMsg(`Allocated ${done.length} payment${done.length === 1 ? '' : 's'}.`); })}>Allocate {r.unallocated.length === 1 ? 'it' : 'them all'}</button>
-            </div>
+            </Message>
           )}
-          {r.changed.length > 0 && <div className="banner">A split has changed since {r.changed.length === 1 ? `payment ${r.changed[0]} was` : 'payments ' + r.changed.join(', ') + ' were'} allocated. The roll-up uses the frozen amounts; open the payment on the Payments tab and allocate it again to take the new split.</div>}
-          {r.unmatchedNet > 0 && <div className="banner">{usd(r.unmatchedNet)} of these payments is for months with no royalty report imported, so no author is credited with it. Import the royalty report covering those months.</div>}
+          {r.changed.length > 0 && <Message>A split has changed since {r.changed.length === 1 ? `payment ${r.changed[0]} was` : 'payments ' + r.changed.join(', ') + ' were'} allocated. The roll-up uses the frozen amounts; open the payment on the Payments tab and allocate it again to take the new split.</Message>}
+          {r.unmatchedNet > 0 && <Message>{usd(r.unmatchedNet)} of these payments is for months with no royalty report imported, so no author is credited with it. Import the royalty report covering those months.</Message>}
           {r.payees.length > 0 && (
             <>
               <div className="row">
@@ -52,7 +52,7 @@ export function Payouts({ version, onChanged }: { version: number; onChanged: ()
                 <button onClick={() => void save('pdf')} title={who ? undefined : 'Writes one payout statement per author into a folder you choose'}>{who ? 'Save payout statement (PDF)' : 'Save a payout statement for each author'}</button>
               </div>
               {msg && <div className="muted" role="status">{msg}</div>}
-              <table>
+              <Table>
                 <thead><tr><th>Author</th><th className="num">Unpaid from before</th><th className="num" title={`Owed from the payments Amazon made in ${label}`}>Owed from payments</th><th className="num">Before tax</th><th className="num">Tax withheld</th><th className="num">Paid out</th><th className="num">Due now</th><th /></tr></thead>
                 <tbody>
                   {r.payees.map((p) => (
@@ -67,15 +67,15 @@ export function Payouts({ version, onChanged }: { version: number; onChanged: ()
                         <tr><td colSpan={8}>
                           <div className="card">
                             <b>{p.name}</b>
-                            <table>
+                            <Table>
                               <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Before tax</th><th className="num">Tax</th><th className="num">Owed</th><th>Allocation</th></tr></thead>
                               <tbody>{p.payments.map((x) => <tr key={x.number}><td>{x.number}</td><td>{x.paidOn}</td><td className="num">{usd(x.accrued)}</td><td className="num">{usd(x.tax)}</td><td className="num">{usd(x.owed)}</td><td>{x.allocated ? (x.changed ? <span className="err">frozen (split changed since)</span> : 'allocated') : <span className="muted">not allocated</span>}</td></tr>)}</tbody>
-                            </table>
+                            </Table>
                             {p.payouts.length > 0 && (
-                              <table>
+                              <Table>
                                 <thead><tr><th>Paid out on</th><th>Note</th><th className="num">Amount</th><th /></tr></thead>
                                 <tbody>{p.payouts.map((o) => <tr key={o.id}><td>{o.paidOn}</td><td>{o.note ?? ''}</td><td className="num">{usd(o.usd)}</td><td><button className="link" onClick={async () => { if ((await askConfirm({ title: 'Delete payout', body: 'Delete this payout from the record?', action: 'Delete' }))) void run(() => api.deletePayout(o.id)); }}>Delete</button></td></tr>)}</tbody>
-                              </table>
+                              </Table>
                             )}
                             <div className="row">
                               <span>Record a payout to {p.name} for {label}:</span>
@@ -91,17 +91,17 @@ export function Payouts({ version, onChanged }: { version: number; onChanged: ()
                   ))}
                   <tr><th>Total</th><th className="num">{usd(r.totals.carriedIn)}</th><th className="num">{usd(r.totals.owed)}</th><th className="num">{usd(r.totals.accrued)}</th><th className="num">{usd(r.totals.tax)}</th><th className="num">{r.totals.paidOut ? usd(r.totals.paidOut) : ''}</th><th className="num">{usd(r.totals.due)}</th><th /></tr>
                 </tbody>
-              </table>
+              </Table>
               <p className="muted">Due now = unpaid from before + owed from this period's payments − paid out for this period. Amounts are USD as Amazon paid them, after the tax it withheld; a payout you record counts against the period it is recorded under ({label}).</p>
             </>
           )}
           {r.payments.length > 0 && (
             <>
               <h2>Amazon payments in {label}</h2>
-              <table>
+              <Table>
                 <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Accrued</th><th className="num">Tax</th><th className="num">Net</th><th>Allocation</th></tr></thead>
                 <tbody>{r.payments.map((p) => <tr key={p.number}><td>{p.number}</td><td>{p.paidOn}</td><td className="num">{usd(p.accrued)}</td><td className="num">{usd(p.tax)}</td><td className="num">{usd(p.net)}</td><td>{p.allocated ? (p.changed ? <span className="err">frozen (split changed since)</span> : 'allocated') : <span className="muted">not allocated</span>}</td></tr>)}</tbody>
-              </table>
+              </Table>
               <div className="muted">{int(r.payments.length)} payment{r.payments.length === 1 ? '' : 's'}.</div>
             </>
           )}

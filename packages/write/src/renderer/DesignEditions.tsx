@@ -1,4 +1,4 @@
-import { askName, askConfirm } from '@cadrel/ui';
+import { askName, askConfirm, Message } from '@cadrel/ui';
 /**
  * The Design bar (saved whole-book looks) and the Editions step of Format (FORMAT-PLAN.md, F1). A design set works like a matter set: named,
  * Studio-wide, linked by a Book and laid under the Book's own choices. Editions are the outputs one Book makes: Kindle, Wide, paperback…
@@ -154,7 +154,7 @@ export function DesignSetBar({
         </form>
       )}
       {confirmDelete && linked && (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           Delete “{linked.name}”? {users.length > 0 ? `The ${users.length} book${users.length === 1 ? '' : 's'} using it keep${users.length === 1 ? 's' : ''} its look as ${users.length === 1 ? 'its' : 'their'} own.` : 'No book here uses it.'} Books in other Series that use it go back to their own look.
           <div className="inline">
             <button type="button" onClick={() => setConfirmDelete(false)}>
@@ -176,9 +176,9 @@ export function DesignSetBar({
               Delete set
             </button>
           </div>
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
     </>
   );
 }
@@ -216,7 +216,7 @@ export function EditionList({ editions, onChange, locked, file }: { editions: Ed
     <section>
       <h4>Editions</h4>
       <p className="muted small">One Book, many editions: each has its own ISBN and, for print, trim and paper. Export makes every edition listed here.</p>
-      {editions.length === 0 && <div className="banner warn">No editions: nothing will be made. Add one below.</div>}
+      {editions.length === 0 && <Message tone="warn">No editions: nothing will be made. Add one below.</Message>}
       {editions.map((e) => (
         <div className="output-block edition" key={e.id} aria-label={`Edition ${e.name}`}>
           <div className="inline">
@@ -548,7 +548,7 @@ export function FormatAs({
             </p>
           )}
           {others?.message && <p role="status">{others.message}</p>}
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
         </section>
       )}
     </>

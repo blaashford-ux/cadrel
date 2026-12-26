@@ -1,4 +1,4 @@
-import { askName, askConfirm } from '@cadrel/ui';
+import { askName, askConfirm, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
 import type { WorkflowState } from '../shared/api';
@@ -57,8 +57,8 @@ export function WorkflowBuilder() {
         A workflow is the list of stages a project moves through. Each move from one stage to another can have a gate: who may make it, and what must be true of the project first. Projects and subprojects each have their own default workflow, so a series can use a different one from its books. Whoever creates a project picks its workflow then; it can’t be changed afterwards.
         {!s.may && ' You can see the workflows here; building them needs the workflow design permission.'}
       </p>
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       <div className="pr-cols">
         <div>
           <ul className="plain pr-list" aria-label="Workflows">
@@ -169,7 +169,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
       </div>
 
       <h5>Stages</h5>
-      <table className="table wf-stages">
+      <Table className="table wf-stages">
         <thead><tr><th>Colour</th><th>Name</th><th>Kind</th><th /></tr></thead>
         <tbody>
           {d.stages.map((x, i) => (
@@ -185,10 +185,10 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {editable && <button type="button" onClick={addStage}>Add a stage</button>}
       {removed.filter((x) => (s.usage[w.id]?.byStage[x.key] ?? 0) > 0).length > 0 && (
-        <div className="banner" role="status">
+        <Message role="status">
           {removed.filter((x) => (s.usage[w.id]?.byStage[x.key] ?? 0) > 0).map((x) => (
             <div key={x.key} className="row">
               <span>{s.usage[w.id]!.byStage[x.key]} project{s.usage[w.id]!.byStage[x.key] === 1 ? '' : 's'} in “{x.name}” go to</span>
@@ -197,7 +197,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
               </select>
             </div>
           ))}
-        </div>
+        </Message>
       )}
 
       <h5>Moves and gates</h5>

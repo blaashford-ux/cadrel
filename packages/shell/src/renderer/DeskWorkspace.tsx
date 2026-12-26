@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { useKeptText, Field } from '@cadrel/ui';
 import { Fragment, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { DeskChapter, DeskNote, DeskText, NewDeskNote } from '../shared/api';
 
@@ -197,26 +197,26 @@ function AddNote({ picked, rounds, onAdd, onCancel }: { picked: Selected; rounds
         <button type="button" aria-pressed={kind === 'suggestion'} onClick={() => setKind('suggestion')}>Suggest a change</button>
       </div>
       {kind === 'suggestion' && (
-        <label className="field"><span className="field-label">Replace with (leave empty to delete)</span>
+        <Field><span className="field-label">Replace with (leave empty to delete)</span>
           <textarea rows={2} value={replacement} onChange={(e) => setReplacement(e.target.value.replace(/\n/g, ' '))} />
-        </label>
+        </Field>
       )}
-      <label className="field"><span className="field-label">{kind === 'comment' ? 'Comment' : 'Why (optional)'}</span>
+      <Field><span className="field-label">{kind === 'comment' ? 'Comment' : 'Why (optional)'}</span>
         <textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} autoFocus />
-      </label>
+      </Field>
       <div className="row3">
-        <label className="field"><span className="field-label">Edit type</span>
+        <Field><span className="field-label">Edit type</span>
           <select value={editType} onChange={(e) => setEditType(e.target.value)}>
             <option value="">None</option>
             {EDIT_TYPES.map((t) => <option key={t} value={t}>{TYPE_NAME[t]}</option>)}
           </select>
-        </label>
-        <label className="field"><span className="field-label">Topic</span>
+        </Field>
+        <Field><span className="field-label">Topic</span>
           <input list="desk-topics" value={category} maxLength={40} onChange={(e) => setCategory(e.target.value)} placeholder="pacing, spelling…" />
-        </label>
-        <label className="field"><span className="field-label">Round</span>
+        </Field>
+        <Field><span className="field-label">Round</span>
           <input list="desk-rounds" value={round} maxLength={40} onChange={(e) => setRound(e.target.value)} placeholder="First read" />
-        </label>
+        </Field>
       </div>
       <datalist id="desk-topics">{['pacing', 'continuity', 'dialogue', 'character', 'plot', 'style', 'rhythm', 'clarity', 'spelling', 'grammar', 'punctuation'].map((t) => <option key={t} value={t} />)}</datalist>
       <datalist id="desk-rounds">{rounds.map((r) => <option key={r} value={r} />)}</datalist>

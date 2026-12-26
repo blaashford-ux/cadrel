@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { boxSetFix, defaultOmnibusRecipe, moveItem, suggestOmnibusTitle, type OmnibusBookInfo, type OmnibusRecipe } from '../shared/export/omnibus';
@@ -148,7 +148,7 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
                   <span>Show every Markdown file in the project, not only manuscripts</span>
                 </label>
               )}
-              {authors.length > 1 && <div className="banner warn">These books name different authors ({authors.join(', ')}). Choose the omnibus’s author below.</div>}
+              {authors.length > 1 && <Message tone="warn">These books name different authors ({authors.join(', ')}). Choose the omnibus’s author below.</Message>}
             </section>
 
             <section aria-label="The omnibus">
@@ -219,8 +219,8 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
             )}
             {problems.length > 0 && <ul className="problems" role="alert">{problems.map((p) => <li key={p}>{p}{fixButton(p)}</li>)}</ul>}
             {plan && plan.warnings.length > 0 && <ul className="muted small" aria-label="Notes">{plan.warnings.map((w) => <li key={w}>{w}{fixButton(w)}</li>)}</ul>}
-            {dirtyChosen.length > 0 && <div className="banner warn">{dirtyChosen.map(basename).join(', ')} {dirtyChosen.length === 1 ? 'has' : 'have'} unsaved edits. They are saved first, because the omnibus uses the saved files.</div>}
-            {error && <div className="banner error">{error}</div>}
+            {dirtyChosen.length > 0 && <Message tone="warn">{dirtyChosen.map(basename).join(', ')} {dirtyChosen.length === 1 ? 'has' : 'have'} unsaved edits. They are saved first, because the omnibus uses the saved files.</Message>}
+            {error && <Message tone="error">{error}</Message>}
           </div>
         )}
 
@@ -234,7 +234,7 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
 
         {phase === 'done' && result && (
           <div className="dialog-body">
-            {result.ok ? <div className="banner info">The omnibus was created.</div> : <div className="banner error">The omnibus could not be created completely.</div>}
+            {result.ok ? <Message tone="info">The omnibus was created.</Message> : <Message tone="error">The omnibus could not be created completely.</Message>}
             {result.errors.length > 0 && <ul className="problems">{result.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
             <ul className="outputs" aria-label="Files made">
               {result.outputs.map((o) => (

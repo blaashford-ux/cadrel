@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { HealthRow, IssueRow, MaintenanceStatus } from '../../shared/api.js';
 
@@ -32,7 +33,7 @@ export function IssuesView({ version }: { version: number }) {
         {(err || m?.error) && <span className="err" role="alert">{err || m?.error}</span>}
       </div>
       {health.length === 0 ? <p className="muted">Nothing captured yet.</p> : (
-        <table>
+        <Table>
           <thead><tr><th>Week of</th><th>Pages</th><th className="num">Captures</th><th className="num">With missing fields</th><th>Most common missing fields</th></tr></thead>
           <tbody>
             {health.map((h) => (
@@ -43,17 +44,17 @@ export function IssuesView({ version }: { version: number }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
 
       <h2>Individual issues</h2>
       {rows.length === 0 ? (
         <p>None. Every captured page parsed cleanly.</p>
       ) : (
-        <table>
+        <Table>
           <thead><tr><th>Source</th><th>Capture</th><th>Field</th><th>Severity</th><th>Detail</th></tr></thead>
           <tbody>{rows.map((r, i) => <tr key={i}><td>{r.source}</td><td><code>{r.ref}</code></td><td>{r.field}</td><td className={r.severity === 'error' ? 'err' : ''}>{r.severity}</td><td>{r.detail}</td></tr>)}</tbody>
-        </table>
+        </Table>
       )}
     </>
   );

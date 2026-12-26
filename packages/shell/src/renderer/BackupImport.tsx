@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useState } from 'react';
 import type { BackupSummary, MdeditCandidate } from '../shared/api';
 
@@ -32,7 +33,7 @@ export function BackupImport({ onChanged }: { onChanged?: () => void }) {
       <p className="muted small">
         A backup is one file holding this Studio’s projects, notes and settings. Keys and tokens are never in it. Restoring adds to this computer and never overwrites anything.
       </p>
-      {message && <div className={`banner ${message.kind === 'ok' ? 'info' : 'error'}`} role={message.kind === 'ok' ? 'status' : 'alert'}>{message.text}</div>}
+      {message && <Message tone={message.kind === 'ok' ? 'info' : 'error'} role={message.kind === 'ok' ? 'status' : 'alert'}>{message.text}</Message>}
 
       <h4>Back up</h4>
       <div className="row">

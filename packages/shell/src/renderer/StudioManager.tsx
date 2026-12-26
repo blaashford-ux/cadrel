@@ -1,4 +1,4 @@
-import { askConfirm, formatDate } from '@cadrel/ui';
+import { askConfirm, formatDate, Field, Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudiosView } from '../shared/api';
@@ -38,7 +38,7 @@ export function StudioManager() {
           Until you turn this on, Cadrel works as a Studio for one person, on this computer.
         </p>
         <button type="button" className="primary" onClick={() => void act(() => api.enableManager(true))}>Enable Studio Manager</button>
-        {error && <div className="banner error" role="alert">{error}</div>}
+        {error && <Message tone="error" role="alert">{error}</Message>}
       </section>
     );
   }
@@ -53,7 +53,7 @@ export function StudioManager() {
         <h3 id="sm-title">Studio Manager</h3>
         <button type="button" className="link" onClick={() => void act(() => api.enableManager(false))}>Turn off</button>
       </div>
-      <div className="banner info" role="note">Back up this Studio, or restore from a backup, under Settings → Backup and import.</div>
+      <Message tone="info" role="note">Back up this Studio, or restore from a backup, under Settings → Backup and import.</Message>
 
       <h4>Your Studios</h4>
       <ul className="studio-list">
@@ -79,8 +79,8 @@ export function StudioManager() {
         <input aria-label="New Studio name" placeholder="Name of a new Studio" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} />
         <button type="submit" className="primary" disabled={!name.trim()}>Create Studio</button>
       </form>
-      {error && <div className="banner error" role="alert">{error}</div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
 
       {selected && <StudioDetail studio={selected} studios={studios} act={act} setNote={setNote} onGone={() => setPicked(null)} />}
     </section>
@@ -134,8 +134,8 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
             This Studio gets its own Worker, database and file store in your account, shared with no one. Create an API token in Cloudflare (My Profile → API Tokens) with <b>Workers Scripts: Edit</b>, <b>D1: Edit</b> and <b>R2: Edit</b>.
             Use a Cloudflare account for Cadrel alone if you can: the token reaches anything of those kinds in the account.
           </p>
-          <label className="field"><span className="field-label">Account ID</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="32 letters and numbers" autoComplete="off" spellCheck={false} disabled={building} /></label>
-          <label className="field"><span className="field-label">API token</span><input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} disabled={building} /></label>
+          <Field><span className="field-label">Account ID</span><input value={account} onChange={(e) => setAccount(e.target.value)} placeholder="32 letters and numbers" autoComplete="off" spellCheck={false} disabled={building} /></Field>
+          <Field><span className="field-label">API token</span><input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" spellCheck={false} disabled={building} /></Field>
           <label className="check"><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} disabled={building} /> Keep this token on this computer (encrypted), so upgrades do not ask for it again</label>
           <button type="submit" className="primary" disabled={!account.trim() || !token.trim() || building}>{building ? 'Building…' : 'Provision'}</button>
         </form>
@@ -166,10 +166,10 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
             <button type="button" onClick={() => void act(() => api.linkDevice(studio.id, deviceLabel), (r) => (setDeviceLink(r.link), setDeviceLabel(''), loadDevices()))}>Link a phone</button>
           </div>
           {deviceLink && (
-            <div className="banner info" role="status">
+            <Message tone="info" role="status">
               <p>Paste this link into Cadrel Write on your phone. It works once, for an hour, and is not shown again. Anyone who opens it first becomes you in this Studio, so send it only to yourself.</p>
               <div className="row"><input readOnly aria-label="Phone link" className="grow" value={deviceLink} onFocus={(e) => e.currentTarget.select()} /><button type="button" onClick={() => void navigator.clipboard.writeText(deviceLink).then(() => setNote('Phone link copied.'), () => undefined)}>Copy</button></div>
-            </div>
+            </Message>
           )}
           {devices.length > 0 && (
             <ul className="studio-list" aria-label="Your linked phones">
@@ -193,11 +193,11 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
               ) : !confirmMove ? (
                 <button type="button" onClick={() => setConfirmMove(true)}>Move this Studio’s records to its server…</button>
               ) : (
-                <div className="banner warn" role="alert">
+                <Message tone="warn" role="alert">
                   This sends everything in this Studio (its people, roles, books, work, vault files and projects) to its server, then restarts Cadrel into it. It can take a while for a large vault. The server’s own records are replaced.{' '}
                   <button type="button" className="primary" disabled={moving} onClick={() => { setMoving(true); void act(() => api.moveRecords(studio.id), (r) => setNote(`Moved ${r.rows} records and ${r.files} files. Cadrel is restarting into the Studio’s server.`)).finally(() => setMoving(false)); }}>{moving ? 'Moving…' : 'Move them'}</button>{' '}
                   <button type="button" disabled={moving} onClick={() => setConfirmMove(false)}>Cancel</button>
-                </div>
+                </Message>
               )}
             </>
           )}
@@ -212,7 +212,7 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
             <button type="button" disabled title="Not available yet">Recovery code</button>
           </div>
           {behind && !studio.tokenKept && (
-            <label className="field"><span className="field-label">Cloudflare API token, to upgrade (not kept)</span><input type="password" aria-label="Token for the upgrade" value={upToken} onChange={(e) => setUpToken(e.target.value)} autoComplete="off" /></label>
+            <Field><span className="field-label">Cloudflare API token, to upgrade (not kept)</span><input type="password" aria-label="Token for the upgrade" value={upToken} onChange={(e) => setUpToken(e.target.value)} autoComplete="off" /></Field>
           )}
           {studio.tokenKept && (
             <p className="muted small">Your Cloudflare token is kept on this computer, encrypted. <button type="button" className="link" onClick={() => void act(() => api.forgetToken(studio.id))}>Forget it</button></p>
@@ -229,11 +229,11 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
       {!confirmRemove ? (
         <button type="button" className="quiet" onClick={() => setConfirmRemove(true)}>Remove from this computer…</button>
       ) : (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           Remove “{studio.name}” from this computer? Anything already built in Cloudflare stays there, and its files stay in the <b>{studio.folderName}</b> folder; you would need your account ID and token to connect it again.{' '}
           <button type="button" className="danger" onClick={() => void act(() => api.remove(studio.id), onGone)}>Remove</button>{' '}
           <button type="button" onClick={() => setConfirmRemove(false)}>Keep it</button>
-        </div>
+        </Message>
       )}
     </div>
   );

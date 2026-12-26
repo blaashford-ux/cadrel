@@ -1,5 +1,5 @@
 import type { AppDefaults } from '../shared/appDefaults';
-import { useSaveOnLeave, Tabs } from '@cadrel/ui';
+import { useSaveOnLeave, Tabs, Field, Message } from '@cadrel/ui';
 /**
  * Cadrel's Matter and Export pages, shown in Write's own view in place of the editor (the shell asks for them by mode, as it does for
  * Read). Matter: the front and back matter of each Book, as saved sets that any Book can use, or the Book's own. Export: one Book put
@@ -95,7 +95,7 @@ export function useMatterSets(reloadKey: unknown) {
 export function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: string | null; onPick(file: string): void }) {
   if (books.length < 2) return null;
   return (
-    <label className="field inline-field">
+    <Field className="inline-field">
       <span>Manuscript</span>
       <select aria-label="Manuscript" value={file ?? ''} onChange={(e) => onPick(e.target.value)}>
         {books.map((b) => (
@@ -105,7 +105,7 @@ export function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: 
           </option>
         ))}
       </select>
-    </label>
+    </Field>
   );
 }
 
@@ -213,7 +213,7 @@ export function MatterChooser({
         {current && !mine.some((s) => s.id === current) && <option value={current}>(a deleted set)</option>}
       </select>
       {pending && (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           Use “{pendingName}” for this book’s {MATTER_LABEL[kind].toLowerCase()}? Its own {kind} pages are replaced by the set’s.
           <div className="inline">
             <button type="button" onClick={() => setPending(null)}>
@@ -223,9 +223,9 @@ export function MatterChooser({
               Use the set
             </button>
           </div>
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
     </div>
   );
 }
@@ -257,7 +257,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
   const { file, own, pick } = useBookFile(books, forBook);
   const [tab, setTab] = useState<MatterKind>('front');
 
-  if (booksError) return <div className="book-page"><div className="banner error">{booksError}</div></div>;
+  if (booksError) return <div className="book-page"><Message tone="error">{booksError}</Message></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
   if (books.length === 0 || (forBook && !file)) return <NoBooks what="Front & back matter" scope={scope} onSet={bump} />;
   const series = scope?.project && !forBook && books.length > 1 ? scope.projectName ?? 'Series' : null;
@@ -318,7 +318,7 @@ export function StartingValues() {
     <details className="starting-values" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
       <summary>Starting values for new books</summary>
       <p className="muted small">Used the first time a book is set up. Books already set up keep their own pages.</p>
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
       {open && defaults && (
         <>
           <BookToolsProvider>
@@ -392,7 +392,7 @@ export function SeriesPages({ name, books, sets, onChanged }: { name: string; bo
     <section className="matter-editor" aria-label={`Pages of the Series`}>
       <h3>{name}: the Series’ pages</h3>
       <Tabs className="subtabs" label="Matter" items={MATTER_KINDS.map((k) => ({ id: k, label: MATTER_LABEL[k] }))} value={tab} onChange={(k) => void (async () => (await save(), setDraft(null), setTab(k), dirty && onChanged()))()} />
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
       {!set ? (
         <p>
           The Series has no {MATTER_LABEL[tab].toLowerCase()} of its own yet. <button type="button" className="primary" disabled={busy} onClick={() => void create()}>Write the Series’ {MATTER_LABEL[tab].toLowerCase()}</button>
@@ -474,7 +474,7 @@ function MatterEditor({
   // another book, another tool or the window closing: what was changed here is saved, not dropped
   const drop = useSaveOnLeave(anyDirty && !book.closed, () => saveAll().catch(() => undefined));
 
-  if (loadError) return <div className="banner error">{loadError}</div>;
+  if (loadError) return <Message tone="error">{loadError}</Message>;
   if (!layer || !ed.view) return <p className="muted">Loading…</p>;
   const locked = book.closed;
 
@@ -515,8 +515,8 @@ function MatterEditor({
         </ul>
       )}
       <SuggestedSet file={book.file} kind={tab} sets={sets} linked={set} locked={locked || busy} use={(id) => void run(async () => (await saveAll(), void (await window.cadrelWrite.linkMatter?.(book.file, tab, id))))} />
-      {locked && <div className="banner info">This Book is closed, so its matter can’t be changed here.</div>}
-      {error && <div className="banner error">{error}</div>}
+      {locked && <Message tone="info">This Book is closed, so its matter can’t be changed here.</Message>}
+      {error && <Message tone="error">{error}</Message>}
       <fieldset className="matter-forms" disabled={locked}>
         <BookToolsProvider>
           <LayerProvider value={layer}>
@@ -672,7 +672,7 @@ export function MatterSetBar({
         </div>
       )}
       {confirmDelete && set && (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           Delete “{set.name}”? {users.length > 0 ? `The ${users.length} book${users.length === 1 ? '' : 's'} using it keep${users.length === 1 ? 's' : ''} its pages as ${users.length === 1 ? 'its' : 'their'} own.` : 'No book here uses it.'} Books in other Series that use it go back to their own pages.
           <div className="inline">
             <button type="button" onClick={() => setConfirmDelete(false)}>
@@ -694,9 +694,9 @@ export function MatterSetBar({
               Delete set
             </button>
           </div>
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
     </>
   );
 }

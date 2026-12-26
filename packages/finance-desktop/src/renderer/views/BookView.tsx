@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { ChartCard, Legend, StackedBars } from '@cadrel/market-desktop/src/renderer/charts.js';
 import type { AnalysisReport, OwnBookRow, SplitVersion } from './types.js';
@@ -80,12 +81,12 @@ export function BookView({ asin, version, onBack, onSplits, onPayments, onPayAut
           </ChartCard>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>By month</h2>
-            <table>
+            <Table>
               <thead><tr><th>Month</th><th className="num">Royalties</th><th className="num">Units</th><th className="num">Pages</th><th>Basis</th></tr></thead>
               <tbody>{[...months].reverse().map((m) => (
                 <tr key={m.month}><td>{m.month}</td><td className="num">{usd(m.usd)}</td><td className="num">{int(m.units)}</td><td className="num">{int(m.pages)}</td><td className="muted">{BASIS[m.state]}</td></tr>
               ))}</tbody>
-            </table>
+            </Table>
           </div>
           <Breakdowns r={r} />
         </>

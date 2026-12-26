@@ -39,3 +39,17 @@ describe('one design system', () => {
     expect(own).toEqual(['write/src/renderer/Tabs.tsx']);
   });
 });
+
+describe('one set of sizes', () => {
+  const sheets = (dir: string): string[] =>
+    fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? sheets(path.join(dir, e.name)) : e.name.endsWith('.css') && e.name !== 'tokens.css' ? [path.join(dir, e.name)] : [])) : [];
+  const all = fs.readdirSync(packages).flatMap((p) => sheets(path.join(packages, p, 'src')));
+  const found = (pattern: RegExp) => all.flatMap((f) => (fs.readFileSync(f, 'utf8').match(pattern) ?? []).map((m) => `${path.relative(packages, f)}: ${m}`));
+
+  it('takes text sizes from the six (large display figures aside)', () => {
+    expect(found(/font-size:\s*(?:\d|1\d|2[0-6])(?:\.\d+)?px/g)).toEqual([]);
+  });
+  it('takes corners from the three (hairline corners, pills and circles aside)', () => {
+    expect(found(/radius:[^;}]*(?<![\w.-])(?:[3-9]|1\d|20)px/g)).toEqual([]);
+  });
+});

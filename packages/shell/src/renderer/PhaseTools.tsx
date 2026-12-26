@@ -5,7 +5,7 @@ import { reportPage } from '@cadrel/write/src/shared/analysis/page';
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAutoText, useKeptText, formatDay } from '@cadrel/ui';
+import { useAutoText, useKeptText, formatDay, Message, Table } from '@cadrel/ui';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
 import { parseMarkdown, plainQuote, type Inline } from '../shared/markdownBlocks';
@@ -57,7 +57,7 @@ export function PhaseChecklist({ projectId, pick, heading, intro }: { projectId:
   const { s, error, reload } = useProduction(projectId);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  if (!s) return error ? <div className="banner error" role="alert">{error}</div> : null;
+  if (!s) return error ? <Message tone="error" role="alert">{error}</Message> : null;
   const tasks = pickTasks(s.tasks, pick).sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title));
   const done = tasks.filter((t) => t.state === 'done').length;
   const tick = async (t: TaskRecord) => {
@@ -81,7 +81,7 @@ export function PhaseChecklist({ projectId, pick, heading, intro }: { projectId:
         {tasks.length > 0 && <button type="button" className="quiet" onClick={() => reload(true)} title="Close what the work has finished now, without waiting">Check now</button>}
       </div>
       {intro && <p className="muted small">{intro}</p>}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {!s.plan && !tasks.length ? (
         <p className="muted small">This {s.level === 'series' ? 'series' : 'book'} has no production plan yet. Plan it from the Overview and its steps appear here.</p>
       ) : !tasks.length ? (
@@ -160,7 +160,7 @@ export function FolderNeeded({ projectId, level, onMade }: { projectId: string; 
     <div className="folder-needed">
       <p className="muted small">The {level === 'series' ? 'series' : 'book'} has no Write folder yet. Its documents are kept there, next to the manuscript.</p>
       <button type="button" disabled={busy} onClick={() => void make()}>Make its Write folder</button>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </div>
   );
 }
@@ -185,10 +185,10 @@ export function MarkdownView({ text }: { text: string }) {
         if (b.t === 'hr') return <hr key={i} />;
         if (b.t === 'table')
           return (
-            <table key={i}>
+            <Table key={i}>
               <thead><tr>{b.head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
               <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{inline(c)}</td>)}</tr>)}</tbody>
-            </table>
+            </Table>
           );
         if (b.t === 'quote') return <blockquote key={i}>{inline(b.v)}</blockquote>;
         return <p key={i}>{inline(b.v)}</p>;
@@ -240,7 +240,7 @@ function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder
     api.docs.read(projectId, file).then((r) => live && (setStored(r?.text ?? ''), setMode(r?.text?.trim() ? 'read' : 'edit')), (e) => live && setErr(message(e)));
     return () => void (live = false);
   }, [projectId, file]);
-  if (stored === null) return err ? <div className="banner error" role="alert">{err}</div> : <p className="muted small">Loading {label.toLowerCase()}…</p>;
+  if (stored === null) return err ? <Message tone="error" role="alert">{err}</Message> : <p className="muted small">Loading {label.toLowerCase()}…</p>;
   const n = words(text);
   const view = mode ?? 'edit';
   const report = reportPage(text);
@@ -273,10 +273,10 @@ function DocBody({ projectId, file, label, hint, minWords, rows = 8, placeholder
         {err && <span className="banner error" role="alert">{err}</span>}
       </div>
       {auto.other !== null && (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           This was changed elsewhere since you last typed in it. <button type="button" onClick={auto.takeOther}>Restore what you typed</button>{' '}
           <button type="button" className="quiet" onClick={auto.dropOther}>Keep the newer text</button>
-        </div>
+        </Message>
       )}
       </div>
       {notes && <DocNotes projectId={projectId} file={file} picked={picked} text={text} onUsed={() => setPicked('')} />}
@@ -371,7 +371,7 @@ export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId:
         ))}
       </ul>
       {list.some((n) => n.status === 'resolved') && <label className="inline small muted"><input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Show resolved</label>}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </aside>
   );
 }
@@ -379,7 +379,7 @@ export function DocNotes({ projectId, file, picked, text, onUsed }: { projectId:
 /** A document of the Book or Series in view, or the way to give it a Write folder first. */
 export function ProjectDoc({ projectId, level, file, label, hint, minWords, rows, placeholder }: { projectId: string; level: 'book' | 'series'; file: string; label: string; hint?: string; minWords?: number; rows?: number; placeholder?: string }) {
   const { list, error, reload } = useDocs(projectId);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return <FolderNeeded projectId={projectId} level={level} onMade={reload} />;
   return <DocEditor projectId={projectId} file={file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
@@ -428,7 +428,7 @@ export function MarketResearch({ scope, studio }: { scope: ScopeView; studio: St
         <button type="button" onClick={() => void api.navigate('market')}>Open Market</button>
       </div>
       <p className="muted small">In Market, a category's page and a book's page each have <strong>Save to {scope.projectName ?? 'the series'}</strong>. What you save is kept here for every book in the series.</p>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       <div className="grid2">
         <div>
           <h4>Categories ({cats.length})</h4>

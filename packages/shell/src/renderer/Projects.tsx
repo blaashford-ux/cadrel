@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, EmptyState, Field, Message } from '@cadrel/ui';
 import { BookCard } from './BookCard';
 import { accessOn } from './projectAccess';
 import { askConfirm, offerUndo } from '@cadrel/ui';
@@ -81,36 +81,36 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
   return (
     <Modal as="form" backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
         <h3>{title}</h3>
-        <label className="field">
+        <Field>
           <span className="field-label">Name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120} />
-        </label>
+        </Field>
         {askKind && (
-          <label className="field">
+          <Field>
             <span className="field-label">Kind (optional)</span>
             <input list="project-kinds" value={kind} onChange={(e) => setKind(e.target.value)} maxLength={30} placeholder="Series, Book, Campaign…" />
             <datalist id="project-kinds">{KIND_SUGGESTIONS.map((k) => <option key={k} value={k} />)}</datalist>
             <span className="field-hint">{kind.trim().toLowerCase() === 'standalone' ? 'A standalone novel is a project with one book: the book is made for you, with the folder and the stage.' : 'A label for you. A series holds its books; a project can hold subprojects whatever it is called.'}</span>
-          </label>
+          </Field>
         )}
         {forBook && workflows && workflows.length > 0 && (
-          <label className="field">
+          <Field>
             <span className="field-label">Workflow</span>
             <select value={workflow} onChange={(e) => setWorkflow(e.target.value)} aria-label="Workflow">
               {workflows.map((w) => <option key={w.id} value={w.id}>{w.name}{w.defaultFor.includes('subproject') ? ' (default)' : ''}</option>)}
             </select>
             <span className="field-hint">The stages this book moves through. Chosen now, and it can’t be changed afterwards.</span>
-          </label>
+          </Field>
         )}
         {plannable && (
           <fieldset className="plan-new">
             <label className="inline"><input type="checkbox" checked={plan} onChange={(e) => setPlan(e.target.checked)} /> {forBook ? 'Plan its tasks from the production template' : 'Plan the series tasks from the production template'}</label>
             {forBook && plan && (
-              <label className="field">
+              <Field>
                 <span className="field-label">Target release date</span>
                 <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
                 <span className="field-hint">Every task’s due date works back from this. Leave it empty for “no date yet”.</span>
-              </label>
+              </Field>
             )}
             {forBook && plan && (
               <label className="inline"><input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} aria-label="Give the assistant the tasks it can do" /> Give the assistant the tasks it can do (blurb, keywords, first edit pass)</label>
@@ -118,14 +118,14 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
           </fieldset>
         )}
         {templates && (
-          <label className="field">
+          <Field>
             <span className="field-label">Manuscript folder</span>
             <select value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Manuscript folder">
               <option value="">None yet (just the project)</option>
               {templates.map((t) => <option key={t.id} value={t.id}>{t.name}: {t.description}</option>)}
             </select>
             <span className="field-hint">A folder in your Projects folder, set up from this template (the templates are set by your studio’s administrators). Write opens it from here.</span>
-          </label>
+          </Field>
         )}
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>Cancel</button>
@@ -202,10 +202,10 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
       </div>
       {m.meta.notes.trim() !== '' && (
         // only when it could not be turned into a note (it is too long for one): it stays here, so nothing is lost
-        <label className="field">
+        <Field>
           <span className="field-label">Notes</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} />
-        </label>
+        </Field>
       )}
     </section>
   );
@@ -558,10 +558,10 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           <label className="inline small muted"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archived</label>
         </div>
         {rows.length === 0 ? (
-          <div className="empty">
+          <EmptyState>
             <p><strong>Start with a series.</strong></p>
             <p className="muted">A series is whatever you are building, with each of its books in it. Manuscripts, market research and notes all hang from it.</p>
-          </div>
+          </EmptyState>
         ) : (
           <ul className="tree" role="tree">
             {rows.map(({ project: p, depth }) => (
@@ -592,9 +592,9 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
       </aside>}
       <section className="detail-pane">
         {error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {error} <button type="button" onClick={clearError}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {series && !current ? <p className="muted pad">This series is no longer here.</p> : active ? <Detail p={active} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} openDialog={setDialog} focused={!!series} /> : <p className="muted pad">Create a project to begin.</p>}
       </section>

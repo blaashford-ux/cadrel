@@ -1,4 +1,5 @@
 // The Book's details, their one master (docs/UX-PLAN.md step 5): every cover, title page, EPUB and check reads what is saved here.
+import { Field } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import type { BookField, BookPlan, BookRecordView } from '../shared/api';
@@ -23,18 +24,18 @@ function PlanFields({ projectId }: { projectId: string }) {
   const save = (patch: { targetWords?: number | null; language?: string }) => void window.cadrel.bookRecord.savePlan(projectId, patch).then(took, (e) => setError(message(e)));
   return (
     <>
-      <label className="field">
+      <Field>
         <span>Target length (words)</span>
         <input type="number" min={0} step={1000} value={words} onChange={(e) => setWords(e.target.value)} onBlur={() => Number(words || 0) !== (plan.targetWords ?? 0) && save({ targetWords: words ? Number(words) : null })} />
-      </label>
+      </Field>
       {plan.language && (
-        <label className="field">
+        <Field>
           <span>Language</span>
           <select value={plan.language} onChange={(e) => save({ language: e.target.value })}>
             {!LANGUAGES.some(([v]) => v === plan.language) && <option value={plan.language}>{plan.language === 'en' ? 'English' : plan.language}</option>}
             {LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
-        </label>
+        </Field>
       )}
       {error && <p className="error" role="alert">{error}</p>}
     </>
@@ -74,10 +75,10 @@ export function BookCard({ projectId }: { projectId: string }) {
       ))}
       <form onSubmit={(e) => (e.preventDefault(), save(draft))}>
         {(Object.keys(LABEL) as BookField[]).map((f) => (
-          <label key={f} className="field">
+          <Field key={f}>
             <span>{LABEL[f]}</span>
             <input value={value(f)} list={f === 'author' ? 'pd-authors' : undefined} disabled={!record.available} onChange={(e) => setDraft((d) => ({ ...d, [f]: e.target.value }))} />
-          </label>
+          </Field>
         ))}
         <datalist id="pd-authors">{record.authors.map((a) => <option key={a} value={a} />)}</datalist>
         <PlanFields projectId={projectId} />

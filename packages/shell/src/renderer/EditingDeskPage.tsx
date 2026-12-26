@@ -1,4 +1,4 @@
-import { Tabs } from '@cadrel/ui';
+import { Tabs, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DeskManuscript, DeskNote, DeskText, StudioState } from '../shared/api';
 import { DeskReportView } from './DeskReport';
@@ -119,8 +119,8 @@ export function Editing({ studio, onProject }: Props) {
         <button type="button" onClick={() => void exportWord()} disabled={busy || !chosen} title="The manuscript with its open notes as Word comments and tracked changes">Export to Word…</button>
       </div>
       <Tabs className="seg desk-tabs" label="Editing" value={tab} onChange={setTab} items={([['edit', 'Edit'], ['report', 'Editing Report'], ['passes', 'Pass history'], ['checklist', 'Checklist']] as const).map(([id, label]) => ({ id, label, props: { 'aria-pressed': tab === id } }))} />
-      {error && <div className="banner error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></div>}
-      {notice && <div className="banner info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></Message>}
+      {notice && <Message tone="info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></Message>}
       {tab === 'checklist' ? (
         <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed on the Edit tab; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
       ) : tab === 'passes' ? (

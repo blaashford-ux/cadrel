@@ -1,4 +1,4 @@
-import { useSaveOnLeave, formatDateTime, formatDate } from '@cadrel/ui';
+import { useSaveOnLeave, formatDateTime, formatDate, Field, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, UserView } from '../shared/api';
 import { IMAGE_MIME } from '@cadrel/kernel';
@@ -68,7 +68,7 @@ export function Profile() {
   const others = known.filter((n) => !have.has(n.toLowerCase()));
   return (
     <div className="profile">
-      {error && <div className="banner error" role="alert">{error} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" onClick={() => setError(null)}>Dismiss</button></Message>}
 
       <section className="card" aria-labelledby="pf-you">
         <div className="profile-head">
@@ -79,41 +79,41 @@ export function Profile() {
           </div>
         </div>
         <form className="profile-form" noValidate onSubmit={(e) => (e.preventDefault(), void save())}>
-          <label className="field">
+          <Field>
             <span className="field-label">Name</span>
             <input value={form.displayName} maxLength={80} onChange={(e) => setForm({ ...form, displayName: e.target.value })} placeholder="Your name" />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Email</span>
             <input type="email" value={form.email} maxLength={200} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="you@example.com" />
             <span className="field-hint">Used to sign you in to a studio and to send you invitations. Never shown on notes.</span>
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Pen names</span>
             <input value={form.penNames} onChange={(e) => setForm({ ...form, penNames: e.target.value })} placeholder="Separate with commas" />
-          </label>
+          </Field>
           {others.length > 0 && (
-            <label className="field">
+            <Field>
               <span className="field-label">Add a name the app already knows</span>
               <select value="" onChange={(e) => e.target.value && setForm({ ...form, penNames: [...form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), e.target.value].join(', ') })}>
                 <option value="">Choose…</option>
                 {others.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
-            </label>
+            </Field>
           )}
-          <label className="field">
+          <Field>
             <span className="field-label">About me</span>
             <textarea rows={4} value={form.bio} maxLength={2000} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A short author bio, or how you like to write." />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Patreon link</span>
             <input value={form.patreonUrl} maxLength={300} onChange={(e) => setForm({ ...form, patreonUrl: e.target.value })} placeholder="https://www.patreon.com/yourname" />
-          </label>
-          <label className="field">
+          </Field>
+          <Field>
             <span className="field-label">Patreon call to action</span>
             <textarea rows={3} value={form.patreonCta} maxLength={600} onChange={(e) => setForm({ ...form, patreonCta: e.target.value })} placeholder="Read the next chapters early and help me write more." />
             <span className="field-hint">In Book Details → Back matter, switch on the Patreon page and this link and wording go at the end of the book.</span>
-          </label>
+          </Field>
           <div className="row">
             <button type="submit" className="primary" disabled={!dirty}>Save</button>
             {saved && <span role="status" className="muted">Saved</span>}

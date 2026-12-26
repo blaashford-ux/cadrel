@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { useKeptText, Message, Table } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
@@ -32,7 +32,7 @@ export function Passes({ studio, onProject }: Props) {
     void reload();
   }, [reload, studio]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   if (open) return <PassView id={open} onBack={() => (setOpen(null), void reload())} onProject={onProject} />;
@@ -42,7 +42,7 @@ export function Passes({ studio, onProject }: Props) {
   const done = state.passes.filter((p) => p.state === 'closed');
   return (
     <div className="editing">
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <Waiting s={state} onDone={reload} onError={setError} />
       {state.may.assign && (planning ? <PlanForm onDone={(id) => (setPlanning(false), void reload(), id && setOpen(id))} onError={setError} /> : <p><button type="button" className="primary" onClick={() => setPlanning(true)}>Plan a pass…</button></p>)}
       {state.passes.length === 0 && <section className="card"><p className="muted">No editorial passes yet. An editor plans one on a manuscript in Files; it will show here.</p></section>}
@@ -128,7 +128,7 @@ function PassView({ id, onBack, onProject }: { id: string; onBack: () => void; o
   return (
     <div className="editing-pass">
       <p><button type="button" className="link" onClick={onBack}>← All passes</button></p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <section className="card" aria-labelledby="ep-head">
         <h3 id="ep-head">{p.title}</h3>
         <p>
@@ -448,7 +448,7 @@ function Compare({ c }: { c: EditingCompare }) {
         {st.changed} changed, {st.added} added, {st.removed} removed · +{st.wordsAdded} words, −{st.wordsRemoved} words
         {st.changed + st.added + st.removed === 0 && ' · the two versions read the same'}
       </p>
-      <table>
+      <Table>
         <thead>
           <tr><th scope="col">Version {c.from}</th><th scope="col">Version {c.to}</th></tr>
         </thead>
@@ -467,7 +467,7 @@ function Compare({ c }: { c: EditingCompare }) {
             )
           )}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

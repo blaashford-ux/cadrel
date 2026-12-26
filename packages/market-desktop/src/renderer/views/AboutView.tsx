@@ -1,4 +1,4 @@
-import { formatTime } from '@cadrel/ui';
+import { formatTime, Table } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo, TokenStatus, UpdateState } from '../../shared/api.js';
 
@@ -54,7 +54,7 @@ export function AboutView() {
       <h1>About Cadrel Market</h1>
       <div className="card">
         {info && (
-          <table style={{ width: 'auto', border: 'none' }}>
+          <Table style={{ width: 'auto', border: 'none' }}>
             <tbody>
               <tr><th>Version</th><td data-testid="version">{info.version}</td></tr>
               <tr><th>Runs on</th><td>{info.platform}{info.electron ? `, Electron ${info.electron}` : ''}</td></tr>
@@ -62,7 +62,7 @@ export function AboutView() {
               <tr><th>Settings and logs</th><td><code>{info.dataFolder}</code></td></tr>
               <tr><th>Releases</th><td><code>github.com/{info.repo}</code></td></tr>
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
 

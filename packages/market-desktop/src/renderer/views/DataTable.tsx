@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useMemo, useState, type ReactNode } from 'react';
 
 export interface Column<T> {
@@ -84,7 +85,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowProps, empty, noun = 'b
         {shown.length === rows.length ? `${rows.length} ${noun}${rows.length === 1 ? '' : 's'}` : `${shown.length} of ${rows.length} ${noun}s`}
         {(active || sort) && <> · <button className="link" onClick={() => { setFilters({}); setSort(null); }}>Clear filters and sorting</button></>}
       </div>
-      <table>
+      <Table>
         <thead>
           <tr>
             {columns.map((c) => (
@@ -127,7 +128,7 @@ export function DataTable<T>({ rows, columns, rowKey, rowProps, empty, noun = 'b
           ))}
           {shown.length === 0 && <tr><td colSpan={columns.length} className="muted">{empty ?? 'Nothing matches the filters.'}</td></tr>}
         </tbody>
-      </table>
+      </Table>
     </>
   );
 }

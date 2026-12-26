@@ -1,4 +1,4 @@
-import { Tabs } from '@cadrel/ui';
+import { Tabs, Message } from '@cadrel/ui';
 import { useState, type CSSProperties } from 'react';
 import {
   colorsFor,
@@ -98,9 +98,9 @@ export function AppearanceForm({ custom, onChange }: Props) {
             <ColorRow key={`${scheme}-${k}`} k={k} value={colors[k]} shipped={DEFAULT_THEMES[scheme][k]} onSet={(hex) => set({ [k]: hex })} />
           ))}
           {readable < 4.5 && (
-            <div className="banner warn" role="status">
+            <Message tone="warn" role="status">
               The text and page colours are too close to read comfortably (contrast {readable.toFixed(1)}:1; aim for 4.5 or more).
-            </div>
+            </Message>
           )}
         </div>
 

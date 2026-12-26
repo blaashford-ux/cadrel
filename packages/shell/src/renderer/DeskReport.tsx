@@ -1,4 +1,4 @@
-import { useSaveOnLeave } from '@cadrel/ui';
+import { useSaveOnLeave, Field } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskReport, ReportPatch, ReportSectionView } from '../shared/api';
 
@@ -88,13 +88,13 @@ export function DeskReportView({ project, file, onError, onNotice }: { project: 
 
       <section className="card">
         <div className="row3">
-          <label className="field"><span className="field-label">Editor</span><input value={editor} maxLength={120} onChange={(e) => (setEditor(e.target.value), setDirty(true))} /></label>
-          <label className="field"><span className="field-label">Round (counts only that round’s notes)</span><input value={round} maxLength={40} placeholder="All rounds" onChange={(e) => (setRound(e.target.value), setDirty(true))} /></label>
+          <Field><span className="field-label">Editor</span><input value={editor} maxLength={120} onChange={(e) => (setEditor(e.target.value), setDirty(true))} /></Field>
+          <Field><span className="field-label">Round (counts only that round’s notes)</span><input value={round} maxLength={40} placeholder="All rounds" onChange={(e) => (setRound(e.target.value), setDirty(true))} /></Field>
         </div>
-        <label className="field">
+        <Field>
           <span className="field-label">Summary <span className="muted small">{summary.trim() ? '' : '(automatic until you write your own)'}</span></span>
           <textarea rows={4} value={summary} placeholder={rep.autoSummary} onChange={(e) => (setSummary(e.target.value), setDirty(true))} />
-        </label>
+        </Field>
         {summary.trim() && <button type="button" className="link small" onClick={() => (setSummary(''), setDirty(true))}>Use the automatic summary</button>}
       </section>
 

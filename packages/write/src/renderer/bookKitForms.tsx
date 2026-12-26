@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useMemo, useState } from 'react';
 import type { BookDetails, TitleItem } from '../shared/export/model';
 import { addAlsoBy, alsoByCandidates, insertText, onAlsoBy } from '../shared/bookKit';
@@ -93,7 +94,7 @@ export function PatreonSection({ details, set }: { details: BookDetails; set(pat
               <p>{prof.patreonUrl}</p>
             </div>
           ) : (
-            <div className="banner warn">Your profile has no Patreon link yet, so this page would be left out. Add it in Profile.</div>
+            <Message tone="warn">Your profile has no Patreon link yet, so this page would be left out. Add it in Profile.</Message>
           )}
         </>
       )}

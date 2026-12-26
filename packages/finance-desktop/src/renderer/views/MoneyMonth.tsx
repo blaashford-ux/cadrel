@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { MonthReport } from './types.js';
 import { ChartCard, SERIES, StackedBars } from '@cadrel/market-desktop/src/renderer/charts.js';
@@ -74,7 +75,7 @@ export function MoneyMonth({ version, readOnly = false }: { version: number; /**
             <>
               <h2>Kindle+ rate</h2>
               <p className="muted">Pages read are paid per page at a rate KDP sets for the month. After KDP finalizes the month it is worked out from your report; until then the last final rate is used. You can enter a rate to override either.</p>
-              <table>
+              <Table>
                 <thead><tr><th>Currency</th><th className="num">Pages read</th><th className="num">Rate per page</th><th>Status</th>{!readOnly && <th>Override</th>}</tr></thead>
                 <tbody>
                   {r.kenp.map((k) => (
@@ -87,7 +88,7 @@ export function MoneyMonth({ version, readOnly = false }: { version: number; /**
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </>
           )}
           <p className="muted" style={{ marginTop: 8 }}>Legend: {SERIES_KEYS.map((s) => s.label).join(', ')}. Amounts in other currencies are shown in USD at the month's exchange rate (Royalties → Exchange rates).</p>

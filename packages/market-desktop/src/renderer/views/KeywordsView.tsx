@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { OwnBookRow, CategorySummary, KeywordHistoryRow, KeywordIdea, KeywordString, InjectedSuggestion, OutlineRef, KeywordJob, KeywordLookupResult, KeywordRow, KeywordTable, SuggestSource } from '../../shared/api.js';
 import { DataTable, type Column } from './DataTable.js';
@@ -176,7 +176,7 @@ export function KeywordsView({ version }: { version: number }) {
           ) : (
             <>
               <div className="row"><button onClick={async () => { if ((await askConfirm({ title: 'Clear search history', body: 'Clear the whole search history? The saved answers stay until they expire.', action: 'Clear' }))) void api.clearKeywordHistory().then(loadHistory); }}>Clear history</button></div>
-              <table>
+              <Table>
                 <thead><tr><th>Search</th><th>Last searched</th><th className="num">Times</th><th className="num">Phrases found</th><th>Sources</th><th>Category</th><th></th></tr></thead>
                 <tbody>
                   {history.map((h) => (
@@ -189,7 +189,7 @@ export function KeywordsView({ version }: { version: number }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </>
           )}
         </>
@@ -231,7 +231,7 @@ export function KeywordsView({ version }: { version: number }) {
               {ideas.length === 0 && <span className="muted">Nothing to suggest for this category yet.</span>}
             </div>
             {outlines.available && outlines.outlines.length === 0 && <div className="muted">No outline found. Cadrel looks in your projects for files named like an outline, beat sheet or synopsis, or kept in a folder called Outline.</div>}
-            {outlines.chosen && !outlines.readable && <div className="banner error" role="alert">That outline can no longer be read, so these suggestions use the category alone. Choose another, or restore the file.</div>}
+            {outlines.chosen && !outlines.readable && <Message tone="error" role="alert">That outline can no longer be read, so these suggestions use the category alone. Choose another, or restore the file.</Message>}
             {outlines.chosen && outlines.readable && <div className="muted">Built on your outline: what it says comes first, then what the category's books and readers add. Category phrases your outline does not mention are held back.</div>}
             {ideas.length > 0 && <div className="muted">{ideas.map((i) => `${i.keyword}: ${i.reason}${i.autocomplete === 'unknown' ? '' : ` (${AUTOCOMPLETE_NOTE[i.autocomplete](i)})`}`).join(' · ')}
               <div>✓ autocomplete lists it · ⚠ no autocomplete suggestions when last checked (use Search on Amazon for those) · no mark: not looked up yet</div></div>}
@@ -277,10 +277,10 @@ export function KeywordsView({ version }: { version: number }) {
         <button disabled={!!job || seed.trim().length < 2} onClick={() => void lookup(true)} title="Ignore the saved answers and ask again">Refresh</button>
       </div>
       {job && (
-        <div className="banner" role="status">
+        <Message role="status">
           Asking {LABEL[job.source]}{job.sourceCount > 1 ? ` (${job.sourceIndex + 1} of ${job.sourceCount})` : ''}: {job.done} of {job.total} queries…{' '}
           <button onClick={() => void api.stopKeywords()} disabled={job.stopping}>{job.stopping ? 'Stopping…' : 'Stop'}</button>
-        </div>
+        </Message>
       )}
       {err && <div className="err" role="alert">{err}</div>}
       {msg && <div className="muted" role="status">{msg}</div>}
@@ -294,15 +294,15 @@ export function KeywordsView({ version }: { version: number }) {
         </div>
       )}
       {fallback && (
-        <div className="banner" role="status">
+        <Message role="status">
           No source had autocomplete suggestions for “{fallback.requested}” (autocomplete only lists phrases many people type), so this shows the broader “{fallback.used}”.{' '}
           <button onClick={() => void guard(() => api.openAmazonSearch(fallback.requested))}>Search “{fallback.requested}” on Amazon ↗</button>
-        </div>
+        </Message>
       )}
       {!fallback && notes.length > 0 && notes.every((n) => n.count === 0 && !n.stopped) && (
-        <div className="banner" role="status">
+        <Message role="status">
           No source had autocomplete suggestions for “{table?.seed ?? seed}”. The phrase is probably too specific; try a shorter or more common one. You can still use Search on Amazon below to capture the real results.
-        </div>
+        </Message>
       )}
       {table && (
         <>
@@ -314,7 +314,7 @@ export function KeywordsView({ version }: { version: number }) {
             </label>
             <button onClick={() => void guard(() => api.openAmazonSearch(table.seed))}>Search “{table.seed}” on Amazon ↗</button>
           </div>
-          {lookedUp === 0 && <div className="banner">No autocomplete answers saved for “{table.seed}” yet. Press Look up to ask the sources switched on in Settings.</div>}
+          {lookedUp === 0 && <Message>No autocomplete answers saved for “{table.seed}” yet. Press Look up to ask the sources switched on in Settings.</Message>}
           <DataTable rows={table.rows} columns={columns} rowKey={(r) => r.keyword} noun="phrase" empty="No phrases match the filters." />
           {table.redditItems === 0 && <div className="muted">The Reddit column is empty because no subreddit text is synced yet.</div>}
         </>

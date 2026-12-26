@@ -1,4 +1,4 @@
-import { Modal, Tabs } from '@cadrel/ui';
+import { Modal, Tabs, Message } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { defaultAppDefaults, type AppDefaults } from '../shared/appDefaults';
 import type { BookDetails } from '../shared/export/model';
@@ -144,7 +144,7 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
     return (
       <Modal className="modal wide" aria-label="Settings">
           <h3>Settings</h3>
-          {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
+          {error ? <Message tone="error">{error}</Message> : <p className="muted">Loading…</p>}
           {error && (
             <div className="modal-actions">
               <button onClick={onClose}>Close</button>
@@ -172,7 +172,7 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
         <Tabs className="subtabs" label="Settings sections" items={([['chapters', 'Chapters'], ['appearance', 'Appearance'], ['title', 'Title & copyright'], ['export', 'Export'], ['projects', 'Projects']] as const).filter(([k]) => (window.cadrelWrite.capabilities.reader ? k === 'appearance' : k !== 'projects' || window.cadrelWrite.capabilities.manageProjects)).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
         <div className="dialog-body">
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
 
           {tab === 'appearance' &&
             (themeManaged ? (
@@ -206,9 +206,9 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
                 hint="Applies to every folder and to exports. Your files are never changed by this setting."
               />
               {levelChanged && (
-                <div className="banner warn" role="status">
+                <Message tone="warn" role="status">
                   Changing this re-splits your open files. If any have unsaved edits you’ll be asked to save or discard them first.
-                </div>
+                </Message>
               )}
             </section>
           )}

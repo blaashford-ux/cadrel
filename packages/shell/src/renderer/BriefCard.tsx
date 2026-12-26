@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { useKeptText, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { BriefKind, BriefRecord, BriefVersion } from '@cadrel/kernel';
 import type { EditingBriefs } from '../shared/api';
@@ -20,7 +20,7 @@ export function BriefCard({ projectId, projectName }: { projectId: string; proje
     setAdding(false);
     void reload();
   }, [reload]);
-  if (!s) return error ? <div className="banner error" role="alert">{error}</div> : null;
+  if (!s) return error ? <Message tone="error" role="alert">{error}</Message> : null;
   if (!s.available) return null; // a role that cannot see briefs has no card, not a message
   const mayAdd = s.may.manuscript || s.may.edit;
   if (!s.briefs.length && !mayAdd) return null;
@@ -30,7 +30,7 @@ export function BriefCard({ projectId, projectName }: { projectId: string; proje
         <h3 id="pd-briefs">Briefs</h3>
         {mayAdd && !adding && <button type="button" className="link" onClick={() => setAdding(true)}>New brief</button>}
       </div>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {s.briefs.length === 0 && !adding && <p className="muted">No briefs for {projectName} yet.</p>}
       {adding && <NewBrief s={s} projectId={projectId} onDone={() => (setAdding(false), void reload())} onError={setError} />}
       {s.briefs.map((b) => (

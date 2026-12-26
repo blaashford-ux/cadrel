@@ -1,4 +1,4 @@
-import { askName, askConfirm, Tabs } from '@cadrel/ui';
+import { askName, askConfirm, Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
@@ -63,13 +63,13 @@ export function PeopleRoles({ statuses, tab: fixed }: { statuses?: Record<string
               : 'Everyone in the Studio. Their Studio role says what they are to the Studio as a whole; what they do in each series is the roles they are given there.'}
       </p>
       {s.review.length > 0 && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <strong>New capabilities to review.</strong> A newer version added {s.review.map((c) => CAPABILITY_INFO[c]?.toLowerCase() ?? c).join('; ')}. Until you put {s.review.length === 1 ? 'it' : 'them'} in a role, only the Owner has {s.review.length === 1 ? 'it' : 'them'}.{' '}
           <button type="button" className="link" onClick={() => void act(() => api.acknowledgeCapabilities(s.review))}>Mark as reviewed</button>
-        </div>
+        </Message>
       )}
       {!fixed && <Tabs className="subtabs" label="People and roles" tabClass="tab" value={tab} onChange={setTab} items={(['people', 'teams', 'roles'] as const).map((id) => ({ id, label: id === 'people' ? 'People' : id === 'teams' ? 'Teams' : 'Roles' }))} />}
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
       {tab === 'people' && <PeopleTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} statuses={statuses} />}
       {tab === 'teams' && <TeamsTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} />}
       {tab === 'roles' && <RolesTab s={s} act={act} where={where} nameOf={nameOf} until={until} />}
@@ -224,7 +224,7 @@ function PersonDetail({ person, s, act, projects, where, roleName, until }: Comm
             </select>
             <button type="button" onClick={() => void api.explainAccess(person.id, explain.cap, explain.scope === 'studio' ? null : explain.scope).then(setVerdict, (e) => setVerdict({ allowed: false, reason: clean(e) }))}>Explain</button>
           </div>
-          {verdict && <div className={`banner ${verdict.allowed ? 'info' : ''}`} role="status"><strong>{verdict.allowed ? 'Allowed' : 'Not allowed'}</strong>: {verdict.reason}</div>}
+          {verdict && <Message tone={verdict.allowed ? 'info' : ''} role="status"><strong>{verdict.allowed ? 'Allowed' : 'Not allowed'}</strong>: {verdict.reason}</Message>}
           <SeesProjects personId={person.id} projects={projects} assignments={s.assignments} />
         </>
       )}
@@ -442,7 +442,7 @@ function AccessTab({ s, act, projects, roleName, until }: Pick<Common, 's' | 'ac
   if (series.length === 0) return <p className="muted">No series yet. Start one from the Series page, then give people roles on it here.</p>;
   return (
     <div className="access-grid-wrap">
-      <table className="access-grid">
+      <Table className="access-grid">
         <thead>
           <tr>
             <th scope="col">Person or team</th>
@@ -481,7 +481,7 @@ function AccessTab({ s, act, projects, roleName, until }: Pick<Common, 's' | 'ac
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

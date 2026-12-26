@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { extractAnalysis } from '@cadrel/write/src/shared/analysis/embed';
 import { ReportFrame } from '@cadrel/write/src/renderer/ReportFrame';
 /**
@@ -80,7 +81,7 @@ export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMa
       ) : (
         <button type="button" onClick={() => setSure(true)}>Set up the series folder…</button>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </section>
   );
 }
@@ -108,7 +109,7 @@ export function ChosenDoc({ projectId, role, sources, onChanged }: { projectId: 
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, list]);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return null;
   const chosen = list.designated?.[role];
@@ -148,7 +149,7 @@ export function ChosenDoc({ projectId, role, sources, onChanged }: { projectId: 
       </div>
       {!chosen && <p className="muted small">Already have the {label} in a file somewhere in this series? Choose it and it is used here, wherever it is kept; nothing is moved.</p>}
       {(!chosen || changing) && (options.length ? picker : <p className="muted small">There are no text files in the series or its books to choose from yet.</p>)}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {chosen && !changing && <DocEditor key={`${chosen.projectId}|${chosen.file}`} projectId={chosen.projectId} file={chosen.file} label={chosen.file.replace(/\.[^.]+$/, '')} rows={20} notes />}
     </section>
   );
@@ -244,7 +245,7 @@ export function SeriesFiles({ seriesId, scope, onFolder, initial = null }: { ser
       return false;
     }
   }, [reload]);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return <p className="muted">Loading…</p>;
   if (!list.folder) {
     return hasBooks ? <SeriesFolderSetup seriesId={seriesId} onMade={() => (reload(), onFolder?.())} /> : (
@@ -282,8 +283,8 @@ export function SeriesFiles({ seriesId, scope, onFolder, initial = null }: { ser
           <input aria-label="Name of the new file" placeholder={`${def.name} name`} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} />
           <button type="button" className="primary" disabled={!safeName(name)} onClick={() => void create()}>New</button>
         </div>
-        {err && <div className="banner error" role="alert">{err}</div>}
-        {note && <div className="banner info" role="status">{note}</div>}
+        {err && <Message tone="error" role="alert">{err}</Message>}
+        {note && <Message tone="info" role="status">{note}</Message>}
         {files.length === 0 ? (
           <p className="muted small">Nothing here yet. Make a character or a location above, or ask the series developer to start the series.</p>
         ) : (

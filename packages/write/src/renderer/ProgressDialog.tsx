@@ -1,4 +1,4 @@
-import { Modal, formatDay } from '@cadrel/ui';
+import { Modal, formatDay, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, burnDown, dailySeries, dateRange, firstDay, localDate, withBaseline, type Goal, type Progress, type Summary, type Projection } from '../shared/progress';
 import { goalFor, withGoal, type ProjectMeta } from '../shared/projects';
@@ -155,11 +155,11 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
             </div>
           </div>
         )}
-        {goal && s?.done && <div className="banner info">Goal reached — {fmt(total)} words.</div>}
+        {goal && s?.done && <Message tone="info">Goal reached — {fmt(total)} words.</Message>}
         {!goal && (
-          <div className="banner info">
+          <Message tone="info">
             No goal set. <button onClick={onSetGoal}>Set a word-count goal…</button>
-          </div>
+          </Message>
         )}
 
         <div className="chart-head">

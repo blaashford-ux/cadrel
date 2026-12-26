@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Field } from '@cadrel/ui';
 import { useState } from 'react';
 import { basename } from '../shared/paths';
 import { useEscape } from './useEscape';
@@ -31,7 +31,7 @@ export function RelinkDialog({ sidecar, candidates, onLink, onClose }: Props) {
         {candidates.length === 0 ? (
           <p className="bad">There is no manuscript in this folder without export settings of its own.</p>
         ) : (
-          <label className="field">
+          <Field>
             <span className="field-label">Manuscript</span>
             <select value={choice} onChange={(e) => setChoice(e.target.value)}>
               {candidates.map((c) => (
@@ -40,7 +40,7 @@ export function RelinkDialog({ sidecar, candidates, onLink, onClose }: Props) {
                 </option>
               ))}
             </select>
-          </label>
+          </Field>
         )}
         <div className="modal-actions">
           <button type="button" onClick={onClose}>

@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { TemplateEditor, type ProjectsDraft } from '@cadrel/write/src/renderer/TemplateEditor';
 import { fontService } from '@cadrel/write/src/renderer/fontService';
@@ -85,9 +86,9 @@ export function Admin() {
           Changing one never changes projects that already exist. You are {view.role === 'owner' ? 'the studio’s owner' : 'an administrator'}.
         </p>
         <TemplateEditor config={config} draft={draft} setDraft={setDraft} app={APP} projectCount={0} />
-        {problems.length > 0 && <div className="banner error" role="alert">{problems[0]}</div>}
-        {error && <div className="banner error" role="alert">{error}</div>}
-        {note && <div className="banner info" role="status">{note}</div>}
+        {problems.length > 0 && <Message tone="error" role="alert">{problems[0]}</Message>}
+        {error && <Message tone="error" role="alert">{error}</Message>}
+        {note && <Message tone="info" role="status">{note}</Message>}
         <div className="row">
           <button type="button" className="primary" disabled={!dirty || problems.length > 0} onClick={() => void save()}>Save templates</button>
           <button type="button" disabled={!dirty} onClick={() => load(view)}>Discard changes</button>

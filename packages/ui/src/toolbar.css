@@ -1,5 +1,5 @@
 .tb { position: relative; display: flex; align-items: flex-start; min-width: 0; flex: 1 1 auto; }
 .tb > .tb-row { display: flex; flex-wrap: wrap; align-items: center; overflow: hidden; flex: 1; min-width: 0; margin: 0; }
-.tb.tb-open > .tb-row { overflow: visible; position: absolute; left: 0; right: 32px; top: 0; z-index: 40; max-height: none; background: var(--panel, var(--surface, #fff)); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); border-radius: 10px; padding: 6px; }
+.tb.tb-open > .tb-row { overflow: visible; position: absolute; left: 0; right: 32px; top: 0; z-index: 40; max-height: none; background: var(--panel, var(--surface, #fff)); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25); border-radius: var(--r-2); padding: 6px; }
 .tb > .tb-row > * { flex: none; white-space: nowrap; }
 .tb > .tb-more { flex: none; margin-left: auto; padding: 4px 8px; }

@@ -1,4 +1,4 @@
-import { formatDate } from '@cadrel/ui';
+import { formatDate, Message } from '@cadrel/ui';
 import { useMemo, useState } from 'react';
 import { StageChip } from './StageChip';
 import { goalFor, type ProjectSummary, type ProjectsConfig, type RootListing } from '../shared/projects';
@@ -123,10 +123,10 @@ export function ProjectsHome(p: Props) {
         </header>
 
         {missingRoot && (
-          <div className="banner warn" role="alert">
+          <Message tone="warn" role="alert">
             The Root Folder <code className="path">{p.config?.root}</code> can’t be found (renamed, on a drive that isn’t connected, or not created yet).{' '}
             {p.onChangeRoot && <button onClick={p.onChangeRoot}>Choose Root Folder…</button>} <button onClick={p.onRetry}>Try again</button> {p.onNew && <button onClick={p.onNew}>Create it with a new project</button>}
-          </div>
+          </Message>
         )}
 
         {all.length > 0 && (

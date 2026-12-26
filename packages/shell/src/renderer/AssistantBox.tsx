@@ -1,4 +1,4 @@
-import { formatTime } from '@cadrel/ui';
+import { formatTime, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ASSISTANT_SKILLS, RUNNER_NAMES, type AssistantJob } from '@cadrel/kernel';
 import type { AssistantJobView } from '../shared/api';
@@ -50,7 +50,7 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
     return () => clearInterval(t);
   }, [job?.status, load]);
 
-  if (!job) return error ? <div className="banner error" role="alert">{error}</div> : null;
+  if (!job) return error ? <Message tone="error" role="alert">{error}</Message> : null;
   const act = async (f: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -69,15 +69,15 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
   return (
     <section className="assistant-box" aria-label="Assistant">
       <h4>Assistant <span className="muted small">· {skill}</span></h4>
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
 
       {job.status === 'queued' && !job.ready && <p className="small">Waiting on {job.waitingOn.join(', ')}. The assistant starts as soon as {job.waitingOn.length > 1 ? 'they are' : 'it is'} done.</p>}
       {job.status === 'queued' && job.ready && !late && <p className="small">Queued: Cowork, Claude Duet or Cadrel will pick it up.</p>}
       {late && (
-        <div className="banner" role="status">
+        <Message role="status">
           Nobody has picked this up yet.{' '}
           {canRunHere || localSkills.includes(job.skill) ? <button type="button" onClick={() => void act(() => api.runHere(job.id))}>Run here</button> : <span className="small">Add an Anthropic API key on the Assistants page to run it on this computer.</span>}
-        </div>
+        </Message>
       )}
       {job.status === 'claimed' && (
         <>
@@ -89,11 +89,11 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
         </>
       )}
       {job.status === 'failed' && (
-        <div className="banner error" role="status">
+        <Message tone="error" role="status">
           The assistant could not finish{lastLine ? `: ${lastLine}` : '.'}{' '}
           <button type="button" onClick={() => void act(() => api.sendBack(job.id))}>Try again</button>{' '}
           <button type="button" className="link" onClick={() => void act(() => api.cancel(job.id))}>Take it back</button>
-        </div>
+        </Message>
       )}
       {job.status === 'submitted' && job.result && (
         <div className="assistant-proposal">

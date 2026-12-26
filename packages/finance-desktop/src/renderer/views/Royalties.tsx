@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { DetectedAuthor, OwnBookRow, Person, SplitVersion, Statement, StatementBasis } from './types.js';
 import { currentMonth, int, money, monthName, periodRange, periodShortcuts, quarterOf, SOURCE_NAME, usd, type PeriodKind } from './moneyUtil.js';
@@ -25,7 +25,7 @@ function People({ people, reload }: { people: Person[]; reload: () => void }) {
       <h2 style={{ marginTop: 0 }}>People who are paid</h2>
       <p className="muted">People appear here on their own when you pick an author in a book's split below (authors are found from your KDP reports), so you do not need to add anyone first. Add a person here when one real person writes under several pen names: list the pen names and every book under any of them is paid to that person. A book with no split is paid wholly to the author KDP reports it under.</p>
       {people.length > 0 && (
-        <table>
+        <Table>
           <thead><tr><th>Name</th><th>Writes as</th><th /></tr></thead>
           <tbody>
             {people.map((p) => (
@@ -38,7 +38,7 @@ function People({ people, reload }: { people: Person[]; reload: () => void }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       <div className="row" style={{ marginTop: 8 }}>
         <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Person's name" list="known-names" />
@@ -166,7 +166,7 @@ function Splits({ people, version, reload }: { people: Person[]; version: number
     <div className="card">
       <h2 style={{ marginTop: 0 }}>Royalty split per book</h2>
       <p className="muted">A book's split covers everything it earns: eBook and print royalties and Kindle+. The authors on each book are found from your KDP reports and captured pages, so there is nothing to set up first; you can also type a name. A KDP report names only one author of a collaboration: press Open to capture, send the book's Amazon page with the extension, and every author credited on it is added. Changing a split asks from which month it applies; earlier months keep the split they had.</p>
-      <table>
+      <Table>
         <thead><tr><th>Book</th><th>Authors found</th><th>Split now</th><th /><th /></tr></thead>
         <tbody>
           {books.filter((b) => b.paidUnits > 0 || b.kenpPages > 0 || splits[b.asin]).map((b) => {
@@ -184,7 +184,7 @@ function Splits({ people, version, reload }: { people: Person[]; version: number
             );
           })}
         </tbody>
-      </table>
+      </Table>
       {msg && <div className="muted" role="status">{msg}</div>}
       {err && <div className="err" role="alert">{err}</div>}
       {open && <SplitEditor key={`${open}:${detected.filter((d) => d.asins.includes(open)).length}`} book={books.find((b) => b.asin === open)!} people={people} detected={detected} history={splits[open] ?? []} onCapture={() => void capture(books.find((b) => b.asin === open)!)} onDone={() => { setOpen(null); load(); reload(); }} />}
@@ -244,7 +244,7 @@ function FxRates({ s, reload }: { s: Statement; reload: () => void }) {
     <details>
       <summary>Exchange rates used ({rows.length})</summary>
       <p className="muted">USD value of one unit of each currency, per month. “Default” is the app's built-in approximation: enter the rate you were actually paid at (from your bank or KDP payment report) and it is kept, and carries forward to later months until you set another.</p>
-      <table>
+      <Table>
         <thead><tr><th>Month</th><th>Currency</th><th className="num">USD per unit</th><th>Source</th><th>Set</th></tr></thead>
         <tbody>
           {rows.map((f) => (
@@ -257,7 +257,7 @@ function FxRates({ s, reload }: { s: Statement; reload: () => void }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {err && <div className="err" role="alert">{err}</div>}
     </details>
   );
@@ -304,11 +304,11 @@ function StatementPanel({ version, bump }: { version: number; bump: () => void }
       {!range && <div className="err" role="alert">That period is not valid.</div>}
       {s && (
         <>
-          {!s.reconciled && <div className="banner">{basis === 'paid' ? 'No KDP payment report has been imported, so there is nothing to show as paid. Download the Payments report from KDP Reports and import it on the Reports tab.' : 'No KDP payment report has been imported: these are royalties as KDP reports them by sales month, not checked against what Amazon paid or the tax it withheld. Import the Payments report (Reports tab) for exact amounts.'}</div>}
+          {!s.reconciled && <Message>{basis === 'paid' ? 'No KDP payment report has been imported, so there is nothing to show as paid. Download the Payments report from KDP Reports and import it on the Reports tab.' : 'No KDP payment report has been imported: these are royalties as KDP reports them by sales month, not checked against what Amazon paid or the tax it withheld. Import the Payments report (Reports tab) for exact amounts.'}</Message>}
           {s.payments.length > 0 && <div className="muted">{basis === 'paid' ? 'Payments in this period' : 'Payments that cover these sales'}: {s.payments.map((x) => `${x.number} on ${x.paidOn}${x.scheduled ? ' (scheduled)' : ''}: ${usd(x.accrued)} before ${usd(x.tax)} tax = ${usd(x.net)}`).join('; ')}.</div>}
-          {s.pending.length > 0 && <div className="banner">Not owed yet: Kindle+ pages read in {[...new Set(s.pending.map((p) => monthName(p.month)))].join(', ')} (about {usd(s.pending.reduce((a, p) => a + p.usd, 0))}). KDP has not priced them; they will appear once the month is over.</div>}
-          {s.unmatched.length > 0 && <div className="banner">A payment includes money for months with no royalty report imported ({[...new Set(s.unmatched.map((u) => u.month))].join(', ')}: {usd(s.unmatched.reduce((a, u) => a + u.net, 0))} after tax), so no book can be credited. Import the royalty report that covers those months.</div>}
-          {s.differences.length > 0 && <div className="banner">KDP paid {s.differences.length === 1 ? 'a month' : `${s.differences.length} lines`} differently from the royalty report ({s.differences.map((d) => `${d.month} ${d.source === 'kenp' ? 'Kindle+' : 'sales'}: reported ${money(d.reported, d.currency)}, paid ${money(d.paid, d.currency)}`).join('; ')}). Amazon revised the month after paying it; the paid amount is what is owed, and any shortfall shows as awaiting payment.</div>}
+          {s.pending.length > 0 && <Message>Not owed yet: Kindle+ pages read in {[...new Set(s.pending.map((p) => monthName(p.month)))].join(', ')} (about {usd(s.pending.reduce((a, p) => a + p.usd, 0))}). KDP has not priced them; they will appear once the month is over.</Message>}
+          {s.unmatched.length > 0 && <Message>A payment includes money for months with no royalty report imported ({[...new Set(s.unmatched.map((u) => u.month))].join(', ')}: {usd(s.unmatched.reduce((a, u) => a + u.net, 0))} after tax), so no book can be credited. Import the royalty report that covers those months.</Message>}
+          {s.differences.length > 0 && <Message>KDP paid {s.differences.length === 1 ? 'a month' : `${s.differences.length} lines`} differently from the royalty report ({s.differences.map((d) => `${d.month} ${d.source === 'kenp' ? 'Kindle+' : 'sales'}: reported ${money(d.reported, d.currency)}, paid ${money(d.paid, d.currency)}`).join('; ')}). Amazon revised the month after paying it; the paid amount is what is owed, and any shortfall shows as awaiting payment.</Message>}
           {shown.length === 0 && <p className="muted">{basis === 'paid' ? `Amazon paid nothing in ${label}.` : `No royalties in ${label}.`}</p>}
           {shown.map((p) => {
             const months = [...new Set(p.lines.map((l) => l.month))];
@@ -319,7 +319,7 @@ function StatementPanel({ version, bump }: { version: number; bump: () => void }
                   <b style={{ fontSize: 18 }} title="After the tax Amazon withheld">{usd(p.totalUsd)}</b>
                 </div>
                 <div className="muted">{p.taxUsd > 0 ? `${usd(p.accruedUsd)} before ${usd(p.taxUsd)} tax withheld by Amazon` : p.byCurrency.length ? p.byCurrency.map((c) => money(c.amount, c.currency)).join(' + ') + ' at the month\'s exchange rates' : ''}{p.estimatedUsd > 0 && <> · {usd(p.estimatedUsd)} rests on an estimated Kindle+ rate</>}{p.awaitingUsd > 0 && <> · plus about {usd(p.awaitingUsd)} not owed yet (awaiting payment)</>}</div>
-                <table>
+                <Table>
                   <thead><tr><th>Sales month</th><th>Book</th><th>Source</th><th>Status</th><th className="num">Book royalty</th><th className="num">Share</th><th className="num">Before tax</th><th className="num">Tax</th><th className="num">{basis === 'paid' ? 'Paid' : 'Owed'}</th></tr></thead>
                   <tbody>
                     {months.map((m) => {
@@ -346,7 +346,7 @@ function StatementPanel({ version, bump }: { version: number; bump: () => void }
                     })}
                     <tr><th colSpan={8}>{basis === 'paid' ? 'Total paid' : 'Total owed'} (USD, after tax)</th><th className="num">{usd(p.totalUsd)}</th></tr>
                   </tbody>
-                </table>
+                </Table>
                 {p.lines.some((l) => l.derived) && <div className="muted">* The payment line was not in USD, and KDP does not say what rate it used: its USD value is worked out from the payment's total.</div>}
               </div>
             );

@@ -1,0 +1,6 @@
+/* Six text sizes, three corner sizes and one spacing scale (docs/UX-PLAN.md step 15). Stylesheets use these and nothing between them. */
+:root {
+  --fs-1: 11px; --fs-2: 12px; --fs-3: 13px; --fs-4: 15px; --fs-5: 18px; --fs-6: 24px;
+  --r-1: 6px; --r-2: 8px; --r-3: 12px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
+}

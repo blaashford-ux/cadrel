@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { BookText } from '../../shared/api.js';
 
@@ -58,7 +59,7 @@ export function TextCard({ asin }: { asin: string }) {
       )}
       {(msg || t.error) && <div className="err" role="alert">{msg || t.error}</div>}
 
-      <table style={{ marginTop: 10 }}>
+      <Table style={{ marginTop: 10 }}>
         <tbody>
           <tr>
             <td style={{ width: 150 }}>Full book</td>
@@ -84,14 +85,14 @@ export function TextCard({ asin }: { asin: string }) {
             </td>
           </tr>
         </tbody>
-      </table>
+      </Table>
 
       {m && (
         <>
           <h2>What the text shows{t.metrics!.source === 'sample' ? ' (from the sample only)' : ''}</h2>
           {t.metrics!.source === 'sample' && <div className="muted">A sample is roughly the first tenth of the book: opening and style figures are reliable, length and chapter figures are not.</div>}
           <div className="two">
-            <table>
+            <Table>
               <tbody>
                 <tr><td>Words</td><td className="num">{m.words.toLocaleString()}</td></tr>
                 <tr><td>Chapters{t.metrics!.source === 'sample' ? ' (in the sample)' : ''}</td><td className="num">{m.chapters.count} (avg {n(m.chapters.avgWords, 0)} words)</td></tr>
@@ -100,8 +101,8 @@ export function TextCard({ asin }: { asin: string }) {
                 <tr><td>Sentences of 6 words or fewer</td><td className="num">{pct(m.sentenceLength.shortShare)}</td></tr>
                 <tr><td>Reading ease / grade</td><td className="num">{n(m.readingEase)} / {n(m.gradeLevel)}</td></tr>
               </tbody>
-            </table>
-            <table>
+            </Table>
+            <Table>
               <tbody>
                 <tr><td colSpan={2}><strong>Opening (first ~{m.opening.words} words)</strong></td></tr>
                 <tr><td>First sentence</td><td className="num">{m.opening.firstSentenceWords ?? '–'} words</td></tr>
@@ -109,7 +110,7 @@ export function TextCard({ asin }: { asin: string }) {
                 <tr><td>Names introduced per 100 words</td><td className="num">{n(m.opening.properNounsPer100)}</td></tr>
                 <tr><td>Questions / exclamations</td><td className="num">{m.opening.questions} / {m.opening.exclamations}</td></tr>
               </tbody>
-            </table>
+            </Table>
           </div>
           {m.opening.firstSentence && <blockquote className="muted" style={{ margin: '8px 0 0', borderLeft: '3px solid var(--line)', paddingLeft: 10 }}>{m.opening.firstSentence}</blockquote>}
         </>

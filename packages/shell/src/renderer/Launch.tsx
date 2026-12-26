@@ -1,4 +1,4 @@
-import { useKeptText, Tabs } from '@cadrel/ui';
+import { useKeptText, Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -50,7 +50,7 @@ export function LaunchPage({ studio }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const act: Run = async (job) => {
@@ -80,7 +80,7 @@ export function LaunchPage({ studio }: Props) {
         {state.plans.some((p) => p.late > 0) && <span className="chip warn">{plural(state.plans.reduce((n, p) => n + p.late, 0), 'late item')}</span>}
       </div>
       <details className="rules"><summary>How this page works</summary><p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; a plan is for one manuscript, so pick the manuscript (any one marked in the project, whichever book it sits in) to see and make its plans.</p></details>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {!open && <ToolChecklist scope={scope} heading="Launch checklist" book={{ phases: ['launch'] }} intro="The pre-launch checklist is a release plan: make it below from the Book's release date, and its items carry the ARC, newsletter, ads, social and series-page work." />}
       {open?.kind === 'plan' ? (
         <PlanDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
@@ -252,8 +252,8 @@ function PlanBody({ v, onBack, run }: { v: PlanReady; onBack: () => void; run: R
           {open.map((x) => (
             <div key={x.id}>
               <p>Move from {x.fromDate} to {x.newDate}{x.reason ? `: ${x.reason}` : ''} <span className="muted small">(proposed by {x.proposerName}; nothing changes until it is applied)</span></p>
-              <table className="small"><thead><tr><th>Item</th><th>Now</th><th>New</th><th /></tr></thead>
-                <tbody>{x.changes.map((c) => <tr key={c.key}><td>{c.title}</td><td>{c.from ?? '—'}</td><td>{c.to}</td><td>{c.past && <span className="chip warn">already past</span>}{c.beforeDependency && <span className="chip warn">before “{c.beforeDependency}”</span>}</td></tr>)}</tbody></table>
+              <Table className="small"><thead><tr><th>Item</th><th>Now</th><th>New</th><th /></tr></thead>
+                <tbody>{x.changes.map((c) => <tr key={c.key}><td>{c.title}</td><td>{c.from ?? '—'}</td><td>{c.to}</td><td>{c.past && <span className="chip warn">already past</span>}{c.beforeDependency && <span className="chip warn">before “{c.beforeDependency}”</span>}</td></tr>)}</tbody></Table>
               <button type="button" onClick={() => void run(() => api.call('applyDate', x.id))}>Apply the new dates</button>
               <button type="button" onClick={() => void run(() => api.call('rejectDate', x.id, 'Keeping the date.'))}>Keep the date</button>
             </div>
@@ -419,8 +419,8 @@ function Review({ v, run }: { v: PlanReady; run: Run }) {
       <h4>After the launch</h4>
       {!r ? <button type="button" onClick={() => void run(() => api.call('openReview', v.plan.id))}>Open the review</button> : (
         <>
-          <table className="small"><thead><tr><th>Day</th><th>Captured</th><th>Rank</th><th>Price</th><th>Ratings</th></tr></thead>
-            <tbody>{r.measured.map((m) => <tr key={m.day}><td>{m.day} ({m.due})</td><td>{m.figure ? day(m.figure.capturedAt) : <span className="muted">{m.missing}</span>}</td><td>{m.figure?.rank ?? '—'}</td><td>{money(m.figure?.price ?? null)}</td><td>{m.figure?.ratings ?? '—'}</td></tr>)}</tbody></table>
+          <Table className="small"><thead><tr><th>Day</th><th>Captured</th><th>Rank</th><th>Price</th><th>Ratings</th></tr></thead>
+            <tbody>{r.measured.map((m) => <tr key={m.day}><td>{m.day} ({m.due})</td><td>{m.figure ? day(m.figure.capturedAt) : <span className="muted">{m.missing}</span>}</td><td>{m.figure?.rank ?? '—'}</td><td>{money(m.figure?.price ?? null)}</td><td>{m.figure?.ratings ?? '—'}</td></tr>)}</tbody></Table>
           <p className="muted small">Measured: from published captures, with their dates. Planned (kept apart): rank {r.planned.rank ?? '—'}, reviews {r.planned.reviews ?? '—'}, readers {r.planned.readers ?? '—'}.</p>
           {r.state === 'open' && v.may.manage ? (
             <form onSubmit={(ev) => { ev.preventDefault(); void run(() => api.call('writeReview', v.plan.id, { worked, didNot, next })); }}>
@@ -573,7 +573,7 @@ function MarketTab({ project }: { project: string | undefined }) {
   };
   return (
     <div>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <section className="card" aria-label="Figures">
         <h4>Figures in the Studio</h4>
         <p className="muted small">Compact, dated figures published from a computer's Market library. They are what plans, briefs and reviews quote; the captured pages stay where they were captured.</p>

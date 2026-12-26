@@ -1,4 +1,4 @@
-import { formatDate, Tabs } from '@cadrel/ui';
+import { formatDate, Tabs, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultRole, STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudioPeople } from '../shared/api';
@@ -218,9 +218,9 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
         <button type="submit" disabled={busy || !name.trim() || (!!seriesId && !roleId)}>{serverMail && sendNow && looksLikeEmail(email) ? 'Create and email invitation' : 'Create invitation'}</button>
       </form>
       {serverMail && <label className="check small"><input type="checkbox" checked={sendNow} onChange={(e) => setSendNow(e.target.checked)} /> Email it as soon as it is made (from {studio.mailFrom}), to the address above</label>}
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
       {made && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <p>Invitation for <strong>{made.who}</strong>. It works once, for 7 days, and is not shown again.</p>
           <div className="row">
             <input readOnly aria-label="Invitation link" className="grow" value={made.link} onFocus={(e) => e.currentTarget.select()} />
@@ -229,7 +229,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
             {looksLikeEmail(made.to) && <button type="button" disabled={busy} onClick={() => void mail(made.to, made.link)}>Open in my mail app</button>}
             <button type="button" className="link" onClick={() => setMade(null)}>Done</button>
           </div>
-        </div>
+        </Message>
       )}
       {note && <p className="muted small" role="status">{note}</p>}
       {people && !people.reachable && <p className="muted small" role="status">Could not reach the Studio to list its people: {people.error}</p>}

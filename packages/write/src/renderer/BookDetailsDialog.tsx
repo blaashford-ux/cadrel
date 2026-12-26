@@ -1,4 +1,4 @@
-import { Modal, Tabs } from '@cadrel/ui';
+import { Modal, Tabs, Message } from '@cadrel/ui';
 import { useState } from 'react';
 import { basename } from '../shared/paths';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
@@ -46,7 +46,7 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
     return (
       <Modal className="modal wide" aria-label="Book Details">
           <h3>Book Details</h3>
-          {error || loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}
+          {error || loadError ? <Message tone="error">{error ?? loadError}</Message> : <p className="muted">Loading…</p>}
           {(error || loadError) && (
             <div className="modal-actions">
               <button onClick={onClose}>Close</button>
@@ -70,11 +70,11 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
 
         <div className="dialog-body">
           {damaged && (
-            <div className="banner warn">
+            <Message tone="warn">
               The saved export settings for this file couldn’t be read, so these are fresh defaults. The old file is kept as a <code>.bak</code> when you save.
-            </div>
+            </Message>
           )}
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
 
           <p className="muted small">
             Settings marked “From project settings” or “From app settings” follow those. Change one here to give this book its own value; Reset hands it back.

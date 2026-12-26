@@ -1,3 +1,4 @@
+import { Field as UiField, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FIGURES, BOX_BORDERS, HEADING_CASES, HEADING_ALIGNS, HEADING_DESIGNS, LEAD_INS, ORNAMENTS, type BoxBorder } from '../shared/export/design';
 import { designSample, headingGallery, type SampleKind } from '../shared/export/designSample';
@@ -69,10 +70,10 @@ const FIGURES_LABEL = { default: 'The font’s own', oldstyle: 'Old-style (text 
 const colour = (v: string) => (/^#[0-9a-f]{6}$/i.test(v) ? v : '#cccccc');
 function Colour({ label, value, onChange, path }: { label: string; value: string; onChange(v: string): void; path?: string }) {
   return (
-    <label className="field" style={{ maxWidth: 160 }}>
+    <UiField style={{ maxWidth: 160 }}>
       <span className="field-label">{label}</span>
       <input type="color" value={colour(value)} onChange={(e) => onChange(e.target.value)} aria-label={label} data-path={path} />
-    </label>
+    </UiField>
   );
 }
 
@@ -124,24 +125,24 @@ export function FontLibraryPanel({ canManage }: { canManage: boolean }) {
         </ul>
       )}
       {canManage ? (
-        <label className="field">
+        <UiField>
           <span className="field-label">Add fonts (.ttf or .otf)</span>
           <input type="file" accept=".ttf,.otf" multiple disabled={busy} onChange={(e) => { void upload(e.target.files); e.target.value = ''; }} />
-        </label>
+        </UiField>
       ) : (
         <p className="muted small">Your role can use the Studio’s fonts but not add them.</p>
       )}
       {result?.refused.map((r) => (
-        <div key={r.name} className="banner error" role="alert"><strong>{r.name}:</strong> {r.reason}</div>
+        <Message tone="error" key={r.name} role="alert"><strong>{r.name}:</strong> {r.reason}</Message>
       ))}
       {result?.added.map((a) => (
-        <div key={a.family} className="banner info">
+        <Message tone="info" key={a.family}>
           Added “{a.family}”. {a.note}
-        </div>
+        </Message>
       ))}
       {result && result.added.length > 0 && result.shared === null && <p className="muted small">This app has no Studio to share fonts with, so they stay on this computer.</p>}
       {result?.errors.map((e) => (
-        <div key={e} className="banner error">{e}</div>
+        <Message tone="error" key={e}>{e}</Message>
       ))}
     </section>
   );

@@ -1,3 +1,4 @@
+import { Message, Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CommunityInsights, ThreadRef } from '../../shared/api.js';
 
@@ -42,11 +43,11 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
 
   return (
     <>
-      <div className="banner" aria-label="Read this first">
+      <Message aria-label="Read this first">
         <strong>Read this first</strong>
         <ul>{r.caveats.map((x, i) => <li key={i}>{x}</li>)}</ul>
         <button onClick={() => setTick((n) => n + 1)}>Refresh</button>
-      </div>
+      </Message>
 
       <div className="tiles">
         <div className="tile"><div className="n">{c.threads.toLocaleString()}</div><div className="l">threads</div></div>
@@ -62,10 +63,10 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
         {asked.length > 0 && (
           <>
             <h3>Tropes and wants named in those requests</h3>
-            <table>
+            <Table>
               <thead><tr><th>Element</th><th className="num">Requests naming it</th><th className="num">Share of requests</th></tr></thead>
               <tbody>{asked.map((e) => <tr key={e.element}><td>{e.element}</td><td className="num">{e.asked}</td><td className="num">{pct(c.requestThreads ? e.asked / c.requestThreads : null)}</td></tr>)}</tbody>
-            </table>
+            </Table>
           </>
         )}
       </div>
@@ -73,7 +74,7 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
       <div className="card">
         <h2 style={{ marginTop: 0 }}>What is being discussed</h2>
         <p className="muted">Phrases that recur across threads (the category's own words are left out). Threads count a post or any comment under it.</p>
-        <table>
+        <Table>
           <thead><tr><th>Phrase</th><th className="num">Threads</th><th className="num">Share</th><th className="num">In requests</th><th className="num">Avg. points</th><th>Example</th></tr></thead>
           <tbody>
             {r.topics.map((t) => (
@@ -84,7 +85,7 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
             ))}
             {r.topics.length === 0 && <tr><td colSpan={6} className="muted">Nothing recurs often enough yet; sync more days.</td></tr>}
           </tbody>
-        </table>
+        </Table>
         {r.themes.length > 0 && (
           <>
             <h3>What readers talk about</h3>
@@ -98,7 +99,7 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
         <p className="muted">
           For each trope or want: how many threads mention it, how many request threads ask for it, how many posts and comments praise it or complain about it (one sentence at a time), and how many of the {r.elements[0] ? 'books on the category\'s lists' : 'listed books'} carry it. “Talked about, few books” is where readers' interest outruns supply.
         </p>
-        <table>
+        <Table>
           <thead>
             <tr><th>Element</th><th className="num">Threads</th><th className="num">Share</th><th className="num">Asked</th><th className="num">Praised</th><th className="num">Complained</th><th className="num">Books carrying it</th><th>Read</th></tr>
           </thead>
@@ -111,7 +112,7 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
 
       {r.avoid.length > 0 && (
@@ -126,10 +127,10 @@ export function CommunityInsightsPanel({ categoryKey, version }: { categoryKey: 
         <div className="card">
           <h2 style={{ marginTop: 0 }}>Books readers name</h2>
           <p className="muted">Books on this category's lists whose titles appear in the threads and comments, with replies in request threads first (those are recommendations).</p>
-          <table>
+          <Table>
             <thead><tr><th>Book</th><th className="num">List rank</th><th className="num">Mentions</th><th className="num">Threads</th><th className="num">In requests</th></tr></thead>
             <tbody>{r.recommended.map((b) => <tr key={b.asin}><td>{b.title}</td><td className="num">{b.listRank}</td><td className="num">{b.mentions}</td><td className="num">{b.threads}</td><td className="num">{b.inRequests}</td></tr>)}</tbody>
-          </table>
+          </Table>
         </div>
       )}
     </>

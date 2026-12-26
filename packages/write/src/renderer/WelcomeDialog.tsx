@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { basename } from '../shared/paths';
 import type { ProjectsConfig } from '../shared/projects';
@@ -72,7 +72,7 @@ export function WelcomeDialog({ config, lastFolder, onDone }: Props) {
             <span className="field-hint">It stays where it is; Cadrel Write adds a small hidden .cadrel folder to it.</span>
           </label>
         )}
-        {error && <div className="banner error">{error}</div>}
+        {error && <Message tone="error">{error}</Message>}
         <div className="modal-actions">
           <button type="button" className="primary" onClick={() => void finish()} disabled={!root || busy}>
             {busy ? 'Setting up…' : 'Get started'}

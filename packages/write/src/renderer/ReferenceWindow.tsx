@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Message } from '@cadrel/ui';
 import { askConfirm } from '@cadrel/ui';
 import { reportPage } from '../shared/analysis/page';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -118,14 +118,14 @@ export function ReferenceWindow({ root, base, initial = null, onClose, others = 
         </div>
       ) : (
         <>
-          {error && <div className="banner error" role="alert">{error}</div>}
+          {error && <Message tone="error" role="alert">{error}</Message>}
           {outside && (
-            <div className="banner ref-outside" role="status">
+            <Message className="ref-outside" role="status">
               From <strong>{elsewhere?.name ?? 'another project'}</strong>, read only.{' '}
               {elsewhere && scope?.openFolder && <button type="button" onClick={() => void scope.openFolder!(elsewhere.path.split(/[\\/]/).pop()!).then(onClose)}>Go to it</button>}{' '}
               {elsewhere && scope?.moveHere && onCopy && <button type="button" onClick={() => void askConfirm({ title: 'Move it here?', body: `It leaves ${elsewhere.name} and comes into this one, with its history and notes.`, action: 'Move' }).then(async (yes) => yes && (await scope.moveHere!(file!, base).then(() => (onMoved?.(), onClose()), (e) => setError(String((e as Error)?.message ?? e)))))}>Move here</button>}{' '}
               {onCopy && <button type="button" disabled={!text || !!copied} onClick={() => void onCopy(file!.split(/[\\/]/).pop()!, text).then(() => setCopied('Copied.'), (e) => setError(String((e as Error)?.message ?? e)))}>Copy here</button>} {copied}
-            </div>
+            </Message>
           )}
           {report ? (
             <iframe className="ref-report" title={`${relativeTo(base, file)} (read only)`} sandbox="allow-same-origin" srcDoc={report} />

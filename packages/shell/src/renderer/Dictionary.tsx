@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 /** The words this Studio accepts as spelt right: seen, added and removed here, and by right-clicking a word anywhere. */
@@ -15,7 +16,7 @@ export function Dictionary() {
       <h3 id="s-words">Dictionary</h3>
       <p className="muted small">Words spelt right in this Studio. They are shared with everyone in it and checked on every computer.</p>
       <label className="small"><input type="checkbox" checked={on} onChange={(e) => (setOn(e.target.checked), run(() => window.cadrel.dictionary.setEnabled(e.target.checked)))} /> Check spelling on this computer</label>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <form className="row" onSubmit={(e) => (e.preventDefault(), word.trim() && run(async () => { await window.cadrel.dictionary.add(word.trim()); setWord(''); }))}>
         <input aria-label="New word" value={word} onChange={(e) => setWord(e.target.value)} />
         <button type="submit" disabled={!word.trim()}>Add word</button>

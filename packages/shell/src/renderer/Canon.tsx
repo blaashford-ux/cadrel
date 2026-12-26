@@ -1,4 +1,4 @@
-import { useKeptText, Tabs } from '@cadrel/ui';
+import { useKeptText, Tabs, Message } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
@@ -46,7 +46,7 @@ export function CanonPage({ studio, onProject }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const open = state.proposals.filter((p) => p.state === 'open');
@@ -73,7 +73,7 @@ export function CanonPage({ studio, onProject }: Props) {
       </div>
       <details className="rules"><summary>How this page works</summary><p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p></details>
       <Tabs label="Canon" active="on" items={([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
       {tab === 'files' && scope.project && (
         <>
@@ -332,7 +332,7 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   // and its manuscripts are the files whose data cards name that book (or something in it)
   const files = state && state.available && book ? state.manuscripts.filter((f) => (studio ? subtreeIds(studio.tree, book).includes(f.projectId) : true)) : [];
   const theFile = files.some((f) => f.fileId === file) ? file : files.length === 1 ? files[0]!.fileId : '';
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   if (open) return <CheckView id={open} onBack={() => (setOpen(null), void reload())} onProject={onProject} onCanon={onCanon} />;
@@ -340,7 +340,7 @@ function ContinuityTab({ view, book: scopedBook, onProject, onCanon, studio }: {
   const closed = state.checks.filter((c) => c.state === 'closed');
   return (
     <>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <details className="rules"><summary>How this page works</summary><p className="muted small">A check reads one book's manuscript, at an exact version, against the series' canon. Your assistant does the reading (ask it for a continuity check); every finding quotes the passage and cites the canon fact it conflicts with, and you decide each one.</p></details>
       {state.may.start && (
         <form className="row" onSubmit={async (ev) => { ev.preventDefault(); try { const k = (await continuity.call('start', book, theFile)) as { id: string }; await reload(); setOpen(k.id); } catch (e) { setError(message(e)); } }}>
@@ -384,7 +384,7 @@ function CheckView({ id, onBack, onProject, onCanon }: { id: string; onBack: () 
   useEffect(() => {
     void reload();
   }, [reload]);
-  if (!v) return error ? <div className="banner error" role="alert">{error}</div> : <p className="muted">Loading…</p>;
+  if (!v) return error ? <Message tone="error" role="alert">{error}</Message> : <p className="muted">Loading…</p>;
   if (!v.available) return <section className="card"><button type="button" className="link" onClick={onBack}>← All checks</button><p className="muted">{v.reason}</p></section>;
   const k = v.check;
   const act = async (job: () => Promise<unknown>, ok?: (r: unknown) => string | null) => {
@@ -419,8 +419,8 @@ function CheckView({ id, onBack, onProject, onCanon }: { id: string; onBack: () 
           {k.state === 'delivered' && v.may.close && <button type="button" className="primary" disabled={k.counts.open > 0} title={k.counts.open > 0 ? 'Decide every finding first' : ''} onClick={() => void act(() => continuity.call('close', k.id))}>Close the check</button>}
         </div>
       </section>
-      {error && <div className="banner error" role="alert">{error}</div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       {v.findings.length === 0 && <section className="card"><p className="muted">{k.state === 'open' ? 'No findings yet. Ask your assistant to run the check.' : 'The check found nothing.'}</p></section>}
       {v.findings.map((f) => <Finding key={f.id} f={f} v={v} act={act} />)}
     </div>

@@ -1,4 +1,4 @@
-import { askConfirm, offerUndo, useKeptText, formatDateTime, Tabs } from '@cadrel/ui';
+import { askConfirm, offerUndo, useKeptText, formatDateTime, Tabs, Message } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
@@ -86,7 +86,7 @@ export function ArtPage({ studio }: Props) {
       />
     );
   }
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   /** Runs a change, then shows the Studio as it is now. A refusal is shown in the Studio's own words. */
@@ -121,14 +121,14 @@ export function ArtPage({ studio }: Props) {
         {state.licencesDue.length > 0 && <span className="chip warn" title="Licences that have run out or will within 60 days">{plural(state.licencesDue.length, 'licence')} to renew</span>}
       </div>
       <details className="rules"><summary>How this page works</summary><p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p></details>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
-        <div key={key} className="banner info" role="status">
+        <Message tone="info" key={key} role="status">
           Unsaved cover work from {formatDateTime(draft.at)}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
           <button type="button" onClick={() => setDesigner({ kind: draft.kind, openPath: draft.designPath, ctx: cover })}>Resume</button>
           <button type="button" onClick={() => (clearDraft(key), setDrafts((n) => n + 1))}>Discard</button>
-        </div>
+        </Message>
       ))}
       {open?.kind === 'asset' ? (
         <AssetDetail key={open.id} id={open.id} onDuplicate={duplicate} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />

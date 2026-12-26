@@ -1,4 +1,4 @@
-import { Modal, formatDate, Tabs } from '@cadrel/ui';
+import { Modal, formatDate, Tabs, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { localDate, sanitizeGoal, withBaseline } from '../shared/progress';
@@ -57,7 +57,7 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
     return (
       <Modal className="modal wide" aria-label="Project settings">
           <h3>Project settings</h3>
-          {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
+          {error ? <Message tone="error">{error}</Message> : <p className="muted">Loading…</p>}
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
@@ -122,8 +122,8 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
         <h3>Project settings — {meta.name}</h3>
         <Tabs className="subtabs" label="Project settings" items={([['general', 'General'], ['goal', 'Goal'], ['defaults', 'Export defaults']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
         <div className="dialog-body">
-          {error && <div className="banner error">{error}</div>}
-          {info && <div className="banner info">{info}</div>}
+          {error && <Message tone="error">{error}</Message>}
+          {info && <Message tone="info">{info}</Message>}
 
           {tab === 'general' && (
             <section>

@@ -5,7 +5,7 @@ import type { ElementApi } from './sceneNav';
 import { INSERTABLE } from './fencePlugin';
 import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Toolbar } from '@cadrel/ui';
+import { Toolbar, Message } from '@cadrel/ui';
 import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten';
 import { upgradeAnchor } from '../shared/review/anchorV2';
 import { locateAnchor } from '../shared/review/comments';
@@ -1436,14 +1436,14 @@ export function App() {
     {!s.root ? (
       <div className="app-home">
         {s.error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {s.error} <button onClick={() => ws.setError(null)}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {caps.sync && !caps.windowChrome && !caps.reader && syncStatus && !syncStatus.connected && started && !welcome && (
-          <div className="banner info sync-banner" role="status">
+          <Message tone="info" className="sync-banner" role="status">
             <span>Keep your projects in sync with Google Drive.</span> <button onClick={() => setShowSync(true)}>Set up sync</button>
-          </div>
+          </Message>
         )}
         {started && !welcome && (caps.reader || readMode ? (
           <ReaderHome shared={shared} onOpen={(dir) => void openProject(dir)} onJoin={caps.reader ? () => setShowJoin(true) : undefined} />
@@ -1586,26 +1586,26 @@ export function App() {
 
       <main className="content">
         {closedHere && (
-          <div className="banner info" role="status">
+          <Message tone="info" role="status">
             This book is closed, so it is read-only here. Reopen it on the book’s Overview in Cadrel to edit.
-          </div>
+          </Message>
         )}
         {s.error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {s.error} <button onClick={() => ws.setError(null)}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {orphan && (
-          <div className="banner warn" role="alert">
+          <Message tone="warn" role="alert">
             Export settings for “{basename(orphan).replace(/\.export\.json$/i, '')}” no longer match a file (renamed outside {appName()}?).{' '}
             <button onClick={() => setRelink(orphan)}>Link to a file…</button>{' '}
             <button onClick={() => setIgnoredOrphans(new Set([...ignoredOrphans, orphan]))}>Ignore</button>
-          </div>
+          </Message>
         )}
         {s.notice && (
-          <div className="banner info" role="status">
+          <Message tone="info" role="status">
             {s.notice} <button onClick={() => ws.dismissNotice()}>Dismiss</button>
-          </div>
+          </Message>
         )}
 
         {!zone && <Tabs tabs={s.tabs} activeId={s.activeId} lockOf={window.cadrelWrite.fileLock ? fileLocks.lock : undefined} onActivate={(id) => { setPage(null); ws.activateTab(id); }} onClose={(id) => void ws.closeTab(id)} />}
@@ -1645,23 +1645,23 @@ export function App() {
             return (
               <section key={tab.id} className={'pane' + (inPair ? (isOriginal ? ' rw-left' : ' rw-right') : '')} hidden={!active && !inPair} data-file={tab.file} aria-label={basename(tab.file) + (isOriginal ? ' (original, read only)' : inPair ? ' (rewrite)' : '')}>
                 {!report && / - Analysis( \d+)?\.md$/i.test(tab.file) && (
-                  <div className="banner warn" role="alert">
+                  <Message tone="warn" role="alert">
                     The report’s data is no longer in this file, so only its text can be shown.{' '}
                     <button type="button" onClick={() => void ws.analyzeFile(joinPath(dirname(tab.file).replace(/[\\/]Reports$/, ''), basename(tab.file).replace(/ - Analysis( \d+)?\.md$/i, '.md')))}>Analyse again</button>
-                  </div>
+                  </Message>
                 )}
                 {tab.conflict?.kind === 'changed' && (
-                  <div className="banner warn" role="alert">
+                  <Message tone="warn" role="alert">
                     {basename(tab.file)} was changed on disk while you have unsaved edits.{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'reload')}>Reload from disk (discard my edits)</button>{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'keep')}>Keep my version</button>
-                  </div>
+                  </Message>
                 )}
                 {tab.conflict?.kind === 'missing' && (
-                  <div className="banner warn" role="alert">
+                  <Message tone="warn" role="alert">
                     {basename(tab.file)} was deleted or moved. Saving will recreate it.{' '}
                     <button onClick={() => ws.resolveConflict(tab.id, 'dismiss')}>Dismiss</button>
-                  </div>
+                  </Message>
                 )}
                 {fileLock && fileLock.kind !== 'unmanaged' && (
                   <FileLockBar

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { outline, subtreeIds, getProject, inViewScope } from '@cadrel/kernel';
 import type { ModuleId, StudioState } from '../shared/api';
-import { NotesPanel } from '@cadrel/ui';
+import { NotesPanel, Message } from '@cadrel/ui';
 import { projectNotes } from './Projects';
 import { usePageScope } from './PageScope';
 
@@ -30,7 +30,7 @@ export function Notes({ studio, error, act, onGo }: Props) {
   return (
     <div className="notes-page">
       <p className="muted">Comments and suggestions from every part of Cadrel: left by you, by reviewers, and by AI. Notes in a manuscript are changed in Write; the rest are changed here.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <div className="row">
         {!ps.on && <label className="inline">
           <span className="muted small">Series or book</span>

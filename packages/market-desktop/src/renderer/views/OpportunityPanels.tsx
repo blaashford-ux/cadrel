@@ -1,4 +1,4 @@
-import { formatTime } from '@cadrel/ui';
+import { formatTime, Message, Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CategoryReport, Opportunity, OpportunityWeights, SalesCurve } from '../../shared/api.js';
 import { ChartCard, GroupedBars, Legend, S1 } from '../charts.js';
@@ -67,7 +67,7 @@ export function OpportunityPanel({ r, onChanged }: { r: CategoryReport; onChange
         <div className="tile"><div className="n">{o.benchmarks.newWithin365d.known ? `${o.benchmarks.newWithin365d.count} of ${o.benchmarks.newWithin365d.known}` : '–'}</div><div className="l">top {o.topN} published in the last year</div></div>
       </div>
       <Legend items={[{ color: S1, label: 'Component score (0 bad for a new book, 1 good)' }]} />
-      <table>
+      <Table>
         <thead><tr><th>Component</th><th>Score</th><th className="num">Value</th><th>Basis</th></tr></thead>
         <tbody>
           {comps.map(([k, c]) => (
@@ -79,13 +79,13 @@ export function OpportunityPanel({ r, onChanged }: { r: CategoryReport; onChange
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <h3>Depth: what it takes to sit at each place on the list</h3>
       {o.depth.at ? (
-        <table>
+        <Table>
           <thead><tr><th className="num">List position</th><th className="num">Est. Kindle Store rank</th><th className="num">Est. sales per day</th></tr></thead>
           <tbody>{o.depth.at.map((p) => <tr key={p.listRank}><td className="num">#{p.listRank}</td><td className="num">{num(p.overallRank, 0)}</td><td className="num">{num(p.estDailySales)}</td></tr>)}</tbody>
-        </table>
+        </Table>
       ) : null}
       <div className="muted">{o.depth.caveat}</div>
       <h3>Adjust</h3>
@@ -102,7 +102,7 @@ export function CompareCategories({ topN, current, onPick, version }: { topN: nu
     <div className="card" aria-label="Compare categories">
       <h2 style={{ marginTop: 0 }}>Compare categories</h2>
       <div className="muted">Every category with a list capture, best opportunity first. Compare scores only between rows with the same "Missing" column.</div>
-      <table style={{ marginTop: 8 }}>
+      <Table style={{ marginTop: 8 }}>
         <thead><tr><th>Category</th><th>Score</th><th className="num">Median ratings</th><th className="num">Est. sales/day at #20</th><th>Missing</th></tr></thead>
         <tbody>
           {rows.map((o) => (
@@ -115,7 +115,7 @@ export function CompareCategories({ topN, current, onPick, version }: { topN: nu
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }
@@ -144,7 +144,7 @@ export function ClustersPanel({ r }: { r: CategoryReport }) {
             aLabel={A} bLabel="Rest"
             rows={c.clusters.slice(0, 6).map((x) => ({ label: trunc(x.label[0] ?? `#${x.id}`, 11), a: x.topShare ?? 0, b: x.restShare ?? 0, aN: x.top, bN: x.rest }))}
           />
-          <table style={{ marginTop: 8 }}>
+          <Table style={{ marginTop: 8 }}>
             <thead><tr><th>Theme</th><th>Signal</th><th className="num">Books</th><th className="num">{A}</th><th className="num">Rest</th><th className="num">Median ratings</th><th>Examples</th></tr></thead>
             <tbody>
               {c.clusters.map((x) => (
@@ -159,7 +159,7 @@ export function ClustersPanel({ r }: { r: CategoryReport }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
           <div className="muted" style={{ marginTop: 6 }}>Gap = a bigger share of the top than of the rest. Crowded = a bigger share of the rest than of the top. Check the examples before trusting a theme.</div>
         </>
       )}
@@ -179,7 +179,7 @@ export function ShelvesPanel({ r }: { r: CategoryReport }) {
       {rows.length === 0 ? (
         <div className="muted">Nothing to estimate yet: it needs book pages whose sub-category ranks fall in a shelf's top 100.</div>
       ) : (
-        <table>
+        <Table>
           <thead><tr><th>Shelf</th><th>Label</th><th className="num">Sales/day to reach #10</th><th className="num">Books used</th><th>List captured</th></tr></thead>
           <tbody>
             {rows.slice(0, 20).map((s) => (
@@ -195,7 +195,7 @@ export function ShelvesPanel({ r }: { r: CategoryReport }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       <div className="muted" style={{ marginTop: 6 }}>Dead: under 1 sale/day. Niche: 1–10. Competitive: 10–50. Hot: 50 or more. Estimates ignore Kindle Unlimited.</div>
     </div>
@@ -229,10 +229,10 @@ export function CharactersPanel({ r, onRerun }: { r: CategoryReport; onRerun: ()
         <span className="muted" role="status">Last run {formatTime(r.generatedAt)}</span>
         <button onClick={onRerun} title="Read every book's blurb, sample and uploaded text again, for example after reading a sample or attaching a book file">Re-run character analysis</button>
       </div>
-      <div className="banner">
+      <Message>
         <ul>{c.caveats.map((t, i) => <li key={i}>{t}</li>)}</ul>
         <div className="muted">Books read: {c.readable.top} in the {A.toLowerCase()}, {c.readable.rest} in the rest; {c.withText.top} and {c.withText.rest} of them with a sample or uploaded text as well as the blurb.</div>
-      </div>
+      </Message>
       {c.readable.top + c.readable.rest === 0 ? <div className="muted">Capture some book pages first; this is read from their blurbs, samples and uploaded text.</div> : (
         <>
           <div className="two">

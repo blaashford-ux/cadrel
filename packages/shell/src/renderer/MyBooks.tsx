@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { inViewScope, type ProjectTree } from '@cadrel/kernel';
-import { NotesPanel } from '@cadrel/ui';
+import { NotesPanel, EmptyState, Field, Message, Table } from '@cadrel/ui';
 import { usePageScope } from './PageScope';
 import type { BookPage, BookSaveResult, CatalogueBookRow, CatalogueDetail, CatalogueList, MyBookRow, MyBooksList, StudioState } from '../shared/api';
 
@@ -83,8 +83,8 @@ function SaveBar({ page, financeVisible }: { page: BookPage; financeVisible: boo
         <button type="button" disabled={busy || page.market.categories.length === 0} title={page.market.categories.length ? undefined : 'This book is not on any captured category list yet'} onClick={() => void run(() => api.saveMarket(page.asin))}>Market exports…</button>
         {financeVisible && <button type="button" disabled={busy || !page.finance?.hasData} title={page.finance?.hasData ? undefined : 'Import a KDP report in Finance first'} onClick={() => void run(() => api.saveFinance(page.asin))}>Earnings, payments and statements…</button>}
       </div>
-      {err && <div className="banner error" role="alert">{err}</div>}
-      {result && <div className="banner info" role="status">Saved {result.files.length} file{result.files.length === 1 ? '' : 's'} to {result.folder}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
+      {result && <Message tone="info" role="status">Saved {result.files.length} file{result.files.length === 1 ? '' : 's'} to {result.folder}</Message>}
     </section>
   );
 }
@@ -142,7 +142,7 @@ function BookView({ asin, financeVisible, studio, act, onBack }: { asin: string;
               {financeVisible && <button type="button" onClick={() => void run(() => api.openIn('finance', page.asin))}>Open in Finance</button>}
             </div>
             {note && <p className="muted small" role="status">{note}</p>}
-            {noteErr && <div className="banner error" role="alert">{noteErr}</div>}
+            {noteErr && <Message tone="error" role="alert">{noteErr}</Message>}
           </div>
         </div>
       </section>
@@ -153,10 +153,10 @@ function BookView({ asin, financeVisible, studio, act, onBack }: { asin: string;
           <p className="muted">No page of this book has been captured yet. Open it in Market, then send its Amazon page with the extension, to see its rank, price and reviews here.</p>
         ) : (
           <>
-            <table className="table"><tbody>
+            <Table className="table"><tbody>
               <tr><th>Store rank</th><td className="num">{n(m.overallRank) || '—'}</td><th>Price</th><td className="num">{m.kindlePrice != null ? usd(m.kindlePrice) : '—'}</td></tr>
               <tr><th>List rank</th><td className="num">{n(m.listRank) || '—'}{m.listCategory ? <span className="muted small"> on {m.listCategory}</span> : null}</td><th>Rating</th><td className="num">{m.ratingValue ?? '—'}{m.ratingCount ? <span className="muted small"> ({n(m.ratingCount)})</span> : null}</td></tr>
-            </tbody></table>
+            </tbody></Table>
             <div className="row">
               <Spark points={m.history.map((h) => h.rank).filter((v): v is number => v != null)} label="store rank" invert />
               <Spark points={m.history.map((h) => h.price).filter((v): v is number => v != null)} label="price" />
@@ -179,14 +179,14 @@ function BookView({ asin, financeVisible, studio, act, onBack }: { asin: string;
                   <strong>{usd(f.totalUsd)}</strong> in the last {f.months.length} month{f.months.length === 1 ? '' : 's'} with sales
                   {f.estimatedUsd > 0 && <span className="muted small"> · {usd(f.estimatedUsd)} of it rests on an estimated Kindle Unlimited rate</span>}
                 </p>
-                <table className="table">
+                <Table className="table">
                   <thead><tr><th>Month</th><th className="num">Royalties</th><th className="num">Units</th><th className="num">KENP pages</th><th>Basis</th></tr></thead>
                   <tbody>
                     {f.months.map((r) => (
                       <tr key={r.month}><th>{r.month}</th><td className="num">{usd(r.usd)}</td><td className="num">{n(r.units)}</td><td className="num">{n(r.pages)}</td><td className="muted small">{BASIS[r.state]}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 <p className="muted small">{n(f.paidUnits)} paid units and {n(f.kenpPages)} pages read in all{f.firstSaleDay ? `, since ${f.firstSaleDay}` : ''}. Royalty figures are as KDP reports them by sales month, in dollars at your exchange rates; they are not what has been paid out.</p>
               </>
             )}
@@ -207,14 +207,14 @@ function BookView({ asin, financeVisible, studio, act, onBack }: { asin: string;
               <p className="muted">None of the payments you have imported includes this book.</p>
             ) : (
               <>
-                <table className="table">
+                <Table className="table">
                   <thead><tr><th>Payment</th><th>Paid on</th><th className="num">Whole payment</th><th className="num">This book</th><th>Allocation</th></tr></thead>
                   <tbody>
                     {f.payments.items.map((p) => (
                       <tr key={p.number}><th>{p.number}</th><td>{p.paidOn}{p.scheduled ? <span className="muted small"> scheduled</span> : null}</td><td className="num">{usd(p.paymentNet)}</td><td className="num">{usd(p.net)}</td><td className="muted small">{p.allocated ? (p.changed ? 'allocated; split changed since' : 'allocated') : 'not allocated'}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
                 <p className="muted small">This book’s part of each payment, after the tax Amazon withheld. {f.payments.awaitingUsd > 0 ? `A further ${usd(f.payments.awaitingUsd)} is earned but not in any payment yet. ` : ''}The calculators for each payment, the roll-up by period and allocation are in Finance.</p>
                 <button type="button" onClick={() => void run(() => api.openIn('finance', page.asin))}>Calculators and roll-up in Finance</button>
               </>
@@ -265,7 +265,7 @@ function MarketList({ studio, act, error, clearError }: Props) {
     return (list?.books ?? []).filter((b) => (!pen || b.penNames.includes(pen)) && (!q || `${b.title} ${b.asin} ${b.penNames.join(' ')}`.toLowerCase().includes(q)));
   }, [list, search, pen]);
 
-  if (loadError) return <div className="banner error" role="alert">{loadError}</div>;
+  if (loadError) return <Message tone="error" role="alert">{loadError}</Message>;
   if (!list) return <p className="muted">Loading…</p>;
   if (!list.available) {
     return (
@@ -278,7 +278,7 @@ function MarketList({ studio, act, error, clearError }: Props) {
   if (open) {
     return (
       <>
-        {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={clearError}>Dismiss</button></div>}
+        {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={clearError}>Dismiss</button></Message>}
         <BookView asin={open} financeVisible={list.financeVisible} studio={studio} act={act} onBack={() => setOpen(null)} />
       </>
     );
@@ -296,9 +296,9 @@ function MarketList({ studio, act, error, clearError }: Props) {
         </select>
       </div>
       {list.books.length === 0 ? (
-        <div className="empty"><p><strong>No books yet.</strong></p><p className="muted">Import a KDP report in Finance, or add a book by its ASIN in Market → Library → My Books.</p></div>
+        <EmptyState><p><strong>No books yet.</strong></p><p className="muted">Import a KDP report in Finance, or add a book by its ASIN in Market → Library → My Books.</p></EmptyState>
       ) : (
-        <table className="table">
+        <Table className="table">
           <thead>
             <tr><th>Title</th><th>Pen name</th><th className="num">Store rank</th><th className="num">Price</th><th className="num">Rating</th>{money && <><th className="num">Last month</th><th className="num">Orders</th></>}</tr>
           </thead>
@@ -321,7 +321,7 @@ function MarketList({ studio, act, error, clearError }: Props) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       )}
       {!money && list.books.length > 0 && <p className="muted small">Sales and royalties are not part of your role, so they are not shown.</p>}
     </div>
@@ -392,7 +392,7 @@ function NewBook({ list, onDone }: { list: CatalogueList; onDone: (id: string) =
         {seriesId !== '' && <input aria-label="Position in the series" placeholder="Position (1, 2, 2.5…)" value={position} onChange={(e) => setPosition(e.target.value)} inputMode="decimal" />}
         <button type="submit" className="primary" disabled={!title.trim() || (seriesId === '__new' && !newSeries.trim())}>Create</button>
       </div>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </form>
   );
 }
@@ -428,8 +428,8 @@ function CatalogueListView({ list, reload, onOpen, tree }: { list: CatalogueList
           <ul className="plain small">{list.unlisted.slice(0, 6).map((u) => <li key={u.asin}>{u.title} <span className="muted">{u.asin}{u.penNames.length ? ` · ${u.penNames.join(', ')}` : ''}</span></li>)}</ul>
         </section>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       <div className="row">
         <input aria-label="Search books" placeholder="Search title, pen name, series, ASIN or ISBN" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select aria-label="Series" value={seriesF} onChange={(e) => setSeriesF(e.target.value)}>
@@ -440,14 +440,14 @@ function CatalogueListView({ list, reload, onOpen, tree }: { list: CatalogueList
       </div>
       {adding && <NewBook list={list} onDone={(id) => (setAdding(false), reload(), onOpen(id))} />}
       {ps.on && list.books.length > 0 && rows.length === 0 ? (
-        <div className="empty"><p><strong>No books of {ps.title} are in the catalogue.</strong></p><p className="muted">Open a book and link it to this project (or one of its books) to see it here, or show all books.</p></div>
+        <EmptyState><p><strong>No books of {ps.title} are in the catalogue.</strong></p><p className="muted">Open a book and link it to this project (or one of its books) to see it here, or show all books.</p></EmptyState>
       ) : list.books.length === 0 ? (
-        <div className="empty"><p><strong>No books in the catalogue yet.</strong></p><p className="muted">Create one with New book, or add the books Market already knows from your KDP reports.</p></div>
+        <EmptyState><p><strong>No books in the catalogue yet.</strong></p><p className="muted">Create one with New book, or add the books Market already knows from your KDP reports.</p></EmptyState>
       ) : (
         grouped.map((g) => (
           <section key={g.key} aria-label={g.name ?? 'Books'}>
             {g.name && <h3>{g.name}</h3>}
-            <table className="table">
+            <Table className="table">
               <thead><tr>{g.key !== '__none' && <th className="num">#</th>}<th>Title</th><th>Pen name</th><th>Stage</th><th>Manuscript</th><th className="num">Store rank</th><th className="num">Price</th>{money && <th className="num">Last month</th>}</tr></thead>
               <tbody>
                 {g.books.map((b) => (
@@ -463,7 +463,7 @@ function CatalogueListView({ list, reload, onOpen, tree }: { list: CatalogueList
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </Table>
           </section>
         ))
       )}
@@ -494,22 +494,22 @@ function RecordCard({ d, reload }: { d: CatalogueDetail; reload: () => void }) {
     <section className="card" aria-labelledby="mb-rec">
       <h3 id="mb-rec">In the catalogue</h3>
       <div className="row">
-        <label className="field"><span className="field-label">Title</span><input value={title} disabled={!edit} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></label>
-        <label className="field"><span className="field-label">Subtitle</span><input value={subtitle} disabled={!edit} onChange={(e) => setSubtitle(e.target.value)} /></label>
-        <label className="field"><span className="field-label">Pen name</span><input value={pen} disabled={!edit} onChange={(e) => setPen(e.target.value)} /></label>
+        <Field><span className="field-label">Title</span><input value={title} disabled={!edit} onChange={(e) => setTitle(e.target.value)} maxLength={200} /></Field>
+        <Field><span className="field-label">Subtitle</span><input value={subtitle} disabled={!edit} onChange={(e) => setSubtitle(e.target.value)} /></Field>
+        <Field><span className="field-label">Pen name</span><input value={pen} disabled={!edit} onChange={(e) => setPen(e.target.value)} /></Field>
         {edit && <button type="button" className="primary" disabled={!detailsDirty || !title.trim()} onClick={() => void run(() => api.updateBook(b.bookId, { title, subtitle, penName: pen }), 'Saved.')}>Save</button>}
       </div>
       <div className="row">
-        <label className="field"><span className="field-label">Series</span>
+        <Field><span className="field-label">Series</span>
           <select value={seriesId} disabled={!edit} onChange={(e) => setSeriesId(e.target.value)} aria-label="Series">
             <option value="">Not in a series</option>
             {d.series.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-        </label>
-        {seriesId && <label className="field"><span className="field-label">Position</span><input value={position} disabled={!edit} onChange={(e) => setPosition(e.target.value)} inputMode="decimal" aria-label="Position in the series" placeholder="next free" /></label>}
+        </Field>
+        {seriesId && <Field><span className="field-label">Position</span><input value={position} disabled={!edit} onChange={(e) => setPosition(e.target.value)} inputMode="decimal" aria-label="Position in the series" placeholder="next free" /></Field>}
         {edit && <button type="button" disabled={!placeDirty} onClick={() => void run(() => api.moveBook(b.bookId, seriesId || null, seriesId ? num(position) : null), 'Moved.')}>Move</button>}
       </div>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {note && <p className="muted small" role="status">{note}</p>}
     </section>
   );
@@ -528,12 +528,12 @@ function DeleteCard({ d, reload, onGone }: { d: CatalogueDetail; reload: () => v
       <p className="muted small">For a book added by mistake. It is removed for good from the catalogue and from Market and Finance (pages captured, sales, pages read, royalties and splits under its ASINs), with its editions, credits, rights and shares and every log entry about them. The project it was made in stays. Nothing can bring it back; to keep a record of a book you no longer sell, archive it instead.</p>
       {!open ? <button type="button" className="danger" onClick={() => setOpen(true)}>Delete this book…</button> : (
         <div className="row">
-          <label className="field"><span className="field-label">Type the title to confirm</span><input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={title} aria-label="Type the title to confirm" /></label>
+          <Field><span className="field-label">Type the title to confirm</span><input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={title} aria-label="Type the title to confirm" /></Field>
           <button type="button" className="danger" disabled={typed.trim() !== title} onClick={() => void run(() => api.deleteBook(d.book.bookId)).then((r) => r.ok && onGone())}>Delete permanently</button>
           <button type="button" onClick={() => { setOpen(false); setTyped(''); }}>Cancel</button>
         </div>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </section>
   );
 }
@@ -552,10 +552,10 @@ function EditionsCard({ d, reload }: { d: CatalogueDetail; reload: () => void })
       <h3 id="mb-ed">Editions</h3>
       {b.editions.length === 0 && <p className="muted">No editions yet. Add the format and its ASIN to join this book to Market and Finance.</p>}
       {b.editions.length > 0 && (
-        <table className="table">
+        <Table className="table">
           <thead><tr><th>Format</th><th>ASIN</th><th>ISBN</th><th className="num">Price</th><th>Published</th></tr></thead>
           <tbody>{b.editions.map((e) => <EditionRow key={e.id} e={e} edit={edit} run={run} />)}</tbody>
-        </table>
+        </Table>
       )}
       {edit && free.length > 0 && (
         <form className="row" aria-label="Add an edition" onSubmit={(ev) => (ev.preventDefault(), void run(() => api.addEdition(b.bookId, { format: f, asin: asin.trim() || null, isbn: isbn.trim() || null }), 'Edition added.').then((r) => r.ok && (setAsin(''), setIsbn(''), setFormat(''))))}>
@@ -565,7 +565,7 @@ function EditionsCard({ d, reload }: { d: CatalogueDetail; reload: () => void })
           <button type="submit">Add edition</button>
         </form>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {note && <p className="muted small" role="status">{note}</p>}
     </section>
   );
@@ -622,7 +622,7 @@ function ProjectCard({ d, reload, onProject }: { d: CatalogueDetail; reload: () 
           )}
         </>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </section>
   );
 }
@@ -672,12 +672,12 @@ export function MyBooks(props: Props & { onProject?: (id: string) => void }) {
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, [open]);
-  if (loadError) return <div className="banner error" role="alert">{loadError}</div>;
+  if (loadError) return <Message tone="error" role="alert">{loadError}</Message>;
   if (!list) return <p className="muted">Loading…</p>;
   if (!list.available) return <MarketList {...props} />;
   return open ? (
     <>
-      {props.error && <div className="banner error" role="alert">{props.error} <button type="button" className="link" onClick={props.clearError}>Dismiss</button></div>}
+      {props.error && <Message tone="error" role="alert">{props.error} <button type="button" className="link" onClick={props.clearError}>Dismiss</button></Message>}
       <CatalogueBookView bookId={open} financeVisible={list.financeVisible} studio={props.studio} act={props.act} onBack={() => setOpen(null)} onProject={props.onProject} />
     </>
   ) : (

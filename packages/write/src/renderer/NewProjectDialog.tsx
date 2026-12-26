@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Field } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flattenFolders, projectNameError, type ProjectsConfig } from '../shared/projects';
 import { joinPath } from '../shared/paths';
@@ -47,14 +47,14 @@ export function NewProjectDialog({ config, existingNames, onCreate, onClose }: P
           void submit();
         }}>
         <h3>New project</h3>
-        <label className="field">
+        <Field>
           <span className="field-label">Project name</span>
           <input ref={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="The Lost King" aria-invalid={!!problem || undefined} spellCheck={false} />
-        </label>
+        </Field>
         <div className="modal-error" role="alert">
           {problem ?? error ?? ''}
         </div>
-        <label className="field">
+        <Field>
           <span className="field-label">Template</span>
           <select value={template?.id} onChange={(e) => setTemplateId(e.target.value)} aria-label="Template">
             {config.templates.map((t) => (
@@ -65,7 +65,7 @@ export function NewProjectDialog({ config, existingNames, onCreate, onClose }: P
             ))}
           </select>
           {template?.description && <span className="field-hint">{template.description}</span>}
-        </label>
+        </Field>
         <div className="project-preview" aria-label="What will be created">
           <div className="preview-title">Creates</div>
           <div className="preview-path">

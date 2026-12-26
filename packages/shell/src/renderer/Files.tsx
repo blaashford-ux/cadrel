@@ -2,7 +2,7 @@ import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
-import { offerUndo, askConfirm, Menu, formatTime, Tabs } from '@cadrel/ui';
+import { offerUndo, askConfirm, Menu, formatTime, Tabs, EmptyState, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { VaultState } from '../shared/api';
@@ -84,7 +84,7 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
     }
   };
 
-  if (!s) return error ? <div className="banner error" role="alert">{error}</div> : <p className="muted">Loading…</p>;
+  if (!s) return error ? <Message tone="error" role="alert">{error}</Message> : <p className="muted">Loading…</p>;
   if (!s.available) return <section className="card"><p className="muted">{s.reason}</p></section>;
   const nameOf = (id: string) => s.people.find((p) => p.id === id)?.name ?? 'someone';
   const q = filter.trim().toLowerCase();
@@ -110,15 +110,15 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
       <p className="muted">These are your books’ own files, in your Projects folder: one folder, not a copy. A file is read-only until you <em>check it out</em>; edit it (in Write, which has a Check out button, or any program), then <em>check it in</em> to make a new version. Only a check-in makes a version. New files are added to the Studio automatically and stay checked out to you; new versions made elsewhere come in by themselves. A project’s notes travel with it. <button type="button" className="link" onClick={() => void api.openFolder()}>Open the folder</button> <span className="muted small">{s.dir}</span></p>
       </details>
       <SyncLine s={s} onNow={() => void run(() => api.syncNow(), 'Saved and brought up to date.')} />
-      {s.offline && <div className="banner" role="status"><strong>The Studio cannot be reached.</strong> This is what was last known. Files you have checked out can still be edited here; check them in when you are back online. Check-out, check-in and Get latest need the connection.</div>}
+      {s.offline && <Message role="status"><strong>The Studio cannot be reached.</strong> This is what was last known. Files you have checked out can still be edited here; check them in when you are back online. Check-out, check-in and Get latest need the connection.</Message>}
       {s.kept.map((k) => (
-        <div key={k.path} className="banner" role="alert">
+        <Message key={k.path} role="alert">
           <strong>{nameOf(k.removedBy)} released your check-out of {k.path}.</strong> {k.reason && `“${k.reason}”. `}
           {k.savedAs ? <>What you had not saved is kept as <code>{k.savedAs}</code> in your folder; nothing was deleted.</> : 'You had no unsaved changes.'}
-        </div>
+        </Message>
       ))}
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       <div className="row">
         <input aria-label="Search files" placeholder="Search files" value={filter} onChange={(e) => setFilter(e.target.value)} />
         {!!scope?.project && (
@@ -144,14 +144,14 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
         {narrowed && <span className="muted small" role="status">Showing {rows.length} of {s.entries.length} files</span>}
       </div>
       {s.entries.length === 0 ? (
-        <div className="empty"><p><strong>No files yet.</strong></p><p className="muted">Create a series and write in it, or put files in its folder: they are saved to the Studio automatically.</p></div>
+        <EmptyState><p><strong>No files yet.</strong></p><p className="muted">Create a series and write in it, or put files in its folder: they are saved to the Studio automatically.</p></EmptyState>
       ) : (
-        <table className="table">
+        <Table className="table">
           <thead><tr><th>File</th><th>State</th><th className="num">Version</th><th className="num">Size</th><th /></tr></thead>
           <tbody>
             {rows.map((e) => <Row key={e.path} picked={picked.includes(e.path)} onPick={(on) => setPicked((c) => (on ? [...c, e.path] : c.filter((p) => p !== e.path)))} e={e} s={s} nameOf={nameOf} run={run} manuscript={manuscripts.has(e.path)} onMenu={(x, y) => setMenu({ x, y, path: e.path })} open={open === e.path} onOpen={() => setOpen(open === e.path ? null : e.path)} />)}
           </tbody>
-        </table>
+        </Table>
       )}
       {s.entries.length > 0 && rows.length === 0 && (
         <p className="muted" role="status">
@@ -204,11 +204,11 @@ function SyncLine({ s, onNow }: { s: Ready; onNow(): void }) {
         </span>
         <button type="button" onClick={onNow} disabled={y.state === 'syncing' || y.state === 'off'}>Sync now</button>
       </div>
-      {y.message && y.state !== 'offline' && <div className="banner error" role="alert">{y.message}</div>}
-      {sum && sum.unprotected.length > 0 && <div className="banner info" role="status"><strong>{sum.unprotected.length === 1 ? '1 file was' : `${sum.unprotected.length} files were`} changed without a check-out.</strong> They are left exactly as they are and never overwritten. Check one out keeping your changes, then check it in to make a version; or discard the changes.</div>}
-      {sum?.conflicts.map((c) => <div key={c.path} className="banner" role="status"><strong>{c.path} was changed in two places.</strong> Both are kept: the other computer’s version is in place, and what you had is <code>{c.savedAs}</code> beside it. Nothing was lost.</div>)}
-      {sum && sum.held.length > 0 && <div className="banner info" role="status">Waiting because someone has these checked out: {sum.held.join(', ')}. What you changed here is kept and is saved when they are checked in.</div>}
-      {sum && sum.tooLarge.length > 0 && <div className="banner info" role="status">Too large for the Studio’s file store (over 95 MB), so not saved: {sum.tooLarge.join(', ')}.</div>}
+      {y.message && y.state !== 'offline' && <Message tone="error" role="alert">{y.message}</Message>}
+      {sum && sum.unprotected.length > 0 && <Message tone="info" role="status"><strong>{sum.unprotected.length === 1 ? '1 file was' : `${sum.unprotected.length} files were`} changed without a check-out.</strong> They are left exactly as they are and never overwritten. Check one out keeping your changes, then check it in to make a version; or discard the changes.</Message>}
+      {sum?.conflicts.map((c) => <Message key={c.path} role="status"><strong>{c.path} was changed in two places.</strong> Both are kept: the other computer’s version is in place, and what you had is <code>{c.savedAs}</code> beside it. Nothing was lost.</Message>)}
+      {sum && sum.held.length > 0 && <Message tone="info" role="status">Waiting because someone has these checked out: {sum.held.join(', ')}. What you changed here is kept and is saved when they are checked in.</Message>}
+      {sum && sum.tooLarge.length > 0 && <Message tone="info" role="status">Too large for the Studio’s file store (over 95 MB), so not saved: {sum.tooLarge.join(', ')}.</Message>}
       {sum && sum.errors.length > 0 && <ul className="plain">{sum.errors.slice(0, 5).map((e) => <li key={e.path}><code>{e.path}</code> <span className="muted small">{e.message}</span></li>)}</ul>}
     </>
   );
@@ -260,14 +260,14 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPi
       )}
       {mode === 'force' && (
         <tr><td colSpan={5}>
-          <div className="banner" role="alertdialog" aria-label="Release a check-out">
+          <Message role="alertdialog" aria-label="Release a check-out">
             <p><strong>{holder} has this file checked out.</strong> Releasing it means whatever they have not checked in has not been saved as a version. It is kept aside on their computer, never deleted, and they are told. This is recorded.</p>
             <form className="row" onSubmit={(ev) => (ev.preventDefault(), void run(() => api.forceRelease(e.path, reason), 'Released.').then((r) => r.ok && (setMode(null), setReason(''))))}>
               <input aria-label="Reason" placeholder="Why" value={reason} onChange={(ev) => setReason(ev.target.value)} autoFocus />
               <button type="submit" className="danger" disabled={!reason.trim()}>Release the lock</button>
               <button type="button" className="quiet" onClick={() => setMode(null)}>Cancel</button>
             </form>
-          </div>
+          </Message>
         </td></tr>
       )}
       {open && e.fileId && <tr><td colSpan={5}><History path={e.path} entries={s.entries} canWrite={e.kind === 'manuscript' || e.kind === 'asset'} onChanged={() => undefined} /></td></tr>}

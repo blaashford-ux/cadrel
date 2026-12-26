@@ -1,4 +1,4 @@
-import { askName, formatDate, Tabs } from '@cadrel/ui';
+import { askName, formatDate, Tabs, Message } from '@cadrel/ui';
 import { PACK_FOR_CHANNEL, PACKS, spineInches, type EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -863,16 +863,16 @@ export function CoverDesigner(props: DesignerProps) {
         <label className="cv-check"><input type="checkbox" checked={safe} onChange={(e) => setSafe(e.target.checked)} /> Safe margin</label>
         <button type="button" className="primary" onClick={() => void save()} disabled={busy || !may.write || (!!designPath && !dirty)}>{busy ? 'Saving…' : designPath && !dirty ? 'Saved' : 'Save'}</button>
       </header>
-      {!may.write && <div className="banner warn" role="status">You can look at this design but your role does not let you change it.</div>}
-      {error && <div className="banner error" role="alert">{error}</div>}
-      {status && !error && <div className="banner info" role="status">{status}</div>}
-      {notes.map((n) => <div key={n} className="banner warn" role="status">{n}</div>)}
+      {!may.write && <Message tone="warn" role="status">You can look at this design but your role does not let you change it.</Message>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      {status && !error && <Message tone="info" role="status">{status}</Message>}
+      {notes.map((n) => <Message tone="warn" key={n} role="status">{n}</Message>)}
       {closing && (
-        <div className="banner warn" role="alertdialog" aria-label="Unsaved changes">
+        <Message tone="warn" role="alertdialog" aria-label="Unsaved changes">
           This design has changes that are not saved.
           <button type="button" onClick={() => { clearDraft(key); onClose(didSave); }}>Leave without saving</button>
           <button type="button" onClick={() => setClosing(false)}>Keep working</button>
-        </div>
+        </Message>
       )}
 
       <div className="cv-body">
@@ -954,20 +954,20 @@ export function CoverDesigner(props: DesignerProps) {
                 <section className="cv-section" aria-label="Print edition">
                   <h4>Size from the book</h4>
                   {verdict?.stale && (
-                    <div className="banner warn" role="alert" aria-label="This cover no longer fits the book">
+                    <Message tone="warn" role="alert" aria-label="This cover no longer fits the book">
                       <strong>This cover no longer fits the book.</strong>
                       <ul>{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
                       <p>The book is now {verdict.edition.pages} pages{spineInches(verdict.edition.pages ?? 0, verdict.edition.paper) !== null ? `, spine ${spineInches(verdict.edition.pages ?? 0, verdict.edition.paper)!.toFixed(3)} in` : ''}.</p>
                       <button type="button" onClick={() => useEdition(verdict.edition)}>Update the wrap</button>
                       <p className="muted small">The back, spine and front move as three parts, so nothing on them is stretched.</p>
-                    </div>
+                    </Message>
                   )}
-                  {editionsError && <div className="banner warn" role="alert">The book sizes could not be read: {editionsError}. <button type="button" onClick={() => void refresh()}>Try again</button></div>}
-                  {disagrees && <div className="banner warn" role="alert">{disagrees}</div>}
+                  {editionsError && <Message tone="warn" role="alert">The book sizes could not be read: {editionsError}. <button type="button" onClick={() => void refresh()}>Try again</button></Message>}
+                  {disagrees && <Message tone="warn" role="alert">{disagrees}</Message>}
                   {laying && (
-                    <div className="banner info" role="status">
+                    <Message tone="info" role="status">
                       {laying} <progress aria-label="Laying out" /> <button type="button" onClick={() => void window.cadrel.cover.cancelLayOut()}>Cancel</button>
-                    </div>
+                    </Message>
                   )}
                   {own.some((b) => b.editions.length) ? (
                     <ul className="cv-editions">

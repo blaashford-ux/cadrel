@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { Fold } from './Standing';
 import { Communities } from './Communities';
 import { Dictionary } from './Dictionary';
@@ -154,16 +155,16 @@ function UpdateCard({ info }: { info: ShellInfo | null }) {
         {st?.available && st.canInstall && <button type="button" className="primary" disabled={busy} onClick={() => void install()}>Update to {st.latest}</button>}
       </div>
       {st?.available && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <strong>Version {st.latest} is available.</strong>{' '}
           {st.canInstall ? 'Updating closes Cadrel (after asking about unsaved changes), installs, and you start it again.' : <>Download it from <code>{st.pageUrl}</code>.</>}
           {st.notes && <details><summary>What changed</summary><pre className="snippet">{st.notes}</pre></details>}
-        </div>
+        </Message>
       )}
       {st && !st.available && !st.error && <p className="muted" role="status">Cadrel is up to date{st.latest ? ` (latest: ${st.latest})` : ''}.</p>}
       {st?.error && <p className="muted" role="status">Could not check: {st.error}</p>}
       {busy && progress && progress.total > 0 && <p role="status" className="muted">Downloading {mb(progress.received)} of {mb(progress.total)}…</p>}
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
     </section>
   );
 }
@@ -192,7 +193,7 @@ function McpCard() {
     <section className="card" aria-labelledby="s-mcp">
       <h3 id="s-mcp">MCP</h3>
       <p className="muted small">AI tools connected to Cadrel (Claude, GPT and others, set up on the Extensions page) can always read your projects and leave review notes. These switches decide what else they may do: change your documents, or send suggestions into the app. All are off unless you turn them on, and they take effect straight away: no need to restart the AI app.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <dl className="kv">
         {MCP_ROWS.map(({ key, label, hint }) => (
           <div key={key} style={{ display: 'contents' }}>
@@ -269,13 +270,13 @@ export function Settings() {
       <section className="card" aria-labelledby="s-where">
         <h3 id="s-where">Where things are kept</h3>
         <p className="muted small">Everything you work with lives in one Cadrel folder, in your home folder unless you move it. Each part is ready to use inside it: nothing to set up. Move any of them wherever suits you; moving the Cadrel folder takes along every part you have not placed yourself.</p>
-        {error && <div className="banner error" role="alert">{error}</div>}
-        {folders?.moveError && <div className="banner error" role="alert">{folders.moveError}</div>}
+        {error && <Message tone="error" role="alert">{error}</Message>}
+        {folders?.moveError && <Message tone="error" role="alert">{folders.moveError}</Message>}
         {folders?.pendingCadrelMove && (
-          <div className="banner info" role="status">
+          <Message tone="info" role="status">
             The Cadrel folder will move to <code className="path">{folders.pendingCadrelMove}</code> when Cadrel restarts, because nothing can be open while it moves.{' '}
             <button type="button" className="primary" onClick={() => void api.prefs.restart()}>Restart now</button>
-          </div>
+          </Message>
         )}
         <dl className="kv">
           <dt>This Studio</dt>

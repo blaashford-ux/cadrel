@@ -1,4 +1,4 @@
-import { Modal, formatDateTime } from '@cadrel/ui';
+import { Modal, formatDateTime, Message } from '@cadrel/ui';
 import { useKeptText, useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, TASK_TRACKS, describeRule, type CheckItem, type TaskActivity, type TaskComment, type TaskPatch, type TaskStatus } from '@cadrel/kernel';
@@ -88,7 +88,7 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
         <button type="button" className="link" aria-label="Close the task" onClick={onClose}>×</button>
       </div>
       <input className="tk-title" aria-label="Title" value={draft.title} disabled={!open} onChange={(e) => setDraft({ ...draft, title: e.target.value })} onBlur={() => draft.title.trim() && draft.title !== task.title && void patch({ title: draft.title })} />
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
 
       {(task.rule || task.doneReason) && (
         <p className="tk-rule small muted">

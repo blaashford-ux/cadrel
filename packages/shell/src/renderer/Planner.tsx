@@ -1,4 +1,4 @@
-import { Tabs } from '@cadrel/ui';
+import { Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { inViewScope } from '@cadrel/kernel';
 import type { PlanProject, PlanState, StudioState } from '../shared/api';
@@ -69,7 +69,7 @@ export function Planner({ studio, onProject }: Props) {
     if (plan?.available && plan.tasks.length) void api.checklists(plan.tasks.map((t) => t.id)).then(setChecks, () => undefined);
   }, [plan]);
 
-  if (error && !plan) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !plan) return <Message tone="error" role="alert">{error}</Message>;
   if (!plan) return <p className="muted">Loading…</p>;
   if (!plan.available) return <section className="card"><p className="muted">{plan.reason}</p></section>;
   // The Project in scope: its Books' stages and its tasks, deadlines and what is inside it; closed Books are left out with the rest of the scope.
@@ -104,7 +104,7 @@ export function Planner({ studio, onProject }: Props) {
         {(tab === 'board' || tab === 'list') && (
           <Filters filter={filter} setFilter={setFilter} lane={tab === 'board' ? lane : null} setLane={setLane} people={plan.people} me={plan.me} labels={labelsIn(tasks)} views={views} onView={(v) => (setFilter(v.filter), setLane(v.lane))} onSave={remember} onForget={forget} />
         )}
-        {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+        {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
         {tab === 'board' && <Board tasks={shown} all={tasks} lane={lane} showBook={!ps.scope?.book} nameOf={nameOf} checks={checks} today={plan.today} onOpen={setOpenId} onMove={move} onAdd={home ? (title, status, projectId) => add(title, { status, projectId }) : null} />}
         {tab === 'list' && <TaskTable tasks={shown} people={plan.people} me={plan.me} nameOf={nameOf} today={plan.today} onOpen={setOpenId} onChanged={reload} onError={setError} />}
         {tab === 'timeline' && <Timeline tasks={tasks} today={plan.today} onOpen={setOpenId} />}
@@ -394,7 +394,7 @@ function TaskTable({ tasks, people, me, nameOf, today, onOpen, onChanged, onErro
           <button type="button" className="link" onClick={() => setPicked(new Set())}>Clear</button>
         </div>
       )}
-      <table className="task-table">
+      <Table className="task-table">
         <thead>
           <tr>
             <th scope="col"><input type="checkbox" aria-label="Choose all" checked={all} onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((t) => t.id)) : new Set())} /></th>
@@ -425,7 +425,7 @@ function TaskTable({ tasks, people, me, nameOf, today, onOpen, onChanged, onErro
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </section>
   );
 }
@@ -507,7 +507,7 @@ function Calendar({ plan, onOpen }: { plan: Ready; onProject: (id: string) => vo
         <label className="inline small muted"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Finished work</label>
       </div>
       <div className="cal-body">
-        <table className="cal" aria-label={monthTitle(ym.year, ym.month0)}>
+        <Table className="cal" aria-label={monthTitle(ym.year, ym.month0)}>
           <thead><tr>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <th key={d} scope="col">{d}</th>)}</tr></thead>
           <tbody>
             {weeks.map((w) => (
@@ -534,7 +534,7 @@ function Calendar({ plan, onOpen }: { plan: Ready; onProject: (id: string) => vo
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         <aside className="cal-side" aria-label="Late and unscheduled">
           <h4>Late <span className="count">{late.length}</span></h4>
           {late.length === 0 && <p className="muted small">Nothing is late.</p>}
