@@ -1109,7 +1109,7 @@ export interface LensViews {
     answered: number;
   };
   director?: {
-    /** Books with an open deadline past its date, the worst first. */
+    /** Books with open work past its date, the worst first. */
     lateBooks: { projectId: string; name: string; deadlines: LensDue[]; daysLate: number }[];
     /** Books with queries the author has not answered, the longest wait first. */
     unanswered: { projectId: string; name: string; queries: number; passes: number; oldestDays: number | null }[];

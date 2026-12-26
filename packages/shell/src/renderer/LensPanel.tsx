@@ -58,8 +58,8 @@ export function LensPanel({ onGo, onProject, studioKey }: { onGo: (p: Page) => v
       {lens === 'director' && v.director && (
         <div className="lens-cols">
           <div>
-            <h4>Books past a deadline <span className="chip">{v.director.totals.lateBooks}</span></h4>
-            {v.director.lateBooks.length === 0 ? <p className="muted small">No book has a deadline past its date.</p> : (
+            <h4>Books with late work <span className="chip">{v.director.totals.lateBooks}</span></h4>
+            {v.director.lateBooks.length === 0 ? <p className="muted small">Nothing is late.</p> : (
               <ul className="plain work-list">
                 {v.director.lateBooks.map((b) => (
                   <li key={b.projectId}>
