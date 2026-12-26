@@ -1,3 +1,4 @@
+import { SERVICE_NAMESPACES } from '@cadrel/kernel';
 /**
  * A Studio's service and vault as calls to somewhere else: the Studio's server (through the app's signed client), or the app's own local door
  * (see `DoorClient`), which is how the assistant's separate process reaches a server Studio without ever holding the device key.
@@ -7,7 +8,7 @@ import { VAULT_STORE_METHODS, type ProjectTree, type CheckInResult, type CheckOu
 import { AccessEvaluator, decodeError, decodeValue, encodeValue, type MyAccess, type StudioService, type WireError } from '@cadrel/service';
 
 /** The service's namespaces and methods a remote caller may use. The server and the door both check a call against these. */
-export const SERVICE_NAMESPACES = ['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing'] as const;
+export { SERVICE_NAMESPACES };
 export const SERVICE_METHODS = ['can', 'canOn', 'canAt', 'explain', 'visibleProjects'] as const;
 /** What the assistant may ask the vault: reading only. */
 export const DOOR_VAULT_METHODS = ['list', 'versions', 'references', 'whereUsed', 'card'] as const;

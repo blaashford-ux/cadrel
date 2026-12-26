@@ -19,7 +19,7 @@ export const STUDIO_SCHEMA_VERSION = 31;
  * Changes whenever the Studio's server code gains something an older server lacks, even with no change to the API or database above (a new
  * route, say). A server reports it in `/v1/info`; one that does not report it is older than every revision, so the app offers it an upgrade.
  */
-export const STUDIO_WORKER_REVISION = 22;
+export const STUDIO_WORKER_REVISION = 23;
 
 export const SIGNATURE_WINDOW_MS = 5 * 60 * 1000;
 
@@ -160,3 +160,9 @@ export function parseInvitation(text: string): Invitation | null {
   const name = (q.get('n') ?? '').trim().slice(0, 60);
   return { url: url.replace(/\/+$/, ''), code, fingerprint: fp, ...(name ? { studioName: name } : {}), ...(q.get('d') === '1' ? { device: true } : {}) };
 }
+
+/**
+ * The parts of the Studio's service a signed request may call. The app and the server both read this one list, and a test holds it to what the
+ * service actually has: a part missing from it cannot be reached on a server Studio at all (docs/UX-PLAN.md H17).
+ */
+export const SERVICE_NAMESPACES = ['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing', 'editionSpecs'] as const;

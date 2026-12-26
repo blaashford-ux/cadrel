@@ -10,7 +10,7 @@
  *   GET  /v1/blobs/<sha256>                                           ...and read back, only by someone who may read a file that has them
  *   GET  /v1/tree  /  PUT /v1/tree                                    the project tree: each person sees their own projects; the owner publishes it
  */
-import { sanitizeTree, sha256, hex, visibleTree, VAULT_STORE_METHODS } from '@cadrel/kernel';
+import { sanitizeTree, sha256, hex, visibleTree, VAULT_STORE_METHODS, SERVICE_NAMESPACES } from '@cadrel/kernel';
 import { BETA_METHODS, BetaAs, VaultAs, decodeValue, encodeError, encodeValue } from '@cadrel/service';
 import { selectChapters } from '@cadrel/write/src/shared/chapters';
 import { readTree, serviceFor, writeTree, type RecordsEnv } from './records';
@@ -21,7 +21,7 @@ export interface ServerEnv extends RecordsEnv {
 }
 
 /** What a caller may reach on the service by name. A list, so nothing inherited (`constructor`) or private is. */
-const NAMESPACES = new Set(['catalogue', 'people', 'business', 'work', 'workflows', 'briefs', 'passes', 'queries', 'assistant', 'policy', 'finance', 'canon', 'continuity', 'assets', 'preflight', 'launch', 'marketing']);
+const NAMESPACES = new Set<string>(SERVICE_NAMESPACES);
 const METHODS = new Set(['can', 'canOn', 'canAt', 'explain', 'visibleProjects', 'accessSnapshot']);
 /** The largest file the Worker takes in one request (its request body limit is 100 MB). */
 export const MAX_BLOB = 95 * 1024 * 1024;
