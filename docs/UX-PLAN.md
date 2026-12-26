@@ -801,29 +801,29 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 
 | # | Decision | From |
 |---|---|---|
-| 1 | A Book tab hides the Series' own files; they are one click or one picker section away | Proposed |
+| 1 | A Book tab hides the Series' own files; they are one click or one picker section away | **Approved by the author, 26 Dec 2026** |
 | 2 | The sidebar's Matter page is the master, switched by the tab at the top. Format shows it and can only override it | **The author, 25 Dec 2026** |
-| 3 | Deleted files stay restorable. There is no permanent delete in this plan | Proposed |
-| 4 | Step 3 must come before anything that moves files (step 8). Now in stage 2, with the rest of the server's changes | Proposed |
-| 5 | The Book details card is on the Overview, and the tree is master for series and order | Proposed |
-| 6 | Finance's splits, not the Studio's share records, are the master for royalties | Proposed |
+| 3 | Deleted files stay restorable. There is no permanent delete in this plan | **Approved by the author, 26 Dec 2026** |
+| 4 | Step 3 must come before anything that moves files (step 8). Now in stage 2, with the rest of the server's changes | **Approved by the author, 26 Dec 2026** |
+| 5 | The Book details card is on the Overview, and the tree is master for series and order | **Approved by the author, 26 Dec 2026** |
+| 6 | Finance's splits, not the Studio's share records, are the master for royalties | **Approved by the author, 26 Dec 2026** |
 | 7 | One plan, kept in this file and added to | **The author, 25 Dec 2026** |
 | 8 | The app must be clean and professional, at the level of enterprise software | **The author, 25 Dec 2026** |
-| 9 | Text saves by itself. *Save* stays only where saving publishes something or affects others | Proposed |
-| 10 | Step 13 and the shared parts of the design system (15) go first, before any page is redrawn (16) | Proposed |
-| 11 | On a wrap, the front and the back are measured from the spine to the trim edge, not to the bleed | Proposed |
-| 12 | Deleting an asset keeps the pictures it was made from | Proposed |
+| 9 | Text saves by itself. *Save* stays only where saving publishes something or affects others | **Approved by the author, 26 Dec 2026** |
+| 10 | Step 13 and the shared parts of the design system (15) go first, before any page is redrawn (16) | **Approved by the author, 26 Dec 2026** |
+| 11 | On a wrap, the front and the back are measured from the spine to the trim edge, not to the bleed | **Approved by the author, 26 Dec 2026** |
+| 12 | Deleting an asset keeps the pictures it was made from | **Approved by the author, 26 Dec 2026** |
 | 13 | Format is the master for a print cover's size. An export is not needed to use it | **The author, 25 Dec 2026** |
-| 14 | A cover offers the new size when the book changes, and never resizes by itself | Proposed |
-| 15 | Text is underlined by one checker at a time. The browser's spelling is a stopgap in the manuscript until the full checker replaces it | Proposed |
-| 16 | Words are kept with the book, series or Studio, not with the computer | Proposed |
+| 14 | A cover offers the new size when the book changes, and never resizes by itself | **Approved by the author, 26 Dec 2026** |
+| 15 | Text is underlined by one checker at a time. The browser's spelling is a stopgap in the manuscript until the full checker replaces it | **Approved by the author, 26 Dec 2026** |
+| 16 | Words are kept with the book, series or Studio, not with the computer | **Approved by the author, 26 Dec 2026** |
 | 17 | Formatting, book elements, spelling and comments share one right click menu in the manuscript. The bar that pops up on selecting goes | **The author, 25 Dec 2026** |
-| 18 | The top bar, "/" and the + stay as other ways to the same actions | Proposed |
+| 18 | The top bar, "/" and the + stay as other ways to the same actions | **Approved by the author, 26 Dec 2026** |
 | 19 | Element titles are set for each kind, and can be changed on each element from the right click menu | **The author, 25 Dec 2026** |
-| 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | Proposed |
+| 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | **Approved by the author, 26 Dec 2026** |
 | 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Agreed, 25 Dec 2026 |
 | 22 | The whole plan is built in one run, in nine stages, and released once | **The author, 26 Dec 2026** (one run); one release is proposed |
-| 23 | The server and its database change once for all of it | Proposed |
+| 23 | The server and its database change once for all of it | **Approved by the author, 26 Dec 2026** |
 
 ## 8. Not yet looked at
 
@@ -850,6 +850,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H37 and extended step 26: the author's report was in the series folders, and *Series files* in Develop shows any report as plain text. Decision 21 agreed |
 | 26 Dec 2026 | Reordered into nine stages for one run, asked for by the author. One server change instead of up to ten, removals before restyling, stopgaps taken out of the steps. Added decisions 22 and 23. No finding or step was dropped |
 | 26 Dec 2026 | Added section 10, a checklist for the author covering every step |
+| 26 Dec 2026 | The author approved the plan and its decisions and started the full build |
 
 ## 10. Your checklist
 
