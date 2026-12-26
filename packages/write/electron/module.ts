@@ -129,7 +129,7 @@ export interface WriteHost {
   ignoreWord?: (word: string) => void;
   /** The Studio's dictionary, for a checker. */
   words?: () => Promise<string[]>;
-  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<boolean | void> | boolean | void;
+  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<boolean | string | void> | boolean | string | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
   /**
@@ -694,7 +694,8 @@ function registerIpc(): void {
       const r = await printPreviewExport(file, deps, await deps.loadDetails(file), [1], () => undefined, editionId, 'proof', signal);
       if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
       if (!r.laidOut?.pages) return { ok: false, reason: r.errors[0] ?? 'That edition could not be laid out.' };
-      if ((await tellHostPrintEditions(file, [r.laidOut])) === false) return { ok: false, reason: 'It was laid out, but its size could not be saved in the Studio.' };
+      const told = await tellHostPrintEditions(file, [r.laidOut]);
+      if (told !== true && told !== undefined) return { ok: false, reason: `It was laid out, but its size could not be saved: ${typeof told === 'string' ? told : 'the Studio did not take it'}.` };
       return { ok: true, pages: r.laidOut.pages };
     }
   };
@@ -865,12 +866,13 @@ function registerIpc(): void {
   });
   /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
   /** Says whether the sizes reached Art; nothing when there was no print size to send. */
-  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<boolean | undefined> => {
+  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<boolean | string | undefined> => {
     if (!host.onPrintEditions) return undefined;
     try {
       const found = printEditionsToPublish(file, await projectDirOf(file), outputs, new Date().toISOString());
       if (!found) return undefined;
-      return (await host.onPrintEditions(found.bookKey, found.made)) !== false;
+      const told = await host.onPrintEditions(found.bookKey, found.made);
+      return typeof told === 'string' ? told : told !== false;
     } catch {
       // the Studio is away or the person may not publish; the files were made all the same
       return false;
@@ -910,7 +912,7 @@ function registerIpc(): void {
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
       const sizeSent = await tellHostPrintEditions(file, result.outputs);
-      return sizeSent === undefined ? result : { ...result, sizeSent };
+      return sizeSent === undefined ? result : typeof sizeSent === 'string' ? { ...result, sizeSent: false, sizeReason: sizeSent } : { ...result, sizeSent };
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };
     } finally {

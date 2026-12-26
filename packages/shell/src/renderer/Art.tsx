@@ -80,6 +80,7 @@ export function ArtPage({ studio }: Props) {
         pictures={designer.ctx.pictures}
         editions={designer.ctx.editions}
         own={designer.ctx.own}
+        editionsError={designer.ctx.editionsError}
         may={designer.ctx.may}
         onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
       />

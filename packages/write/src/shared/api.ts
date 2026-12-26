@@ -143,6 +143,8 @@ export interface ExportValidation {
 export interface ExportResult {
   /** Whether the print size reached Art (for the Cover Designer); absent when there was none to send. */
   sizeSent?: boolean;
+  /** Why not, when it was not. */
+  sizeReason?: string;
   ok: boolean;
   /** Problems that stopped (part of) the export. */
   errors: string[];

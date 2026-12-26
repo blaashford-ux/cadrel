@@ -64,7 +64,7 @@ import { migrateVaultFolder } from './vaultMigration';
 import { createFileControl } from './fileLocks';
 import { bookPage, financeAccess, listBooks, saveBook } from './mybooks';
 import { AuthorFigures, publishFigures, type PublishResult } from './bookFinance';
-import { publishPrintEditions } from './editionSpecs';
+import { SizeOutbox } from './editionSpecs';
 import { ArtCovers } from './artCovers';
 import { buildAuthorKit, plainBlurb } from './authorKit';
 import { addFromMarket, catalogueCall, deleteBookEverywhere, catalogueDetail, catalogueList, type Sources } from './catalogueBooks';
@@ -826,6 +826,9 @@ function publishFiguresSoon(): void {
 
 /** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
 const spellingOff = () => path.join(app.getPath('userData'), 'spelling-off');
+/** Book sizes waiting to reach the Studio (docs/UX-PLAN.md step 21). */
+const sizesFile = () => path.join(app.getPath('userData'), 'sizes-waiting.json');
+const sizes = new SizeOutbox({ read: () => fsp.readFile(sizesFile(), 'utf8').catch(() => null), write: (text) => fsp.writeFile(sizesFile(), text, 'utf8') }, () => ({ service: peopleHost.service, me: peopleHost.me }));
 const dictionary = createDictionary(() => peopleHost, () => [...new Set(webContents.getAllWebContents().map((c) => c.session))], {
   names: async () => {
     const canon = peopleHost.service?.as(peopleHost.me).canon;
@@ -1418,7 +1421,10 @@ function registerShellIpc(): void {
     return write.layOutEdition(file, String(editionId), layingOut.signal);
   });
   manageLike('cover:cancelLayOut', async () => void layingOut?.abort());
-  manageLike('cover:context', async (project?: string) => cover().context(project ? String(project) : undefined));
+  manageLike('cover:context', async (project?: string) => {
+    await sizes.flush().catch(() => undefined);
+    return cover().context(project ? String(project) : undefined);
+  });
   manageLike('cover:open', async (p: string) => cover().open(String(p)));
   manageLike('cover:image', async (p: string) => cover().image(String(p)));
   manageLike('cover:import', async (input: Parameters<CoverDesign['importPicture']>[0]) => cover().importPicture(input));
@@ -2322,7 +2328,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       words: async () => dictionary.words(),
       ignoreWord: (word) => dictionary.ignore(word),
       learnWord: (word) => void dictionary.add(word).catch(() => undefined),
-      onPrintEditions: async (bookKey, made) => (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)) !== null,
+      onPrintEditions: (bookKey, made) => sizes.publish(bookKey, made),
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),
       assetsDir: path.join(here, 'assets'),

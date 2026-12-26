@@ -1,3 +1,4 @@
+import type { EditionSpec } from '@cadrel/kernel';
 /**
  * The Cover Designer's main-process side (docs/COVER-DESIGNER-PLAN.md): what the designer is offered for the project in view, opening a design,
  * reading and importing pictures, the starter fonts, and saving. A save is two vault files, the editable design and the flattened picture, and
@@ -14,7 +15,7 @@ import { PermissionDenied } from '@cadrel/service';
 import type { AssetCopied, CoverContext, CoverOwnBook, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
 import { coverVerdict } from '../shared/cover/editionSize';
-import { readPrintEditions } from './editionSpecs';
+import { sizeFailure } from './editionSpecs';
 import { STARTER_FONTS, starterOf } from '../shared/cover/fonts';
 import type { PeopleHost } from './people';
 import type { StudioService } from './studio';
@@ -79,7 +80,14 @@ export class CoverDesign {
       .map((f) => ({ fileId: f.fileId, path: f.path, imagePath: imageOf(f.path), version: f.version, name: path.posix.basename(f.path).slice(0, -DESIGN_SUFFIX.length) }))
       .sort((a, b) => a.name.localeCompare(b.name));
     // the print editions Write published, and which designs were sized for one that has since changed
-    const editions = await readPrintEditions(this.people.service, this.people.me);
+    let editions: EditionSpec[] = [];
+    let editionsError: string | undefined;
+    try {
+      editions = await this.people.service.as(this.people.me).editionSpecs.list();
+    } catch (e) {
+      // told apart from a book that has simply never been laid out
+      if (!(e instanceof Error && e.name === 'PermissionDenied')) editionsError = sizeFailure(e);
+    }
     for (const d of designs) {
       if (editions.length === 0) break;
       try {
@@ -97,7 +105,7 @@ export class CoverDesign {
     const link = await catalogue?.projectLinks().then((l) => l.find((x) => x.projectId === project.id), () => undefined);
     const book = link ? (await catalogue!.books().catch(() => [])).find((b) => b.id === link.bookId) : undefined;
     const kept = book ? { title: book.title, author: book.penName } : null;
-    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, own: this.own ? await this.own(project.id).catch(() => []) : [], fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
+    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, ...(editionsError ? { editionsError } : {}), own: this.own ? await this.own(project.id).catch(() => []) : [], fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
   }
 
   // ---- reading -----------------------------------------------------------------------------------------------------------------

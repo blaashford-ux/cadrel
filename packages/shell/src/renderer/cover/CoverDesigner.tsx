@@ -49,6 +49,7 @@ export interface DesignerProps {
   pictures: CoverPicture[];
   /** The print editions Write has published: a paperback wrap can be sized from one. */
   editions?: EditionSpec[];
+  editionsError?: string;
   /** This Book's own manuscripts and their print editions, laid out or not. */
   own?: CoverOwnBook[];
   may: { write: boolean };
@@ -144,13 +145,14 @@ export function CoverDesigner(props: DesignerProps) {
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
   // an open cover learns of a new page count without being reopened (docs/UX-PLAN.md step 22)
-  const [latest, setLatest] = useState<{ editions: EditionSpec[]; own: CoverOwnBook[] } | null>(null);
+  const [latest, setLatest] = useState<{ editions: EditionSpec[]; own: CoverOwnBook[]; editionsError?: string } | null>(null);
+  const editionsError = latest ? latest.editionsError : props.editionsError;
   const editions = latest?.editions ?? props.editions ?? [];
   const own = latest?.own ?? props.own ?? [];
   const refresh = useCallback(async () => {
     const c = await window.cadrel?.cover?.context?.(props.projectId)?.catch(() => null);
     if (!c?.available) return null;
-    const next = { editions: c.editions, own: c.own ?? [] };
+    const next = { editions: c.editions, own: c.own ?? [], editionsError: c.editionsError };
     setLatest(next);
     return next;
   }, [props.projectId]);
@@ -964,6 +966,7 @@ export function CoverDesigner(props: DesignerProps) {
                       <p className="muted small">The back, spine and front move as three parts, so nothing on them is stretched.</p>
                     </div>
                   )}
+                  {editionsError && <div className="banner warn" role="alert">The book sizes could not be read: {editionsError}. <button type="button" onClick={() => void refresh()}>Try again</button></div>}
                   {disagrees && <div className="banner warn" role="alert">{disagrees}</div>}
                   {laying && (
                     <div className="banner info" role="status">

@@ -1544,6 +1544,8 @@ export type CoverContext =
       designs: CoverDesignRow[];
       /** The print editions Write has published for this Studio (their final pages, trim and paper), to size a wrap from. */
       editions: EditionSpec[];
+      /** The published sizes could not be read, and why. */
+      editionsError?: string;
       /** This Book's own manuscripts and their print editions, laid out or not (step 22). */
       own?: CoverOwnBook[];
       /** What a title block is filled from, where it can be read. */
