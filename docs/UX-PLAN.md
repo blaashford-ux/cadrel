@@ -92,7 +92,7 @@ Stage 2 comes before the screens because almost everything after it needs it. St
 |---|---|---|
 | 0 | 26 Dec 2026 | Starting point: every test passes (35 skipped). `write/src/shared/export/baseline.test.ts` pins the EPUB, print and Word output of all 15 edition templates. Pictures of 18 pages were taken for comparison; they are not kept in the repository. The app tests that drive the built app (`shell/test/*.e2e.test.ts`) serve as the app test, and each stage adds its faults to them or to tests beside the code. Server Studios need no saved copy: the database only ever gains, which stage 2 tests with data in it |
 | 1 | 26 Dec 2026 | Step 13 built. Of step 15: the shared dialog, name and confirm boxes, Undo bar and saving text in `ui/`; readable light text, field edges and chosen tabs (G1, G2); Tab stays in every modal (G3); a test that stops new hand-made dialogs. Table, Field, EmptyState and dates (G4, G5) arrive with the pages that use them |
-| 2 | 26 Dec 2026 | Step 3 built: move, delete and restore in the vault (database step 32, server revision 23), followed by the sync on other computers; Write's, documents' and Series and Book renames go through it; Files has Delete, Deleted files and Duplicates. H17 fixed, with one shared list of services |
+| 2 | 26 Dec 2026 | Step 3 built: move, delete and restore in the vault (database step 32, server revision 23), followed by the sync on other computers; Write's, documents' and Series and Book renames go through it; Files has Delete, Deleted files and Duplicates. H17 fixed, with one shared list of services. The database additions later stages need are made with those stages, not now: nothing is released until the end, so it is still one upgrade to accept |
 
 **Needed from the author**
 
