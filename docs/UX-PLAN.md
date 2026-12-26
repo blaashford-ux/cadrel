@@ -75,7 +75,7 @@ What the earlier order would have repeated:
 | **6. Looking and moving** | Steps 7 and 8, with *Copy here* and *Move here* together | A book moved away and back is as it was |
 | **7. Covers** | Step 21, then 22, 18, 20 and 19 | Each kind of cover is made at the right size from a book that was never exported |
 | **8. The other pages** | The rest of 16: Home, Planner, People, Settings, Market and Finance. The list of exceptions from stage 1 reaches none. Step 11 last, by itself | Every page passes the accessibility and layout checks, and Finance's figures match stage 0's |
-| **9. Finish** | Step 12. The full tests, the app test on the saved Studios, new pictures of every page, version numbers, the change list, and a Windows installer to try | Everything below under *Finished* |
+| **9. Finish** | Step 12. The checklist in section 10 is gone through against the finished app and corrected where a name or place changed. The full tests, the app test on the saved Studios, new pictures of every page, version numbers, the change list, and a Windows installer to try | Everything below under *Finished* |
 
 Stage 2 comes before the screens because almost everything after it needs it. Stage 7 needs only stages 1, 2 and 4. If anything has to be left out, step 11 and stage 7 can be, without touching the rest.
 
@@ -92,7 +92,7 @@ Stage 2 comes before the screens because almost everything after it needs it. St
 |---|---|---|
 | A yes to the decisions marked *Proposed* in section 7 | Before the start | They are taken as written |
 | KDP's own cover templates, one paperback and one hardcover, PDF and PNG | Before stage 7 | Built from KDP's published figures, and marked as not checked against a real template (steps 18 and 21) |
-| An hour with the Windows installer, on a **copy** of a real Studio | After stage 9 | It has only been run on Linux, with made-up books |
+| The checklist in section 10, with the Windows installer, on a **copy** of a real Studio | After stage 9 | It has only been run on Linux, with made-up books |
 | Accepting the server upgrade the app offers | On release | A server Studio stays as it is, and says so |
 
 The full checker is best started after stage 5, or the two would be changing the same editor at the same time.
@@ -104,6 +104,7 @@ The full checker is best started after stage 5, or the two would be changing the
 - It goes into an existing step if one fits, otherwise a new step, placed in the stage that already changes the same thing. The table's order can change; the step numbers do not.
 - When a step ships, set its status and release here. Findings stay, so the reason is not lost.
 - Decisions go in section 7 and every change to the plan in section 9.
+- Every step has its checks in section 10, in the author's words where they asked for it. A new or changed step adds or changes them at the same time.
 
 ## 3. Findings
 
@@ -848,3 +849,233 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H33 to H36, step 26 and decision 21, reported by the author: text analysis showing as raw Markdown. No change in the code explains it; four ways it happens were found, three of them by running the app |
 | 25 Dec 2026 | Added H37 and extended step 26: the author's report was in the series folders, and *Series files* in Develop shows any report as plain text. Decision 21 agreed |
 | 26 Dec 2026 | Reordered into nine stages for one run, asked for by the author. One server change instead of up to ten, removals before restyling, stopgaps taken out of the steps. Added decisions 22 and 23. No finding or step was dropped |
+| 26 Dec 2026 | Added section 10, a checklist for the author covering every step |
+
+## 10. Your checklist
+
+What to try by hand for each change, so nothing has to be remembered. Each part says where the change came from, then what to do and **what you should see**. The step number leads to the detail in section 5.
+
+- **Before you start:** make a backup, and use a **copy** of a real Studio. Write down a few Finance totals and keep an export of a finished book, to compare.
+- **When:** a stage can be checked once its steps are *Done* in section 2, or all of it with the installer at the end.
+- **If something is wrong:** say the step number and what you saw, such as "step 25, the third one, it dropped a line". It is written here as a finding.
+- Ticks are yours. The automatic tests are separate, and what they could not cover is listed here when a stage ends.
+
+### Ready now, in 1.2.0
+
+**Dragging, resizing and duplicating** (step 17)  
+**You asked:** duplicate an art asset, and find out why dragging and resizing sometimes stops.
+
+- [ ] Open a cover with a picture bigger than the cover. Drag it, then resize it by a corner. **Both work every time.**
+- [ ] Drag something small and thin, such as a line. **It moves; it does not resize.**
+- [ ] Pick a layer in the list that sits under a bigger one, then drag it on the cover. **The picked one moves.**
+- [ ] In Art, choose *Duplicate…* on a cover. **You get a separate draft. Changing it leaves the first one alone.**
+
+### Stage 1: shared parts
+
+**Never lose work** (step 13)  
+**Found in the audit:** text you typed vanished when you clicked away.
+
+- [ ] Type in Premise, a brief, a note, the blurb and Matter. Each time, click another tool or book tab straight away and come back. **Every word is there.**
+- [ ] Type something and close Cadrel at once. Open it again. **It is there.**
+- [ ] Copy a role, copy a workflow and rename a format profile. **Each asks for a name and does it.**
+- [ ] Cancel a task and archive a book. **Both offer *Undo*, and it works.**
+- [ ] Move a book with open tasks to Published. **It lists what is still open first.**
+
+**One look** (step 15)  
+**You asked:** a clean, professional app at the level of enterprise software.
+
+- [ ] Look at the tabs in Planner, Develop, Launch and Art. **You can see at a glance which one you are on.**
+- [ ] Read the small grey text in the light theme. **It is comfortable to read.**
+- [ ] Open a few dialogs and press Tab, then Esc. **Tab stays in the dialog, Esc closes it.**
+- [ ] Compare dates on Overview, Planner and Launch. **They are written the same way.**
+
+### Stage 2: files and the server
+
+**Renames, moves and deletes that stick** (step 3)  
+**Found in the audit:** renamed or deleted files came back after a sync.
+
+- [ ] Rename a file in Write and press *Sync now*. **There is one file, with the new name and its old history.**
+- [ ] Delete a file and sync. **It stays gone, and can be restored.**
+- [ ] Do both with a second computer on the same Studio. **It ends up the same.**
+- [ ] Open *Duplicates*. **It lists old pairs and removes nothing until you choose.**
+- [ ] If your Studio is on a server, accept the upgrade. **You are asked once, and everything is still there.**
+
+### Stage 3: finding your way around
+
+**One context** (step 4)  
+**You asked:** open a Series, move between its books with the top tabs, and have everything follow. The project switcher was still in Write.
+
+- [ ] Open a Series and click each book tab while in Write, Matter, Format, Files, Notes, Art and Planner. **You only ever see that book's things, and you stay in the same tool.**
+- [ ] Look for the project switcher in Write, and for book pickers in Matter, Format and Files. **They are gone.**
+- [ ] Open two chapters in Book 1, go to Book 2, then come back. **Your chapters are open where you left them.**
+- [ ] Leave unsaved work and change tab. **You are asked first, and Cancel keeps you where you were.**
+
+**The frame** (step 14)  
+**Found in the audit:** Settings and Inbox were cut off, and Write looked like an app inside the app.
+
+- [ ] Make the window small. **Inbox, Profile and Settings can still be reached.**
+- [ ] Open Write, Market and Finance. **All have the same top as every other page.**
+- [ ] Press Ctrl+K on any page and type a book's name. **It takes you there.** Try Ctrl+F, Ctrl+comma and F1 too.
+
+### Stage 4: the book
+
+**Book details** (step 5)  
+**You asked:** find everything with no master, or several places to edit it.
+
+- [ ] Change a book's title on its Overview. Look at the cover, the title page, Format, Preflight and My Books. **All show the new title.**
+- [ ] Do the same for the author, ISBN and book number. **Same result.**
+- [ ] Try to change the title anywhere else. **It is shown there, or marked as an override you can remove.**
+- [ ] Approve an eBook cover in Art and open Format. **It is already using it.**
+- [ ] Press *Export* in Write. **It opens Format.**
+- [ ] If you are shown books whose details disagree, check them. **Nothing was chosen for you.**
+
+**Front and back matter** (step 2)  
+**You asked:** the sidebar's Matter page is the master, switched by the book tab. The Format step only overrides it.
+
+- [ ] On the Series tab, write an About page. Open each book's Matter. **It appears, marked *From the Series*.**
+- [ ] Choose *Change for this book* on one book and edit it. **Only that book changes. *Go back to the Series'* undoes it.**
+- [ ] Open Format's *Front* and *Back* steps. **They show the master and cannot be typed in until you choose *Override for this export*.**
+- [ ] Override a page for Kindle, export, then look at Matter. **The override is only in the Kindle file. Matter has not changed.**
+- [ ] Check Planner, Launch and Preflight for a book with an About page. **None says it is missing.**
+- [ ] Export a finished book and compare it with an export from before. **The matter is the same.**
+
+**Tasks and goals that agree** (step 1)  
+**Found in the audit:** finished work was not counted.
+
+- [ ] Set a word goal in Write. **Home, Overview, Planner and My Books show it.**
+- [ ] Write a premise and a series arc. **Their tasks close.**
+- [ ] Start a book with an empty manuscript. **"Start the manuscript" stays open until there are words in it.**
+- [ ] Run Preflight on a book in a series. **It no longer says the EPUB does not name the series.**
+
+**One release date, one task list** (step 6)  
+**Found in the audit:** Overview and Launch kept separate dates.
+
+- [ ] Move the release date on the Overview, then look at Launch. Then the other way round. **Both move, and you see which tasks shift first.**
+- [ ] Read the task list of a book with a launch plan. **Nothing is in it twice.**
+
+**Editing passes** (step 9)  
+**Found in the audit:** tasks closed only from the old *Earlier passes* tab.
+
+- [ ] Start and close a line edit on the Edit page. **The Planner's line edit task closes.**
+- [ ] Open *Earlier passes*. **Your old passes are there to read.**
+
+**World, outline and comps** (step 10)  
+**Found in the audit:** the same things were entered twice.
+
+- [ ] Write a character sheet. **It counts towards the cast task and opens from the series bible.**
+- [ ] Save a comparable book from Market, then make a marketing brief. **You can pick it instead of typing it.**
+
+### Stage 5: the text
+
+**One right click menu, with element titles** (step 25)  
+**You asked:** formatting, text messages, character sheets and the rest in one right click menu, with titles set for each type and changeable on each one.
+
+- [ ] Select some text in Write. **No bar pops up.**
+- [ ] Right click it. **One menu has spelling, formatting, *Make this*, *Insert here* and comments.**
+- [ ] Select three paragraphs and make them text messages. **Your own words are used, one message each.** Try a stat sheet, a letter and a system message.
+- [ ] Right click inside one and choose *Turn back into ordinary text*. **Every word is still there.**
+- [ ] Set the usual title for text messages in Format. **Every one that follows it changes.**
+- [ ] Give one its own title and another *No title*. Export to eBook and print. **All three print correctly.**
+- [ ] Press Ctrl+Z after each. **One press undoes one action.**
+
+**Spelling** (step 23)  
+**You asked:** red squiggles, but nothing on right click.
+
+- [ ] Right click a misspelled word in Write, in Source view, and in a Cadrel, Market and Finance text box. **Suggestions appear. Choosing one replaces the word.**
+- [ ] Do it once with Grammarly uninstalled. **It still works.**
+
+**Ready for your full checker** (step 24)  
+**You asked:** keep in mind the full checker comes next.
+
+- [ ] Add a character's name to the dictionary. **It is no longer underlined in that series, here or on another computer.**
+- [ ] Set a book to UK English. **"colour" is fine there, and "color" is not.**
+- [ ] Turn off the internet and start Cadrel. **Spelling still works.**
+
+**Reports** (step 26)  
+**You asked:** the text analysis showed as raw Markdown. Reports are read only.
+
+- [ ] In Develop, *Series files*, open the Oathbinder 1 report you noticed. **It shows cards and charts, not `#` and `|`.**
+- [ ] Open it from Write, Files and *Check Reference* too. **It looks the same.**
+- [ ] Choose *View as text*, go to another file and come back. **The drawn report is back.**
+- [ ] Try to type in it. **You cannot.**
+- [ ] Look at the chapter list and word totals. **Reports are not counted as manuscripts.**
+- [ ] Open a character sheet with a table in *Series files*. **The table is drawn.**
+
+### Stage 6: looking and moving
+
+**Look outside without saving there** (step 7)  
+**You asked:** open things from another book, but not save into it.
+
+- [ ] In Book 2, open a chapter of Book 1 beside your own. **A bar says it is from Book 1 and read only.**
+- [ ] Try to type or save in it. **You cannot. *Copy here* puts a copy in Book 2.**
+- [ ] Open any picker. **This book is first, then the Series, then *View all*.**
+
+**Reorganise files and books** (step 8)  
+**You asked:** move files between projects, books and the Series.
+
+- [ ] Drag a file onto another book's tab, then move one from a book to the Series and back. **You see what will move first, and its history and notes go with it.**
+- [ ] Move a file where one has the same name. **It never overwrites.**
+- [ ] On a copy of your Studio, move a whole book to another Series and undo it. **Everything is as it was.**
+
+### Stage 7: covers
+
+**Book size reaches the cover** (step 21)  
+**You asked:** the cover size could not be pulled from an export.
+
+- [ ] Export a paperback, then open its cover. **Its pages, trim and spine are there.** Do this on your real Studio, since the fault was only on Studios kept on a server.
+- [ ] Compare a hardcover wrap with KDP's own template. **The spine is in the same place.**
+
+**Cover size straight from Format** (step 22)  
+**You asked:** use the format tool without having to export.
+
+- [ ] Take a book you have never exported. In Art, choose *New cover*, *From this book*, paperback. **The wrap is the right size, with back, spine and front marked.**
+- [ ] Add several chapters. **The open cover offers the new size and does not change by itself.**
+- [ ] Compare the page count in the print preview with the exported PDF, large print included. **They match.**
+
+**Centre on front, back and spine** (step 18)  
+**You asked:** use the KDP template to find the centre of each part, with the same snaps as the eBook.
+
+- [ ] Import a KDP template. **It finds the spine and the edges by itself.**
+- [ ] Drag a title near the middle of the front, then the back, then the spine. **It snaps to the centre of each.**
+- [ ] Use *Align to* with *Front*, *Spine* and *Back*. **It centres on that part.**
+
+**Right click on a cover** (step 20)  
+**You asked:** a useful right click menu for the items inside an art asset.
+
+- [ ] Right click words, a picture, a shape, several items and an empty spot. **Each shows what is useful for it.**
+- [ ] Copy an item from the eBook cover into the paperback. **It keeps its shape.**
+- [ ] Right click where items overlap and use *Select layer*. **You can reach the one underneath.**
+
+**Select and delete art assets** (step 19)  
+**You asked:** select and delete items in art assets.
+
+- [ ] Tick several assets and delete them. **They go together, and *Undo* brings them back.**
+- [ ] Delete one that a book uses. **It warns you and names the book.**
+- [ ] Show *Deleted* and restore one. **Its versions and approval are back.**
+
+### Stage 8: the other pages
+
+**Page by page** (step 16)  
+**You asked:** look for anything that does not work the way it should.
+
+- [ ] Open every page at your usual window size. **Nothing is cut off, squashed or wrapped onto extra rows.**
+- [ ] Open the Overview. **It fits on about one screen.**
+- [ ] Plan a book with a release date that is too soon. **It says so before making the plan.**
+- [ ] Compare the late counts on Home. **They agree.**
+- [ ] Look for words only a programmer would use. **There are none outside *Advanced*.**
+
+**People and money** (step 11)  
+**Found in the audit:** royalty shares and people were kept twice.
+
+- [ ] Write down a few Finance totals **before you upgrade**, and compare them after. **They are exactly the same.**
+- [ ] Ask the assistant who is owed what on a shared book. **It matches Finance's splits.**
+- [ ] Look up a co-author. **They are listed once.**
+
+### Stage 9: finish
+
+**Tidy up** (step 12)  
+**Found in the audit:** leftovers from older versions.
+
+- [ ] Find the free text notes you kept on a project. **They are now a pinned note, with nothing missing.**
+- [ ] Open *Templates*. **Every kind is there, and it says which one a new book uses.**
+- [ ] Open your oldest and your busiest Series. **Everything you expect is there.**
