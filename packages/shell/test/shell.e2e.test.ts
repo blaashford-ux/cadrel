@@ -43,6 +43,8 @@ async function launch(over: { userData?: string; home?: string; env?: Record<str
   running.push(app);
   const shell = await app.firstWindow();
   await shell.waitForSelector('nav.rail', { timeout: 90_000 });
+  // the Overview's folded parts are opened, so the tests can reach what is in them
+  await shell.evaluate(() => localStorage.setItem('cadrel.folds', 'open'));
   return { app, shell };
 }
 

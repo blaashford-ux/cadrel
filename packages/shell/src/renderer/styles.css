@@ -668,3 +668,12 @@ input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [ty
 .cv-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
 .cv-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; }
 .cv-menu li.gap { border-top: 1px solid var(--border, #8884); margin-top: 4px; padding-top: 4px; }
+
+.fold { margin: 0 0 var(--space-3, 12px); }
+.fold > summary { cursor: pointer; font-weight: 600; padding: 8px 4px; }
+.fold[open] > summary { margin-bottom: 8px; }
+.standing { display: flex; gap: 20px; }
+.standing-cover { width: 96px; height: auto; align-self: flex-start; border-radius: 4px; }
+.standing-facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 8px; }
+.standing-facts dt { color: var(--muted); }
+.standing-facts dd { margin: 0; }

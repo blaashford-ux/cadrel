@@ -12,7 +12,7 @@ import { WorkflowBuilder } from './WorkflowBuilder';
 
 const api = window.cadrel;
 const TRACK_NAMES: Record<string, string> = { manuscript: 'Manuscript', cover: 'Cover', beta: 'Beta', marketing: 'Marketing' };
-const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+export const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
 

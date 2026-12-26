@@ -1,6 +1,7 @@
 import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkState } from '../shared/api';
+import { Fold } from './Standing';
 
 const api = window.cadrel.work;
 type Act = <T>(job: () => Promise<T>) => Promise<{ ok: true; value: T } | { ok: false }>;
@@ -8,7 +9,7 @@ type Ready = Extract<WorkState, { available: true }>;
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Tasks and deadlines, sign-offs and the decision ledger for a project and its subprojects. */
-const FIRST = 5;
+const FIRST = 3;
 
 export function WorkCard({ projectId, projectName, act, onChanged }: { projectId: string; projectName: string; act: Act; onChanged: () => void }) {
   const [s, setS] = useState<WorkState | null>(null);
@@ -28,8 +29,10 @@ export function WorkCard({ projectId, projectName, act, onChanged }: { projectId
   return (
     <>
       <Tasks s={s} projectId={projectId} projectName={projectName} run={run} />
-      <Signoffs s={s} projectId={projectId} projectName={projectName} run={run} />
-      <Decisions s={s} projectId={projectId} projectName={projectName} run={run} />
+      <Fold id="signoffs" title="Sign-offs and decisions">
+        <Signoffs s={s} projectId={projectId} projectName={projectName} run={run} />
+        <Decisions s={s} projectId={projectId} projectName={projectName} run={run} />
+      </Fold>
     </>
   );
 }

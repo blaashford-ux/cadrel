@@ -6,6 +6,7 @@ import {
   KIND_SUGGESTIONS, ancestorsOf, childrenOf, getProject, kindLabel, linksOf, outline, queryNotes, subtreeIds, viewBooks, viewLevel, type Project, type ProjectTree
 } from '@cadrel/kernel';
 import type { NotesApi } from '@cadrel/ui';
+import { Fold, Standing } from './Standing';
 import { type ManuscriptMeta, type ManuscriptTemplate, type ModuleId, type Overview, type ProjectStageView, type StageMoveOption, type StudioState, type WorkflowState } from '../shared/api';
 import type { WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
@@ -409,16 +410,24 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
         <button type="button" className="quiet" onClick={() => openDialog({ kind: 'delete', id: p.id })}>Delete…</button>
       </div>
 
+      {level === 'book' && <Standing projectId={p.id} words={formatWords(facts.words)} goal={pct} openNotes={studio.openByProject[p.id] ?? 0} onPlanner={() => onGo('planner' as ModuleId)} />}
       {(level === 'project' || level === 'book') && <ProductionCard key={p.id} projectId={p.id} projectName={p.name} level={level === 'project' ? 'series' : 'book'} onChanged={() => setWorkTick((n) => n + 1)} />}
-      {level !== 'project' && <BookCard projectId={p.id} />}
       {level === 'project' && <BooksCard p={p} studio={studio} act={act} onSelect={onSelect} openDialog={openDialog} />}
-      {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
 
       <WorkCard projectId={p.id} projectName={p.name} act={act} onChanged={() => setWorkTick((n) => n + 1)} />
-      <BriefCard projectId={p.id} projectName={p.name} />
 
-      <ManuscriptCard p={p} linked={mine.some((l) => l.module === 'write')} act={act} />
+      {level !== 'project' && (
+        <Fold id="details" title="Book details">
+          <BookCard projectId={p.id} />
+          {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
+        </Fold>
+      )}
+      <Fold id="brief" title="Brief and manuscript folder">
+        <BriefCard projectId={p.id} projectName={p.name} />
+        <ManuscriptCard p={p} linked={mine.some((l) => l.module === 'write')} act={act} />
+      </Fold>
 
+      <Fold id="summary" title="At a glance">
       <section className="card" aria-labelledby="pd-sum">
         <h3 id="pd-sum">At a glance</h3>
         <p className="stats">
@@ -445,15 +454,20 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
           </ul>
         )}
       </section>
+      </Fold>
 
+      <Fold id="people" title="People and links">
       <ProjectPeople p={p} tree={tree} />
 
       <Associations p={p} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} />
+      </Fold>
 
+      <Fold id="notes" title="Notes">
       <section className="card" aria-labelledby="pd-notes">
         <h3 id="pd-notes">Notes{subs.length ? ' (this project and its subprojects)' : ''}</h3>
         <NotesPanel notes={notes} api={projectNotes(p.id)} addTo={{ label: p.name }} projectName={nameOf} act={act} onOpenModule={(m) => onGo(m as ModuleId)} />
       </section>
+      </Fold>
     </div>
   );
 }
