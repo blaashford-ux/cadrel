@@ -121,8 +121,9 @@ export function App() {
   const context = useRef(false);
   context.current = inSeriesAfter(page, context.current);
   useEffect(() => {
-    if (inSeries && scope && !scope.project) void api.navigate('home');
-  }, [inSeries, scope]);
+    // not Write or Read: a file of no Series can be open there, and closing with it unsaved brings Write forward to ask
+    if (inSeries && page !== 'write' && page !== 'read' && scope && !scope.project) void api.navigate('home');
+  }, [inSeries, scope, page]);
 
   const refresh = useCallback(() => void api.overview().then(setOverview, () => undefined), []);
   // These pages show live data: load on arrival, on focus, and every so often while they are the page.

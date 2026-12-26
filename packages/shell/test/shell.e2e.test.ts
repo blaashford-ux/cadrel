@@ -682,30 +682,28 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('scope.set', { project: series.id, book: null });
     await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
 
-    // Matter is Write's view in its matter mode: both Books are listed, each on its own pages.
+    // Matter is Write's view in its matter mode. On the Series tab the Books are chosen by the tabs, not from a table.
     await shell.getByRole('button', { name: 'Matter', exact: true }).click();
     await write.getByRole('heading', { name: 'Front & back matter' }).waitFor();
     expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('matter');
-    expect(await write.locator('.matter-table tbody tr td:first-child').allInnerTexts()).toEqual(['Book 1', 'Book 2']);
+    expect(await write.locator('.matter-table').count()).toBe(0);
     // Book 1's back matter becomes a set, and Book 2 takes it.
     await call('scope.set', { book: b1.id });
     await write.getByRole('tab', { name: 'Back matter' }).click();
+    await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
+    await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
     await write.getByRole('button', { name: 'Save as a set…' }).click();
     await write.getByLabel('Set name').fill('Standard back');
     await write.getByRole('button', { name: 'Save set' }).click();
-    await write.getByText('Editing the set “Standard back” · used by 1 book here').waitFor();
-    await call('scope.set', { book: null });
+    await write.getByText('Starts from the set “Standard back” · used by 1 book here', { exact: false }).waitFor();
+    await call('scope.set', { book: b2.id });
+    await write.getByRole('tab', { name: 'Back matter' }).click();
     await write.getByLabel('Back matter for Ash.md').first().selectOption({ label: 'Standard back' });
     await write.getByRole('button', { name: 'Use the set' }).click();
-    await call('scope.set', { book: b1.id });
-    await write.getByText('used by 2 books here').waitFor().catch(async () => write.getByRole('tab', { name: 'Back matter' }).click());
-    // Editing the set reaches both Books' exports.
-    await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
-    await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
-    await write.locator('.page-actions').getByRole('button', { name: 'Save' }).click();
     const bio = (file: string) => write.evaluate(async (f) => (await (window as any).cadrelWrite.getBookDetails(f)).details.back.about.text, file);
     await waitFor(async () => (await bio(path.join(root, 'Ash', 'Ash.md'))) === 'Ann writes dragons.', 'the set to reach Book 2');
     expect(await bio(path.join(root, 'Ember', 'Ember.md'))).toBe('Ann writes dragons.');
+    await call('scope.set', { book: b1.id });
     expect(JSON.parse(fs.readFileSync(path.join(root, 'Ash', 'Ash.export.json'), 'utf8')).matter.back).toBeTruthy();
 
     // Format is Write's view in its format mode: the steps on the left, the EPUB as it will be on the right, Contents and all.
