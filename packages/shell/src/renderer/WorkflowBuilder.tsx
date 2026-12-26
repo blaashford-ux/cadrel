@@ -201,7 +201,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
       )}
 
       <h5>Moves and gates</h5>
-      <p className="muted small">Tick where each stage can go. A move with a gate lists who may make it and what the project needs first; with no gate, anyone who can move projects can make it.</p>
+      <p className="muted small">Tick where each stage can go. A move with a gate lists who may make it and what the book needs first; with no gate, anyone who can move projects can make it.</p>
       {editable && (
         <div className="row">
           <button type="button" onClick={everyMove}>Every stage can go to every other</button>
@@ -256,7 +256,7 @@ function Gate({ m, s, editable, onChange }: { m: DraftMove; s: Ready; editable: 
         ))}
       </div>
       <p className="muted small">{m.roleIds.length ? 'Only people holding one of these roles (an Owner always may).' : 'No role chosen: anyone who may move projects.'}</p>
-      <div><strong className="small">The project needs</strong></div>
+      <div><strong className="small">The book needs</strong></div>
       {(Object.keys(CONDITION_KINDS) as ConditionKind[]).filter((k) => k !== 'approved' && k !== 'pass_closed').map((kind) => {
         const c = has(kind);
         return (

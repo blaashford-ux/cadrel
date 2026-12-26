@@ -25,10 +25,10 @@ export function ProjectPeople({ p, tree }: { p: Project; tree: ProjectTree }) {
   const held = accessOn(tree, ready.assignments, p.id, ready.studioId);
   return (
     <section className="card" aria-labelledby="pd-people">
-      <h3 id="pd-people">People on this project</h3>
-      <p className="muted small">What each person can do here is their role. A role given on a project reaches everything under it. Someone with no role here sees nothing of this project.</p>
+      <h3 id="pd-people">People here</h3>
+      <p className="muted small">What each person can do here is their role. A role given on a series or book reaches everything under it. Someone with no role here sees nothing of this project.</p>
       {held.length === 0 ? (
-        <p className="muted small">No one has been given a role on this project yet.</p>
+        <p className="muted small">No one has been given a role here yet.</p>
       ) : (
         <ul className="plain" aria-label={`People on ${p.name}`}>
           {held.map((h) => (

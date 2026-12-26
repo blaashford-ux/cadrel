@@ -72,7 +72,7 @@ export function LaunchPage({ studio }: Props) {
         {state.manuscripts.length > 0 && (
           <label className="small">Manuscript{' '}
             <select aria-label="Manuscript" value={state.manuscript ?? ''} onChange={(ev) => { const m = state.manuscripts.find((x) => x.fileId === ev.target.value); setPicked(m ? { fileId: m.fileId, projectId: m.projectId } : null); setOpen(null); }}>
-              <option value="">All plans of the project in view</option>
+              <option value="">All plans of what is in view</option>
               {state.manuscripts.map((m) => <option key={m.fileId} value={m.fileId}>{m.name} ({m.projectName})</option>)}
             </select>
           </label>

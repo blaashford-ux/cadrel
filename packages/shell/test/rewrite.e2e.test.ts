@@ -62,7 +62,7 @@ it.skipIf(!have)('rewrite mode: start from a copy in the file tree, two panes wi
     const shell = await app.firstWindow();
     await shell.waitForSelector('nav.rail', { timeout: 90_000 });
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Rewrite Test');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
     await shell.getByRole('button', { name: 'Create' }).click();

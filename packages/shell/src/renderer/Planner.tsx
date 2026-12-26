@@ -437,7 +437,7 @@ function Pipeline({ plan, onProject }: { plan: Ready; onProject: (id: string) =>
   const [wfId, setWfId] = useState(plan.workflows[0]?.id ?? '');
   const [level, setLevel] = useState<'all' | 'top' | 'sub'>('all');
   const wf = plan.workflows.find((w) => w.id === wfId) ?? plan.workflows[0];
-  if (!wf) return <p className="muted pad">No projects yet. Create one under Manage series and it appears here, in its workflow’s first stage.</p>;
+  if (!wf) return <p className="muted pad">No series yet. Create one under Manage series and it appears here, in its workflow’s first stage.</p>;
   const mine = plan.projects.filter((p) => p.workflowId === wf.id && (level === 'all' || (level === 'top') === (p.path.length === 0)));
   const noStage = mine.filter((p) => !wf.stages.some((s) => s.key === p.stage));
   return (
@@ -448,7 +448,7 @@ function Pipeline({ plan, onProject }: { plan: Ready; onProject: (id: string) =>
         </label>
         <label className="inline"><span className="muted small">Show</span>
           <select value={level} onChange={(e) => setLevel(e.target.value as typeof level)} aria-label="Level">
-            <option value="all">Projects and subprojects</option><option value="top">Projects only</option><option value="sub">Subprojects only</option>
+            <option value="all">Series and books</option><option value="top">Series only</option><option value="sub">Books only</option>
           </select>
         </label>
         <span className="muted small">{mine.length} project{mine.length === 1 ? '' : 's'} in this workflow</span>

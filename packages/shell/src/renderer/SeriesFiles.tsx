@@ -248,7 +248,7 @@ export function SeriesFiles({ seriesId, scope, onFolder, initial = null }: { ser
   if (!list) return <p className="muted">Loading…</p>;
   if (!list.folder) {
     return hasBooks ? <SeriesFolderSetup seriesId={seriesId} onMade={() => (reload(), onFolder?.())} /> : (
-      <section className="card"><p className="muted">This series has no folder yet. Add a book, or give the series a folder from Projects.</p></section>
+      <section className="card"><p className="muted">This series has no folder yet. Add a book, or give the series a folder from Manage series.</p></section>
     );
   }
   const files = list.files.map((f) => f.file).filter((f) => !HIDDEN_FOLDER.test(f.split('/')[0]!));

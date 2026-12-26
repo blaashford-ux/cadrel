@@ -143,7 +143,7 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
       {ready && (
         <>
           <h5>People</h5>
-          <p className="muted small">You are the Owner. Invite people, and give them roles on projects, on the <strong>People</strong> page.</p>
+          <p className="muted small">You are the Owner. Invite people, and give them roles on series, on the <strong>People</strong> page.</p>
           <h5>Invitation email</h5>
           {studio.mailFrom ? (
             <p className="muted small">The Studio emails invitations itself, from <strong>{studio.mailFrom}</strong>: on the People page, <em>Send email</em> sends one in a click.</p>

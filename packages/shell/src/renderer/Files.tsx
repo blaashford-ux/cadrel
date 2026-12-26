@@ -120,7 +120,7 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
     <div className="files">
       <details>
       <summary>How files work</summary>
-      <p className="muted">These are your projects’ own files, in your Projects folder: one folder, not a copy. A file is read-only until you <em>check it out</em>; edit it (in Write, which has a Check out button, or any program), then <em>check it in</em> to make a new version. Only a check-in makes a version. New files are added to the Studio automatically and stay checked out to you; new versions made elsewhere come in by themselves. A project’s notes travel with it. <button type="button" className="link" onClick={() => void api.openFolder()}>Open the folder</button> <span className="muted small">{s.dir}</span></p>
+      <p className="muted">These are your books’ own files, in your Projects folder: one folder, not a copy. A file is read-only until you <em>check it out</em>; edit it (in Write, which has a Check out button, or any program), then <em>check it in</em> to make a new version. Only a check-in makes a version. New files are added to the Studio automatically and stay checked out to you; new versions made elsewhere come in by themselves. A project’s notes travel with it. <button type="button" className="link" onClick={() => void api.openFolder()}>Open the folder</button> <span className="muted small">{s.dir}</span></p>
       </details>
       <SyncLine s={s} onNow={() => void run(() => api.syncNow(), 'Saved and brought up to date.')} />
       {s.offline && <div className="banner" role="status"><strong>The Studio cannot be reached.</strong> This is what was last known. Files you have checked out can still be edited here; check them in when you are back online. Check-out, check-in and Get latest need the connection.</div>}
@@ -149,7 +149,7 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
         {chosen.length > 0 && (
           <label className="small">Move {chosen.length === 1 ? '1 file' : `${chosen.length} files`} to{' '}
             <select aria-label="Move to" value="" onChange={(e) => e.target.value && move(e.target.value)}>
-              <option value="">Choose a project or book…</option>
+              <option value="">Choose a series or book…</option>
               {s.projects.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}
             </select>
           </label>
@@ -157,7 +157,7 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
         {narrowed && <span className="muted small" role="status">Showing {rows.length} of {s.entries.length} files</span>}
       </div>
       {s.entries.length === 0 ? (
-        <div className="empty"><p><strong>No files yet.</strong></p><p className="muted">Create a project and write in it, or put files in a project’s folder: they are saved to the Studio automatically.</p></div>
+        <div className="empty"><p><strong>No files yet.</strong></p><p className="muted">Create a series and write in it, or put files in its folder: they are saved to the Studio automatically.</p></div>
       ) : (
         <table className="table">
           <thead><tr><th>File</th><th>State</th><th className="num">Version</th><th className="num">Size</th><th /></tr></thead>

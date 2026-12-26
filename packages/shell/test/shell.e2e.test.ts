@@ -860,8 +860,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     });
 
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByText('Start with a project').waitFor();
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByText('Start with a series').waitFor();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Dragon Rider');
     await shell.getByRole('dialog').getByPlaceholder(/Series, Book/).fill('Series');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -1123,7 +1123,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     // Projects are made on the Projects page; Write only opens them.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Export Test');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -1251,7 +1251,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('Projects manages the project folders: create from a template, rename, archive, delete; Write only opens them', async () => {
     const { app, shell } = await launch({ userData: path.join(tmp, 'manage-userdata'), home: path.join(tmp, 'manage-home') });
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Managed Book');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -1297,7 +1297,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Projects offers it, and the folder it makes is in the Projects folder.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Serial One');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption({ label: /Serial Fiction/ as never }).catch(async () => {
       const value = await shell.getByRole('dialog').getByLabel('Manuscript folder').locator('option', { hasText: 'Serial Fiction' }).getAttribute('value');
@@ -1558,7 +1558,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       await app.waitForEvent('close');
       ({ app, shell } = await launch({ userData: udA, home: hA, env }));
       await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-      await shell.getByText('Start with a project').waitFor();
+      await shell.getByText('Start with a series').waitFor();
       expect(await shell.getByText('Secret Series').count()).toBe(0);
       expect(fs.existsSync(path.join(hA, 'Cadrel', 'Acme Books', 'Projects'))).toBe(true);
       expect(JSON.parse(fs.readFileSync(path.join(udA, 'studios', 'local', 'studio.json'), 'utf8')).tree.projects.map((p: any) => p.name)).toEqual(['Secret Series']);

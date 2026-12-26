@@ -250,13 +250,13 @@ function SeesProjects({ personId, projects, assignments }: { personId: string; p
   const name = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   return (
     <>
-      <h5>Projects they can see</h5>
+      <h5>Series and books they can see</h5>
       {problem && <p className="muted small">{problem}</p>}
       {!problem && !seen && <p className="muted small">Loading…</p>}
-      {seen?.all && <p className="muted small">Every project: the Owner and an Admin see all of them.</p>}
+      {seen?.all && <p className="muted small">Everything: the Owner and an Admin see all of them.</p>}
       {seen && !seen.all && seen.assigned.length === 0 && <p className="muted small">None. Projects are hidden from people who are not assigned to them; give a role on a project (on its page, under People) to show it. A role at the whole studio does not.</p>}
       {seen && !seen.all && seen.assigned.length + seen.context.length > 0 && (
-        <ul className="plain" aria-label="Projects they can see">
+        <ul className="plain" aria-label="Series and books they can see">
           {seen.assigned.map((id) => <li key={id}>{name(id)}</li>)}
           {seen.context.map((id) => <li key={id} className="muted">{name(id)} <span className="small">(holds a book they are on)</span></li>)}
         </ul>

@@ -33,7 +33,7 @@ export function Notes({ studio, error, act, onGo }: Props) {
       {error && <div className="banner error" role="alert">{error}</div>}
       <div className="row">
         {!ps.on && <label className="inline">
-          <span className="muted small">Project</span>
+          <span className="muted small">Series or book</span>
           <select value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
             <option value="">Everything</option>
             {rows.map((r) => <option key={r.project.id} value={r.project.id}>{' '.repeat(r.depth)}{r.project.name}</option>)}

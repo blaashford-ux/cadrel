@@ -178,7 +178,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
     return (
       <section className="card" aria-labelledby="pd-ms">
         <h3 id="pd-ms">Manuscript folder</h3>
-        <p className="muted">This project has no folder to write in yet. Add one and Write can open it.</p>
+        <p className="muted">There is no folder to write in yet. Add one and Write can open it.</p>
         <div className="row">
           <select value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Template for the manuscript folder">
             {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -204,7 +204,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
       {m.meta.notes.trim() !== '' && (
         // only when it could not be turned into a note (it is too long for one): it stays here, so nothing is lost
         <label className="field">
-          <span className="field-label">Notes about the project</span>
+          <span className="field-label">Notes</span>
           <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} />
         </label>
       )}
@@ -286,7 +286,7 @@ function BooksCard({ p, studio, act, onSelect, openDialog }: { p: Project; studi
     <section className="card" aria-labelledby="pd-books">
       <div className="card-head">
         <h3 id="pd-books">Books</h3>
-        <span className="muted small">A project has no stage; each of its books does.</span>
+        <span className="muted small">A series has no stage; each of its books does.</span>
         {(closedIds.size > 0 || showClosed) && (
           <label className="inline small muted"><input type="checkbox" checked={showClosed} onChange={(e) => void window.cadrel.scope.set({ project: p.id, showClosed: e.target.checked })} /> Show closed books</label>
         )}
@@ -478,7 +478,7 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
 
       <Fold id="notes" title="Notes">
       <section className="card" aria-labelledby="pd-notes">
-        <h3 id="pd-notes">Notes{subs.length ? ' (this project and its subprojects)' : ''}</h3>
+        <h3 id="pd-notes">Notes{subs.length ? ' (this series and its books)' : ''}</h3>
         <NotesPanel notes={notes} api={projectNotes(p.id)} addTo={{ label: p.name }} projectName={nameOf} act={act} onOpenModule={(m) => onGo(m as ModuleId)} />
       </section>
       </Fold>
@@ -555,13 +555,13 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
     <div className={`projects${series ? ' focused' : ''}`}>
       {!series && <aside className="tree-pane" aria-label="Projects">
         <div className="tree-head">
-          <button type="button" className="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>New project</button>
+          <button type="button" className="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>New series</button>
           <label className="inline small muted"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archived</label>
         </div>
         {rows.length === 0 ? (
           <div className="empty">
-            <p><strong>Start with a project.</strong></p>
-            <p className="muted">A project is whatever you are building: usually a series, with each book as a subproject. Manuscripts, market research and notes all hang from it.</p>
+            <p><strong>Start with a series.</strong></p>
+            <p className="muted">A series is whatever you are building, with each of its books in it. Manuscripts, market research and notes all hang from it.</p>
           </div>
         ) : (
           <ul className="tree" role="tree">
@@ -579,7 +579,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
         {(unfiled.projects.length > 0 || unfiled.folders.length > 0) && (
           <div className="unfiled" aria-label="Folders in your Projects folder that are not projects yet">
             <h4>In your Projects folder</h4>
-            <p className="muted small">Not part of a project yet.</p>
+            <p className="muted small">Not part of a series yet.</p>
             <ul>
               {[...unfiled.projects, ...unfiled.folders].map((f) => (
                 <li key={f.name}>
@@ -603,7 +603,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
       {dialog && dialog.kind !== 'delete' && (
         <NameDialog
           key={dialog.kind + (dialog.kind === 'rename' ? dialog.id : (dialog.parentId ?? ''))}
-          title={dialog.kind === 'rename' ? 'Rename project' : dialog.parentId ? `New ${viewLevel(studio.tree, dialog.parentId) === 'project' ? 'book' : 'subproject'} of ${getProject(studio.tree, dialog.parentId)?.name}` : 'New project'}
+          title={dialog.kind === 'rename' ? 'Rename' : dialog.parentId ? `New ${viewLevel(studio.tree, dialog.parentId) === 'project' ? 'book' : 'subproject'} of ${getProject(studio.tree, dialog.parentId)?.name}` : 'New project'}
           initialName={dialog.kind === 'rename' ? getProject(studio.tree, dialog.id)?.name ?? '' : ''}
           initialKind={dialog.kind === 'new' && dialog.parentId && viewLevel(studio.tree, dialog.parentId) === 'project' ? 'Book' : ''}
           askKind={dialog.kind === 'new'}
@@ -621,7 +621,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           <div className="modal" role="alertdialog" aria-modal="true" aria-label="Delete project">
             <h3>Delete “{del.name}”?</h3>
             <p>
-              {delKids > 0 ? `Its ${delKids} subproject${delKids === 1 ? '' : 's'} and every note written on them are deleted too.` : 'Every note written on it is deleted.'} Manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
+              {delKids > 0 ? `Its ${delKids} book${delKids === 1 ? '' : 's'} and every note written on them are deleted too.` : 'Every note written on it is deleted.'} Manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
             </p>
             <p className="muted small">Archive instead if you may want it back.</p>
             <div className="modal-actions">

@@ -151,7 +151,7 @@ function Signoffs({ s, projectId, projectName, run }: Sub) {
             <input aria-label="Note" className="grow-text" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className="row" role="group" aria-label="Who is asked">
-            {s.assignable.length === 0 && <span className="muted small">Nobody is assigned to this project yet. Give someone a role on it, under People, to ask them.</span>}
+            {s.assignable.length === 0 && <span className="muted small">Nobody is assigned here yet. Give someone a role on it, under People, to ask them.</span>}
             {s.assignable.map((p) => (
               <label key={p.id} className="inline small"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((x) => x !== p.id))} /> {p.id === s.me ? `${p.name} (me)` : p.name}</label>
             ))}

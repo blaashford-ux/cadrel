@@ -90,7 +90,7 @@ export function Associations({ p, studio, overview, act, onGo, onSelect }: Props
             <span className="chip">Category</span>
             <strong>{nameOfCat(l.ref)}</strong>
             <span className="muted small">from {parent?.name ?? 'the project'}</span>
-            {parent && <button type="button" className="link" onClick={() => onSelect(parent.id)}>Change on the project</button>}
+            {parent && <button type="button" className="link" onClick={() => onSelect(parent.id)}>Change on the series</button>}
           </li>
         ))}
         {categories.map((l) => {
@@ -115,7 +115,7 @@ export function Associations({ p, studio, overview, act, onGo, onSelect }: Props
         </select>
         {books.length > 0 && (
           <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Where it applies">
-            <option value={p.id}>For the whole project</option>
+            <option value={p.id}>For the whole series</option>
             {books.map((b) => <option key={b.id} value={b.id}>For {b.name} only</option>)}
           </select>
         )}
@@ -149,7 +149,7 @@ export function Associations({ p, studio, overview, act, onGo, onSelect }: Props
         </select>
         <button type="button" disabled={!msManuscript} onClick={attach}>Attach</button>
       </div>
-      <p className="muted small">A manuscript belongs to one project or book: attaching it here moves it from wherever it was.</p>
+      <p className="muted small">A manuscript belongs to one series or book: attaching it here moves it from wherever it was.</p>
 
       <h4>Comparable titles</h4>
       {comps.length === 0 && <p className="muted">No comps yet. A comp is a book readers of this {level === 'book' ? 'book' : 'project'} also buy; add it by its ASIN.</p>}
@@ -168,13 +168,13 @@ export function Associations({ p, studio, overview, act, onGo, onSelect }: Props
         <input aria-label="ASIN of the comparable title" placeholder="ASIN, such as B0ABC12345" value={asin} maxLength={10} onChange={(e) => setAsin(e.target.value)} />
         {books.length > 0 && (
           <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Where the comp applies">
-            <option value={p.id}>For the whole project</option>
+            <option value={p.id}>For the whole series</option>
             {books.map((b) => <option key={b.id} value={b.id}>For {b.name} only</option>)}
           </select>
         )}
         <button type="button" disabled={!asin.trim()} onClick={() => void act(() => api.link(target, 'comp', asin)).then((r) => r.ok && setAsin(''))}>Add comp</button>
       </div>
-      <p className="muted small">A comp can be a comp for several projects. Its title shows when Market has captured the book.</p>
+      <p className="muted small">A comp can be a comp for several series. Its title shows when Market has captured the book.</p>
 
       <PeopleAssociation p={p} books={books} here={here} people={people} who={who} setWho={setWho} act={act} reload={loadPeople} parentName={parent?.name} onSelect={onSelect} />
     </section>
@@ -230,7 +230,7 @@ function PeopleAssociation({ p, books, here, people, who, setWho, act, reload, p
             <strong>{nameOfSubject(a)}</strong>
             <span>{roleName(a.roleId)}</span>
             <span className="muted small">from {parentName ?? 'the project'}{until(a)}</span>
-            {parentId && <button type="button" className="link" onClick={() => onSelect(parentId)}>Change on the project</button>}
+            {parentId && <button type="button" className="link" onClick={() => onSelect(parentId)}>Change on the series</button>}
           </li>
         ))}
         {mine.map((a) => (
@@ -256,7 +256,7 @@ function PeopleAssociation({ p, books, here, people, who, setWho, act, reload, p
           </select>
           {books.length > 0 && (
             <select value={who.scope} onChange={(e) => setWho({ ...who, scope: e.target.value })} aria-label="Where the role applies">
-              <option value={p.id}>On the whole project</option>
+              <option value={p.id}>On the whole series</option>
               {books.map((b) => <option key={b.id} value={b.id}>On {b.name} only</option>)}
             </select>
           )}
