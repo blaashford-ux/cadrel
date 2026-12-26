@@ -203,6 +203,13 @@ const api: WriteApi = {
   getMenu: () => ipcRenderer.invoke('menu:describe'),
   clickMenu: (id) => ipcRenderer.send('menu:click', id),
   windowInfo: () => ipcRenderer.invoke('window:info'),
+  onSpelling: (cb: (s: { word: string; suggestions: string[] }) => void) => {
+    const handler = (_e: unknown, s: { word: string; suggestions: string[] }) => cb(s);
+    ipcRenderer.on('text:spelling', handler);
+    return () => ipcRenderer.removeListener('text:spelling', handler);
+  },
+  replaceMisspelling: (word: string) => ipcRenderer.invoke('text:replace', word),
+  addToDictionary: (word: string) => ipcRenderer.invoke('text:learn', word),
   onWindowState: (cb) => {
     const handler = (_e: unknown, info: WindowInfo) => cb(info);
     ipcRenderer.on('window:state', handler);

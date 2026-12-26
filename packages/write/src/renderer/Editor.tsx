@@ -267,7 +267,8 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
         onContextMenu={
           onContextMenu
             ? (e) => {
-                e.preventDefault();
+                // not preventDefault: the app must still hear the click, to say what is misspelt under it
+                (window as unknown as Record<string, number>).__cadrelOwnMenuAt = Date.now();
                 onContextMenu({ x: e.clientX, y: e.clientY });
               }
             : undefined

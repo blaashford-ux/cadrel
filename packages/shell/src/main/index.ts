@@ -1,3 +1,4 @@
+import { attachTextMenu } from '@cadrel/write/electron/textMenu';
 import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps } from './bookRecord';
 /**
  * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
@@ -762,6 +763,7 @@ function ensureView(id: ModuleId): WebContentsView {
   if (id === 'market' || id === 'finance') view.webContents.on('did-finish-load', () => paintMarketStyled(id));
   void view.webContents.loadFile(path.join(dir, 'renderer', 'index.html'));
   if (id === 'write') write.attach(view.webContents, win!);
+  textMenu(view.webContents);
   watchKeys(view.webContents);
   views[id] = view;
   win!.contentView.addChildView(view);
@@ -818,6 +820,9 @@ function publishFiguresSoon(): void {
   figuresTimer = setTimeout(() => void publishToAuthors().catch(() => undefined), 3000);
   figuresTimer.unref();
 }
+
+/** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
+const textMenu = (contents: Electron.WebContents): void => attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }));
 
 /** Ctrl+K, F1 and Ctrl+comma work wherever the keyboard is: in the shell's page or in a module's view. */
 function watchKeys(contents: Electron.WebContents): void {
@@ -941,6 +946,7 @@ function createWindow(): void {
 
   w.webContents.once('did-finish-load', () => showPage(settings.get().page));
   watchKeys(w.webContents);
+  textMenu(w.webContents);
   void w.loadFile(path.join(here, 'renderer', 'index.html'));
 }
 

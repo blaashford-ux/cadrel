@@ -550,6 +550,10 @@ export interface DesktopApi {
   /** Runs a menu item (by `MenuNode.id`) exactly as if it had been clicked in a native menu. */
   clickMenu(id: string): void;
   windowInfo(): Promise<WindowInfo>;
+  /** The misspelt word under a right click in a page that draws its own menu, and what it could be. */
+  onSpelling?(cb: (s: { word: string; suggestions: string[] }) => void): () => void;
+  replaceMisspelling?(word: string): Promise<void>;
+  addToDictionary?(word: string): Promise<void>;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
   /** 'fullscreen' and 'windowed' set the full-screen state outright (Zone Mode uses them). */
   windowControl(action: 'minimize' | 'maximize' | 'close' | 'fullscreen' | 'windowed'): void;

@@ -663,6 +663,8 @@ function registerIpc(): void {
     return { ...base, loadDetails, ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
   };
   handle('community:list', () => communities.list());
+  handle('text:replace', (e, word: unknown) => void e.sender.replaceMisspelling(String(word)));
+  handle('text:learn', (e, word: unknown) => void e.sender.session.addWordToSpellCheckerDictionary(String(word)));
   handle('community:save', (_e, links: unknown) => communities.save(links));
   // --- saved text blocks and the author's profile, for the Book Details form ---
   const blocks = new TextBlockStore(path.join(dataDir, 'text-blocks.json'));

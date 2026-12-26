@@ -201,6 +201,9 @@ export function App() {
   const [betaFile, setBetaFile] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
   const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
+  const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
+  useEffect(() => window.cadrelWrite.onSpelling?.(setSpelling), []);
+  useEffect(() => void (textMenu || setSpelling(null)), [textMenu]);
   const [noteRequest, setNoteRequest] = useState<{ id: number; kind: 'comment' | 'suggestion'; sel: { anchor: Anchor; oneBlock: boolean } } | null>(null);
   const [showJoin, setShowJoin] = useState(false);
   /** Cadrel Reader: an invitation link the app was opened with, to pre-fill the Open invitation dialog. */
@@ -1719,7 +1722,17 @@ export function App() {
         <ContextMenu
           x={textMenu.x}
           y={textMenu.y}
+          keepFocus
           items={[
+            ...(spelling?.word
+              ? [
+                  ...(spelling.suggestions.length ? spelling.suggestions.map((w) => ({ label: w, onClick: () => void window.cadrelWrite.replaceMisspelling?.(w) })) : [{ label: 'No suggestions', disabled: true, onClick: () => undefined }]),
+                  { label: 'Add to dictionary', onClick: () => void window.cadrelWrite.addToDictionary?.(spelling.word) }
+                ]
+              : []),
+            { label: 'Cut', onClick: () => void document.execCommand('cut') },
+            { label: 'Copy', onClick: () => void document.execCommand('copy') },
+            { label: 'Paste', onClick: () => void document.execCommand('paste') },
             { label: 'Add comment…', onClick: () => openNote('comment', textMenu.sel) },
             { label: 'Suggest a change…', disabled: !textMenu.sel.oneBlock, onClick: () => openNote('suggestion', textMenu.sel) }
           ]}
