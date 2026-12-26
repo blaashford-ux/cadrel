@@ -189,7 +189,7 @@ export interface NewAsset {
 }
 async function fileOf(db: Db, c: Pick<Ctx, 'studioId'>, fileId: string, what = 'The file') {
   const f = await db.first<{ id: string; path: string; current: number }>('SELECT id, path, current_version AS current FROM vault_file WHERE id = ? AND studio_id = ?', [fileId, c.studioId]);
-  return f ?? fail('not-found', `${what} is not in the vault.`);
+  return f ?? fail('not-found', `${what} is not among the Studio’s files.`);
 }
 async function versionOf(db: Db, fileId: string, n: number): Promise<{ n: number; hash: string }> {
   if (!Number.isInteger(n) || n < 1) return fail('invalid', 'A version is a whole number from 1.');

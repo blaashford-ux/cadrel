@@ -109,11 +109,46 @@ export function BookPicker({ books, file, onPick }: { books: ScopeBook[]; file: 
   );
 }
 
-export function NoBooks({ what }: { what: string }) {
+/** Offers the book's draft with one button when no manuscript is set (docs/UX-PLAN.md step 16). */
+export function OfferDraft({ scope, onSet }: { scope: WriteScope | null; onSet(): void }) {
+  const [found, setFound] = useState<{ dir: string; rel: string } | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let live = true;
+    const api = window.cadrelWrite;
+    const folders = scopedFolders(scope) ?? [];
+    // a Book's own folder; with no book shown, the only one there is
+    const mine = new Set(scope?.links.filter((l) => l.module === 'write' && scope.book && l.bookId === scope.book).map((l) => l.ref));
+    const f = scope?.book ? folders.find((x) => mine.has(x.folder)) : folders.length === 1 ? folders[0] : undefined;
+    setFound(null);
+    if (f && api.matterDraft)
+      void (async () => {
+        const root = (await api.getProjectsConfig()).root;
+        const dir = `${root.replace(/[\\/]+$/, '')}${root.includes('\\') && !root.includes('/') ? '\\' : '/'}${f.folder}`;
+        const rel = await api.matterDraft!(dir);
+        if (live && rel) setFound({ dir, rel });
+      })().catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [scope]);
+  if (!found) return null;
+  return (
+    <>
+      <button type="button" className="primary" onClick={() => void window.cadrelWrite.updateProject(found.dir, { activeManuscript: found.rel, manuscripts: [found.rel] }).then(onSet, (e) => setError(clean(e)))}>
+        Use “{found.rel}” as the manuscript
+      </button>
+      {error && <p className="error" role="alert">{error}</p>}
+    </>
+  );
+}
+
+export function NoBooks({ what, scope = null, onSet = () => undefined }: { what: string; scope?: WriteScope | null; onSet?(): void }) {
   return (
     <div className="book-page">
       <h2>{what}</h2>
       <p className="muted">No manuscript in this Series yet. Link a Write project to a Book and set a file in it as a manuscript, then come back here.</p>
+      <OfferDraft scope={scope} onSet={onSet} />
       {window.cadrelScope?.openFiles && <button type="button" className="primary" onClick={() => void window.cadrelScope!.openFiles!()}>Open Files</button>}
     </div>
   );
@@ -222,7 +257,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
 
   if (booksError) return <div className="book-page"><div className="banner error">{booksError}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
-  if (books.length === 0 || (forBook && !file)) return <NoBooks what="Front & back matter" />;
+  if (books.length === 0 || (forBook && !file)) return <NoBooks what="Front & back matter" scope={scope} onSet={bump} />;
   const series = scope?.project && !forBook && books.length > 1 ? scope.projectName ?? 'Series' : null;
   const book = books.find((b) => b.file === file);
   return (

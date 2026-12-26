@@ -255,7 +255,7 @@ export class LocalVault {
   async history(rel: string): Promise<FileVersion[]> {
     const p = this.clean(rel);
     await this.allow(p, 'read');
-    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.'));
+    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.'));
     return this.store.versions((await f).id);
   }
 
@@ -263,7 +263,7 @@ export class LocalVault {
   async read(rel: string, version?: number): Promise<Uint8Array> {
     const p = this.clean(rel);
     await this.allow(p, 'read');
-    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.'));
+    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.'));
     const file = await f;
     const v = (await this.store.versions(file.id)).find((x) => x.n === (version ?? file.currentVersion));
     if (!v) throw new VaultError('not-found', 'There is no such version.');
@@ -296,7 +296,7 @@ export class LocalVault {
   async checkOut(rel: string, o: { keepChanges?: boolean } = {}): Promise<VaultEntry> {
     const p = this.clean(rel);
     await this.allow(p, 'write');
-    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.'));
+    const f = (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.'));
     const file = await f;
     const st = await this.state();
     const e = await this.entry(file, st);
@@ -306,14 +306,14 @@ export class LocalVault {
       if (!o.keepChanges) throw new VaultError('conflict', 'The copy on disk was changed without checking it out. Check it out keeping your changes, or discard them; it will not be overwritten.');
       if (e.localVersion !== null && e.version !== null && e.localVersion < e.version) throw new VaultError('conflict', 'A newer version was saved since this copy was taken, so your changes cannot be checked out onto it. They are kept as they are; save them under another name, then discard.');
       const took = await this.store.checkOut({ fileId: file.id, machine: this.o.machine });
-      if (!took.ok) throw new VaultError(took.reason === 'locked' ? 'locked' : 'not-found', took.reason === 'locked' ? `${took.heldBy.personId === this.o.personId ? 'You have' : 'Someone else has'} this file checked out.` : 'That file is not in the vault.');
+      if (!took.ok) throw new VaultError(took.reason === 'locked' ? 'locked' : 'not-found', took.reason === 'locked' ? `${took.heldBy.personId === this.o.personId ? 'You have' : 'Someone else has'} this file checked out.` : 'That file is not among the Studio’s files.');
       await this.setWritable(p, true);
       return this.status(p);
     }
     const r = await this.store.checkOut({ fileId: file.id, machine: this.o.machine });
     if (!r.ok) {
       if (r.reason === 'locked') throw new VaultError('locked', `${r.heldBy.personId === this.o.personId ? 'You have' : 'Someone else has'} this file checked out${r.heldBy.personId === this.o.personId ? ' on another machine' : ''} (since ${r.heldBy.since.slice(0, 10)}).`);
-      throw new VaultError('not-found', 'That file is not in the vault.');
+      throw new VaultError('not-found', 'That file is not among the Studio’s files.');
     }
     // after taking the lock nobody else can change the file, so the newest version is the one to start from
     const cur = (await this.store.versions(file.id))[0];
@@ -331,7 +331,7 @@ export class LocalVault {
   async checkIn(rel: string, comment = ''): Promise<VaultEntry & { unchanged: boolean }> {
     const p = this.clean(rel);
     await this.allow(p, 'write');
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     if (!file.lock || file.lock.personId !== this.o.personId || file.lock.machine !== this.o.machine) throw new VaultError('not-holder', 'You do not have this file checked out here.');
     const bytes = (await this.readLocal(p)) ?? Promise.reject(new VaultError('not-found', 'The file is not in the working folder.'));
     const content = await bytes;
@@ -363,7 +363,7 @@ export class LocalVault {
   async saveChanges(rel: string, comment = ''): Promise<{ outcome: 'unchanged' | 'held' | 'conflict' | 'saved'; version: number | null; savedAs?: string; heldBy?: string }> {
     const p = this.clean(rel);
     await this.allow(p, 'write');
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     const disk = (await this.readLocal(p)) ?? Promise.reject(new VaultError('not-found', 'The file is not in the working folder.'));
     const content = await disk;
     const st = await this.state();
@@ -411,7 +411,7 @@ export class LocalVault {
    */
   async adoptCurrent(rel: string): Promise<void> {
     const p = this.clean(rel);
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     if (file.currentVersion === 0 || !file.hash) return;
     const st = await this.state();
     st.files[p] = { fileId: file.id, version: file.currentVersion, hash: file.hash };
@@ -428,7 +428,7 @@ export class LocalVault {
   async undoCheckOut(rel: string): Promise<VaultEntry> {
     const p = this.clean(rel);
     await this.allow(p, 'write');
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     const ok = await this.store.undoCheckOut({ fileId: file.id, machine: this.o.machine });
     if (!ok) throw new VaultError('not-holder', 'You do not have this file checked out here.');
     await this.restoreCurrent(file);
@@ -439,7 +439,7 @@ export class LocalVault {
   async discardLocalChanges(rel: string): Promise<VaultEntry> {
     const p = this.clean(rel);
     await this.allow(p, 'read');
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     if (file.lock && file.lock.personId === this.o.personId && file.lock.machine === this.o.machine) throw new VaultError('conflict', 'This file is checked out by you: undo the check-out instead.');
     await this.restoreCurrent(file);
     return this.status(p);
@@ -493,7 +493,7 @@ export class LocalVault {
   private refused(r: Extract<MoveResult, { ok: false }>): VaultError {
     if (r.reason === 'locked') return new VaultError('locked', `${r.heldBy.personId === this.o.personId ? 'You have' : 'Someone else has'} “${r.path}” checked out${r.heldBy.personId === this.o.personId ? ' on another computer' : ''}, so nothing was changed.`);
     if (r.reason === 'exists') return new VaultError('exists', `There is already a file called “${r.path}”. Nothing was changed.`);
-    return new VaultError('not-found', 'That file is not in the vault.');
+    return new VaultError('not-found', 'That file is not among the Studio’s files.');
   }
 
   private async moveLocal(from: string, to: string): Promise<boolean> {
@@ -675,7 +675,7 @@ export class LocalVault {
   private async known(rel: string, level: 'read' | 'write'): Promise<VaultFileRow> {
     const p = this.clean(rel);
     await this.allow(p, level);
-    return (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.'));
+    return (await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.'));
   }
   private async linkWork<T>(job: () => Promise<T>): Promise<T> {
     try {
@@ -741,7 +741,7 @@ export class LocalVault {
   async forceRelease(rel: string, reason: string): Promise<void> {
     const p = this.clean(rel);
     if (this.o.can && !(await this.o.can('vault.force'))) throw new VaultError('denied', 'You are not allowed to do that (vault.force).');
-    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not in the vault.')));
+    const file = await ((await this.fileAt(p)) ?? Promise.reject(new VaultError('not-found', 'That file is not among the Studio’s files.')));
     const r = await this.store.forceRelease({ fileId: file.id, reason });
     if (!r.ok) throw new VaultError(r.reason === 'reason-required' ? 'invalid' : 'conflict', r.reason === 'reason-required' ? 'Say why you are removing the lock.' : 'Nobody has this file checked out.');
     // the administrator may be on the holder's own machine (one computer, one person); keep the copy aside there too

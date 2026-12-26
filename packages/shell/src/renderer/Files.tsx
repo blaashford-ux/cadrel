@@ -15,7 +15,7 @@ const kb = (n: number | null) => (n === null ? '' : n < 1024 ? `${n} B` : n < 10
 
 const STATUS: Record<Entry['status'], { label: string; hint: string }> = {
   untracked: { label: 'Not in a project', hint: 'It is not inside a project’s folder, so it is not saved to the Studio. Move it into a project’s folder, or add it here.' },
-  'not-local': { label: 'Not downloaded', hint: 'It is in the vault; get it to work with it here.' },
+  'not-local': { label: 'Not downloaded', hint: 'The Studio has it; get it to work with it here.' },
   latest: { label: 'Checked in', hint: 'Your copy is the newest version and is read-only. Check it out to edit it.' },
   'out-of-date': { label: 'Newer version available', hint: 'Get latest to update your copy.' },
   'checked-out-by-me': { label: 'Checked out by you', hint: 'Only you can change it, and it is not saved automatically while it is checked out. Check it in to save a new version.' },

@@ -112,7 +112,7 @@ export class CoverDesign {
 
   private async entry(rel: string) {
     const e = (await this.files().files()).find((f) => f.path.toLowerCase() === rel.toLowerCase());
-    if (!e) throw new CoverError(`${rel} is not in the vault, or your role cannot see it.`);
+    if (!e) throw new CoverError(`${rel} is not among the Studio’s files, or your role cannot see it.`);
     return e;
   }
 
@@ -197,7 +197,7 @@ export class CoverDesign {
       await v.call('checkIn', [rel, comment]);
     }
     const now = (await v.files()).find((f) => f.path === rel);
-    if (!now) throw new CoverError('The file was not saved to the vault.');
+    if (!now) throw new CoverError('The file was not saved to the Studio.');
     return { fileId: now.fileId, version: now.version };
   }
 
@@ -291,7 +291,7 @@ export class CoverDesign {
     const v = this.files();
     const all = await v.files();
     const file = all.find((f) => f.fileId === source.fileId);
-    if (!file) throw new CoverError('The file of that asset is not in the vault, or your role cannot see it.');
+    if (!file) throw new CoverError('The file of that asset is not among the Studio’s files, or your role cannot see it.');
     const name = rawName.trim() || `${source.name} copy`;
     const ext = path.posix.extname(file.path);
     const folder = path.posix.dirname(file.path);

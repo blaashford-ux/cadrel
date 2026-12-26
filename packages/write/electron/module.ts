@@ -801,6 +801,15 @@ function registerIpc(): void {
     const md = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && isMarkdown(e.name) && !/^(outline|notes|premise|series arc|readme)\b/i.test(e.name));
     return md.length === 1 ? md[0]!.name : null;
   };
+  /** The file of a project that looks like its draft, when no manuscript is set: offered with one button (docs/UX-PLAN.md H8). */
+  handle('matter:draft', async (_e, project: string) => {
+    const dir = inBooks(project);
+    for (const sub of ['', 'Manuscript', 'Manuscripts']) {
+      const found = (await fsp.readdir(path.join(dir, sub), { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && isMarkdown(e.name) && /^(draft|manuscript|book)\b/i.test(e.name)).map((e) => e.name).sort()[0];
+      if (found) return sub ? `${sub}/${found}` : found;
+    }
+    return null;
+  });
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {
     const dir = inBooks(project);

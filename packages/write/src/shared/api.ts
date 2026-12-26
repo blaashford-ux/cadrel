@@ -478,6 +478,8 @@ export interface DesktopApi {
   deleteMatterSet?(id: string): Promise<void>;
   /** A project's manuscripts with the sets each uses. */
   matterBooks?(project: string): Promise<MatterBook[]>;
+  /** The project's likely draft, relative to it, or null. */
+  matterDraft?(project: string): Promise<string | null>;
   /** Points a book's front or back matter at a set (id) or back at its own (null; `copy` keeps the set's pages as the book's own). */
   linkMatter?(file: string, kind: import('./matterSets').MatterKind, id: string | null, copy?: boolean): Promise<import('./matterSets').MatterLink>;
   /** The Studio's saved design sets (whole-book looks). */
@@ -747,7 +749,7 @@ export interface FileLockApi {
   undoCheckOut(path: string): Promise<FileLock>;
   /** An administrator takes the lock from whoever holds it (a lost device), with a reason. Their unchecked-in work is kept aside on their device, never deleted. */
   release?(path: string, reason: string): Promise<FileLock>;
-  /** Beta reading (where the file is in a Studio's vault): the chapters Beta Readers are sent. `null` when the file is not in the vault. */
+  /** Beta reading (where the file is in a Studio's vault): the chapters Beta Readers are sent. `null` when the file is not among the Studio’s files. */
   betaRead?(path: string): Promise<BetaReadState | null>;
   /** Replaces the chapters Beta Readers are sent (the chapter heading level they were ticked at, and the keys that are on). */
   setBetaRead?(path: string, level: number, chapters: string[]): Promise<BetaReadState>;

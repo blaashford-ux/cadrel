@@ -159,14 +159,14 @@ describe('opening a design', () => {
     o = await cover.open(s.designPath);
     expect(o.pictures[0]).toEqual({ path: pic.path, state: 'changed' });
     await expect(cover.open(pic.path)).rejects.toThrow(/not a Cover Designer file/);
-    await expect(cover.open('Art/none.cadrel-cover.json')).rejects.toThrow(/not in the vault/);
+    await expect(cover.open('Art/none.cadrel-cover.json')).rejects.toThrow(/not among the Studio’s files/);
   });
   it('reads a picture to draw, and refuses what cannot be drawn', async () => {
     const pic = await cover.importPicture({ projectId: f.book4, name: 'sky.png', bytes: await png(10, 20), role: 'picture' });
     const img = await cover.image(pic.path);
     expect(img).toMatchObject({ mime: 'image/png', width: 10, height: 20, version: 1, hash: pic.hash });
     expect(img.bytes.length).toBeGreaterThan(20);
-    await expect(cover.image('Art/missing.png')).rejects.toThrow(/not in the vault/);
+    await expect(cover.image('Art/missing.png')).rejects.toThrow(/not among the Studio’s files/);
   });
 });
 

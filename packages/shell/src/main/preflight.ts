@@ -124,7 +124,7 @@ export class Preflight {
     if (!this.files) throw new PreflightError('The files of this Studio are kept by its owner.');
     const vault = await this.files.files();
     const file = vault.find((f) => f.fileId === String(fileId));
-    if (!file) throw new PreflightError('That file is not in the vault.');
+    if (!file) throw new PreflightError('That file is not among the Studio’s files.');
     if (!/\.epub$/i.test(file.path)) throw new PreflightError('Preflight checks EPUB files.');
     if (!file.projectId) throw new PreflightError('That file belongs to no project. Give it a project on the Files page first.');
     const bytes = await this.files.bytesOf(file.fileId, file.version).catch(() => null);

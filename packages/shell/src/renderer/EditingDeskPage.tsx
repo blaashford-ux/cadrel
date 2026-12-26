@@ -107,7 +107,7 @@ export function Editing({ studio, onProject }: Props) {
             {groupByProject(list ?? []).map(([project, items]) => (
               <optgroup key={project} label={project}>
                 {items.map((m) => (
-                  <option key={key(m)} value={key(m)}>{m.name} · {m.words.toLocaleString()} words{m.open ? ` · ${m.open} open` : ''}</option>
+                  <option key={key(m)} value={key(m)}>{groupByProject(list ?? []).length > 1 ? `${m.name} (${project})` : m.name} · {m.words.toLocaleString()} words{m.open ? ` · ${m.open} open` : ''}</option>
                 ))}
               </optgroup>
             ))}

@@ -23,7 +23,7 @@ import { basename } from '../shared/paths';
 import type { WriteScope } from '../shared/scope';
 import { countWords } from '../shared/words';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
-import { BookPicker, NoBooks, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
+import { BookPicker, NoBooks, OfferDraft, useBookFile, useMatterEditor, useMatterSets, useScopeBooks, type ScopeBook } from './BookPages';
 import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { FontControls, KINDS, More, OutputsForm, TextForm } from './exportForms';
@@ -91,12 +91,13 @@ export function FormatPage({ scope, chapterLevel, dirtyFiles, saveFile }: { scop
 
   if (error) return <div className="book-page"><div className="banner error">{error}</div></div>;
   if (!books) return <div className="book-page"><p className="muted">Loading…</p></div>;
-  if (books.length === 0) return <NoBooks what="Format" />;
+  if (books.length === 0) return <NoBooks what="Format" scope={scope} onSet={bump} />;
   if (!file) {
     return (
       <div className="book-page">
         <h2>Format</h2>
         <p className="muted">{forBook ? `${scope?.bookName ?? 'This book'} has no manuscript set in Write yet. Link a Write project to it and set a file as its manuscript.` : 'Choose a book in the tabs above to format it.'}</p>
+        {forBook && <OfferDraft scope={scope} onSet={bump} />}
       </div>
     );
   }

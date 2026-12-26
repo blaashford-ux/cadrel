@@ -40,7 +40,7 @@ export async function getBetaRead(db: Db, fileId: string): Promise<BetaRead> {
 export async function setBetaRead(db: Db, a: { fileId: string; level: number; chapters: string[]; actor: string; now: string }): Promise<BetaRead> {
   if (!Number.isInteger(a.level) || a.level < 1 || a.level > 6) throw new BetaReadError('invalid', 'The chapter heading level must be from 1 to 6.');
   if (a.chapters.length > MAX_KEYS || a.chapters.some((k) => typeof k !== 'string' || k.length > MAX_KEY_LENGTH)) throw new BetaReadError('invalid', 'Those chapters are not valid.');
-  if (!(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) throw new BetaReadError('not-found', 'That file is not in the vault.');
+  if (!(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) throw new BetaReadError('not-found', 'That file is not among the Studio’s files.');
   const chapters = [...new Set(a.chapters)];
   await db.batch([
     {

@@ -31,7 +31,7 @@ export function BetaReadDialog({ file, fileName, level, onClose }: Props) {
       try {
         if (!lock?.betaRead) throw new Error('Beta reading needs the Studio.');
         const [{ text }, state] = await Promise.all([window.cadrelWrite.readFile(file), lock.betaRead(file)]);
-        if (!state) throw new Error('This file is not in the Studio’s vault yet, so it cannot be shared. Check it in first.');
+        if (!state) throw new Error('The Studio does not have this file yet, so it cannot be shared. Check it in first.');
         const list = chapterKeys(splitChapters(text, level));
         if (!live) return;
         const keys = new Set(list.map((c) => c.key));

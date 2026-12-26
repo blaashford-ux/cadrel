@@ -34,7 +34,7 @@ export class VaultAs implements VaultStore {
       'SELECT f.path AS path, c.project_id AS projectId FROM vault_file f LEFT JOIN file_card c ON c.file_id = f.id WHERE f.studio_id = ? AND f.id = ?',
       [this.o.studioId, fileId]
     );
-    if (!row || !(await this.may(row, 'read'))) throw new Error('That file is not in the vault.');
+    if (!row || !(await this.may(row, 'read'))) throw new Error('That file is not among the Studio’s files.');
     if (level === 'write') await this.need(row, 'write');
     return row;
   }

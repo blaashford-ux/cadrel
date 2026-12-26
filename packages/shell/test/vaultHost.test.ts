@@ -77,7 +77,7 @@ describe('manuscripts and their versions, for editorial passes', () => {
     expect(await v.textOf(ms[0]!.fileId, 2)).toBe('two — with “quotes”');
     expect((await v.versionsOf(ms[0]!.fileId)).map((x) => [x.n, x.comment])).toEqual([[2, 'second'], [1, 'first']]);
     await expect(v.textOf(ms[0]!.fileId, 9)).rejects.toThrow(/no such version/);
-    await expect(v.textOf('nope', 1)).rejects.toThrow(/not in the vault/);
+    await expect(v.textOf('nope', 1)).rejects.toThrow(/not among the Studio’s files/);
   });
 
   it('says which project each manuscript belongs to, by the project its data card names', async () => {

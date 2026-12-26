@@ -141,7 +141,7 @@ export class VaultHost {
 
   private async pathOf(fileId: string): Promise<string> {
     const e = (await this.vault().list()).find((x) => x.fileId === fileId);
-    if (!e) throw new VaultHostError('That file is not in the vault, or your role cannot see it.');
+    if (!e) throw new VaultHostError('That file is not among the Studio’s files, or your role cannot see it.');
     return e.path;
   }
 
