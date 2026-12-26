@@ -1,3 +1,4 @@
+import type { HeadingWords } from '@cadrel/kernel';
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell, type WebContents } from 'electron';
 import { presentMatter } from '../src/shared/matterPresent';
 
@@ -1247,6 +1248,8 @@ export interface WriteModule {
   setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
   /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
   matterPages(file: string): Promise<string[]>;
+  /** Further headings the Studio's matter pages go by, for Preflight. */
+  headingWords(): HeadingWords;
   /** The print editions a manuscript has, laid out or not, and when its text or format last changed (docs/UX-PLAN.md step 22). */
   printEditions(file: string): Promise<{ changedAt: string; stores: string[]; editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[] }>;
   /** Lays one print edition out, as its preview does, and hands the host its pages. Cancelled by `signal`. */
@@ -1357,10 +1360,11 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
       const loaded = await loadDetails(path.resolve(file), await defaultsFor(path.resolve(file)));
       return { saved: loaded.exists, title: loaded.details.title, subtitle: loaded.details.subtitle, author: loaded.details.author };
     },
+    headingWords: () => settings.appDefaults().headingWords ?? {},
     async matterPages(file) {
       const full = path.resolve(file);
       const { details } = await loadDetails(full, await defaultsFor(full));
-      return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''));
+      return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''), settings.appDefaults().headingWords);
     },
     printEditions: (file) => printSizing.editions(path.resolve(file)),
     layOutEdition: (file, editionId, signal) => printSizing.layOut(path.resolve(file), editionId, signal),

@@ -19,5 +19,17 @@ export function isMatterHeading(id: MatterPage['id'], heading: string, extra: st
   const h = heading.trim().toLowerCase().replace(/[-_\s]+/g, ' ');
   return [...matterHeadings(id), ...extra.map((x) => x.toLowerCase())].some((w) => h === w || h.startsWith(`${w} `) || h.startsWith(`${w}:`));
 }
+/** Words a Studio adds to the headings its pages go by, on top of the built-in ones (docs/UX-PLAN.md step 2). */
+export type HeadingWords = Partial<Record<MatterPage['id'], string[]>>;
+export function sanitizeHeadingWords(raw: unknown): HeadingWords {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: HeadingWords = {};
+  for (const { id } of MATTER_PAGES) {
+    const list = (raw as Record<string, unknown>)[id];
+    const words = Array.isArray(list) ? [...new Set(list.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase().slice(0, 60)).filter(Boolean))].slice(0, 20) : [];
+    if (words.length) out[id] = words;
+  }
+  return out;
+}
 /** The level-1 to 6 headings of a manuscript. */
 export const headingsIn = (markdown: string): string[] => markdown.split('\n').flatMap((l) => /^#{1,6}\s+(.*)$/.exec(l)?.[1]?.trim() ?? []);

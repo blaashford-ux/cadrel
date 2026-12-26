@@ -624,7 +624,7 @@ export class FormatTools {
     const out = await this.o.previewPages!(book, [1]);
     const markdown = await fsp.readFile(b.file, 'utf8');
     const level = await this.level(b.file);
-    const r = reviewFormat({ file: b.rel, markdown, level, problems: out.problems ?? [], details: loaded.details, editions: loaded.editions, editionName: chosen.name });
+    const r = reviewFormat({ file: b.rel, markdown, level, problems: out.problems ?? [], details: loaded.details, editions: loaded.editions, editionName: chosen.name, headingWords: (await this.sources.defaultsFor(b.file)).headingWords });
     return { book: b.title, edition: chosen.name, pages: out.pages, problems: (out.problems ?? []).length, notes: r.notes, unplaced: r.unplaced, missing: r.missing, summary: r.summary };
   }
 

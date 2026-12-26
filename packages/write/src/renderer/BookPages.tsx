@@ -7,6 +7,7 @@ import { useSaveOnLeave, Tabs, Field, Message } from '@cadrel/ui';
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MatterBook } from '../shared/api';
+import { MATTER_PAGES } from '@cadrel/kernel';
 import { getPath, LEAF_PATHS, setPath, type Overrides } from '../shared/export/layers';
 import { defaultBookDetails, type BookDetails } from '../shared/export/model';
 import { isSeriesSet, MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, matterOverrides, PAGE_GROUPS, pagePaths, SERIES_SET, type MatterKind, type MatterSet } from '../shared/matterSets';
@@ -327,6 +328,21 @@ export function StartingValues({ project }: { project?: string }) {
             <FrontMatterForm template details={defaults.book} set={set} />
             <BackMatterForm template details={defaults.book} set={set} />
           </BookToolsProvider>
+          <fieldset className="heading-words">
+            <legend>Other headings your pages go by</legend>
+            <p className="muted small">A chapter with one of these headings counts as that page, on top of the usual ones. Separate them with commas.</p>
+            {MATTER_PAGES.map((p) => (
+              <Field key={p.id}>
+                <span className="field-label">{p.label}</span>
+                <input
+                  aria-label={`Other headings for ${p.label}`}
+                  defaultValue={(defaults.headingWords?.[p.id] ?? []).join(', ')}
+                  placeholder={p.headings.join(', ')}
+                  onChange={(e) => setDefaults({ ...defaults, headingWords: { ...defaults.headingWords, [p.id]: e.target.value.split(',').map((w) => w.trim()).filter(Boolean) } })}
+                />
+              </Field>
+            ))}
+          </fieldset>
           <div className="page-actions">
             <button type="button" className="primary" disabled={!dirty} onClick={() => void save()}>Save starting values</button>
           </div>

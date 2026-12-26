@@ -1,3 +1,4 @@
+import { sanitizeHeadingWords, type HeadingWords } from '@cadrel/kernel';
 import { clampLevel } from './chapters';
 import { defaultBookDetails, sanitizeBookDetails, type BookDetails } from './export/model';
 
@@ -11,6 +12,8 @@ export interface AppDefaults {
   chapterLevel: number;
   /** Front/back matter and export variables for new books. Title and subtitle are always blank here. */
   book: BookDetails;
+  /** Further headings this Studio's front and back matter pages go by. */
+  headingWords?: HeadingWords;
 }
 
 /** A blank year in the template means "the current year when the book is created". */
@@ -42,7 +45,8 @@ export function sanitizeAppDefaults(raw: unknown): AppDefaults {
     const rawCopyright = rawBook.copyright as Record<string, unknown> | undefined;
     if (!rawCopyright || typeof rawCopyright.year !== 'string') book.copyright.year = '';
   }
-  return { chapterLevel: clampLevel(r.chapterLevel), book: normalizeTemplate(book) };
+  const headingWords = sanitizeHeadingWords(r.headingWords);
+  return { chapterLevel: clampLevel(r.chapterLevel), book: normalizeTemplate(book), ...(Object.keys(headingWords).length ? { headingWords } : {}) };
 }
 
 /** What a brand-new book starts as: the template, titled from its file name. */

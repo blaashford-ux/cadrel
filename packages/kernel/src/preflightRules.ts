@@ -4,7 +4,7 @@
  * they are a **rule pack**, data with a version, the date each limit was last read from the retailer and where, so the page can say how old they
  * are. Where a retailer's own pages disagree, the pack grades the strict reading as an error only when every page agrees, and the other as a warning.
  */
-import { isMatterHeading } from './matterPages';
+import { isMatterHeading, type HeadingWords, type MatterPage } from './matterPages';
 import type { Finding } from './preflight';
 import type { ColourModel, ImageFormat } from './imageInfo';
 
@@ -113,6 +113,8 @@ export interface ApprovedCoverFacts {
   bytes: number;
 }
 export interface PreflightFacts {
+  /** Further headings the Studio's matter pages go by. */
+  headingWords?: HeadingWords;
   epub: EpubFacts;
   book: BookFacts;
   /** The approved cover, or null when the book has none. */
@@ -325,14 +327,15 @@ function documentRules({ epub }: PreflightFacts): Finding[] {
   return out;
 }
 
-function matterRules({ epub }: PreflightFacts): Finding[] {
+function matterRules({ epub, headingWords }: PreflightFacts): Finding[] {
   if (!epub.opf?.wellFormed || !epub.documents.length) return [];
   const has = (re: RegExp) => epub.documents.some((d) => d.types.some((t) => re.test(t)) || re.test(d.path) || re.test(d.heading ?? ''));
+  const named = (id: MatterPage['id']) => epub.documents.some((d) => isMatterHeading(id, d.heading ?? '', headingWords?.[id]));
   const out: Finding[] = [];
-  if (!has(/title/i)) out.push({ ruleId: 'matter.titlepage', grade: 'warning', what: 'There is no title page.', location: '', measured: 'none found', expected: 'a title page' });
-  if (!has(/copyright/i)) out.push({ ruleId: 'matter.copyright', grade: 'warning', what: 'There is no copyright page.', location: '', measured: 'none found', expected: 'a copyright page' });
-  if (!has(/about[-\s]*(the)?[-\s]*author|author[-\s]*bio/i) && !epub.documents.some((d) => isMatterHeading('about', d.heading ?? ''))) out.push({ ruleId: 'matter.about', grade: 'suggestion', what: 'There is no “About the author” page.', location: '', measured: 'none found', expected: 'an about-the-author page' });
-  if (!has(/also[-\s]*by|other[-\s]*books|by[-\s]*the[-\s]*same/i) && !epub.documents.some((d) => isMatterHeading('alsoBy', d.heading ?? ''))) out.push({ ruleId: 'matter.alsoby', grade: 'suggestion', what: 'There is no “Also by” page.', location: '', measured: 'none found', expected: 'an also-by page, for a book with others to offer' });
+  if (!has(/title/i) && !named('title')) out.push({ ruleId: 'matter.titlepage', grade: 'warning', what: 'There is no title page.', location: '', measured: 'none found', expected: 'a title page' });
+  if (!has(/copyright/i) && !named('copyright')) out.push({ ruleId: 'matter.copyright', grade: 'warning', what: 'There is no copyright page.', location: '', measured: 'none found', expected: 'a copyright page' });
+  if (!has(/about[-\s]*(the)?[-\s]*author|author[-\s]*bio/i) && !named('about')) out.push({ ruleId: 'matter.about', grade: 'suggestion', what: 'There is no “About the author” page.', location: '', measured: 'none found', expected: 'an about-the-author page' });
+  if (!has(/also[-\s]*by|other[-\s]*books|by[-\s]*the[-\s]*same/i) && !named('alsoBy')) out.push({ ruleId: 'matter.alsoby', grade: 'suggestion', what: 'There is no “Also by” page.', location: '', measured: 'none found', expected: 'an also-by page, for a book with others to offer' });
   return out;
 }
 

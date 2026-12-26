@@ -7,7 +7,7 @@
  * pure). A manual check always raises one result, which someone clears by waiving it with a reason ("Done"); a waiver carries onto later runs of the same
  * file, the way every waiver does. Results are rule ids `custom.<key>`, graded like the rest, so an error here also keeps "Preflight clear" from being met.
  */
-import { matterHeadings } from './matterPages';
+import { matterHeadings, type HeadingWords } from './matterPages';
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
@@ -186,13 +186,14 @@ const MANUAL_MEASURED = 'not confirmed yet';
 const has = (hay: string, needles: string[]) => needles.some((n) => hay.toLowerCase().includes(n));
 
 /** What each enabled check finds in this book. A check that passes raises nothing; a manual check always raises one result until it is cleared. */
-export function evaluateChecks(checks: PreflightCheck[], facts: { epub: EpubFacts; book: BookFacts }): Finding[] {
+export function evaluateChecks(checks: PreflightCheck[], facts: { epub: EpubFacts; book: BookFacts; headingWords?: HeadingWords }): Finding[] {
   const out: Finding[] = [];
   for (const k of checks) {
     if (!k.enabled || k.archived) continue;
     const base = { ruleId: `custom.${k.key}`, grade: k.grade, location: '' } as const;
     const what = k.description || k.name;
-    const r = k.rule;
+    const added = k.key === 'also_by' ? facts.headingWords?.alsoBy : k.key === 'about_author' ? facts.headingWords?.about : undefined;
+    const r = k.rule.type === 'heading' && added?.length ? { ...k.rule, texts: [...k.rule.texts, ...added] } : k.rule;
     switch (r.type) {
       case 'manual':
         out.push({ ...base, what: `${k.name}. ${k.description}`.trim(), measured: MANUAL_MEASURED, expected: 'someone marks it done' });

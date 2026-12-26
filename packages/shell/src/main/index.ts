@@ -1446,6 +1446,7 @@ function registerShellIpc(): void {
   manageLike('cover:duplicate', async (id: string, name: string) => cover().duplicateAsset(String(id), String(name ?? '')));
   manageLike('cover:fonts', async (families: string[]) => cover().fonts(Array.isArray(families) ? families.map(String) : []));
   const preflight = () => Object.assign(new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null), {
+    headingWords: () => write.headingWords(),
     chosen: async (ids: string[], role: 'blurb' | 'keywords') => {
       for (const id of ids) {
         const folder = await docsFolder(id);
