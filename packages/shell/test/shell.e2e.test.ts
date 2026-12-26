@@ -91,7 +91,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('opens on Home with the rail, real data from both modules, and the capture server already listening', async () => {
     const { app, shell } = await launch();
     expect(await shell.title()).toBe('Cadrel');
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Inbox', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Templates', 'Inbox', 'Profile', 'Settings']);
     await shell.getByRole('heading', { level: 2 }).waitFor();
     // No series yet; Market's server is up even though its page was never opened.
     await shell.getByText('Start your first series').waitFor();
@@ -1323,7 +1323,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     fs.writeFileSync(path.join(ud, 'shell.json'), JSON.stringify({ page: 'admin' }));
     fs.writeFileSync(path.join(ud, 'studios.json'), JSON.stringify({ activeId: 'sinvited', studios: [{ id: 'sinvited', name: 'Their Studio', role: 'member', status: 'ready', memberRole: 'author', url: 'http://127.0.0.1:1/w/x', fingerprint: '0123-4567-89AB-CDEF' }] }));
     const m = await launch({ userData: ud });
-    expect(await m.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Admin');
+    expect(await m.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Templates');
     expect(await m.shell.evaluate(() => (window as any).cadrel.admin.save({ templates: [], defaultTemplateId: '' }).then(() => 'saved', (e: Error) => e.message))).toMatch(/Only an administrator/);
     await m.app.close();
   }, 120_000);
@@ -1540,7 +1540,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       await b.shell.getByLabel('Studio', { exact: true }).waitFor();
       expect(await b.shell.getByLabel('Studio', { exact: true }).inputValue()).toBe(fs.readdirSync(path.join(udB, 'studios')).find((d) => d !== 'local'));
       await b.shell.getByText('Member', { exact: true }).waitFor();
-      expect(await b.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Admin');
+      expect(await b.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Templates');
       for (const d of ['Projects', 'Write', 'Market']) expect(fs.existsSync(path.join(hB, 'Cadrel', 'Acme Books', d))).toBe(true);
       await b.app.close();
 

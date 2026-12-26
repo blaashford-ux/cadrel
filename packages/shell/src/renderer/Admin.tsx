@@ -13,6 +13,33 @@ fontService.preview = (family) => api.admin.fontPreview(family);
 
 const APP = defaultAppDefaults();
 
+/** Every template a new Book is made with, in one place (docs/UX-PLAN.md D5): which one it uses, and where each is changed. */
+function NewBookUses({ folder }: { folder: string }) {
+  const [plan, setPlan] = useState<number | null>(null);
+  const [flow, setFlow] = useState<string | null>(null);
+  useEffect(() => {
+    void api.work.productionTemplate().then((t) => setPlan(t.version), () => undefined);
+    void api.workflow.state().then((w) => w.available && setFlow(w.workflows.find((x) => x.defaultFor.includes('subproject'))?.name ?? w.workflows[0]?.name ?? null), () => undefined);
+  }, []);
+  return (
+    <section className="card" aria-labelledby="a-uses">
+      <h3 id="a-uses">What a new Book uses</h3>
+      <dl className="kv">
+        <dt>Folders and starter files</dt>
+        <dd>“{folder}” <span className="muted small">changed under Project templates below</span></dd>
+        <dt>Tasks and dates</dt>
+        <dd>{plan === null ? '…' : `Production template, version ${plan}`} <span className="muted small">changed under Production template below</span></dd>
+        <dt>Stages</dt>
+        <dd>{flow ? `“${flow}” workflow` : '…'} <span className="muted small">under Advanced in the production template</span></dd>
+        <dt>Launch checklist</dt>
+        <dd><span className="muted small">picked when a launch plan is made; edited under Launch, Templates</span></dd>
+        <dt>Look of the book</dt>
+        <dd><span className="muted small">picked for each Book in Format; shared looks are design sets there</span></dd>
+      </dl>
+    </section>
+  );
+}
+
 /** What administrators govern for the whole studio. Today: the project templates every new project is made from. */
 export function Admin() {
   const [view, setView] = useState<AdminView | null>(null);
@@ -49,9 +76,10 @@ export function Admin() {
 
   return (
     <div className="settings admin">
+      <NewBookUses folder={draft.templates.find((t) => t.id === draft.defaultTemplateId)?.name ?? '…'} />
       <ProductionTemplateEditor />
       <section className="card" aria-labelledby="a-templates">
-        <h3 id="a-templates">Governed by administrators</h3>
+        <h3 id="a-templates">Project templates</h3>
         <p className="muted small">
           A template says which folders, starter files and writing defaults a new project gets. They belong to the whole studio: everyone creates projects from these, on the Projects page, and Write does not have its own.
           Changing one never changes projects that already exist. You are {view.role === 'owner' ? 'the studio’s owner' : 'an administrator'}.

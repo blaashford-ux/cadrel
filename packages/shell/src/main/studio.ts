@@ -82,9 +82,9 @@ export class StudioService {
     if (!n || n.target?.module !== module) throw new Error('That note does not belong to this page.');
   }
 
-  async addNote(o: { projectId?: string | null; body: string; target?: NoteTarget | null; category?: string }) {
+  async addNote(o: { projectId?: string | null; body: string; target?: NoteTarget | null; category?: string; pinned?: boolean }) {
     await this.assertVisible(o.projectId);
-    return this.studio.addNote({ projectId: o.projectId, target: o.target ?? null, body: o.body, category: o.category, author: this.o.author(), origin: 'human' });
+    return this.studio.addNote({ projectId: o.projectId, target: o.target ?? null, body: o.body, category: o.category, pinned: o.pinned === true, author: this.o.author(), origin: 'human' });
   }
   setNoteStatus = (id: string, status: NoteStatus) => this.studio.setNoteStatus(id, status);
   replyToNote = (id: string, body: string) => this.studio.replyToNote(id, { author: this.o.author(), body });

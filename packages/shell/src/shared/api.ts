@@ -143,7 +143,7 @@ export interface StudioApi {
   link(projectId: string, module: string, ref: string): Promise<void>;
   /** From every project, or from `projectId` only (a Market category can belong to several). */
   unlink(module: string, ref: string, projectId?: string): Promise<void>;
-  addNote(o: { projectId: string | null; body: string; target?: NoteTarget | null; category?: string }): Promise<{ id: string }>;
+  addNote(o: { projectId: string | null; body: string; target?: NoteTarget | null; category?: string; pinned?: boolean }): Promise<{ id: string }>;
   setNoteStatus(id: string, status: NoteStatus): Promise<void>;
   replyToNote(id: string, body: string): Promise<void>;
   deleteNote(id: string): Promise<void>;
@@ -705,7 +705,7 @@ export interface PeopleApi {
   visibleProjects(personId: string): Promise<{ all: boolean; assigned: string[]; context: string[] }>;
 }
 
-/** The Studio's security policy (Admin → Security policy): the few rules the Studio itself enforces. */
+/** The Studio's security policy (People & access → Security): the few rules the Studio itself enforces. */
 export type PolicyState =
   | { available: false; reason: string }
   | {

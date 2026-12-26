@@ -152,7 +152,8 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
                   Stage: <strong>{meta.stage.name}</strong>. Cadrel sets this from the project’s workflow, on the Projects page.
                 </p>
               )}
-              <TextArea label="Notes" value={meta.notes} onChange={(v) => patch({ notes: v })} rows={4} placeholder="Anything worth remembering about this project" />
+              {/* inside Cadrel a project's notes are its Notes (docs/UX-PLAN.md D4) */}
+              {!window.cadrelScope && <TextArea label="Notes" value={meta.notes} onChange={(v) => patch({ notes: v })} rows={4} placeholder="Anything worth remembering about this project" />}
               <Toggle label="Archived" checked={meta.archived} onChange={(v) => patch({ archived: v })} hint="Archived projects are tucked away on the Projects home." />
               <p className="muted small">
                 Made from the “{meta.templateName}” template on {new Date(meta.createdAt).toLocaleDateString()}.

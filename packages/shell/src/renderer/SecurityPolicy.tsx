@@ -6,7 +6,7 @@ type Ready = Extract<PolicyState, { available: true }>;
 const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
 /**
- * Admin → Security policy. Only what the Studio itself enforces is here (docs/PERMISSIONS.md §5): how long an invitation lasts, how long a guest's
+ * People & access → Security. Only what the Studio itself enforces is here (docs/PERMISSIONS.md §5): how long an invitation lasts, how long a guest's
  * access lasts when the invitation does not say, when a check-out is flagged as stale, and whether the assistant may be used at all. Everyone
  * may read it; changing it needs the right to change the Studio's settings, and the server refuses anyone else.
  */

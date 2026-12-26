@@ -1,7 +1,7 @@
 import { BookCard } from './BookCard';
 import { accessOn } from './projectAccess';
 import { askConfirm, offerUndo } from '@cadrel/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   KIND_SUGGESTIONS, ancestorsOf, childrenOf, getProject, kindLabel, linksOf, outline, queryNotes, subtreeIds, viewBooks, viewLevel, type Project, type ProjectTree
 } from '@cadrel/kernel';
@@ -161,6 +161,17 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
   useEffect(() => {
     void manage.templates().then(setTemplates, () => undefined);
   }, []);
+  // What the old notes box held becomes a pinned note (docs/UX-PLAN.md D4). The box is only cleared once the note is saved.
+  const moved = useRef('');
+  useEffect(() => {
+    const text = m?.meta.notes.trim();
+    if (!text || moved.current === p.id) return;
+    moved.current = p.id;
+    void api.addNote({ projectId: p.id, body: text, pinned: true }).then(
+      () => manage.setManuscript(p.id, { notes: '' }).then(() => manage.manuscript(p.id).then(setM)),
+      () => undefined
+    );
+  }, [m?.meta.notes, p.id]);
 
   if (m === undefined) return null;
   if (!m) {
@@ -190,10 +201,13 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
         <button type="button" title="Create any folders from the template that this project is missing" onClick={() => void act(() => manage.addMissingParts(p.id).then((a) => setAdded(a.length ? `Added ${a.join(', ')}.` : 'Nothing was missing.')))}>Add missing folders</button>
         {added && <span role="status" className="muted small">{added}</span>}
       </div>
-      <label className="field">
-        <span className="field-label">Notes about the project</span>
-        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} placeholder="Where it stands, what comes next…" />
-      </label>
+      {m.meta.notes.trim() !== '' && (
+        // only when it could not be turned into a note (it is too long for one): it stays here, so nothing is lost
+        <label className="field">
+          <span className="field-label">Notes about the project</span>
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} />
+        </label>
+      )}
     </section>
   );
 }
@@ -218,7 +232,7 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
         {info.current ? <span className="stage-chip" style={{ borderColor: info.current.color, color: info.current.color }}>{info.current.name}</span> : <span className="muted">no stage</span>}
         <span className="muted small">in the “{info.workflowName}” workflow, fixed when the book was made{info.current?.category === 'done' ? ' · closed' : ''}</span>
       </p>
-      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Admin → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
+      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Templates → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
       {info.current?.category !== 'done' && info.options.some((o) => o.category === 'done') && (
         <p><button type="button" onClick={() => void closing(p.id, p.name, info.current?.key, () => stagesApi.close(p.id), act)} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
       )}

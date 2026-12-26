@@ -37,6 +37,7 @@ function NoteCard({ n, api, projectName, act, onOpenModule }: { n: NoteView; api
     <li className={`cn-note${open ? '' : ' done'}`}>
       <div className="cn-meta">
         <strong>{n.author}</strong>
+        {n.pinned && <span className="cn-chip">pinned</span>}
         {n.origin === 'ai' && <span className="cn-chip ai">AI</span>}
         {n.category && <span className="cn-chip">{n.category}</span>}
         {n.kind === 'suggestion' && <span className="cn-chip">suggestion</span>}
