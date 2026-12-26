@@ -1,4 +1,6 @@
+import { askConfirm } from '@cadrel/ui';
 import type { Page, ScopeView } from '../shared/api';
+import { DRAGGED_FILES, moveFiles } from './moveFiles';
 
 const scopeApi = window.cadrel.scope;
 
@@ -28,6 +30,26 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
   const closed = new Set(scope.closed);
   const name = (id: string) => scope.bookNames[id] || 'Untitled book';
   const pick = (book: string | null) => void scopeApi.set({ book }).catch(() => undefined);
+  /** Files dragged from the Files page onto a tab move there. */
+  const takes = (title: string) => ({
+    onDragOver: (e: React.DragEvent) => void (e.dataTransfer.types.includes(DRAGGED_FILES) && e.preventDefault()),
+    onDrop: (e: React.DragEvent) => {
+      const data = e.dataTransfer.getData(DRAGGED_FILES);
+      if (!data) return;
+      e.preventDefault();
+      void window.cadrel.vault.state().then((s) => {
+        const to = s.available ? s.projects.find((p) => p.name === title) : undefined;
+        if (to) void moveFiles(JSON.parse(data) as string[], to, async (job) => {
+          try {
+            return { ok: true as const, value: await job() };
+          } catch (err) {
+            void askConfirm({ title: 'Not moved', body: String((err as Error).message), action: 'OK' });
+            return { ok: false as const };
+          }
+        });
+      });
+    }
+  });
   const hiddenClosed = scope.closed.filter((id) => !scope.books.includes(id)).length;
   return (
     <header className={`series-bar${overlay ? ' overlay' : ''}`} aria-label="Series">
@@ -37,12 +59,12 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
       <strong className="series-name" title={scope.projectName ?? ''}>{scope.projectName}</strong>
       <nav className="series-tabs" role="tablist" aria-label="Series or book">
         {!scope.bookImplied && (
-          <button type="button" role="tab" aria-selected={scope.book === null} className={scope.book === null ? 'on' : ''} onClick={() => pick(null)} title="The whole series: its bible, characters, world and every book">
+          <button {...takes(scope.projectName ?? '')} type="button" role="tab" aria-selected={scope.book === null} className={scope.book === null ? 'on' : ''} onClick={() => pick(null)} title="The whole series: its bible, characters, world and every book">
             Series
           </button>
         )}
         {scope.books.map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={scope.book === id} className={`${scope.book === id ? 'on' : ''}${closed.has(id) ? ' closed' : ''}`} disabled={scope.bookImplied} onClick={() => (scope.book === id ? onGo('overview') : pick(id))} title={closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id)}>
+          <button {...takes(name(id))} key={id} type="button" role="tab" aria-selected={scope.book === id} className={`${scope.book === id ? 'on' : ''}${closed.has(id) ? ' closed' : ''}`} disabled={scope.bookImplied} onClick={() => (scope.book === id ? onGo('overview') : pick(id))} title={closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id)}>
             {name(id)}{closed.has(id) && <span aria-label=" (closed)"> ✓</span>}
           </button>
         ))}

@@ -73,7 +73,7 @@ export class VaultHost {
     if (!(VAULT_CALL_NAMES as readonly string[]).includes(name)) throw new VaultHostError('That is not something the Files page can do.');
     const v = this.vault();
     await fsp.mkdir(this.where.dir, { recursive: true });
-    if (name === 'move') return this.move(args[0] as string[], String(args[1]));
+    if (name === 'move') return this.move(args[0] as string[], String(args[1]), args[2] === true);
     return (v as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
   }
 
@@ -81,7 +81,7 @@ export class VaultHost {
    * Moves files into another project's folder, keeping their place inside it, their history and their export settings. All are checked first, so a
    * name already taken stops the lot. Returns where each went, for Undo.
    */
-  private async move(paths: string[], to: string): Promise<{ from: string; to: string }[]> {
+  private async move(paths: string[], to: string, keepBoth = false): Promise<{ from: string; to: string }[]> {
     const v = this.vault();
     const entries = await v.list();
     const known = new Set(entries.map((e) => e.path));
@@ -92,6 +92,12 @@ export class VaultHost {
       const side = (x: string) => x.replace(/\.(md|markdown)$/i, '.export.json');
       if (side(m.from) !== m.from && known.has(side(m.from)) && !paths.includes(side(m.from))) planned.push({ from: side(m.from), to: side(m.to) });
     }
+    if (keepBoth)
+      for (const m of planned) {
+        const dot = m.to.lastIndexOf('.');
+        const [stem, ext] = dot > m.to.lastIndexOf('/') ? [m.to.slice(0, dot), m.to.slice(dot)] : [m.to, ''];
+        for (let n = 2; known.has(m.to); n++) m.to = `${stem} (${n})${ext}`;
+      }
     const taken = planned.find((m) => known.has(m.to));
     if (taken) throw new VaultHostError(`There is already a “${taken.to}”. Nothing was moved.`);
     const project = entries.find((e) => folderOf(e.path) === folderOf(`${folder}/x`) && e.projectId)?.projectId;

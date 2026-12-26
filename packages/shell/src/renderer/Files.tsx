@@ -1,3 +1,4 @@
+import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
 import { offerUndo } from '@cadrel/ui';
@@ -109,16 +110,10 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
   const stale = s.entries.filter((e) => e.status === 'out-of-date').length;
 
   const chosen = picked.filter((p) => s.entries.some((e) => e.path === p));
-  const move = (to: string) =>
-    void run(() => api.move(chosen, to)).then((r) => {
-      if (!r.ok) return;
-      setPicked([]);
-      offerUndo(`Moved ${r.value.length === 1 ? r.value[0]!.from : `${r.value.length} files`} to ${to}`, () => run(async () => {
-        const back = new Map<string, string[]>();
-        for (const m of r.value) back.set(m.from.slice(0, m.from.indexOf('/')), [...(back.get(m.from.slice(0, m.from.indexOf('/'))) ?? []), m.to]);
-        for (const [folder, files] of back) await api.move(files, folder);
-      }));
-    });
+  const move = (folder: string) => {
+    const to = s.projects.find((p) => p.folder === folder);
+    if (to) void moveFiles(chosen, to, run).then((moved) => moved && setPicked([]));
+  };
 
   return (
     <div className="files">
@@ -244,7 +239,7 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPi
   const holder = e.lock ? (e.lock.personId === s.me ? 'you, on another computer' : nameOf(e.lock.personId)) : null;
   return (
     <>
-      <tr data-path={e.path} onContextMenu={(ev) => { ev.preventDefault(); onMenu(ev.clientX, ev.clientY); }}>
+      <tr data-path={e.path} draggable onDragStart={(ev) => ev.dataTransfer.setData(DRAGGED_FILES, JSON.stringify([e.path]))} onContextMenu={(ev) => { ev.preventDefault(); onMenu(ev.clientX, ev.clientY); }}>
         <th>{e.fileId && e.status !== 'checked-out-by-other' && <input type="checkbox" aria-label={`Select ${e.path}`} checked={picked} onChange={(ev) => onPick(ev.target.checked)} />} {e.fileId ? <button type="button" className="link" aria-expanded={open} onClick={onOpen}>{e.path}</button> : e.path} <span className="chip">{e.kind}</span>{manuscript && <span className="chip ok" title="Set as a manuscript of its project (Write's Set as Manuscript)"> set as manuscript</span>}</th>
         <td title={st.hint}>
           {st.label}{e.status === 'checked-out-by-other' && holder ? ` by ${holder}` : ''}{e.status === 'checked-out-by-me' && e.modified ? ' · changed' : ''}

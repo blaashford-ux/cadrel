@@ -175,5 +175,7 @@ describe('moving files to another project', () => {
     await v.call('add', ['One/Manuscript/b.md']);
     await expect(v.call('move', [['One/Manuscript/b.md'], 'Two'])).rejects.toThrow(/already/);
     expect(await fsp.readFile(path.join(root, 'One/Manuscript/b.md'), 'utf8')).toBe('# Other');
+    expect(await v.call('move', [['One/Manuscript/b.md'], 'Two', true])).toEqual([{ from: 'One/Manuscript/b.md', to: 'Two/Manuscript/b (2).md' }]);
+    expect(await fsp.readFile(path.join(root, 'Two/Manuscript/b.md'), 'utf8')).toBe('# B');
   });
 });

@@ -909,7 +909,7 @@ export interface VaultApi {
   remove(path: string): Promise<void>;
   restore(fileIds: string[]): Promise<void>;
   /** Moves files into another project's folder, with their history. Returns where each went. */
-  move(paths: string[], toFolder: string): Promise<{ from: string; to: string }[]>;
+  move(paths: string[], toFolder: string, keepBoth?: boolean): Promise<{ from: string; to: string }[]>;
   /** Updates read-only copies to the newest versions (files you have checked out are never touched). */
   getLatest(paths?: string[], o?: { fetchMissing?: boolean }): Promise<{ updated: string[]; skipped: { path: string; why: string }[] }>;
   /** An administrator releases someone else's check-out; their unsaved work is kept aside on their computer. Needs a reason. */
