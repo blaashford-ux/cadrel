@@ -358,6 +358,8 @@ function Progress({ b }: { b: Pick<CatalogueBookRow, 'words' | 'goalWords'> }) {
 }
 
 function NewBook({ list, onDone }: { list: CatalogueList; onDone: (id: string) => void }) {
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => void window.cadrel.knownNames?.().then(setKnown, () => undefined), []);
   const [title, setTitle] = useState('');
   const [pen, setPen] = useState('');
   const [seriesId, setSeriesId] = useState('');
@@ -378,7 +380,7 @@ function NewBook({ list, onDone }: { list: CatalogueList; onDone: (id: string) =
       <div className="row">
         <input aria-label="Title" placeholder="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} autoFocus />
         <input aria-label="Pen name" placeholder="Pen name" value={pen} onChange={(e) => setPen(e.target.value)} list="mb-pens" />
-        <datalist id="mb-pens">{[...new Set(list.books.map((b) => b.penName).filter(Boolean))].map((p) => <option key={p} value={p} />)}</datalist>
+        <datalist id="mb-pens">{[...new Set([...list.books.map((b) => b.penName), ...known].filter(Boolean))].map((p) => <option key={p} value={p} />)}</datalist>
       </div>
       <div className="row">
         <select aria-label="Series" value={seriesId} onChange={(e) => setSeriesId(e.target.value)}>

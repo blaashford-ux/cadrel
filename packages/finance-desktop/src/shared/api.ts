@@ -14,6 +14,8 @@ export type {
 };
 
 export interface FinanceApi {
+  /** The authors and pen names the app already knows (the Studio's people and books), offered so nobody is typed twice (docs/UX-PLAN.md step 11). */
+  knownNames?(): Promise<string[]>;
   /** Whose Finance this is: the publisher's (their own KDP library, everything) or an author's (the figures published to the Studio for the books they wrote: the charts and analysis, and the Month view). */
   mode(): Promise<'publisher' | 'author'>;
   /** Is there a Market library to read from? Finance has nothing to show until there is one. */
@@ -102,4 +104,4 @@ export interface FinanceApi {
   onNavigate(cb: (page: string) => void): () => void;
 }
 
-export const CHANNELS = ['mode', 'ready', 'bookPayments', 'exportBookEarnings', 'ownBooks', 'openBook', 'salesStatus', 'moneyMonths', 'moneyAnalysis', 'moneyMonth', 'people', 'savePerson', 'deletePerson', 'bookSplit', 'allSplits', 'detectedAuthors', 'setBookSplit', 'statement', 'payments', 'paymentOwed', 'allocatePayment', 'unallocatePayment', 'exportPayment', 'payoutRollup', 'allocateRollup', 'exportRollup', 'payouts', 'recordPayout', 'deletePayout', 'removePayment', 'exportStatement', 'setFxRate', 'setKenpRate', 'importSales', 'importRanks', 'calibrationPreview', 'applyCalibration', 'setKenpc', 'setKuCompletion', 'resetCalibration', 'clearSalesData', 'booksOutsideScope', 'removeBooksOutsideScope'] as const satisfies readonly (keyof FinanceApi)[];
+export const CHANNELS = ['mode', 'ready', 'bookPayments', 'exportBookEarnings', 'ownBooks', 'openBook', 'salesStatus', 'moneyMonths', 'moneyAnalysis', 'moneyMonth', 'people', 'savePerson', 'deletePerson', 'knownNames', 'bookSplit', 'allSplits', 'detectedAuthors', 'setBookSplit', 'statement', 'payments', 'paymentOwed', 'allocatePayment', 'unallocatePayment', 'exportPayment', 'payoutRollup', 'allocateRollup', 'exportRollup', 'payouts', 'recordPayout', 'deletePayout', 'removePayment', 'exportStatement', 'setFxRate', 'setKenpRate', 'importSales', 'importRanks', 'calibrationPreview', 'applyCalibration', 'setKenpc', 'setKuCompletion', 'resetCalibration', 'clearSalesData', 'booksOutsideScope', 'removeBooksOutsideScope'] as const satisfies readonly (keyof FinanceApi)[];

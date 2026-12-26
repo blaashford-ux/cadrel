@@ -40,7 +40,8 @@ function People({ people, reload }: { people: Person[]; reload: () => void }) {
         </table>
       )}
       <div className="row" style={{ marginTop: 8 }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Person's name" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" aria-label="Person's name" list="known-names" />
+        <KnownNames skip={people.map((p) => p.name)} />
         <input value={pens} onChange={(e) => setPens(e.target.value)} placeholder="Pen names, comma separated (optional)" aria-label="Pen names" style={{ width: 280 }} />
         <button className="primary" disabled={!name.trim()} onClick={() => void save()}>{editing ? 'Save' : 'Add person'}</button>
         {editing && <button onClick={() => { setEditing(null); setName(''); setPens(''); }}>Cancel</button>}
@@ -51,6 +52,14 @@ function People({ people, reload }: { people: Person[]; reload: () => void }) {
 }
 
 // ---------------------------------------------------------------- splits
+
+/** Names the app already knows that Finance has no person for yet. */
+function KnownNames({ skip }: { skip: string[] }) {
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => void api.knownNames?.().then(setNames, () => undefined), []);
+  const have = new Set(skip.map((n) => n.toLowerCase()));
+  return <datalist id="known-names">{names.filter((n) => !have.has(n.toLowerCase())).map((n) => <option key={n} value={n} />)}</datalist>;
+}
 
 const describe = (v: SplitVersion | undefined) => (v ? v.shares.map((s) => `${s.name} ${s.pct}%`).join(', ') : '');
 
@@ -92,6 +101,7 @@ function SplitEditor({ book, people, detected, history, onDone, onCapture }: { b
   return (
     <div className="card" style={{ marginTop: 6 }}>
       <b>{book.title ?? book.asin}</b>
+      <KnownNames skip={people.map((p) => p.name)} />
       {history.length > 1 && <div className="muted">Earlier versions: {history.slice(0, -1).map((v) => `${v.fromMonth === ALL_MONTHS ? 'from the start' : 'from ' + v.fromMonth}: ${describe(v)}`).join(' · ')}</div>}
       <div className="row">
         <button onClick={onCapture} title="Open this book on Amazon, then send the page with the extension to bring in every credited author">{book.snapshots ? 'Capture the page again' : 'Open on Amazon to capture the authors'}</button>
@@ -107,7 +117,7 @@ function SplitEditor({ book, people, detected, history, onDone, onCapture }: { b
             {others.length > 0 && <optgroup label="Other names in your reports">{others.map((d) => <option key={d.name} value={`n:${d.name}`}>{d.name}</option>)}</optgroup>}
             <option value="new">Someone else (type a name)…</option>
           </select>
-          {r.who === 'new' && <input value={r.name} onChange={(e) => patch(i, { name: e.target.value })} placeholder="Name" aria-label="Author's name" />}
+          {r.who === 'new' && <input value={r.name} onChange={(e) => patch(i, { name: e.target.value })} placeholder="Name" aria-label="Author's name" list="known-names" />}
           <input value={r.pct} onChange={(e) => patch(i, { pct: e.target.value })} style={{ width: 70 }} aria-label="Share in percent" /> %
           <button className="link" onClick={() => setRows(rows.filter((_, j) => j !== i))} disabled={rows.length === 1}>Remove</button>
         </div>

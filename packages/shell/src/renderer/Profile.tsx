@@ -13,6 +13,9 @@ const clean = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error
 export function Profile() {
   const [view, setView] = useState<UserView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // the names already in the app, so a pen name is picked, not typed again (docs/UX-PLAN.md step 11)
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => void window.cadrel.knownNames?.().then(setKnown, () => undefined), []);
   const [form, setForm] = useState({ displayName: '', email: '', penNames: '', bio: '', patreonUrl: '', patreonCta: '' });
   const [saved, setSaved] = useState(false);
   const [over, setOver] = useState(false);
@@ -61,6 +64,8 @@ export function Profile() {
 
   const problem = (a: Attachment) => view.problems.find((x) => x.id === a.id);
 
+  const have = new Set(form.penNames.split(/[,\n]/).map((x) => x.trim().toLowerCase()));
+  const others = known.filter((n) => !have.has(n.toLowerCase()));
   return (
     <div className="profile">
       {error && <div className="banner error" role="alert">{error} <button type="button" onClick={() => setError(null)}>Dismiss</button></div>}
@@ -87,6 +92,15 @@ export function Profile() {
             <span className="field-label">Pen names</span>
             <input value={form.penNames} onChange={(e) => setForm({ ...form, penNames: e.target.value })} placeholder="Separate with commas" />
           </label>
+          {others.length > 0 && (
+            <label className="field">
+              <span className="field-label">Add a name the app already knows</span>
+              <select value="" onChange={(e) => e.target.value && setForm({ ...form, penNames: [...form.penNames.split(/[,\n]/).map((x) => x.trim()).filter(Boolean), e.target.value].join(', ') })}>
+                <option value="">Choose…</option>
+                {others.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          )}
           <label className="field">
             <span className="field-label">About me</span>
             <textarea rows={4} value={form.bio} maxLength={2000} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A short author bio, or how you like to write." />

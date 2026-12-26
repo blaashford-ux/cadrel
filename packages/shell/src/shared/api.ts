@@ -1606,6 +1606,8 @@ export interface CoverFontData {
   weight: 400 | 700;
   dataUrl: string;
 }
+/** Every author and pen name the app knows. */
+export type KnownNames = () => Promise<string[]>;
 export interface CoverApi {
   /** What the designer is offered for the project in view. */
   context(project?: string): Promise<CoverContext>;
@@ -1981,6 +1983,7 @@ export interface CadrelApi {
   continuity: ContinuityApi;
   art: ArtApi;
   cover: CoverApi;
+  knownNames: KnownNames;
   preflight: PreflightApi;
   launch: LaunchApi;
   work: WorkApi;

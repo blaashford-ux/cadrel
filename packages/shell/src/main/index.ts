@@ -826,6 +826,20 @@ function publishFiguresSoon(): void {
 
 /** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
 const spellingOff = () => path.join(app.getPath('userData'), 'spelling-off');
+/** Every author and pen name the app knows, from the Studio's people and books and from Finance, so each is typed once (docs/UX-PLAN.md step 11). */
+async function knownNames(): Promise<string[]> {
+  const svc = peopleHost.service?.as(peopleHost.me);
+  const all = await Promise.all([
+    svc?.people.list().then((l) => l.map((p) => p.name)).catch(() => []),
+    svc?.people.penNameNames().catch(() => []),
+    svc?.catalogue.books().then((l) => l.map((b) => b.penName)).catch(() => []),
+    Promise.resolve().then(() => (market.service.status().libraryRoot ? [...market.service.ownBooks().flatMap((b) => b.penNames), ...(market.service.people() as { name: string; penNames: string[] }[]).flatMap((p) => [p.name, ...p.penNames])] : [])).catch(() => [])
+  ]);
+  const seen = new Map<string, string>();
+  for (const n of all.flatMap((x) => x ?? [])) if (n?.trim() && !seen.has(n.trim().toLowerCase())) seen.set(n.trim().toLowerCase(), n.trim());
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
 /** Book sizes waiting to reach the Studio (docs/UX-PLAN.md step 21). */
 const sizesFile = () => path.join(app.getPath('userData'), 'sizes-waiting.json');
 const sizes = new SizeOutbox({ read: () => fsp.readFile(sizesFile(), 'utf8').catch(() => null), write: (text) => fsp.writeFile(sizesFile(), text, 'utf8') }, () => ({ service: peopleHost.service, me: peopleHost.me }));
@@ -1518,6 +1532,7 @@ function registerShellIpc(): void {
   manageLike('editing:createBrief', async (input: never) => editorial().createBrief(input));
   manageLike('editing:reviseBrief', async (id: string, input: never) => editorial().reviseBrief(String(id), input));
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
+  manageLike('names:known', async () => knownNames());
   const recordDeps = async (): Promise<RecordDeps> => {
     const svc = peopleHost.service?.as(peopleHost.me);
     return {
@@ -2405,6 +2420,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     finance = createFinanceModule({
       getWindow: () => win, getContents: () => views.finance?.webContents ?? null, service: market.service,
       author: async () => authorFigures()?.get() ?? null,
+      knownNames: () => knownNames(),
       onFiguresChanged: () => publishFiguresSoon()
     });
     finance.start();
