@@ -10,3 +10,4 @@ export { Menu, type MenuItem } from './Menu';
 export { Tabs, tabKeys, type TabItem, type TabsProps } from './Tabs';
 export { Button, Message, EmptyState, Field, Table } from './components';
 export { DateText } from './DateText';
+export { Gallery } from './Gallery';

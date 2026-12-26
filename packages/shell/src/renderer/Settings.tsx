@@ -1,4 +1,4 @@
-import { Message } from '@cadrel/ui';
+import { Message, Gallery } from '@cadrel/ui';
 import { Fold } from './Standing';
 import { Communities } from './Communities';
 import { Dictionary } from './Dictionary';
@@ -329,6 +329,9 @@ export function Settings() {
           <McpCard />
           <CapturesFromStudios />
           <SharedCaptures />
+        </Fold>
+        <Fold id="design" title="The app's controls, all on one page">
+          <section className="card"><Gallery /></section>
         </Fold>
       </div>
       </div>
