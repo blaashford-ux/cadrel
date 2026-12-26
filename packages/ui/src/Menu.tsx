@@ -59,9 +59,13 @@ export function Menu({ x, y, items: top, onClose, keepFocus, label, className }:
     const away = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
+    // Escape closes it even when the focus has been taken elsewhere
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('keydown', esc);
     window.addEventListener('pointerdown', away, true);
     window.addEventListener('blur', onClose);
     return () => {
+      document.removeEventListener('keydown', esc);
       window.removeEventListener('pointerdown', away, true);
       window.removeEventListener('blur', onClose);
       if (!keepFocus && ref.current?.contains(document.activeElement)) back?.focus?.();
