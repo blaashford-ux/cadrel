@@ -12,12 +12,14 @@ import { renderSvg } from '../../shared/cover/render';
 import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
 import { centreIn, CLIP_KEY, copyText, paste, styleOf, stylePatch } from '../../shared/cover/clipboard';
 import { wrapParts } from '../../shared/cover/snap';
+import { readSpine } from '../../shared/cover/readTemplate';
+import { spineFractions } from '../../shared/cover/editionSize';
 import { ebookIntoWrap, templateDisagrees, wrapGuides } from '../../shared/cover/wrapGuides';
 import { LayerMenu, type MenuEntry } from './LayerMenu';
 import { fitTextFrames, type Measure } from '../../shared/cover/text';
 import { canRedo, canUndo, commit, redo, settle, startHistory, undo, type History } from '../../shared/cover/history';
 import { PaintEditor, Properties, type Edit } from './Panels';
-import { coverApi, FontBook, installedFonts, makeMeasure, paletteFromUrl, Pictures, rasterisePdf, readFileBytes, renderPictures, thumbnailUrl } from './runtime';
+import { coverApi, FontBook, installedFonts, makeMeasure, paletteFromUrl, Pictures, rasterisePdf, pixelsOf, readFileBytes, renderPictures, thumbnailUrl } from './runtime';
 import { clearDraft, draftKey, readDraft, writeDraft } from './draft';
 import './cover.css';
 
@@ -31,6 +33,7 @@ export interface Deps {
   palette: typeof paletteFromUrl;
   system: () => string[];
   pdf: typeof rasterisePdf;
+  pixels: typeof pixelsOf;
 }
 export interface DesignerProps {
   projectId: string;
@@ -79,7 +82,7 @@ export function CoverDesigner(props: DesignerProps) {
   const { projectId, projectName, kind, openPath, fields, may, onClose } = props;
   const deps = useMemo<Deps>(() => {
     const d = props.deps ?? {};
-    return { pics: d.pics ?? new Pictures(), fonts: d.fonts ?? new FontBook(), measure: d.measure ?? makeMeasure(), render: d.render ?? renderPictures, thumb: d.thumb ?? thumbnailUrl, palette: d.palette ?? paletteFromUrl, system: d.system ?? installedFonts, pdf: d.pdf ?? rasterisePdf };
+    return { pics: d.pics ?? new Pictures(), fonts: d.fonts ?? new FontBook(), measure: d.measure ?? makeMeasure(), render: d.render ?? renderPictures, thumb: d.thumb ?? thumbnailUrl, palette: d.palette ?? paletteFromUrl, system: d.system ?? installedFonts, pdf: d.pdf ?? rasterisePdf, pixels: d.pixels ?? pixelsOf };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { pics, fonts, measure } = deps;
@@ -455,9 +458,18 @@ export function CoverDesigner(props: DesignerProps) {
         addAndSelect(newImage({ path: r.path, hash: r.hash }, { w: r.width, h: r.height }, designRef.current.canvas, base(r.path).replace(/\.[^.]+$/, '')));
       } else {
         const k = Math.min(1, MAX_SIDE / Math.max(r.width, r.height));
-        edit((d) => ({ ...d, canvas: { w: Math.round(r.width * k), h: Math.round(r.height * k) }, template: { src: { path: r.path, hash: r.hash }, opacity: 0.35, hidden: false, back: 0.46, front: 0.54 } }));
+        const px = await deps.pixels(URL.createObjectURL(new Blob([bytes as BlobPart]))).catch(() => null);
+        const read = px && readSpine(px.data, px.width, px.height);
+        const e = designRef.current.edition;
+        const sized = e ? spineFractions({ kind: e.binding ?? 'paperback', trim: e.trim, paper: e.paper, pages: e.pages }) : null;
+        const lines = read ?? sized ?? { back: 0.46, front: 0.54 };
+        edit((d) => ({ ...d, canvas: { w: Math.round(r.width * k), h: Math.round(r.height * k) }, template: { src: { path: r.path, hash: r.hash }, opacity: 0.35, hidden: false, ...lines } }));
         setMarking(true);
-        setStatus('Template laid over the cover. Drag the two lines to the edges of the spine.');
+        setStatus(
+          read ? `Template laid over the cover, and its spine found: ${(((read.front - read.back) * r.width * k) / WRAP_DPI).toFixed(3)} in. Drag either line if it is wrong.`
+          : sized ? 'Template laid over the cover. Its spine could not be read, so the lines are where the book’s numbers put them: check them against the template.'
+          : 'Template laid over the cover. Its spine could not be read: drag the two lines to the edges of the spine.'
+        );
       }
     } catch (e) {
       setError(message(e));

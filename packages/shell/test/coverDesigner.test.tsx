@@ -49,7 +49,8 @@ const deps = () => ({
   thumb: vi.fn(async () => 'data:image/png;base64,AAAA'),
   palette: vi.fn(async () => ['#aa3322', '#223388']),
   system: () => ['Georgia'],
-  pdf: vi.fn(async () => ({ png: Uint8Array.from([137, 80, 78, 71]), width: 3000, height: 2000, pages: 2 }))
+  pdf: vi.fn(async () => ({ png: Uint8Array.from([137, 80, 78, 71]), width: 3000, height: 2000, pages: 2 })),
+  pixels: vi.fn(async () => null)
 });
 const mount = async (props: Partial<React.ComponentProps<typeof Designer>> = {}) => {
   const d = deps();
