@@ -269,7 +269,7 @@ export class ProjectDocs {
   async sheets(folder: string): Promise<{ character: number; place: number }> {
     const found = { character: 0, place: 0 };
     for (const f of (await this.list(folder)).files) {
-      const kind = /^characters\//i.test(f.file) ? 'character' : /^locations\//i.test(f.file) ? 'place' : null;
+      const kind = /(^|\/)characters\//i.test(f.file) ? 'character' : /(^|\/)locations\//i.test(f.file) ? 'place' : null;
       if (!kind) continue;
       const text = (await this.read(folder, f.file))?.text ?? '';
       // headings alone are the empty form a new sheet starts as

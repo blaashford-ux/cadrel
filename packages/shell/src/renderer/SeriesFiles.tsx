@@ -212,7 +212,7 @@ async function addToBible(seriesId: string, file: string): Promise<string> {
   const state = await window.cadrel.canon.state(seriesId);
   if (!state.available) return state.reason;
   if (state.entries.some((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase() === name.toLowerCase()))) return `${name} is already in the series bible.`;
-  const change = { change: 'add_entry', kind: /^characters\//i.test(file) ? 'character' : 'place', name, aliases: [], summary: `The full description is in ${file}.` };
+  const change = { change: 'add_entry', kind: /(^|\/)characters\//i.test(file) ? 'character' : 'place', name, aliases: [], summary: `The full description is in ${file}.` };
   await window.cadrel.canon.call(state.may.approve ? 'apply' : 'propose', state.current.id, change);
   return state.may.approve ? `${name} is in the series bible.` : `${name} was proposed for the series bible.`;
 }

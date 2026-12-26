@@ -132,7 +132,7 @@ export function sheetOf(e: { name: string; aliases: string[]; summary: string },
 
 function CanonTab({ s, act, book, seriesId, onSheet }: { s: Ready; act: Act; book: string | null; seriesId: string | null; onSheet: (file: string) => void }) {
   const [sheets, setSheets] = useState<string[]>([]);
-  useEffect(() => void (seriesId && window.cadrel.docs?.list(seriesId).then((l) => setSheets(l.files.map((f) => f.file).filter((f) => /^(characters|locations)\//i.test(f))), () => setSheets([]))), [seriesId]);
+  useEffect(() => void (seriesId && window.cadrel.docs?.list(seriesId).then((l) => setSheets(l.files.map((f) => f.file).filter((f) => /(^|\/)(characters|locations)\//i.test(f))), () => setSheets([]))), [seriesId]);
   const [kind, setKind] = useState<string>('');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
