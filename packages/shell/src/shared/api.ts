@@ -1775,7 +1775,7 @@ export type LaunchMarketView =
       decisions: (MarketDecision & { editionLabel: string; byName: string })[];
     };
 export const LAUNCH_CALLS = [
-  'createPlan', 'updatePlan', 'assign', 'mark', 'approve', 'goLive', 'cancel', 'proposeDate', 'applyDate', 'rejectDate', 'ask', 'cancelRequest', 'createCampaign', 'reportReviews', 'closeCampaign',
+  'createPlan', 'updatePlan', 'assign', 'mark', 'approve', 'goLive', 'doubles', 'mergeDouble', 'cancel', 'proposeDate', 'applyDate', 'rejectDate', 'ask', 'cancelRequest', 'createCampaign', 'reportReviews', 'closeCampaign',
   'addReader', 'setReader', 'eraseReader', 'openReview', 'refreshReview', 'writeReview', 'finishReview', 'createBrief', 'reviseBrief', 'pinComps', 'createCompSet', 'saveReport', 'decide',
   'createTemplate', 'reviseTemplate', 'archiveTemplate', 'parseChecklist', 'addItem', 'updateItem', 'removeItem'
 ] as const;

@@ -415,6 +415,32 @@ export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: Re
   return { plan: (await getPlan(db, c, planId))!, items: await itemsOf(db, planId) };
 }
 
+/** A launch step that a book has twice: once as the Planner's task, once as the plan's own (made before the two were one). */
+export interface DoubledStep { planId: string; itemId: string; title: string; plannerTaskId: string; launchTaskId: string }
+export async function doubledSteps(db: Db, c: Ctx, projectId: string): Promise<DoubledStep[]> {
+  const out: DoubledStep[] = [];
+  for (const [key, planned] of Object.entries(PLANNER_STEP)) {
+    const rows = await db.all<DoubledStep>(
+      "SELECT p.id AS planId, i.id AS itemId, t.title AS title, o.id AS plannerTaskId, t.id AS launchTaskId FROM release_item i JOIN release_plan p ON p.id = i.plan_id JOIN task t ON t.id = i.task_id JOIN task o ON o.project_id = p.project_id AND o.studio_id = p.studio_id WHERE p.studio_id = ? AND p.project_id = ? AND p.state <> 'cancelled' AND i.key = ? AND o.template_key = ? AND o.id <> t.id AND o.state <> 'cancelled' AND t.state <> 'cancelled' AND o.id NOT IN (SELECT task_id FROM release_item)",
+      [c.studioId, projectId, key, planned]
+    );
+    out.push(...rows);
+  }
+  return out;
+}
+/** Keeps the Planner's task as the plan's step and cancels the second one; what either had done is kept. */
+export async function mergeDoubledStep(db: Db, c: Ctx, projectId: string, itemId: string): Promise<void> {
+  const d = (await doubledSteps(db, c, projectId)).find((x) => x.itemId === itemId);
+  if (!d) return fail('not-found', 'That step is not doubled any more.');
+  const launch = await db.first<{ due: string | null; state: string }>('SELECT due, state FROM task WHERE id = ?', [d.launchTaskId]);
+  await db.batch([
+    { sql: 'UPDATE release_item SET task_id = ? WHERE id = ?', params: [d.plannerTaskId, itemId] },
+    { sql: "UPDATE task SET due = ?, state = CASE WHEN ? = 'done' THEN 'done' ELSE state END, updated_at = ?, updated_by = ? WHERE id = ?", params: [launch?.due ?? null, launch?.state ?? '', c.now, c.actor, d.plannerTaskId] },
+    { sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ?", params: [c.now, c.actor, d.launchTaskId] },
+    audit(c, 'launch.step_merge', itemId, { into: d.plannerTaskId })
+  ]);
+}
+
 export async function updatePlan(db: Db, c: Ctx, id: string, patch: { name?: string; targets?: PlanTargets; editionId?: string | null }): Promise<ReleasePlan> {
   const p = await getPlan(db, c, id);
   if (!p) return fail('not-found', 'That plan is not there.');
@@ -714,7 +740,12 @@ export async function goLive(db: Db, c: Ctx, planId: string, facts: { item: Plan
   if (plan.state === 'live') return plan;
   if (plan.state !== 'approved') return fail('conflict', plan.state === 'draft' ? 'The plan has not been approved.' : `That plan is ${plan.state}.`);
   if (plan.approvedRevision !== planRevision(plan, facts)) return fail('conflict', 'The plan changed after it was approved. It needs approving again.');
-  await db.batch([{ sql: "UPDATE release_plan SET state = 'live', live_at = ?, updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.now, planId, c.studioId] }, audit(c, 'launch.plan_live', planId, {})]);
+  // My Books' published date is what happened: a format with none takes the release date as the book goes out
+  await db.batch([
+    { sql: "UPDATE release_plan SET state = 'live', live_at = ?, updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.now, planId, c.studioId] },
+    { sql: 'UPDATE edition SET published_on = ?, updated_at = ?, updated_by = ? WHERE studio_id = ? AND published_on IS NULL AND archived_at IS NULL AND (id = ? OR (? IS NULL AND book_id IN (SELECT book_id FROM book_project WHERE project_id = ? AND studio_id = ?)))', params: [plan.releaseDate, c.now, c.actor, c.studioId, plan.editionId, plan.editionId, plan.projectId, c.studioId] },
+    audit(c, 'launch.plan_live', planId, {})
+  ]);
   return (await getPlan(db, c, planId))!;
 }
 export async function cancelPlan(db: Db, c: Ctx, planId: string, reason: string): Promise<ReleasePlan> {

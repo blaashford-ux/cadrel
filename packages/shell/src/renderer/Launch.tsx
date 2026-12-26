@@ -106,9 +106,29 @@ export function LaunchPage({ studio }: Props) {
 
 // ---- plans ---------------------------------------------------------------------------------------------------------------------
 
+/** Steps a book has twice, once from the Planner and once from a launch plan: one click keeps one of them. */
+function Doubled({ projectId, act }: { projectId: string; act: Run }) {
+  const [rows, setRows] = useState<{ planId: string; itemId: string; title: string }[]>([]);
+  const load = useCallback(() => void api.call('doubles', projectId).then((r) => setRows((r as typeof rows) ?? []), () => setRows([])), [projectId]);
+  useEffect(load, [load]);
+  if (!rows.length) return null;
+  return (
+    <section className="card" aria-label="Steps that appear twice">
+      <h3>These steps appear twice</h3>
+      <p className="muted small">The Planner and the launch plan each have their own task for them. Merging keeps one, with the plan’s date.</p>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.itemId}>{r.title} <button type="button" onClick={() => void act(() => api.call('mergeDouble', r.planId, r.itemId)).then(load)}>Merge</button></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function PlansTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string) => void }) {
   return (
     <>
+      {s.may.manage && <Doubled projectId={s.project.id} act={act} />}
       {s.may.manage && (s.manuscripts.length > 0 && !s.manuscript ? <section className="card"><p className="muted small">Pick a manuscript above to plan its release.</p></section> : <NewPlan s={s} act={act} />)}
       {s.plans.length === 0 ? (
         <section className="card"><p className="muted">No release plan for {s.project.name} yet.{s.may.manage ? ' Make one from a template above.' : ''}</p></section>

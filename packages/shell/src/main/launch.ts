@@ -340,6 +340,8 @@ export class Launch {
       case 'mark': return as.launch.mark(String(a[0]), String(a[1]), !!a[2]);
       case 'approve': return as.launch.approve(String(a[0]), String(a[1]));
       case 'goLive': return as.launch.goLive(String(a[0]));
+      case 'doubles': return as.launch.doubles(String(a[0]));
+      case 'mergeDouble': return as.launch.mergeDouble(String(a[0]), String(a[1]));
       case 'cancel': return as.launch.cancel(String(a[0]), a[1]);
       case 'proposeDate': return as.launch.proposeDate(String(a[0]), String(a[1]), a[2]);
       case 'applyDate': return as.launch.applyDate(String(a[0]));

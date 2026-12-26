@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  DEFAULT_TEMPLATES, NO_FACTS, WorkError, addDays, addPlanItem, removePlanItem, updatePlanItem, applyDateProposal, approvePlan, archiveTemplate, assignItem, cancelPlan, cleanTemplateItems, createPerson, createPlan, createTemplate, daysBetween,
+  DEFAULT_TEMPLATES, NO_FACTS, WorkError, addDays, addPlanItem, removePlanItem, updatePlanItem, applyDateProposal, approvePlan, archiveTemplate, assignItem, cancelPlan, cleanTemplateItems, createPerson, createPlan, createTask, doubledSteps, mergeDoubledStep, createTemplate, daysBetween,
   dateProposalsOf, ensureDefaultTemplates, getPlan, getTask, goLive, hashText, itemsOf, launchFactsOf, linkItemRequest, listPlans, listTemplates, markItem, planRevision, planView, proposeDate,
   rejectDateProposal, requirementMet, unmetConditions, CONDITION_KINDS, cleanConditions, type ProjectFacts, reviseTemplate, setTaskState, syncItems, updatePlan, type Ctx, type Db, type PlanFacts
 } from '../src';
@@ -91,6 +91,17 @@ describe('a plan worked backwards from its date', () => {
     expect((await by('signoff')).assigneeId).toBeNull(); // nobody was named for "director"
     expect((await by('upload')).dependsOn).toEqual([(await by('preflight')).id]);
     expect((await by('launch')).dependsOn).toEqual([(await by('signoff')).id]);
+  });
+
+  it('finds a step the Planner also has and merges the two, keeping the plan’s date', async () => {
+    const { plan } = await make('2026-12-31');
+    const planner = await createTask(db, at(), { projectId: 'book', title: 'Release day', kind: 'deadline', due: '2026-12-01' });
+    await db.run("UPDATE task SET template_key = 'b.release' WHERE id = ?", [planner.id]);
+    const [d] = await doubledSteps(db, at(), 'book');
+    expect(d).toMatchObject({ planId: plan.id, plannerTaskId: planner.id });
+    await mergeDoubledStep(db, at(), 'book', d!.itemId);
+    expect(await doubledSteps(db, at(), 'book')).toEqual([]);
+    expect((await pairs(plan.id)).find((p) => p.item.key === 'launch')!.task).toMatchObject({ id: planner.id, due: '2026-12-31' });
   });
 
   it('refuses a bad date or a missing book', async () => {

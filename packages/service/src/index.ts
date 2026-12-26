@@ -16,7 +16,7 @@ import {
   listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, unretireAsset, listWords, addWord, removeWord, type StudioWord, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
   addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
-  dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
+  dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, doubledSteps, mergeDoubledStep, type DoubledStep, linkItemRequest,
   listCampaigns, listCompSets, listFigures, listMarketDecisions, listPlans, listReports, listRequests, listTemplates, markItem, openReview, pinBriefComps, planRevision, planView, proposeDate, publishFigures,
   readersOf, recordMarketDecision, refreshReview, rejectDateProposal, reportReviews, requestFacts, requestView, reviewCrossCheck, reviseTemplate, saveReport, getReport, setReaderState, syncItems, syncRequest,
   updatePlan, writeReview, briefComps, latestFigure, NO_FACTS, launchFactsOf, type LaunchGateFacts,
@@ -987,6 +987,11 @@ export class StudioAs {
       if (!p || !(await this.mayReadPlan(p))) throw new Error('That plan is not there.');
       await this.needWork('launch.approve', p.projectId);
       return approvePlan(this.o.db, this.ctx(), id, revision, await this.pairsOf(id));
+    },
+    doubles: async (projectId: string): Promise<DoubledStep[]> => doubledSteps(this.o.db, this.ctx(), projectId),
+    mergeDouble: async (planId: string, itemId: string): Promise<void> => {
+      const p = await this.planToManage(planId);
+      return mergeDoubledStep(this.o.db, this.ctx(), p.projectId, itemId);
     },
     goLive: async (id: string): Promise<ReleasePlan> => {
       const p = await this.planToManage(id);
