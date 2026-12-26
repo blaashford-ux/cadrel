@@ -468,6 +468,12 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
   const [body, setBody] = useKeptText(`mktbrief:${v.brief.id}`, v.brief.body);
   const [note, setNote] = useState('');
   const [asins, setAsins] = useState(v.comps.map((c) => c.asin).join(' '));
+  const typed = asins.split(/[\s,]+/).filter(Boolean);
+  // the saved lists of comparable books (docs/UX-PLAN.md step 10): picked from, so no comp is typed twice
+  const [lists, setLists] = useState<{ id: string; name: string; asins: string[] }[]>([]);
+  const [listName, setListName] = useState('');
+  const loadLists = useCallback(() => Promise.resolve(api.market(v.brief.projectId)).then((m) => setLists(m?.available ? m.compSets : []), () => undefined), [v.brief.projectId]);
+  useEffect(() => void (v.may.manage && loadLists()), [v.may.manage, loadLists]);
   return (
     <div className="brief">
       <button type="button" className="link" onClick={onBack}>← All briefs</button>
@@ -492,10 +498,26 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
           ))}
         </ul>
         {v.may.manage && (
+          <>
+          <div className="row">
+            {lists.length > 0 && (
+              <select aria-label="Add a saved list of comps" value="" onChange={(ev) => { const l = lists.find((x) => x.id === ev.target.value); if (l) setAsins([...new Set([...typed, ...l.asins])].join(' ')); }}>
+                <option value="">Add from a saved list…</option>
+                {lists.map((l) => <option key={l.id} value={l.id}>{l.name} ({plural(l.asins.length, 'book')})</option>)}
+              </select>
+            )}
+            {typed.length > 0 && (
+              <>
+                <input aria-label="Name for this list" placeholder="Name this list" value={listName} onChange={(ev) => setListName(ev.target.value)} />
+                <button type="button" disabled={!listName.trim()} onClick={() => void run(() => api.call('createCompSet', { projectId: v.brief.projectId, name: listName.trim(), asins: typed })).then(() => (setListName(''), loadLists()))}>Save as a list</button>
+              </>
+            )}
+          </div>
           <form className="row" aria-label="Pin comps" onSubmit={(ev) => { ev.preventDefault(); void run(() => api.call('pinComps', v.brief.id, v.brief.version, asins.split(/[\s,]+/).filter(Boolean).map((a) => ({ asin: a })))); }}>
             <input aria-label="ASINs" placeholder="ASINs, separated by spaces" value={asins} onChange={(ev) => setAsins(ev.target.value)} style={{ minWidth: 280 }} />
             <button type="submit">{v.newer.length ? 'Pin the newer figures' : 'Pin these comps'}</button>
           </form>
+          </>
         )}
       </section>
       {v.versions.length > 1 && <details><summary>Earlier versions ({v.versions.length - 1})</summary>{v.versions.slice(1).map((x) => <div key={x.n}><p className="muted small">Version {x.n}, {x.writtenByName}, {day(x.writtenAt)}{x.note ? `: ${x.note}` : ''}</p><p style={{ whiteSpace: 'pre-wrap' }}>{x.body}</p></div>)}</details>}
