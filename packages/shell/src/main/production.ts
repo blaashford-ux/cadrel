@@ -23,7 +23,8 @@ export async function localFacts(tree: ProjectTree, projectId: string, src: Loca
   const count = (module: string) => new Set(scope.flatMap((id) => linksOf(tree, id, module).map((l) => l.ref))).size;
   const docs = folder && src.docs ? await src.docs(folder).catch(() => ({ docs: [], exports: [] })) : { docs: [], exports: [] };
   return {
-    hasManuscript: !!folder,
+    // a folder with nothing written in it is not a started manuscript
+    hasManuscript: !!folder && (row?.words ?? 0) > 0,
     hasOutline: folder ? await src.hasOutline(folder).catch(() => false) : false,
     words: row?.words ?? 0,
     goalWords: row?.goalWords ?? null,

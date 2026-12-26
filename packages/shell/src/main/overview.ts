@@ -1,3 +1,4 @@
+import { goalFor } from '@cadrel/write/src/shared/projects';
 import type { RootListing } from '@cadrel/write/src/shared/projects';
 import type { Overview, MarketCategoryRow, WriteProjectRow } from '../shared/api';
 
@@ -10,7 +11,8 @@ export function summariseWrite(listing: RootListing, stageOf: (folder: string) =
     stage: stageOf(p.name)?.name ?? null,
     stageColor: stageOf(p.name)?.color || null,
     words: p.words,
-    goalWords: p.meta.goal?.targetWords ?? null,
+    // Write keeps a goal per manuscript: the active one's, or the only one, before the folder-wide one
+    goalWords: (goalFor(p.meta) ?? Object.values(p.meta.manuscriptGoals ?? {}).find((_, __, all) => all.length === 1) ?? p.meta.goal)?.targetWords ?? null,
     lastEdited: p.lastEdited,
     archived: p.meta.archived
   }));

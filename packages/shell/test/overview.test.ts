@@ -53,3 +53,11 @@ describe('summariseMarket', () => {
     expect(marketUnavailable(new Error('no db'))).toMatchObject({ ok: false, error: 'no db', categories: [] });
   });
 });
+
+describe('the word goal set in Write (B1)', () => {
+  it('is the active manuscript’s own goal, which is where Write keeps it', () => {
+    const meta = { goal: null, archived: false, activeManuscript: 'a.md', manuscriptGoals: { 'a.md': { targetWords: 80000 } } };
+    const out = summariseWrite({ root: '/r', exists: true, projects: [{ name: 'Book', words: 5, lastEdited: null, meta }] } as never);
+    expect(out.projects[0]!.goalWords).toBe(80000);
+  });
+});

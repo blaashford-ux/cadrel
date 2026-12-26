@@ -121,16 +121,19 @@ export function evaluateRule(rule: unknown, f: ProductionFacts): { met: boolean;
   switch (r.kind) {
     case 'brief': {
       const name = BRIEF_NAMES[r.brief] ?? `${r.brief} brief`;
+      // the premise is the document written in Develop; a brief is optional, for instructions to someone else
+      if (r.brief === 'manuscript' && f.docs.includes('premise')) return yes('The premise is written.');
       return f.briefs.includes(r.brief) ? yes(`The ${name} is written.`) : no(`There is no ${name} yet.`);
     }
     case 'canon': {
       const have = f.canon[r.canon] ?? 0;
       const min = Math.max(1, Number(r.min) || 1);
       const word = r.canon === 'rule' ? 'rule' : r.canon === 'term' ? 'style-sheet term' : r.canon;
+      if (r.canon === 'event' && have < min && f.docs.includes('arc')) return yes('The series arc is written.');
       return have >= min ? yes(`${plural(have, word)} in the series bible.`) : no(`${have} of ${plural(min, word)} in the series bible.`);
     }
     case 'manuscript':
-      return f.hasManuscript ? yes('The manuscript is in Write.') : no('No manuscript is linked yet.');
+      return f.hasManuscript ? yes('The manuscript is in Write.') : no('Nothing is written in a linked manuscript yet.');
     case 'outline':
       return f.hasOutline ? yes('The chapter outline is saved.') : no('There is no chapter outline yet.');
     case 'words': {
@@ -177,8 +180,8 @@ export function evaluateRule(rule: unknown, f: ProductionFacts): { met: boolean;
 export function describeRule(rule: unknown): string {
   const r = (rule ?? { kind: 'manual' }) as Rule;
   switch (r.kind) {
-    case 'brief': return `When the ${BRIEF_NAMES[r.brief] ?? `${r.brief} brief`} is written`;
-    case 'canon': return `When the series bible has ${plural(Math.max(1, r.min || 1), r.canon)}`;
+    case 'brief': return r.brief === 'manuscript' ? 'When the premise is written' : `When the ${BRIEF_NAMES[r.brief] ?? `${r.brief} brief`} is written`;
+    case 'canon': return r.canon === 'event' ? 'When the series arc is written' : `When the series bible has ${plural(Math.max(1, r.min || 1), r.canon)}`;
     case 'manuscript': return 'When a manuscript is linked';
     case 'outline': return 'When the chapter outline is saved';
     case 'words': return r.min ? `When the draft reaches ${r.min.toLocaleString('en')} words` : 'When the draft reaches its word goal';

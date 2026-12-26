@@ -206,3 +206,11 @@ describe('the Studio’s template', () => {
     });
   });
 });
+
+describe('tasks that watch what is actually written (B2, B3, B5)', () => {
+  it('the premise task is met by the premise document, and the arc by the series arc', () => {
+    expect(evaluateRule({ kind: 'brief', brief: 'manuscript' }, facts({ docs: ['premise'] })).met).toBe(true);
+    expect(evaluateRule({ kind: 'canon', canon: 'event', min: 1 }, facts({ docs: ['arc'] })).met).toBe(true);
+    expect(evaluateRule({ kind: 'canon', canon: 'character', min: 1 }, facts({ docs: ['arc'] })).met).toBe(false);
+  });
+});

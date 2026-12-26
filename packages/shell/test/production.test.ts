@@ -80,3 +80,12 @@ describe('the Timeline', () => {
     expect(timelineModel([task({})], '2026-03-10').groups).toEqual([]);
   });
 });
+
+describe('a manuscript with nothing in it (B5)', () => {
+  it('has not been started', async () => {
+    const tree: ProjectTree = { projects: [], links: [{ projectId: 'b', module: 'write', ref: 'Book' }] };
+    const at = (words: number) => localFacts(tree, 'b', { write: async () => [{ name: 'Book', words, goalWords: null }], hasOutline: async () => false });
+    expect((await at(0)).hasManuscript).toBe(false);
+    expect((await at(12)).hasManuscript).toBe(true);
+  });
+});
