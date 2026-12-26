@@ -206,17 +206,28 @@ const typeIn = async (el: Element | null, value: string) => {
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name || t.querySelector('.step-label')?.textContent === name);
 
 describe('Matter page', () => {
-  it('lists every Book in the Series with the sets each uses, and asks before a set replaces a Book’s own pages', async () => {
+  it('asks before a set replaces a Book’s own pages', async () => {
+    books[ONE].matter.back = null;
     await draw(<MatterPage scope={scope} />);
-    const rows = [...host.querySelectorAll('.matter-table tbody tr')].map((r) => r.querySelector('td')!.textContent);
-    expect(rows).toEqual(['Book 1', 'Book 2']);
-    expect((host.querySelector('select[aria-label="Back matter for One.md"]') as HTMLSelectElement).value).toBe('back1');
-    await choose('Back matter for Two.md', 'back1');
+    expect(host.querySelector('.matter-table')).toBeNull();
+    await click(tab('Back matter'));
+    await choose('Back matter for One.md', 'back1');
     expect(host.textContent).toContain('Use “Standard back” for this book’s back matter?');
     expect(bridge.linkMatter).not.toHaveBeenCalled();
     await click(button('Use the set'));
-    expect(bridge.linkMatter).toHaveBeenCalledWith(TWO, 'back', 'back1', false);
-    expect(books[TWO].matter.back).toBe('back1');
+    expect(bridge.linkMatter).toHaveBeenCalledWith(ONE, 'back', 'back1', false);
+  });
+
+  it('says page by page whether a Book takes the Series’ or has its own, and keeps what is typed for the Book', async () => {
+    sets[0].name = 'Series: Saga';
+    await draw(<MatterPage scope={scope} />);
+    await click(tab('Back matter'));
+    const about = () => [...host.querySelectorAll('.series-pages li')].find((l) => l.textContent!.includes('About the author'))!.textContent;
+    expect(about()).toContain('From the Series');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => t.value === 'Set bio')!, 'My bio');
+    expect(about()).toContain('This book’s own');
+    await click(button('Save'));
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
   });
 
   it('gives the Series its own pages on the Series tab, which a Book takes or gives back', async () => {
@@ -510,7 +521,6 @@ describe('Format page', () => {
 describe('the Series tab', () => {
   it('lists the Books and asks for one to be chosen in the header, rather than taking the first', async () => {
     await draw(<MatterPage scope={{ ...scope, book: null, bookName: null }} />);
-    expect(host.querySelectorAll('.matter-table tbody tr')).toHaveLength(2);
     expect(host.textContent).toContain('Choose a book in the tabs above to edit its pages.');
     expect(host.querySelector('[aria-label^="Matter of"]')).toBeNull();
   });

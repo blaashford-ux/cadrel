@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MatterBook } from '../shared/api';
 import { getPath, LEAF_PATHS, setPath, type Overrides } from '../shared/export/layers';
 import { defaultBookDetails, type BookDetails } from '../shared/export/model';
-import { MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, matterOverrides, type MatterKind, type MatterSet } from '../shared/matterSets';
+import { isSeriesSet, MATTER_KINDS, MATTER_LABEL, MATTER_PATHS, matterFrom, matterOverrides, PAGE_GROUPS, pagePaths, SERIES_SET, type MatterKind, type MatterSet } from '../shared/matterSets';
 import { basename } from '../shared/paths';
 import { scopedFolders, type WriteScope } from '../shared/scope';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
@@ -206,7 +206,7 @@ export function useMatterEditor(layer: LayerEditor | null, link: MatterBook['mat
   /** Fields that edit a set: those of a linked kind the Book does not set itself. */
   const setPathOf = useMemo(() => {
     const m = new Map<string, MatterKind>();
-    if (layer) for (const k of MATTER_KINDS) if (linked[k]) for (const p of MATTER_PATHS[k]) if (!layer.isOwn(p)) m.set(p, k);
+    if (layer) for (const k of MATTER_KINDS) if (linked[k] && !isSeriesSet(linked[k]!)) for (const p of MATTER_PATHS[k]) if (!layer.isOwn(p)) m.set(p, k);
     return m;
   }, [layer, linked]);
   const view: BookDetails | null = useMemo(() => {
@@ -275,30 +275,6 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
           </p>
         </div>
       </header>
-      <section aria-label="Which sets each book uses">
-        <h4>Books in this Series</h4>
-        <table className="matter-table">
-          <thead>
-            <tr>
-              <th>Book</th>
-              <th>Front matter</th>
-              <th>Back matter</th>
-            </tr>
-          </thead>
-          <tbody>
-            {books.map((b) => (
-              <tr key={b.file} className={b.file === file ? 'current' : ''}>
-                <td>{b.label}</td>
-                {MATTER_KINDS.map((k) => (
-                  <td key={k}>
-                    <MatterChooser book={b} kind={k} sets={sets} disabled={b.closed} onChanged={bump} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
       {book ? (
         <>
           <BookPicker books={own} file={file} onPick={pick} />
@@ -316,7 +292,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
   );
 }
 
-const seriesSetName = (series: string) => `Series: ${series}`;
+const seriesSetName = (series: string) => `${SERIES_SET}${series}`;
 
 /**
  * The Series tab's own pages (docs/UX-PLAN.md step 2). They are kept as a set named after the Series: a Book that takes them says *From the
@@ -472,6 +448,24 @@ function MatterEditor({
         locked={locked || busy}
         onChanged={onChanged}
       />
+      {set && isSeriesSet(set) && (
+        <ul className="series-pages" aria-label="Where each page comes from">
+          {PAGE_GROUPS[tab].map((g) => {
+            const paths = pagePaths(tab, g.prefix);
+            const own = paths.some((p) => layer.isOwn(p));
+            return (
+              <li key={g.id}>
+                <strong>{g.label}</strong> <span className={own ? 'chip' : 'chip ok'}>{own ? 'This book’s own' : 'From the Series'}</span>{' '}
+                {own ? (
+                  <button type="button" disabled={locked || busy} aria-label={`Go back to the Series’ ${g.label}`} onClick={() => layer.reset([...paths])}>Go back to the Series’</button>
+                ) : (
+                  <span className="muted small">Type below to change it for this book.</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {locked && <div className="banner info">This Book is closed, so its matter can’t be changed here.</div>}
       {error && <div className="banner error">{error}</div>}
       <fieldset className="matter-forms" disabled={locked}>

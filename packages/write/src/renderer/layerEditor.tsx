@@ -22,7 +22,7 @@ export interface LayerEditor {
   /** The value the field would have without this layer's own setting. */
   inheritedValue(path: string): unknown;
   /** Goes back to the inherited value. */
-  reset(path: string): void;
+  reset(path: string | string[]): void;
   scope: 'project' | 'book';
 }
 
@@ -56,7 +56,7 @@ export function layerEditor(opts: {
     inheritedValue: (p) => getPath(inherited, p),
     reset: (p) => {
       const overrides = { ...state.overrides };
-      delete overrides[p];
+      for (const x of [p].flat()) delete overrides[x];
       onChange({ ...state, overrides });
     },
     scope

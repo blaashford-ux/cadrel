@@ -27,6 +27,27 @@ export const MATTER_PATHS: Record<MatterKind, readonly string[]> = {
 export const matterKindOf = (path: string): MatterKind | null =>
   MATTER_PATHS.front.includes(path) ? 'front' : MATTER_PATHS.back.includes(path) ? 'back' : null;
 
+/** The pages of each kind, each a group of fields: what *From the Series* and *This book's own* are decided by. */
+export const PAGE_GROUPS: Record<MatterKind, { id: string; label: string; prefix: string }[]> = {
+  front: [
+    { id: 'copyright', label: 'Copyright page', prefix: 'copyright.' },
+    { id: 'dedication', label: 'Dedication', prefix: 'dedication.' },
+    { id: 'epigraph', label: 'Epigraph', prefix: 'epigraph.' }
+  ],
+  back: [
+    { id: 'links', label: 'Links', prefix: 'back.links.' },
+    { id: 'alsoBy', label: 'Also by', prefix: 'back.alsoBy.' },
+    { id: 'community', label: 'Community', prefix: 'back.community.' },
+    { id: 'patreon', label: 'Patreon', prefix: 'back.patreon.' },
+    { id: 'about', label: 'About the author', prefix: 'back.about.' },
+    { id: 'custom', label: 'Custom page', prefix: 'back.custom.' }
+  ]
+};
+export const pagePaths = (kind: MatterKind, prefix: string): string[] => MATTER_PATHS[kind].filter((p) => p.startsWith(prefix));
+/** A set that holds a Series' own pages (made on the Series tab): a Book that takes it keeps what it types as its own. */
+export const SERIES_SET = 'Series: ';
+export const isSeriesSet = (s: Pick<MatterSet, 'name'>): boolean => s.name.startsWith(SERIES_SET);
+
 export interface MatterSet {
   id: string;
   kind: MatterKind;
