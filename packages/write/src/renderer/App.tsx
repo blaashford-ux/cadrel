@@ -72,6 +72,9 @@ import { useWorkspace } from './useWorkspace';
 import { Workspace } from './workspace';
 import './styles.css';
 import '@cadrel/ui/src/dialog.css';
+import { trapDialogs } from '@cadrel/ui';
+
+trapDialogs();
 
 const POLL_MS = 2000;
 

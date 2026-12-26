@@ -14,8 +14,8 @@
   --shadow-pop: 0 12px 40px rgba(23, 42, 54, 0.28);
   --scrim: rgba(23, 42, 54, 0.38);
   /* Until the theme arrives (a frame), the same colours as shipped, so there is no flash. */
-  --shell: #e8e4da; --bg: #faf8f3; --panel: #f1f0eb; --raised: #e6e5e2; --hover: #dadbd9; --fg: #172a36; --muted: #69747a; --faint: #9fa6a7;
-  --accent: #344553; --accent-ink: #fff; --accent-soft: rgba(52, 69, 83, 0.12); --selected: rgba(52, 69, 83, 0.13); --gold: #9c6b2f; --warn-bg: rgba(156, 107, 47, 0.14); --info-bg: rgba(52, 69, 83, 0.11); --focus: #344553;
+  --shell: #e8e4da; --bg: #faf8f3; --panel: #f1f0eb; --raised: #e6e5e2; --hover: #dadbd9; --fg: #172a36; --muted: #495760; --faint: #5b686f;
+  --accent: #344553; --accent-ink: #fff; --accent-soft: rgba(52, 69, 83, 0.12); --selected: rgba(52, 69, 83, 0.13); --gold: #845f30; --warn-bg: rgba(156, 107, 47, 0.14); --info-bg: rgba(52, 69, 83, 0.11); --focus: #344553;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -25,7 +25,7 @@
     --shadow-card: 0 1px 2px rgba(2, 8, 12, 0.4), 0 10px 32px rgba(2, 8, 12, 0.35);
     --shadow-pop: 0 14px 48px rgba(2, 8, 12, 0.6);
     --scrim: rgba(2, 8, 12, 0.6);
-    --shell: #0d1a23; --bg: #142531; --panel: #1d2d38; --raised: #283741; --hover: #33414a; --fg: #f1ede4; --muted: #a1a5a4; --faint: #6c7579;
+    --shell: #0d1a23; --bg: #142531; --panel: #1d2d38; --raised: #283741; --hover: #33414a; --fg: #f1ede4; --muted: #a1a5a4; --faint: #9da1a0;
     --accent: #d1c7b8; --accent-ink: #0d1117; --accent-soft: rgba(209, 199, 184, 0.14); --selected: rgba(209, 199, 184, 0.17); --gold: #e3b45f; --warn-bg: rgba(227, 180, 95, 0.14); --info-bg: rgba(209, 199, 184, 0.13); --focus: #d1c7b8;
   }
 }
@@ -640,3 +640,9 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .studio-glance > summary { cursor: pointer; list-style: revert; }
 .studio-glance > summary h3 { display: inline; }
 .settings-group { font-size: 1.05rem; margin: 22px 0 6px; color: var(--muted, inherit); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* The chosen tab is unmistakable, whichever of the three tab styles a page uses (docs/UX-PLAN.md G1). */
+.subtabs button.active, .subtabs button[aria-selected='true'], .tabs button.on, .tabs button[aria-selected='true'], .seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+
+/* A field can be seen against its card: 3:1, not 1.1:1 (G2). */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select { border: 1px solid color-mix(in srgb, var(--fg) 52%, transparent); }

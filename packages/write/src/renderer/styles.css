@@ -13,12 +13,12 @@
   --hover: #dadbd9;
   --selected: rgba(52, 69, 83, 0.13);
   --fg: #172a36;
-  --muted: #69747a;
-  --faint: #9fa6a7;
+  --muted: #495760;
+  --faint: #5b686f;
   --accent: #344553;
   --accent-ink: #ffffff;
   --accent-soft: rgba(52, 69, 83, 0.12);
-  --gold: #9c6b2f;
+  --gold: #845f30;
   --gold-soft: rgba(156, 107, 47, 0.14);
   --danger: #c53030;
   --success: #2f855a;
@@ -46,7 +46,7 @@
     --selected: rgba(209, 199, 184, 0.17);
     --fg: #f1ede4;
     --muted: #a1a5a4;
-    --faint: #6c7579;
+    --faint: #9da1a0;
     --accent: #d1c7b8;
     --accent-ink: #0d1117;
     --accent-soft: rgba(209, 199, 184, 0.14);
@@ -1050,3 +1050,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .editor dl[data-type="footnote_definition"] dd { margin: 0; flex: 1; }
 .editor dl[data-type="footnote_definition"] dd p { margin: 0; padding: 0; }
 .editor :not(dl[data-type="footnote_definition"]) + dl[data-type="footnote_definition"] { border-top: 1px solid var(--muted); margin-top: 2em; padding-top: 0.8em; }
+
+/* A field can be seen against its card: 3:1, not 1.1:1 (G2). The manuscript itself is not a field. */
+:is(.modal, .book-page) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select) { border: 1px solid color-mix(in srgb, var(--fg) 52%, transparent); }
