@@ -217,9 +217,9 @@ async function addToBible(seriesId: string, file: string): Promise<string> {
   return state.may.approve ? `${name} is in the series bible.` : `${name} was proposed for the series bible.`;
 }
 
-export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; scope: ScopeView; onFolder?: () => void }) {
+export function SeriesFiles({ seriesId, scope, onFolder, initial = null }: { seriesId: string; scope: ScopeView; onFolder?: () => void; initial?: string | null }) {
   const { list, error, reload } = useDocs(seriesId);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initial);
   const [kind, setKind] = useState(KINDS[0]!.id);
   const [name, setName] = useState('');
   const [rename, setRename] = useState<string | null>(null);

@@ -265,6 +265,19 @@ export class ProjectDocs {
   }
 
   /** What the production rules read: the documents in PROJECT_DOCS that have enough words to count, and the export formats present. */
+  /** The character and location sheets with something written under their headings (docs/UX-PLAN.md step 10). */
+  async sheets(folder: string): Promise<{ character: number; place: number }> {
+    const found = { character: 0, place: 0 };
+    for (const f of (await this.list(folder)).files) {
+      const kind = /^characters\//i.test(f.file) ? 'character' : /^locations\//i.test(f.file) ? 'place' : null;
+      if (!kind) continue;
+      const text = (await this.read(folder, f.file))?.text ?? '';
+      // headings alone are the empty form a new sheet starts as
+      if (text.split('\n').filter((l) => !l.startsWith('#')).join(' ').split(/\s+/).filter((w) => /\p{L}/u.test(w)).length >= 20) found[kind]++;
+    }
+    return found;
+  }
+
   async facts(folder: string | null): Promise<{ docs: string[]; exports: string[] }> {
     if (!folder) return { docs: [], exports: [] };
     const docs: string[] = [];

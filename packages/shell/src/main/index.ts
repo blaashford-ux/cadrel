@@ -1537,7 +1537,7 @@ function registerShellIpc(): void {
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
   const projectDocs = new ProjectDocs(projectsFolder, tracked);
-  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder), matter: async (folder) => {
+  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder), sheets: (folder) => projectDocs.sheets(folder), matter: async (folder) => {
     const found = (await write.listProjects()).projects.find((x) => x.name === folder);
     const listed = found?.meta.manuscripts?.length ? found.meta.manuscripts : found?.meta.activeManuscript ? [found.meta.activeManuscript] : [];
     return [...new Set((await Promise.all(listed.map((m) => write.matterPages(path.join(found!.path, m)).catch(() => [] as string[])))).flat())];

@@ -1624,7 +1624,7 @@ export class StudioAs {
      * continuity, covers, Preflight, sign-offs, release plans) are read here; what lives on the computer (the manuscript, its outline and words, the
      * Market links in the project tree) comes with the call. Anyone who works on the project (task.edit there) may ask.
      */
-    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
+    syncProduction: async (projectId: string, local?: Partial<Pick<ProductionFacts, 'hasManuscript' | 'hasOutline' | 'words' | 'goalWords' | 'marketLinks' | 'comps' | 'docs' | 'exports' | 'sheets'>>): Promise<{ taskId: string; title: string; reason: string }[]> => {
       await this.mustReach(projectId);
       await this.needWork('task.edit', projectId);
       return closeMetTasks(this.o.db, this.ctx(), projectId, await this.productionFacts(projectId, local ?? {}));
@@ -2053,6 +2053,7 @@ export class StudioAs {
       goalWords: num(local.goalWords) || null,
       marketLinks: num(local.marketLinks),
       comps: num(local.comps),
+      sheets: { character: num(local.sheets?.character), place: num(local.sheets?.place) },
       docs: strings(local.docs),
       exports: strings(local.exports),
       passesClosed: edit.closed,

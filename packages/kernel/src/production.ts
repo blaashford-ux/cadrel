@@ -72,6 +72,8 @@ export type RuleKind = (typeof RULE_KINDS)[number];
 export interface ProductionFacts {
   briefs: string[];
   canon: Record<string, number>;
+  /** Sheets written in the Series' folder, by canon kind: writing one counts as much as making its entry. */
+  sheets?: Record<string, number>;
   hasManuscript: boolean;
   /** The matter pages the book has (ids of MATTER_PAGES). */
   matter?: string[];
@@ -130,11 +132,11 @@ export function evaluateRule(rule: unknown, f: ProductionFacts): { met: boolean;
       return f.briefs.includes(r.brief) ? yes(`The ${name} is written.`) : no(`There is no ${name} yet.`);
     }
     case 'canon': {
-      const have = f.canon[r.canon] ?? 0;
+      const have = Math.max(f.canon[r.canon] ?? 0, f.sheets?.[r.canon] ?? 0);
       const min = Math.max(1, Number(r.min) || 1);
       const word = r.canon === 'rule' ? 'rule' : r.canon === 'term' ? 'style-sheet term' : r.canon;
       if (r.canon === 'event' && have < min && f.docs.includes('arc')) return yes('The series arc is written.');
-      return have >= min ? yes(`${plural(have, word)} in the series bible.`) : no(`${have} of ${plural(min, word)} in the series bible.`);
+      return have >= min ? yes(`${plural(have, word)} in the series bible or its sheets.`) : no(`${have} of ${plural(min, word)} in the series bible.`);
     }
     case 'manuscript':
       return f.hasManuscript ? yes('The manuscript is in Write.') : no('Nothing is written in a linked manuscript yet.');

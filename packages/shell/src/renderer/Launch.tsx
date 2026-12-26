@@ -492,6 +492,14 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
   // the saved lists of comparable books (docs/UX-PLAN.md step 10): picked from, so no comp is typed twice
   const [lists, setLists] = useState<{ id: string; name: string; asins: string[] }[]>([]);
   const [listName, setListName] = useState('');
+  // the comps saved with the Series or Book itself (their links in the Studio), so none is typed twice
+  const [saved, setSaved] = useState<string[]>([]);
+  useEffect(() => void Promise.resolve(window.cadrel.studio?.state()).then((st) => {
+    if (!st) return;
+    const scope = [v.brief.projectId];
+    for (let p = st.tree.projects.find((x) => x.id === v.brief.projectId); p?.parentId; p = st.tree.projects.find((x) => x.id === p!.parentId)) scope.push(p.parentId);
+    setSaved([...new Set(st.tree.links.filter((l) => l.module === 'comp' && scope.includes(l.projectId)).map((l) => l.ref))]);
+  }, () => undefined), [v.brief.projectId]);
   const loadLists = useCallback(() => Promise.resolve(api.market(v.brief.projectId)).then((m) => setLists(m?.available ? m.compSets : []), () => undefined), [v.brief.projectId]);
   useEffect(() => void (v.may.manage && loadLists()), [v.may.manage, loadLists]);
   return (
@@ -520,6 +528,7 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
         {v.may.manage && (
           <>
           <div className="row">
+            {saved.some((a) => !typed.includes(a)) && <button type="button" onClick={() => setAsins([...new Set([...typed, ...saved])].join(' '))}>Add the saved comps ({saved.length})</button>}
             {lists.length > 0 && (
               <select aria-label="Add a saved list of comps" value="" onChange={(ev) => { const l = lists.find((x) => x.id === ev.target.value); if (l) setAsins([...new Set([...typed, ...l.asins])].join(' ')); }}>
                 <option value="">Add from a saved list…</option>

@@ -36,6 +36,7 @@ export function CanonPage({ studio, onProject }: Props) {
   const view = scope?.book ?? scope?.project ?? undefined;
   const [state, setState] = useState<CanonState | null>(null);
   const [tab, setTab] = useState<'develop' | 'files' | 'canon' | 'proposals' | 'continuity'>('develop');
+  const [sheetFile, setSheetFile] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reload = useCallback(() => canon.state(project).then((s) => (setState(s), setError(null)), (e) => setError(message(e))), [project]);
   useEffect(() => {
@@ -80,14 +81,14 @@ export function CanonPage({ studio, onProject }: Props) {
       {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
       {tab === 'files' && scope.project && (
         <>
-          <SeriesFiles seriesId={scope.project} scope={scope} onFolder={() => void reload()} />
+          <SeriesFiles seriesId={scope.project} scope={scope} onFolder={() => void reload()} initial={sheetFile} />
           <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />
         </>
       )}
       {tab === 'canon' && (
         <>
           {scope.project && <ChosenDoc projectId={scope.project} role="bible" sources={fileSources(scope, scope.project)} />}
-          <CanonTab s={state} act={act} book={scope.book} />
+          <CanonTab s={state} act={act} book={scope.book} seriesId={scope?.project ?? null} onSheet={(file) => (setSheetFile(file), setTab('files'))} />
         </>
       )}
       {tab === 'proposals' && <ProposalsTab s={state} act={act} />}
@@ -122,7 +123,16 @@ function DevelopTab({ studio }: { studio: StudioState | null }) {
 
 // ---- canon --------------------------------------------------------------------------------------------------------------------
 
-function CanonTab({ s, act, book }: { s: Ready; act: Act; book: string | null }) {
+/** The long description of a character or place (docs/UX-PLAN.md step 10): the sheet its summary names, or one of the same name offered. */
+export function sheetOf(e: { name: string; aliases: string[]; summary: string }, sheets: string[]): { linked: string | null; offer: string | null } {
+  const linked = sheets.find((f) => e.summary.includes(f)) ?? null;
+  const names = [e.name, ...e.aliases].map((n) => n.toLowerCase());
+  return { linked, offer: linked ? null : sheets.find((f) => names.includes(f.replace(/^.*\//, '').replace(/\.[^.]+$/, '').toLowerCase())) ?? null };
+}
+
+function CanonTab({ s, act, book, seriesId, onSheet }: { s: Ready; act: Act; book: string | null; seriesId: string | null; onSheet: (file: string) => void }) {
+  const [sheets, setSheets] = useState<string[]>([]);
+  useEffect(() => void (seriesId && window.cadrel.docs?.list(seriesId).then((l) => setSheets(l.files.map((f) => f.file).filter((f) => /^(characters|locations)\//i.test(f))), () => setSheets([]))), [seriesId]);
   const [kind, setKind] = useState<string>('');
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
@@ -143,7 +153,7 @@ function CanonTab({ s, act, book }: { s: Ready; act: Act; book: string | null })
       {adding && <EntryForm verb={verb} onSend={async (c) => { if (await send(c)) setAdding(false); }} />}
       {!s.may.propose && <p className="muted small">You can read this series' canon. Proposing changes needs the right to propose canon on one of its books.</p>}
       {s.entries.length === 0 && <section className="card"><p className="muted">No canon yet. {s.may.propose ? 'Add the first entry, or ask your assistant to propose canon from the series’ tracker ledgers (canon_seed).' : ''}</p></section>}
-      {shown.map((e) => <Entry key={e.id} e={e} s={s} verb={verb} send={send} book={book} />)}
+      {shown.map((e) => <Entry key={e.id} e={e} s={s} verb={verb} send={send} book={book} sheet={sheetOf(e, sheets)} onSheet={onSheet} />)}
     </>
   );
 }
@@ -166,7 +176,7 @@ function EntryForm({ verb, onSend }: { verb: string; onSend: (change: unknown) =
   );
 }
 
-function Entry({ e, s, verb, send, book: inView }: { e: CanonEntryRow; s: Ready; verb: string; send: (c: unknown) => Promise<boolean>; book: string | null }) {
+function Entry({ e, s, verb, send, book: inView, sheet, onSheet }: { e: CanonEntryRow; s: Ready; verb: string; send: (c: unknown) => Promise<boolean>; book: string | null; sheet: { linked: string | null; offer: string | null }; onSheet: (file: string) => void }) {
   const [mode, setMode] = useState<'fact' | 'edit' | 'retire' | null>(null);
   const [text, setText] = useState('');
   const [book, setBook] = useState(inView && s.books.some((b) => b.id === inView) ? inView : ''); // the book in view is where a new fact was most likely established
@@ -194,6 +204,8 @@ function Entry({ e, s, verb, send, book: inView }: { e: CanonEntryRow; s: Ready;
       ) : (
         <p>{e.summary}</p>
       )}
+      {sheet.linked && <p><button type="button" className="link" onClick={() => onSheet(sheet.linked!)}>Open the sheet ({sheet.linked})</button></p>}
+      {sheet.offer && <p className="muted small">There is a sheet called {sheet.offer}. <button type="button" className="link" onClick={() => void send({ change: 'edit_entry', entryId: e.id, summary: `${e.summary}\nThe full description is in ${sheet.offer}.`, basedOn: e.version })}>{s.may.approve ? 'Link it to this entry' : 'Propose linking it'}</button></p>}
       <ul className="plain work-list">
         {e.facts.map((f) => <FactRow key={f.id} f={f} s={s} send={send} />)}
         {e.facts.length === 0 && <li className="muted small">No facts yet.</li>}
