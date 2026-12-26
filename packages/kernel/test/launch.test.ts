@@ -344,3 +344,13 @@ describe('editing the items of a plan', () => {
     expect(await code(updatePlanItem(db, at(), plan.id, 'cover', { title: 'Back' }))).toBe('conflict');
   });
 });
+
+describe('a step the Planner already has', () => {
+  it('is taken into the release plan rather than made twice, and cancelling leaves it', async () => {
+    await db.run("INSERT INTO task (id, studio_id, project_id, kind, title, state, status, priority, template_key, created_at, created_by, updated_at, updated_by) VALUES ('planned', 's1', 'book', 'task', 'Marketing brief', 'open', 'todo', 'normal', 'b.launch_brief', 'x', 'ana', 'x', 'ana')");
+    const { plan, items } = await make();
+    expect(items.find((i) => i.key === 'brief')!.taskId).toBe('planned');
+    await cancelPlan(db, at(), plan.id, 'moved');
+    expect((await getTask(db, at(), 'planned'))!.state).toBe('open');
+  });
+});

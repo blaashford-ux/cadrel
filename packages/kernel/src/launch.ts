@@ -376,6 +376,9 @@ const cleanTargets = (t: PlanTargets | undefined): PlanTargets => {
   return out;
 };
 
+/** Launch steps that the production plan also has: the same work, so one task serves both. */
+const PLANNER_STEP: Record<string, string> = { brief: 'b.launch_brief', launch: 'b.release', review: 'b.review' };
+
 /** Makes a plan from a template: the plan, and a task for each item, due that many days from the date, waiting on the tasks the template says. */
 export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: ReleasePlan; items: PlanItem[] }> {
   if (typeof i?.projectId !== 'string' || !i.projectId) fail('invalid', 'A book is needed.');
@@ -391,7 +394,13 @@ export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: Re
   ]);
   const taskOf = new Map<string, string>();
   for (const it of t.items) {
-    const task = await createTask(db, c, {
+    // a step the Planner already has for this book is that step: it is taken into the plan, not made a second time (docs/UX-PLAN.md step 6)
+    const planned = PLANNER_STEP[it.key];
+    const had = planned
+      ? await db.first<{ id: string }>("SELECT id FROM task WHERE studio_id = ? AND project_id = ? AND template_key = ? AND state <> 'cancelled' AND id NOT IN (SELECT task_id FROM release_item)", [c.studioId, i.projectId, planned])
+      : null;
+    if (had) await db.run("UPDATE task SET due = ?, updated_at = ?, updated_by = ? WHERE id = ? AND state = 'open'", [addDays(date, it.offsetDays), c.now, c.actor, had.id]);
+    const task = had ?? await createTask(db, c, {
       projectId: i.projectId,
       title: it.title,
       kind: it.deadline ? 'deadline' : 'task',
@@ -718,7 +727,7 @@ export async function cancelPlan(db: Db, c: Ctx, planId: string, reason: string)
   const stmts: { sql: string; params?: unknown[] }[] = [];
   for (const it of items) {
     const t = await getTask(db, c, it.taskId);
-    if (t?.state === 'open') stmts.push({ sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.actor, t.id, c.studioId] });
+    if (t?.state === 'open' && !(await db.first('SELECT 1 AS x FROM task WHERE id = ? AND template_key IS NOT NULL', [t.id]))) stmts.push({ sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.actor, t.id, c.studioId] });
   }
   await db.batch([...stmts, { sql: "UPDATE release_plan SET state = 'cancelled', updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, planId, c.studioId] }, audit(c, 'launch.plan_cancel', planId, { reason: why })]);
   return (await getPlan(db, c, planId))!;
