@@ -619,6 +619,8 @@ table.replan th, table.replan td { text-align: left; padding: 3px 6px; border-bo
 .doc-note blockquote { margin: 0 0 4px; }
 .md-view { line-height: 1.55; padding: 4px 2px; max-height: 60vh; overflow: auto; }
 .md-view h3, .md-view h4, .md-view h5, .md-view h6 { margin: 14px 0 4px; }
+.md-view table { border-collapse: collapse; margin: 8px 0; }
+.md-view th, .md-view td { border: 1px solid var(--border, #ccc); padding: 4px 8px; text-align: left; vertical-align: top; }
 .md-view p, .md-view ul, .md-view ol { margin: 6px 0; }
 .md-view blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid currentColor; opacity: .8; }
 .folder-needed { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

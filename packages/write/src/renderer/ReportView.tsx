@@ -47,8 +47,8 @@ export function ReportView({ file, report, canSave, onEdit }: Props) {
             </button>
           </>
         )}
-        <button onClick={onEdit} title="Show the report's Markdown text">
-          Edit as Markdown
+        <button onClick={onEdit} title="Show the report's text, which cannot be changed">
+          View as text
         </button>
       </div>
       <iframe className="report-frame" title="Text analysis report" sandbox="allow-same-origin" srcDoc={html} />

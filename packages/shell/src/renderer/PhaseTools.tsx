@@ -183,6 +183,13 @@ export function MarkdownView({ text }: { text: string }) {
           return <L key={i}>{b.items.map((it, j) => <li key={j}>{inline(it)}</li>)}</L>;
         }
         if (b.t === 'hr') return <hr key={i} />;
+        if (b.t === 'table')
+          return (
+            <table key={i}>
+              <thead><tr>{b.head.map((c, j) => <th key={j}>{inline(c)}</th>)}</tr></thead>
+              <tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}>{inline(c)}</td>)}</tr>)}</tbody>
+            </table>
+          );
         if (b.t === 'quote') return <blockquote key={i}>{inline(b.v)}</blockquote>;
         return <p key={i}>{inline(b.v)}</p>;
       })}

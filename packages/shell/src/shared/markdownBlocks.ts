@@ -9,7 +9,8 @@ export type Block =
   | { t: 'quote'; v: Inline[] }
   | { t: 'ul'; items: Inline[][] }
   | { t: 'ol'; items: Inline[][] }
-  | { t: 'hr' };
+  | { t: 'hr' }
+  | { t: 'table'; head: Inline[][]; rows: Inline[][][] };
 
 export function parseInline(s: string): Inline[] {
   const out: Inline[] = [];
@@ -34,8 +35,19 @@ export function parseMarkdown(md: string): Block[] {
     para = [];
   };
   // hidden comments are data, not words: they are never drawn
-  for (const raw of md.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n')) {
-    const line = raw.trimEnd();
+  const lines = md.replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?-->/g, '').split('\n');
+  const cells = (l: string) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => parseInline(c.trim().replace(/\\\|/g, '|')));
+  const isRule = (l = '') => /^\s*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/.test(l);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!.trimEnd();
+    if (line.includes('|') && isRule(lines[i + 1])) {
+      flush();
+      const table: Block = { t: 'table', head: cells(line), rows: [] };
+      for (i += 2; i < lines.length && lines[i]!.includes('|'); i++) table.rows.push(cells(lines[i]!));
+      i--;
+      blocks.push(table);
+      continue;
+    }
     const h = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line);
     const li = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(line);
     if (!line.trim()) flush();

@@ -165,6 +165,8 @@ export function App() {
   const [showAbout, setShowAbout] = useState(false);
 
   const activeTab = s.tabs.find((t) => t.id === s.activeId);
+  // viewing a report as text lasts until it is left
+  useEffect(() => setRawReports((r) => ([...r].some((id) => id !== s.activeId) ? new Set([...r].filter((id) => id === s.activeId)) : r)), [s.activeId]);
 
   const activeDoc = activeTab ? s.docs.get(activeTab.file) : undefined;
   const activeChapter = activeDoc?.chapters[activeTab?.chapter ?? 0];
@@ -1518,7 +1520,8 @@ export function App() {
             const fileLock = fileLocks.lock(tab.file);
             /** Checked in, someone else's, or changed without a check-out: it can be read but not changed. */
             const lockedByVault = !!fileLock && (fileLock.kind === 'free' || fileLock.kind === 'other' || fileLock.kind === 'unprotected');
-            const paneLocked = locked || isOriginal || lockedByVault;
+            // a report is for reading, also as text
+            const paneLocked = locked || isOriginal || lockedByVault || !!reportOf(doc);
             const rwLink = rewriteOk ? ws.rewriteLinkFor(tab.file) : null;
             const dirty = tab.draft !== null;
             const report = reportOf(doc);
