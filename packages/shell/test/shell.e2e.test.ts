@@ -156,7 +156,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       if (id === 'finance') await shell.locator('.series-back').click(); // the Studio's pages are reached from the Studio
       await shell.getByRole('button', { name: label, exact: true }).click();
       seen[id] = await waitFor(() => app.windows().find((w) => w.url().includes(`/modules/${id}/`)), `the ${label} view`);
-      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'moveHere', 'movePreview', 'onChange', 'openFiles', 'openFolder', 'openMatter', 'save']);
+      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['coverFor', 'get', 'moveHere', 'movePreview', 'onChange', 'openCover', 'openFiles', 'openFolder', 'openMatter', 'save']);
       // only Market may keep research with the Series; the shell refuses anyone else
       if (id !== 'market') expect(await seen[id]!.evaluate(() => (window as any).cadrelScope.save('market', 'x').then(() => 'saved', (e: Error) => e.message))).toMatch(/not allowed/);
       expect(await seen[id]!.evaluate(async () => (await (window as any).cadrelScope.get()).projectName)).toBe('Dragon Rider');
@@ -234,7 +234,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // The Project page: Books, not a stage, for the Project; a stage for the Book.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('heading', { level: 3, name: 'Books' }).waitFor();
+    await shell.locator('#pd-books').waitFor();
     expect(await shell.getByRole('heading', { level: 3, name: 'Stage of this book' }).count()).toBe(0);
     expect(await shell.locator('.book-list li').allInnerTexts()).toEqual([expect.stringContaining('Book 1'), expect.stringContaining('Book 2')]);
 
@@ -903,7 +903,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Projects are for the people assigned to them; the Owner sees every one, and the People page says so.
     await shell.evaluate(() => (window as any).cadrel.navigate('people'));
-    await shell.getByText('Every project: the Owner and an Admin see all of them.').waitFor();
+    await shell.getByText('Everything: the Owner and an Admin see all of them.').waitFor();
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.locator('.tree-row', { hasText: 'Book 1' }).click();
 
@@ -1288,7 +1288,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('Admin: templates are central. Edited on the Admin page, used by Projects, not editable in Write', async () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
-    await shell.getByRole('heading', { name: 'Governed by administrators' }).waitFor();
+    await shell.locator('#a-templates').waitFor();
     // Make a new template with a name of its own and save it.
     await shell.getByRole('button', { name: 'New', exact: true }).click();
     await shell.getByLabel('Template name').fill('Serial Fiction');
