@@ -676,3 +676,5 @@ input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [ty
 .settings-body { min-width: 0; max-width: 760px; }
 @media (max-width: 900px) { .settings.settings-split { display: block; } .settings-nav { position: static; flex-direction: row; flex-wrap: wrap; } }
 .avatar-initial::before { content: attr(data-initial); }
+
+.series-bar button.series-name { background: none; border: 0; padding: 2px 4px; font: inherit; font-weight: 600; color: inherit; cursor: pointer; }

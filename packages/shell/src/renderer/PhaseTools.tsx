@@ -1,3 +1,5 @@
+import type { DocRole } from '../shared/api';
+import { PROJECT_DOCS } from '@cadrel/kernel';
 import { reportPage } from '@cadrel/write/src/shared/analysis/page';
 /**
  * What every tool shows of the production plan (docs/OVERHAUL-PLAN.md step 5), so a phase can be finished without leaving its tool: the
@@ -382,7 +384,10 @@ export function ProjectDoc({ projectId, level, file, label, hint, minWords, rows
   if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return <FolderNeeded projectId={projectId} level={level} onMade={reload} />;
-  return <DocEditor projectId={projectId} file={file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
+  // a file chosen for this (Files → Use this file as…) is the one edited, wherever it is
+  const role = Object.entries(PROJECT_DOCS).find(([, d]) => d.file === file)?.[0] as DocRole | undefined;
+  const chosen = role ? list.designated?.[role] : undefined;
+  return <DocEditor projectId={chosen?.projectId ?? projectId} file={chosen?.file ?? file} label={label} hint={hint} minWords={minWords} rows={rows} placeholder={placeholder} />;
 }
 
 // ---- market research ----------------------------------------------------------------------------------------------------------------

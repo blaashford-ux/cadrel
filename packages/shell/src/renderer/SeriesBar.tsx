@@ -58,7 +58,7 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
       <button type="button" className="series-back" onClick={() => onGo('home')} title="Back to the Studio, to choose another series">
         <span aria-hidden>◀</span> Studio
       </button>
-      <strong className="series-name" title={scope.projectName ?? ''}>{scope.projectName}</strong>
+      <button type="button" className="series-name" title={standalone ? `${scope.projectName}: its details and where it stands` : scope.projectName ?? ''} onClick={() => onGo('overview')}>{scope.projectName}</button>
       {standalone ? (
         // a standalone book is a series of one, named for it: there is nothing to choose between, so no tabs
         <nav className="series-tabs" aria-label="Series or book">
