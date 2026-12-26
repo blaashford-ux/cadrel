@@ -2,7 +2,7 @@ import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
-import { offerUndo } from '@cadrel/ui';
+import { offerUndo, askConfirm } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { VaultState } from '../shared/api';
@@ -254,11 +254,11 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPi
           {(e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" onClick={() => void run(() => api.getLatest([e.path]))}>Get latest</button>}
           {(e.status === 'latest' || e.status === 'not-local' || e.status === 'out-of-date') && <button type="button" className="primary" onClick={() => void run(() => api.checkOut(e.path))}>Check out</button>}
           {e.status === 'checked-out-by-me' && <button type="button" className="primary" onClick={() => setMode(mode === 'in' ? null : 'in')}>Check in…</button>}
-          {(e.status === 'checked-out-by-me' || (e.status === 'missing' && !!e.lock)) && <button type="button" onClick={() => { if (!e.modified || window.confirm(`Discard your changes to ${e.path}?`)) void run(() => api.undoCheckOut(e.path)); }}>Undo check-out</button>}
+          {(e.status === 'checked-out-by-me' || (e.status === 'missing' && !!e.lock)) && <button type="button" onClick={async () => { if (!e.modified || (await askConfirm({ title: 'Undo check-out', body: `Discard your changes to ${e.path}?`, action: 'Discard changes' }))) void run(() => api.undoCheckOut(e.path)); }}>Undo check-out</button>}
           {e.status === 'missing' && !e.lock && <button type="button" className="primary" onClick={() => void run(() => api.getLatest([e.path]), `${e.path} is back.`)}>Restore</button>}
           {e.status !== 'untracked' && e.status !== 'checked-out-by-other' && e.status !== 'modified-unprotected' && <button type="button" className="quiet" onClick={() => void run(() => api.remove(e.path)).then((r) => r.ok && offerUndo(`Deleted ${e.path}`, () => run(async () => { const now = await api.state(); if (now.available) await api.restore(now.removed.filter((x) => x.path === e.path).slice(0, 1).map((x) => x.id)); })))}>Delete</button>}
           {e.status === 'modified-unprotected' && <button type="button" className="primary" onClick={() => void run(() => api.checkOut(e.path, { keepChanges: true }), 'Checked out with your changes kept.')}>Check out, keeping my changes</button>}
-          {e.status === 'modified-unprotected' && <button type="button" onClick={() => { if (window.confirm(`Discard the changes to your copy of ${e.path}? They cannot be recovered.`)) void run(() => api.discardLocalChanges(e.path)); }}>Discard changes</button>}
+          {e.status === 'modified-unprotected' && <button type="button" onClick={async () => { if ((await askConfirm({ title: 'Discard changes', body: `Discard the changes to your copy of ${e.path}? They cannot be recovered.`, action: 'Discard' }))) void run(() => api.discardLocalChanges(e.path)); }}>Discard changes</button>}
           {s.may.force && e.lock && !(e.lock.personId === s.me && e.lock.machine === s.machine) && <button type="button" className="quiet" onClick={() => setMode(mode === 'force' ? null : 'force')}>Release…</button>}
         </td>
       </tr>

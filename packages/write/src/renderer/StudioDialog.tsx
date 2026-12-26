@@ -1,3 +1,4 @@
+import { Modal, askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { StudioInfo, SyncStatus } from '../shared/api';
 import { useEscape } from './useEscape';
@@ -96,8 +97,7 @@ export function StudioDialog({ status, onClose }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal sync-dialog studio-dialog" role="dialog" aria-modal="true" aria-label="Studio">
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && onClose() }} className="modal sync-dialog studio-dialog" aria-label="Studio">
         <h3>{here?.name ?? 'Studio'}</h3>
         {here && (
           <p className="modal-hint">
@@ -194,8 +194,8 @@ export function StudioDialog({ status, onClose }: Props) {
                 type="button"
                 className="danger"
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm(`Leave “${here.name}” on this phone? Its files here are removed; the Studio keeps everything. The owner can remove you there too.`)) void run(() => api.studio!.leave(here.id));
+                onClick={async () => {
+                  if ((await askConfirm({ title: 'Leave this Studio', body: `Leave “${here.name}” on this phone? Its files here are removed; the Studio keeps everything. The owner can remove you there too.`, action: 'Leave' }))) void run(() => api.studio!.leave(here.id));
                 }}
               >
                 Leave this Studio
@@ -204,7 +204,6 @@ export function StudioDialog({ status, onClose }: Props) {
             <button type="button" disabled={busy} onClick={() => setAdding(true)}>Join another Studio</button>
           </div>
         )}
-      </div>
-    </div>
+      </Modal>
   );
 }

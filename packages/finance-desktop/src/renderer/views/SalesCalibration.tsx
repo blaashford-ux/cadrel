@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CalibrationPreview, ImportSummary, SalesStatus } from './types.js';
 import { KdpReportImport, describeImport } from './KdpReportImport.js';
@@ -170,7 +171,7 @@ export function SalesCalibration({ onApplied }: { onApplied?: () => void }) {
       <div className="row">
         <button className="primary" disabled={!prev?.fit} onClick={() => void run(async () => { await api.applyCalibration({ includeKu: prev?.kuAvailable ? ku : undefined }); onApplied?.(); return `Applied: estimates now use your fit (${ku ? 'sales + borrows' : 'paid sales only'}).`; })}>Apply this fit</button>
         <button disabled={!cur} onClick={() => void run(async () => { await api.resetCalibration(); onApplied?.(); return 'Back to the default curve and the published-methods range.'; })}>Reset to defaults</button>
-        <button disabled={!status || (status.days === 0 && status.kenpDays === 0)} onClick={() => { if (window.confirm('Remove the imported sales and rank files? Your captured pages are not affected.')) void run(async () => { await api.clearSalesData(); return 'Imported sales data removed.'; }); }}>Remove imported data</button>
+        <button disabled={!status || (status.days === 0 && status.kenpDays === 0)} onClick={async () => { if ((await askConfirm({ title: 'Remove imported data', body: 'Remove the imported sales and rank files? Your captured pages are not affected.', action: 'Remove' }))) void run(async () => { await api.clearSalesData(); return 'Imported sales data removed.'; }); }}>Remove imported data</button>
       </div>
     </div>
   );

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult, ExportValidation } from '../shared/api';
 import { epubcheckLine, validationMessage } from '../shared/export/validation';
@@ -123,15 +124,13 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
   // ---- render -----------------------------------------------------------------------------
   if (!details || !layer) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Export">
+      <Modal className="modal wide" aria-label="Export">
           <h3>Export</h3>
           {error ?? loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -141,8 +140,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
     edit((d) => void (d.export.excludedChapters = on ? d.export.excludedChapters.filter((t) => t !== title) : [...new Set([...d.export.excludedChapters, title])]));
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal wide book-dialog" role="dialog" aria-modal="true" aria-label="Export">
+    <Modal className="modal wide book-dialog" aria-label="Export">
         <h3>Export for KDP</h3>
 
         {phase === 'form' && (
@@ -312,8 +310,7 @@ export function ExportDialog({ chapterLevel, initialFile, dirtyFiles, saveFile, 
             </>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 

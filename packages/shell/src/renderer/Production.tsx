@@ -2,6 +2,7 @@
  * The production template on the pages (docs/OVERHAUL-PLAN.md section 5): the Overview's card (the phase a Series or Book is in, its next action,
  * how far it has slipped), planning a project from the template with a preview, the re-plan proposal, and the template's editor in Admin.
  */
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, Stage, TaskTrack, WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
@@ -154,8 +155,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
     }
   };
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label={`Plan ${projectName}`}>
+    <Modal backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} className="modal wide" aria-label={`Plan ${projectName}`}>
         <h3>Plan “{projectName}”</h3>
         {level === 'book' && (
           <label className="field">
@@ -223,8 +223,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="button" className="primary" disabled={busy || !preview?.length} onClick={() => void go()}>{busy ? 'Planning…' : 'Make these tasks'}</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -258,8 +257,7 @@ export function ReplanDialog({ projectId, target, slip, onDone, onCancel }: { pr
     }
   };
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Re-plan">
+    <Modal backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} className="modal wide" aria-label="Re-plan">
         <h3>Re-plan</h3>
         <p className="muted small">{slip > 0 ? `The work has slipped ${plural(slip, 'day')}, so the release moves by that much unless you choose another date.` : 'Choose the new release date.'} Done tasks keep their dates.</p>
         <label className="field">
@@ -278,8 +276,7 @@ export function ReplanDialog({ projectId, target, slip, onDone, onCancel }: { pr
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="button" className="primary" disabled={busy || !p || p.shiftDays === 0} onClick={() => void apply()}>Move {p ? plural(p.changes.length, 'task') : 'tasks'} and the date</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 

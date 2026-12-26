@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { defaultAppDefaults, type AppDefaults } from '../shared/appDefaults';
 import type { BookDetails } from '../shared/export/model';
@@ -141,8 +142,7 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
 
   if (!defaults) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Settings">
+      <Modal className="modal wide" aria-label="Settings">
           <h3>Settings</h3>
           {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
           {error && (
@@ -150,8 +150,7 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
               <button onClick={onClose}>Close</button>
             </div>
           )}
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -165,17 +164,10 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
   const levelChanged = initial !== '' && (JSON.parse(initial) as AppDefaults).chapterLevel !== defaults.chapterLevel;
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Settings" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>Settings</h3>
         <div className="subtabs" role="tablist">
           {(
@@ -293,7 +285,6 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
             </div>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

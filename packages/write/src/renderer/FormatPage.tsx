@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { applyOverrides, diffOverrides, getPath } from '../shared/export/layers';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
@@ -881,7 +882,7 @@ function ArtCoverPicker({ file, current, onPick }: { file: string; current: stri
         From Art…
       </button>
       {open && (
-        <div className="art-cover-picker" role="dialog" aria-label="Pictures in Art">
+        <Modal backdrop={null} className="art-cover-picker" aria-label="Pictures in Art">
           {!choices && <p className="muted small">Looking in Art…</p>}
           {choices && choices.length === 0 && <p className="muted small">Art has no PNG or JPEG pictures for this book’s project yet, or this book is not linked to a project in the Studio.</p>}
           {choices && choices.length > 0 && (
@@ -893,7 +894,7 @@ function ArtCoverPicker({ file, current, onPick }: { file: string; current: stri
               ))}
             </ul>
           )}
-        </div>
+        </Modal>
       )}
     </>
   );

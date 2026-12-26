@@ -502,8 +502,8 @@ describe('Format page', () => {
     await click(button('Save this Book’s setup as a profile'));
     expect(bridge.saveFormatProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'My setup', editions: expect.any(Array) }));
     await waitFor(() => !!button('Delete'), 'Delete, now that your own profile is chosen');
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await click(button('Delete'));
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].at(-1)!.click(); await new Promise((r) => setTimeout(r, 10)); });
     expect(bridge.deleteFormatProfile).toHaveBeenCalledWith('mine1');
     await waitFor(() => !!button('Duplicate'), 'a shipped profile is chosen again');
     await click(button('Duplicate'));

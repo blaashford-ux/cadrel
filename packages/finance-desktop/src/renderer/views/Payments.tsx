@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { Fragment, useEffect, useState } from 'react';
 import type { PaymentOwed, PaymentsReport } from './types.js';
 import { KdpReportImport } from './KdpReportImport.js';
@@ -48,7 +49,7 @@ export function Payments({ version, onImported }: { version: number; onImported:
                   <td className="num">{p.payoutAmount != null ? `${money(p.payoutAmount, p.payoutCurrency ?? 'USD')}${p.fxRate ? ` at ${p.fxRate}` : ''}` : <span className="muted" title="The bank has not reported the conversion yet">pending</span>}</td>
                   <td>{p.status ?? ''}</td>
                   <td>{r.allocated[p.number] ? <span className="pill" title={`Allocated ${r.allocated[p.number]!.slice(0, 10)}`}>allocated</span> : <span className="muted">not allocated</span>}</td>
-                  <td><button className="link" onClick={() => { if (window.confirm(`Forget payment ${p.number}? Statements will treat its sales as unpaid until you import it again.`)) void api.removePayment(p.number).then(() => { load(); onImported(); }, (e) => setErr(e.message)); }}>Remove</button></td>
+                  <td><button className="link" onClick={async () => { if ((await askConfirm({ title: 'Forget payment', body: `Forget payment ${p.number}? Statements will treat its sales as unpaid until you import it again.`, action: 'Forget' }))) void api.removePayment(p.number).then(() => { load(); onImported(); }, (e) => setErr(e.message)); }}>Remove</button></td>
                 </tr>
                 {open === p.number && (
                   <tr>

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flattenFolders, projectNameError, type ProjectsConfig } from '../shared/projects';
 import { joinPath } from '../shared/paths';
@@ -41,17 +42,10 @@ export function NewProjectDialog({ config, existingNames, onCreate, onClose }: P
   };
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal new-project"
-        role="dialog"
-        aria-modal="true"
-        aria-label="New project"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal new-project" aria-label="New project" onSubmit={(e) => {
           e.preventDefault();
           void submit();
-        }}
-      >
+        }}>
         <h3>New project</h3>
         <label className="field">
           <span className="field-label">Project name</span>
@@ -97,7 +91,6 @@ export function NewProjectDialog({ config, existingNames, onCreate, onClose }: P
             {busy ? 'Creating…' : 'Create project'}
           </button>
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { OwnBookRow, CategorySummary, KeywordHistoryRow, KeywordIdea, KeywordString, InjectedSuggestion, OutlineRef, KeywordJob, KeywordLookupResult, KeywordRow, KeywordTable, SuggestSource } from '../../shared/api.js';
 import { DataTable, type Column } from './DataTable.js';
@@ -174,7 +175,7 @@ export function KeywordsView({ version }: { version: number }) {
             <p className="muted">{cat ? `No searches have been filed under ${catName(cat)} yet. Searches you run on the Search tab with it selected are kept here.` : 'No searches yet. Searches you run on the Search tab are kept here.'}</p>
           ) : (
             <>
-              <div className="row"><button onClick={() => { if (window.confirm('Clear the whole search history? The saved answers stay until they expire.')) void api.clearKeywordHistory().then(loadHistory); }}>Clear history</button></div>
+              <div className="row"><button onClick={async () => { if ((await askConfirm({ title: 'Clear search history', body: 'Clear the whole search history? The saved answers stay until they expire.', action: 'Clear' }))) void api.clearKeywordHistory().then(loadHistory); }}>Clear history</button></div>
               <table>
                 <thead><tr><th>Search</th><th>Last searched</th><th className="num">Times</th><th className="num">Phrases found</th><th>Sources</th><th>Category</th><th></th></tr></thead>
                 <tbody>

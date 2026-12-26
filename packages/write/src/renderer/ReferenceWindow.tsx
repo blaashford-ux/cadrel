@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { askConfirm } from '@cadrel/ui';
 import { reportPage } from '../shared/analysis/page';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -92,7 +93,7 @@ export function ReferenceWindow({ root, base, initial = null, onClose, others = 
   const onUp = () => (drag.current = null);
 
   return (
-    <div ref={box} className="ref-window" role="dialog" aria-label="Reference" style={beside ? undefined : { left: pos.x, top: pos.y, width: W, height: H }} data-beside={beside || undefined}>
+    <Modal backdrop={null} ref={box} className="ref-window" aria-label="Reference" style={beside ? undefined : { left: pos.x, top: pos.y, width: W, height: H }} data-beside={beside || undefined}>
       <div className="ref-head" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <strong className="ref-title">{file ? relativeTo(elsewhere && outside ? elsewhere.path : base, file) : 'Check Reference'}</strong>
         {file && <button type="button" title="Choose another file" onClick={() => (setFile(null), setText(''), setCopied(''))}>Change</button>}
@@ -133,6 +134,6 @@ export function ReferenceWindow({ root, base, initial = null, onClose, others = 
           )}
         </>
       )}
-    </div>
+    </Modal>
   );
 }

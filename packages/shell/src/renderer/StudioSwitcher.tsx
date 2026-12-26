@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useState } from 'react';
 import type { StudiosView } from '../shared/api';
 
@@ -69,8 +70,7 @@ function JoinDialog({ onClose }: { onClose(): void }) {
   };
 
   return (
-    <div className="modal-backdrop">
-      <form className="modal" role="dialog" aria-modal="true" aria-label="Join a Studio" onSubmit={(e) => (e.preventDefault(), void submit())}>
+    <Modal as="form" aria-label="Join a Studio" onSubmit={(e) => (e.preventDefault(), void submit())}>
         <h3>Join a Studio</h3>
         {done ? (
           <>
@@ -90,7 +90,6 @@ function JoinDialog({ onClose }: { onClose(): void }) {
             </div>
           </>
         )}
-      </form>
-    </div>
+      </Modal>
   );
 }

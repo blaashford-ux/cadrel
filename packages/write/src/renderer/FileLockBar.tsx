@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useState } from 'react';
 import type { FileLock } from '../shared/api';
 
@@ -72,7 +73,7 @@ export function FileLockBar({ lock, name, busy, error, onCheckOut, onCheckIn, on
         <>
           <span><strong>Checked out by you</strong>{lock.changed ? ' · changed' : ''}. Check it in to make a new version.</span>{' '}
           <button type="button" className="primary" disabled={busy} onClick={() => setAsking(true)}>Check in…</button>{' '}
-          <button type="button" disabled={busy} onClick={() => { if (!lock.changed || window.confirm(`Give up your changes to ${name}? It goes back to version ${lock.version}.`)) onUndo(); }}>Undo check-out</button>
+          <button type="button" disabled={busy} onClick={async () => { if (!lock.changed || (await askConfirm({ title: 'Undo check-out', body: `Give up your changes to ${name}? It goes back to version ${lock.version}.`, action: 'Discard changes' }))) onUndo(); }}>Undo check-out</button>
         </>
       )}
       {lock.kind === 'mine' && asking && (

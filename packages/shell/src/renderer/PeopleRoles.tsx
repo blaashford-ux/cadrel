@@ -1,4 +1,4 @@
-import { askName } from '@cadrel/ui';
+import { askName, askConfirm } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
@@ -289,7 +289,7 @@ function TeamCard({ team, s, act, projects, where, roleName, until }: Common & {
       <div className="row">
         <input aria-label={`Name of ${team.name}`} value={name} disabled={!s.may.teams} onChange={(e) => setName(e.target.value)} />
         {s.may.teams && <button type="button" disabled={name === team.name} onClick={() => void act(() => api.renameTeam(team.id, name))}>Rename</button>}
-        {s.may.teams && <button type="button" className="link" onClick={() => { if (window.confirm(`Delete the team “${team.name}”? Its members stay; they just lose anything the team gave them.`)) void act(() => api.deleteTeam(team.id)); }}>Delete</button>}
+        {s.may.teams && <button type="button" className="link" onClick={async () => { if ((await askConfirm({ title: 'Delete team', body: `Delete the team “${team.name}”? Its members stay; they just lose anything the team gave them.`, action: 'Delete' }))) void act(() => api.deleteTeam(team.id)); }}>Delete</button>}
       </div>
       <div className="row">{s.people.map((p) => (
         <label key={p.id} className="inline small"><input type="checkbox" disabled={!s.may.teams} checked={team.memberIds.includes(p.id)} onChange={(e) => void act(() => api.setTeamMember(team.id, p.id, e.target.checked))} /> {p.name}</label>
@@ -374,14 +374,14 @@ function RoleEditor({ role, s, act, onPick, where, until, nameOf }: { role: Role
       {s.may.roles && !owner && (
         <div className="row">
           <button type="button" onClick={() => void askName({ title: `Copy ${role.name}`, value: `${role.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.createRole({ name: n, copyFrom: role.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
-          {role.templateKey && <button type="button" onClick={() => { if (window.confirm(`Put “${role.name}” back to what Cadrel ships?`)) void act(() => api.resetRole(role.id)); }}>Reset to default</button>}
+          {role.templateKey && <button type="button" onClick={async () => { if ((await askConfirm({ title: 'Reset role', body: `Put “${role.name}” back to what Cadrel ships?`, action: 'Reset' }))) void act(() => api.resetRole(role.id)); }}>Reset to default</button>}
           {role.holders > 0 && (
             <select aria-label="Move its people to" value={replacement} onChange={(e) => setReplacement(e.target.value)}>
               <option value="">Move its people to…</option>
               {others.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           )}
-          <button type="button" className="link" disabled={role.holders > 0 && !replacement} onClick={() => { if (window.confirm(`Delete “${role.name}”?${role.holders ? ` Its ${role.holders} assignment${role.holders === 1 ? '' : 's'} move to the role you chose.` : ''}`)) void act(() => api.deleteRole(role.id, replacement || undefined)).then(() => onPick(others[0]?.id ?? '')); }}>Delete</button>
+          <button type="button" className="link" disabled={role.holders > 0 && !replacement} onClick={async () => { if ((await askConfirm({ title: 'Delete role', body: `Delete “${role.name}”?${role.holders ? ` Its ${role.holders} assignment${role.holders === 1 ? '' : 's'} move to the role you chose.` : ''}`, action: 'Delete' }))) void act(() => api.deleteRole(role.id, replacement || undefined)).then(() => onPick(others[0]?.id ?? '')); }}>Delete</button>
         </div>
       )}
       <h5>Who holds it</h5>

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, burnDown, dailySeries, dateRange, firstDay, localDate, withBaseline, type Goal, type Progress, type Summary, type Projection } from '../shared/progress';
 import { goalFor, withGoal, type ProjectMeta } from '../shared/projects';
@@ -66,8 +67,7 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
 
   if (progress && progress.manuscript === null) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal progress-dialog" role="dialog" aria-modal="true" aria-label="Progress">
+      <Modal className="modal progress-dialog" aria-label="Progress">
           <h3>Progress — {project.meta.name}</h3>
           <div className="tiles">
             <Tile label="Words" value="-" />
@@ -78,15 +78,13 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   if (!p) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal progress-dialog" role="dialog" aria-modal="true" aria-label="Progress">
+      <Modal className="modal progress-dialog" aria-label="Progress">
           <h3>
           Progress — {project.meta.name}
           {fileName && <span className="ms-name"> · {fileName}</span>}
@@ -95,8 +93,7 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -128,8 +125,7 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
   const todayIdx = series.findIndex((d) => d.date === today);
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal progress-dialog" role="dialog" aria-modal="true" aria-label="Progress">
+    <Modal className="modal progress-dialog" aria-label="Progress">
         <h3>
           Progress — {project.meta.name}
           {fileName && <span className="ms-name"> · {fileName}</span>}
@@ -236,8 +232,7 @@ export function ProgressDialog({ project, progress, summary, onClose, onSetGoal 
             Close
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 

@@ -5,3 +5,4 @@ export { Dialog, askName, askConfirm } from './dialog';
 export { offerUndo, type UndoOffer } from './undo';
 export { trapDialogs } from './trap';
 export { Toolbar } from './Toolbar';
+export { Modal, type ModalProps } from './Modal';

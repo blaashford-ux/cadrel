@@ -95,7 +95,7 @@ describe('the Launch page', () => {
     await draw(state({ manuscripts: ms }));
     expect(bridge.launch.state).toHaveBeenLastCalledWith('b4', undefined);
     const pick = host.querySelector('select[aria-label="Manuscript"]') as HTMLSelectElement;
-    expect([...pick.options].map((o) => o.textContent)).toEqual(['All plans of the project in view', 'Dragon Rider (Dragon Rider)', 'Book Four (Book Four)']);
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['All plans of what is in view', 'Dragon Rider (Dragon Rider)', 'Book Four (Book Four)']);
     await choose(pick, 'f1');
     expect(bridge.launch.state).toHaveBeenLastCalledWith('s', 'f1');
     await choose(host.querySelector('select[aria-label="Manuscript"]'), '');
@@ -320,7 +320,6 @@ describe('editing templates and plans', () => {
   it('on a plan, a manager adds an item, edits one and removes one; nothing is offered on a cancelled plan', async () => {
     bridge.launch.plan.mockResolvedValue(planView());
     bridge.launch.call.mockResolvedValue({});
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await draw(state());
     await click(byText('Ebook launch, 2027-03-31', 'button'));
     await type(host.querySelector('input[aria-label="New item title"]'), 'Post in the reader group');
@@ -332,6 +331,7 @@ describe('editing templates and plans', () => {
     await click(byText('Save the item'));
     expect(bridge.launch.call).toHaveBeenCalledWith('updateItem', 'p1', 'upload', expect.objectContaining({ title: 'Upload everywhere', offsetDays: -10, required: true, dependsOn: [] }));
     await click(host.querySelector('button[aria-label="Remove Cover approved"]'));
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].at(-1)!.click(); await new Promise((r) => setTimeout(r, 10)); });
     expect(bridge.launch.call).toHaveBeenCalledWith('removeItem', 'p1', 'cover');
   });
 

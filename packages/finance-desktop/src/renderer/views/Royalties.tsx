@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { DetectedAuthor, OwnBookRow, Person, SplitVersion, Statement, StatementBasis } from './types.js';
 import { currentMonth, int, money, monthName, periodRange, periodShortcuts, quarterOf, SOURCE_NAME, usd, type PeriodKind } from './moneyUtil.js';
@@ -32,7 +33,7 @@ function People({ people, reload }: { people: Person[]; reload: () => void }) {
                 <td>{p.name}</td><td>{p.penNames.join(', ')}</td>
                 <td>
                   <button className="link" onClick={() => { setEditing(p.id); setName(p.name); setPens(p.penNames.join(', ')); }}>Edit</button>{' '}
-                  <button className="link" onClick={() => { if (window.confirm(`Remove ${p.name}?`)) void api.deletePerson(p.id).then(reload, (e) => setErr(e.message)); }}>Remove</button>
+                  <button className="link" onClick={async () => { if ((await askConfirm({ title: 'Remove person', body: `Remove ${p.name}?`, action: 'Remove' }))) void api.deletePerson(p.id).then(reload, (e) => setErr(e.message)); }}>Remove</button>
                 </td>
               </tr>
             ))}
@@ -139,7 +140,7 @@ function SplitEditor({ book, people, detected, history, onDone, onCapture }: { b
         <div className="row">
           <button className="primary" disabled={!ok} onClick={() => (history.length ? setAsk(true) : void save(undefined))}>Save split</button>
           <button onClick={onDone}>Cancel</button>
-          {history.length > 0 && <button className="link" onClick={() => { if (window.confirm('Remove this book\'s split? Every month goes back to the author KDP reports it under.')) void api.setBookSplit(book.asin, []).then(onDone, (e) => setErr(e.message)); }}>Remove split</button>}
+          {history.length > 0 && <button className="link" onClick={async () => { if ((await askConfirm({ title: 'Remove split', body: 'Remove this book\'s split? Every month goes back to the author KDP reports it under.', action: 'Remove split' }))) void api.setBookSplit(book.asin, []).then(onDone, (e) => setErr(e.message)); }}>Remove split</button>}
         </div>
       )}
       {err && <div className="err" role="alert">{err}</div>}

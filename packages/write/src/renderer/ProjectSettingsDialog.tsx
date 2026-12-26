@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { localDate, sanitizeGoal, withBaseline } from '../shared/progress';
@@ -54,15 +55,13 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
 
   if (!meta || !app) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Project settings">
+      <Modal className="modal wide" aria-label="Project settings">
           <h3>Project settings</h3>
           {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -116,17 +115,10 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
   };
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Project settings"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Project settings" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>Project settings — {meta.name}</h3>
         <div className="subtabs" role="tablist">
           {(
@@ -227,7 +219,6 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
             </>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

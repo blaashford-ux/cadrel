@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@cadrel/kernel": "*",
+    "@cadrel/ui": "*",
     "@cadrel/service": "*",
     "@cadrel/studio-client": "*",
     "@cadrel/worker": "*",

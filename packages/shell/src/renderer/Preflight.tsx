@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { FileSelect } from './FileSelect';
 import { useScope } from './useScope';
@@ -302,7 +303,7 @@ function ChecksPanel({ studio }: { studio: StudioState | null }) {
               <div className="row">
                 <button type="button" aria-label={`${c.enabled ? 'Switch off' : 'Switch on'} ${c.name}`} onClick={() => void act(() => api.checkCall('update', c.id, { enabled: !c.enabled }))}>{c.enabled ? 'Switch off' : 'Switch on'}</button>
                 <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setDraft(draftOf(c))}>Edit</button>
-                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => { if (window.confirm(`Remove “${c.name}”? Runs already made keep what it found.`)) void act(() => api.checkCall('archive', c.id)); }}>Remove</button>
+                <button type="button" aria-label={`Remove ${c.name}`} onClick={async () => { if ((await askConfirm({ title: 'Remove check', body: `Remove “${c.name}”? Runs already made keep what it found.`, action: 'Remove' }))) void act(() => api.checkCall('archive', c.id)); }}>Remove</button>
               </div>
             )}
           </li>

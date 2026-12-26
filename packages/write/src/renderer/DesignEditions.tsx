@@ -1,4 +1,4 @@
-import { askName } from '@cadrel/ui';
+import { askName, askConfirm } from '@cadrel/ui';
 /**
  * The Design bar (saved whole-book looks) and the Editions step of Format (FORMAT-PLAN.md, F1). A design set works like a matter set: named,
  * Studio-wide, linked by a Book and laid under the Book's own choices. Editions are the outputs one Book makes: Kindle, Wide, paperback…
@@ -448,7 +448,7 @@ export function FormatAs({
                     type="button"
                     disabled={busy}
                     title="Books that used it keep the sets it linked"
-                    onClick={() => window.confirm(`Delete the profile “${profile.name}”? Books already formatted with it keep their settings.`) && void run(async () => (await api.deleteFormatProfile!(profile.id), await reload()))}
+                    onClick={async () => (await askConfirm({ title: 'Delete profile', body: `Delete the profile “${profile.name}”? Books already formatted with it keep their settings.`, action: 'Delete' })) && void run(async () => (await api.deleteFormatProfile!(profile.id), await reload()))}
                   >
                     Delete
                   </button>

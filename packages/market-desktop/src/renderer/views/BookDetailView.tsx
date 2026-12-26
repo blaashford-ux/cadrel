@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { BookDetail, OwnBookRow } from '../../shared/api.js';
 import { TextCard } from './TextCard.js';
@@ -52,7 +53,7 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
         <div className="row">
           <button onClick={onBack}>← Back</button>
           <button className="primary" onClick={() => api.openBook(asin)}>Open on Amazon</button>
-          <button onClick={() => { if (window.confirm('Remove this book from My Books? Imported sales stay; a later report import adds it back.')) void toggleOwn(false).then(onBack); }}>Remove from My Books</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Remove from My Books', body: 'Remove this book from My Books? Imported sales stay; a later report import adds it back.', action: 'Remove' }))) void toggleOwn(false).then(onBack); }}>Remove from My Books</button>
         </div>
         <div className="detail">
           <div className="cover-empty">Not captured yet</div>
@@ -134,8 +135,8 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
           {lists.length === 0 && <span className="muted">Not on any captured list.</span>}
         </div>
         <div className="row">
-          <button onClick={() => { if (window.confirm('Delete this book from the library? Its captured pages, cover, text, notes and files are removed from disk. It stays on bestseller lists as a book that is not captured yet.')) void run(async () => { await api.removeBook(asin, false); onBack(); }); }}>Remove from library…</button>
-          <button onClick={() => { if (window.confirm('Delete this book from the library and take it out of every category it is listed in? Its captured pages, cover, text, notes and files are removed from disk.')) void run(async () => { await api.removeBook(asin, true); onBack(); }); }}>Remove from library and all categories…</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Delete from the library', body: 'Delete this book from the library? Its captured pages, cover, text, notes and files are removed from disk. It stays on bestseller lists as a book that is not captured yet.', action: 'Delete' }))) void run(async () => { await api.removeBook(asin, false); onBack(); }); }}>Remove from library…</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Delete everywhere', body: 'Delete this book from the library and take it out of every category it is listed in? Its captured pages, cover, text, notes and files are removed from disk.', action: 'Delete' }))) void run(async () => { await api.removeBook(asin, true); onBack(); }); }}>Remove from library and all categories…</button>
         </div>
       </div>
       </>)}

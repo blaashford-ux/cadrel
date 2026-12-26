@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AppSettings, CategorySummary, IndexStatus, MaintenanceStatus, Status, VerifyReport } from '../../shared/api.js';
 
@@ -239,9 +240,9 @@ export function SettingsView({ status, onChange }: { status: Status; onChange: (
             <button
               className="primary"
               disabled={busy !== null}
-              onClick={() => {
+              onClick={async () => {
                 const h = status.portHolder!;
-                if (!window.confirm(`Quit ${h.name} (process ${h.pid})? It is holding port ${status.port}. Anything unsaved in it will be lost.`)) return;
+                if (!(await askConfirm({ title: 'Quit the other program', body: `Quit ${h.name} (process ${h.pid})? It is holding port ${status.port}. Anything unsaved in it will be lost.`, action: 'Quit' }))) return;
                 setBusy('free');
                 run('Quit it; reconnected', () => api.freePort()).finally(() => setBusy(null));
               }}

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { basename } from '../shared/paths';
 import type { ProjectsConfig } from '../shared/projects';
@@ -47,8 +48,7 @@ export function WelcomeDialog({ config, lastFolder, onDone }: Props) {
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal welcome" role="dialog" aria-modal="true" aria-label="Welcome to Cadrel Write">
+    <Modal className="modal welcome" aria-label="Welcome to Cadrel Write">
         <h3>Welcome to Cadrel Write</h3>
         <p>
           Your writing is organised into <strong>projects</strong>: a folder for each book, with subfolders for the manuscript, notes and research. All of them live inside one{' '}
@@ -78,7 +78,6 @@ export function WelcomeDialog({ config, lastFolder, onDone }: Props) {
             {busy ? 'Setting up…' : 'Get started'}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

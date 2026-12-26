@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { childrenOf, kindLabel } from '@cadrel/kernel';
 import type { MineState, Overview, Page, StudioState, StudiosView } from '../shared/api';
@@ -36,7 +37,7 @@ function MarketConnection({ m, onRefresh }: { m: NonNullable<Overview['market']>
     <>
       {tone === 'off' && m.libraryRoot && <button type="button" className="link" disabled={busy !== null} onClick={() => run('reconnect', () => window.cadrel.market.reconnect())}>{busy === 'reconnect' ? 'Reconnecting…' : 'Reconnect'}</button>}
       {tone === 'off' && h && (
-        <button type="button" className="link" disabled={busy !== null} onClick={() => window.confirm(`Quit ${h.name} (process ${h.pid})? It is holding the port Cadrel Market needs. Anything unsaved in it will be lost.`) && run('free', () => window.cadrel.market.freePort())}>
+        <button type="button" className="link" disabled={busy !== null} onClick={async () => (await askConfirm({ title: 'Quit the other program', body: `Quit ${h.name} (process ${h.pid})? It is holding the port Cadrel Market needs. Anything unsaved in it will be lost.`, action: 'Quit' })) && run('free', () => window.cadrel.market.freePort())}>
           {busy === 'free' ? 'Quitting…' : `Quit ${h.name} and reconnect`}
         </button>
       )}

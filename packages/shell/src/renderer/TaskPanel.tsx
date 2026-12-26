@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useKeptText, useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, TASK_TRACKS, describeRule, type CheckItem, type TaskActivity, type TaskComment, type TaskPatch, type TaskStatus } from '@cadrel/kernel';
@@ -81,7 +82,7 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
   const withAssistant = !!task.assistant && (task.assistant.status === 'queued' || task.assistant.status === 'claimed');
 
   return (
-    <aside className="task-panel" role="dialog" aria-label={`Task: ${task.title}`}>
+    <Modal as="aside" backdrop={null} className="task-panel" aria-label={`Task: ${task.title}`}>
       <div className="tk-head">
         <span className="muted small">{task.projectName}{parent ? <> · subtask of <button type="button" className="link" onClick={() => onOpen(parent.id)}>{parent.title}</button></> : null}</span>
         <button type="button" className="link" aria-label="Close the task" onClick={onClose}>×</button>
@@ -193,7 +194,7 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
       <ul className="plain tk-activity">
         {detail?.activity.map((a, i) => <li key={i} className="small"><span className="muted">{new Date(a.at).toLocaleString()}</span> {nameOf(a.actor) || a.actor} {activityText(a)}</li>)}
       </ul>
-    </aside>
+    </Modal>
   );
 }
 

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ExportPlan, ExportProgress, ExportResult } from '../shared/api';
 import { boxSetFix, defaultOmnibusRecipe, moveItem, suggestOmnibusTitle, type OmnibusBookInfo, type OmnibusRecipe } from '../shared/export/omnibus';
@@ -105,8 +106,7 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
     if (mine === seq.current) setPhase('done');
   };
   return (
-    <div className="modal-backdrop">
-      <div className="modal wide book-dialog omnibus" role="dialog" aria-modal="true" aria-label="Create omnibus">
+    <Modal className="modal wide book-dialog omnibus" aria-label="Create omnibus">
         <h3>Create an omnibus</h3>
         {phase === 'form' && (
           <div className="dialog-body">
@@ -263,7 +263,6 @@ export function OmnibusDialog({ projectPath, projectName, manuscripts, otherFile
             </>
           )}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

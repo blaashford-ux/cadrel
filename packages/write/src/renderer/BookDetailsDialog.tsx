@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useState } from 'react';
 import { basename } from '../shared/paths';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
@@ -43,8 +44,7 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
 
   if (!details || !layer) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Book Details">
+      <Modal className="modal wide" aria-label="Book Details">
           <h3>Book Details</h3>
           {error || loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}
           {(error || loadError) && (
@@ -52,25 +52,17 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
               <button onClick={onClose}>Close</button>
             </div>
           )}
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   const set = layer.set;
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Book Details"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Book Details" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>
           Book Details <span className="muted">— {basename(file)}</span>
         </h3>
@@ -134,7 +126,6 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
             </div>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

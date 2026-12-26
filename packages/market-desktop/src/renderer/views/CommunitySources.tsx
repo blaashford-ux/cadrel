@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { CommunityJob, CommunitySource, SyncResult } from '../../shared/api.js';
 
@@ -112,8 +113,8 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
                 </td>
                 <td>
                   <button className="link" disabled={running} onClick={() => void start(s.subreddit)}>{s.resumeFrom ? 'Resume' : 'Sync'}</button>{' '}
-                  <button className="link" disabled={running} onClick={() => {
-                    if (!window.confirm(`Remove r/${s.subreddit} from this category? Its ${n(s.posts)} threads and ${n(s.comments)} comments are deleted from your library unless another category uses it.`)) return;
+                  <button className="link" disabled={running} onClick={async () => {
+                    if (!(await askConfirm({ title: 'Remove community source', body: `Remove r/${s.subreddit} from this category? Its ${n(s.posts)} threads and ${n(s.comments)} comments are deleted from your library unless another category uses it.`, action: 'Remove' }))) return;
                     void run(async () => setSources(await api.removeCommunitySource(categoryKey, s.subreddit)));
                   }}>Remove</button>
                 </td>

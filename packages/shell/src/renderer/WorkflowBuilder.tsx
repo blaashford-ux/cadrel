@@ -1,4 +1,4 @@
-import { askName } from '@cadrel/ui';
+import { askName, askConfirm } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
 import type { WorkflowState } from '../shared/api';
@@ -235,7 +235,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
             <button type="button" disabled={dirty} title={dirty ? 'Save first' : undefined} onClick={() => void act(() => api.setDefault(w.id, ['subproject']), `“${w.name}” is now the default for new books.`)}>Default for new books</button>
           )}
           <button type="button" onClick={() => void askName({ title: `Copy ${w.name}`, value: `${w.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.create({ name: n, copyFrom: w.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
-          <button type="button" className="link" disabled={w.defaultFor.length > 0 || (s.usage[w.id]?.projects ?? 0) > 0} title={w.defaultFor.length ? 'Make another workflow the default first' : (s.usage[w.id]?.projects ?? 0) ? 'Projects still use this workflow' : undefined} onClick={() => { if (window.confirm(`Delete “${w.name}”?`)) void act(() => api.delete(w.id)).then(() => onPick(null)); }}>Delete</button>
+          <button type="button" className="link" disabled={w.defaultFor.length > 0 || (s.usage[w.id]?.projects ?? 0) > 0} title={w.defaultFor.length ? 'Make another workflow the default first' : (s.usage[w.id]?.projects ?? 0) ? 'Projects still use this workflow' : undefined} onClick={async () => { if ((await askConfirm({ title: 'Delete workflow', body: `Delete “${w.name}”?`, action: 'Delete' }))) void act(() => api.delete(w.id)).then(() => onPick(null)); }}>Delete</button>
         </div>
       )}
       {w.defaultFor.length > 0 && <p className="muted small">This is the default for new books. Stages belong to books: a project (a series) has none. {w.templateKey === 'mdedit' ? 'It is the one Cadrel ships, with the stages from MDEdit; edit it, or build another and make that the default.' : ''}</p>}

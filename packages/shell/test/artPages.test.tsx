@@ -377,7 +377,6 @@ describe('the Studio’s own Preflight checks', () => {
   it('lists the checks with what each looks for; a manager switches one off, edits one and adds one', async () => {
     withChecks([check(), check({ id: 'c2', key: 'posts', name: 'Preorder posts', shipped: false, rule: { type: 'manual' }, grade: 'suggestion' })]);
     bridge.preflight.checkCall.mockResolvedValue({});
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await drawPre(pstate());
     const t = host.textContent!;
     expect(t).toContain('Community links');
@@ -396,6 +395,7 @@ describe('the Studio’s own Preflight checks', () => {
     await click(byText('Add the check'));
     expect(bridge.preflight.checkCall).toHaveBeenCalledWith('create', { name: 'Has a blurb', description: '', grade: 'warning', rule: { type: 'book_field', field: 'blurb' } });
     await click(host.querySelector('button[aria-label="Remove Preorder posts"]'));
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].at(-1)!.click(); await new Promise((r) => setTimeout(r, 10)); });
     expect(bridge.preflight.checkCall).toHaveBeenCalledWith('archive', 'c2');
   });
 

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { BookCard } from './BookCard';
 import { accessOn } from './projectAccess';
 import { askConfirm, offerUndo } from '@cadrel/ui';
@@ -78,8 +79,7 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
   // A new Book, or a new Series, can be planned from the production template as it is made (docs/OVERHAUL-PLAN.md section 5).
   const plannable = askKind && (forBook || /^series$/i.test(kind.trim()));
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
+    <Modal as="form" backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
         <h3>{title}</h3>
         <label className="field">
           <span className="field-label">Name</span>
@@ -131,8 +131,7 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={!name.trim()}>{action}</button>
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }
 

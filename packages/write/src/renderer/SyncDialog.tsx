@@ -1,3 +1,4 @@
+import { Modal, askConfirm } from '@cadrel/ui';
 import { useState } from 'react';
 import type { SyncStatus } from '../shared/api';
 import { appName } from './appName';
@@ -38,8 +39,7 @@ export function SyncDialog({ status, onClose }: Props) {
   const sum = status.summary;
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal sync-dialog" role="dialog" aria-modal="true" aria-label="Google Drive sync">
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && onClose() }} className="modal sync-dialog" aria-label="Google Drive sync">
         <h3>Google Drive</h3>
 
         {!status.connected ? (
@@ -129,7 +129,7 @@ export function SyncDialog({ status, onClose }: Props) {
                 type="button"
                 disabled={working}
                 onClick={() => void run(async () => {
-                  if (window.confirm('Stop syncing on this device? Your files stay here and in Drive.')) await api.disconnectSync();
+                  if ((await askConfirm({ title: 'Stop syncing', body: 'Stop syncing on this device? Your files stay here and in Drive.', action: 'Stop syncing' }))) await api.disconnectSync();
                 })}
               >
                 Disconnect
@@ -140,7 +140,6 @@ export function SyncDialog({ status, onClose }: Props) {
             </div>
           </>
         )}
-      </div>
-    </div>
+      </Modal>
   );
 }

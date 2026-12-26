@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Rollup } from './types.js';
 import { PeriodPicker } from './Royalties.js';
@@ -73,7 +74,7 @@ export function Payouts({ version, onChanged }: { version: number; onChanged: ()
                             {p.payouts.length > 0 && (
                               <table>
                                 <thead><tr><th>Paid out on</th><th>Note</th><th className="num">Amount</th><th /></tr></thead>
-                                <tbody>{p.payouts.map((o) => <tr key={o.id}><td>{o.paidOn}</td><td>{o.note ?? ''}</td><td className="num">{usd(o.usd)}</td><td><button className="link" onClick={() => { if (window.confirm('Delete this payout from the record?')) void run(() => api.deletePayout(o.id)); }}>Delete</button></td></tr>)}</tbody>
+                                <tbody>{p.payouts.map((o) => <tr key={o.id}><td>{o.paidOn}</td><td>{o.note ?? ''}</td><td className="num">{usd(o.usd)}</td><td><button className="link" onClick={async () => { if ((await askConfirm({ title: 'Delete payout', body: 'Delete this payout from the record?', action: 'Delete' }))) void run(() => api.deletePayout(o.id)); }}>Delete</button></td></tr>)}</tbody>
                               </table>
                             )}
                             <div className="row">

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { byRecentlyOpened, type ProjectSummary } from '../shared/projects';
 import { useEscape } from './useEscape';
@@ -52,18 +53,11 @@ export function QuickSwitcher({ projects, currentPath, openedOrder, onOpen, onHo
   };
 
   return (
-    <div className="modal-backdrop quick">
-      <div
-        className="modal quick-switcher"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Switch project"
-        onKeyDown={(e) => {
+    <Modal backdrop={{ className: "modal-backdrop quick" }} className="modal quick-switcher" aria-label="Switch project" onKeyDown={(e) => {
           if (e.key === 'ArrowDown') (e.preventDefault(), setIndex((i) => Math.min(entries.length - 1, i + 1)));
           else if (e.key === 'ArrowUp') (e.preventDefault(), setIndex((i) => Math.max(0, i - 1)));
           else if (e.key === 'Enter') (e.preventDefault(), pick(entries[index]));
-        }}
-      >
+        }}>
         <input ref={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Switch to a project…" aria-label="Project name" spellCheck={false} />
         <div className="quick-list" role="listbox">
           {entries.length === 0 && <div className="muted pad">No projects match.</div>}
@@ -74,7 +68,6 @@ export function QuickSwitcher({ projects, currentPath, openedOrder, onOpen, onHo
             </button>
           ))}
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
