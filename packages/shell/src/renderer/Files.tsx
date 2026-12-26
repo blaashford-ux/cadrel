@@ -2,7 +2,7 @@ import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
-import { offerUndo, askConfirm } from '@cadrel/ui';
+import { offerUndo, askConfirm, Menu } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { VaultState } from '../shared/api';
@@ -43,20 +43,7 @@ const canSet = (path: string): boolean => path.includes('/') && /\.(md|markdown)
 
 /** The right-click menu of a file: setting it as a manuscript (the same setting as Write's menu). */
 function ManuscriptMenu({ menu, on, can, onChoose, onClose }: { menu: { x: number; y: number; path: string }; on: boolean; can: boolean; onChoose: (on: boolean) => void; onClose: () => void }) {
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
-  }, [onClose]);
-  return (
-    <div className="ctx-backdrop" onMouseDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
-      <ul className="ctx-menu" role="menu" aria-label={`Menu for ${menu.path}`} style={{ left: menu.x, top: menu.y }} onMouseDown={(e) => e.stopPropagation()}>
-        <li role="none">
-          <button type="button" role="menuitem" disabled={!can} title={can ? '' : 'Only a Markdown file inside a project can be a manuscript.'} onClick={() => onChoose(!on)}>{on ? 'Remove from Manuscripts' : 'Set as Manuscript'}</button>
-        </li>
-      </ul>
-    </div>
-  );
+  return <Menu x={menu.x} y={menu.y} label={`Menu for ${menu.path}`} onClose={onClose} items={[{ label: on ? 'Remove from Manuscripts' : 'Set as Manuscript', disabled: !can, why: 'Only a Markdown file inside a project can be a manuscript.', onClick: () => onChoose(!on) }]} />;
 }
 
 /** The vault's files: what state each is in for you on this computer, and what you can do with it. */

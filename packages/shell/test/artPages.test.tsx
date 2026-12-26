@@ -73,7 +73,7 @@ describe('the Art page and the Cover Designer', () => {
     bridge.cover.context.mockResolvedValue(ctx());
     await drawArt(state());
     await click(byText(/^Create asset/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸']);
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover▸']);
     await click(byText(/^Cover/));
     await click(byText(/^Paperback/));
     await click(byText('Blank'));

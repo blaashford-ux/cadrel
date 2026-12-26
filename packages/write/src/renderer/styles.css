@@ -185,13 +185,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offs
 .banner.warn { background: var(--warn-bg); }
 .banner button { padding: 3px 10px; margin-left: 4px; background: var(--raised); }
 
-.context-menu { position: fixed; z-index: 40; min-width: 210px; padding: 6px; background: var(--panel); border-radius: 12px; box-shadow: var(--shadow-pop); outline: none; }
-.context-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; text-align: left; background: none; padding: 6px 12px; border-radius: 8px; }
 /* Press-and-hold targets: no system callout or text-selection bubble on top of the app's own menu */
 .tree .row, .project-card { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.context-menu button.hot { background: var(--raised); }
-.context-menu button.danger { color: var(--danger); }
-.context-menu .hint { color: var(--faint); }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding-top: 14vh; background: var(--scrim); backdrop-filter: blur(6px); }
 .modal { width: 400px; max-width: 92vw; padding: 20px 22px; background: var(--panel); border-radius: 18px; box-shadow: var(--shadow-pop); }
@@ -1065,7 +1060,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 
 .ref-report { flex: 1; width: 100%; border: 0; background: #fff; }
 
-.context-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
 
 /* underlines of a plugged-in checker: a colour and a shape for each kind (docs/UX-PLAN.md step 24) */
 .problem { text-decoration-line: underline; text-decoration-thickness: from-font; text-underline-offset: 2px; }
@@ -1074,9 +1068,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .problem-style { text-decoration-style: dotted; text-decoration-color: var(--accent, #2f6fdd); }
 .problem-consistency { text-decoration-style: dashed; text-decoration-color: var(--warn, #b7791f); }
 
-.context-menu .menu-row { display: flex; gap: 2px; padding: 2px 4px; }
-.context-menu .menu-row button { width: auto; flex: 1; justify-content: center; }
-.context-menu .menu-row button[aria-checked='true'] { background: var(--accent-soft, rgba(80,120,200,.22)); }
 .source-problems { width: 220px; flex: none; margin: 0; padding: 8px; overflow: auto; list-style: none; font-size: 12.5px; border-left: 1px solid var(--line, #ddd); }
 .source-problems button { padding: 1px 6px; }
 .source-wrap:has(.source-problems) { display: flex; }

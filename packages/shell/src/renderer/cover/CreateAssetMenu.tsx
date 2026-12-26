@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
+import { Menu, type MenuItem } from '@cadrel/ui';
 import type { CoverKind } from '../../shared/cover/doc';
 
 /** What can be created. Each entry may have sub-entries; more kinds (banner, ad) are added here as data. */
@@ -15,39 +16,18 @@ export const CREATE_ENTRIES: readonly CreateEntry[] = [
   { id: 'cover', label: 'Cover', children: [{ id: 'ebook', label: 'eBook', make: 'ebook' }, { id: 'paperback', label: 'Paperback', children: [{ id: 'from-book', label: 'From this book', make: 'paperback', from: 'first' }, { id: 'blank', label: 'Blank', make: 'paperback', from: 'blank' }] }] }
 ];
 
-/** "Create asset" as a button that opens a short menu: Cover, with eBook and Paperback under it. */
+/** "Create asset" as a button that opens the shared menu: Cover, with eBook and Paperback under it. */
 export function CreateAssetMenu({ onCreate, disabled }: { onCreate: (kind: CoverKind, from?: 'first' | 'blank') => void; disabled?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [sub, setSub] = useState<readonly string[]>([]);
-  const root = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const off = (e: MouseEvent) => { if (root.current && !root.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    document.addEventListener('mousedown', off);
-    document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
-  }, [open]);
-  const choose = (e: CreateEntry) => {
-    if (e.children) return setSub(sub.includes(e.id) ? sub.filter((x) => x !== e.id) : [...sub, e.id]);
-    if (e.make) { setOpen(false); setSub([]); onCreate(e.make, ...(e.from ? [e.from] as const : [])); }
-  };
-  const list = (entries: readonly CreateEntry[], depth: number): JSX.Element => (
-    <ul role="menu" className={depth ? 'cam-sub' : 'cam-list'}>
-      {entries.map((e) => (
-        <li key={e.id} role="none">
-          <button type="button" role="menuitem" aria-haspopup={e.children ? 'menu' : undefined} aria-expanded={e.children ? sub.includes(e.id) : undefined} onClick={() => choose(e)}>
-            {e.label}{e.children ? <span aria-hidden="true"> ▸</span> : null}
-          </button>
-          {e.children && sub.includes(e.id) && list(e.children, depth + 1)}
-        </li>
-      ))}
-    </ul>
-  );
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const items = (entries: readonly CreateEntry[]): MenuItem[] =>
+    entries.map((e) => ({ label: e.label, items: e.children && items(e.children), onClick: e.make && (() => onCreate(e.make!, ...(e.from ? ([e.from] as const) : []))) }));
   return (
-    <div className="cam" ref={root}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)}>Create asset <span aria-hidden="true">▾</span></button>
-      {open && list(CREATE_ENTRIES, 0)}
-    </div>
+    <>
+      <button type="button" className="primary" aria-haspopup="menu" aria-expanded={!!at} disabled={disabled} onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setAt(at ? null : { x: r.left, y: r.bottom + 4 });
+      }}>Create asset ▾</button>
+      {at && !disabled && <Menu x={at.x} y={at.y} label="Create asset" items={items(CREATE_ENTRIES)} onClose={() => setAt(null)} />}
+    </>
   );
 }

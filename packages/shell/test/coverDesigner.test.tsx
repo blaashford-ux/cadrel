@@ -93,10 +93,9 @@ describe('the Create asset menu', () => {
     await act(async () => root.render(<Menu onCreate={make} />));
     expect(q('[role=menu]')).toBeNull();
     await click(button(/^Create asset/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸']);
-    expect(button(/^Cover/)!.getAttribute('aria-expanded')).toBe('false');
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover▸']);
     await click(button(/^Cover/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸', 'eBook', 'Paperback ▸']);
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['‹ Back', 'eBook', 'Paperback▸']);
     await click(button(/^Paperback/));
     await click(button('From this book'));
     expect(make).toHaveBeenCalledWith('paperback', 'first');
@@ -109,10 +108,10 @@ describe('the Create asset menu', () => {
   it('closes on Escape and when something else is clicked, and can be turned off', async () => {
     await act(async () => root.render(<Menu onCreate={() => undefined} />));
     await click(button(/^Create asset/));
-    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    await act(async () => void q('[role=menu]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(q('[role=menu]')).toBeNull();
     await click(button(/^Create asset/));
-    await act(async () => void document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    await act(async () => void document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
     expect(q('[role=menu]')).toBeNull();
     await act(async () => root.render(<Menu onCreate={() => undefined} disabled />));
     expect(button(/^Create asset/)!.disabled).toBe(true);

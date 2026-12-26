@@ -468,10 +468,6 @@ button.stat { background: none; border: 0; padding: 0; cursor: pointer; }
 .desk-chapters .plain li { display: block; }
 
 /* the Files page's right-click menu */
-.ctx-backdrop { position: fixed; inset: 0; z-index: 60; }
-.ctx-menu { position: fixed; margin: 0; padding: 4px; list-style: none; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow-pop); min-width: 190px; }
-.ctx-menu button { display: block; width: 100%; text-align: left; background: none; padding: 6px 10px; }
-.ctx-menu button:hover:not(:disabled) { background: var(--hover); }
 
 /* People & access (docs/OVERHAUL-PLAN.md section 8) */
 .people-tabs { margin: 0 0 4px; }
@@ -665,9 +661,6 @@ input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [ty
 
 .doc-report { width: 100%; height: 70vh; border: 0; background: #fff; border-radius: 8px; }
 
-.cv-menu { max-height: calc(100vh - 8px); overflow-y: auto; }
-.cv-menu button { display: flex; justify-content: space-between; gap: 24px; width: 100%; }
-.cv-menu li.gap { border-top: 1px solid var(--border, #8884); margin-top: 4px; padding-top: 4px; }
 
 .fold { margin: 0 0 var(--space-3, 12px); }
 .fold > summary { cursor: pointer; font-weight: 600; padding: 8px 4px; }

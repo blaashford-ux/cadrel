@@ -6,3 +6,4 @@ export { offerUndo, type UndoOffer } from './undo';
 export { trapDialogs } from './trap';
 export { Toolbar } from './Toolbar';
 export { Modal, type ModalProps } from './Modal';
+export { Menu, type MenuItem } from './Menu';
