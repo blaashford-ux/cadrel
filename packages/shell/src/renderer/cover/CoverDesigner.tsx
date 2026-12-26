@@ -177,7 +177,7 @@ export function CoverDesigner(props: DesignerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const [others_, setDesigns] = useState<CoverDesignRow[]>([]);
-  useEffect(() => void (kind === 'paperback' && window.cadrel?.cover?.context?.(props.projectId)?.then((c) => c?.available && setDesigns(c.designs.filter((x) => x.path !== designPath)), () => undefined)), [kind, props.projectId]);
+  useEffect(() => void (kind === 'paperback' && window.cadrel?.cover?.context?.(props.projectId)?.then((c) => c?.available && setDesigns((c.designs ?? []).filter((x) => x.path !== designPath)), () => undefined)), [kind, props.projectId]);
   const copyEbook = async (p: string) => {
     try {
       const got = await window.cadrel.cover.open(p);
