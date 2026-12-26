@@ -1403,8 +1403,8 @@ function registerShellIpc(): void {
     const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
     return Promise.all(listed.map(async (m) => {
       const file = path.join(found.path, m);
-      const [{ changedAt, editions }, identity] = await Promise.all([write.printEditions(file), write.bookIdentity(file)]);
-      return { bookKey: `${folder}/${m.split(path.sep).join('/')}`, title: identity.title || m.replace(/\.[^.]+$/, ''), changedAt, editions };
+      const [{ changedAt, editions, stores }, identity] = await Promise.all([write.printEditions(file), write.bookIdentity(file)]);
+      return { bookKey: `${folder}/${m.split(path.sep).join('/')}`, title: identity.title || m.replace(/\.[^.]+$/, ''), changedAt, stores, editions };
     }));
   };
   const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'), ownBooks);
@@ -1896,6 +1896,33 @@ function registerShellIpc(): void {
   ipcMain.handle('scope:openMatter', (e) => {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('matter');
+  });
+  // Format's "Create cover" and "Open cover" (step 22): the manuscript and edition are remembered for the Art page to pick up
+  const coverWanted = async (file: unknown, editionId: unknown) => {
+    const rel = path.relative(write.projectsRoot(), path.resolve(String(file))).split(path.sep);
+    const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === rel[0]);
+    if (rel[0] === '..' || !link) return null;
+    return { projectId: link.projectId, bookKey: rel.join('/'), editionId: String(editionId) };
+  };
+  ipcMain.handle('scope:coverFor', async (e, file: unknown, editionId: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const want = await coverWanted(file, editionId);
+    return !!want && !!(await cover().designFor(want.projectId, want.bookKey, want.editionId).catch(() => null));
+  });
+  let pendingCover: { bookKey: string; editionId: string; path: string | null } | null = null;
+  ipcMain.handle('scope:openCover', async (e, file: unknown, editionId: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const want = await coverWanted(file, editionId);
+    if (!want) throw new Error('This manuscript is not part of a Book here.');
+    pendingCover = { bookKey: want.bookKey, editionId: want.editionId, path: await cover().designFor(want.projectId, want.bookKey, want.editionId).catch(() => null) };
+    const view = viewScopeOf(await studio.tree(), want.projectId);
+    if (view) await scope.set(view);
+    showPage('art');
+  });
+  manageLike('cover:pending', async () => {
+    const p = pendingCover;
+    pendingCover = null;
+    return p;
   });
   // Check Reference's ways out of another Book (docs/UX-PLAN.md step 7): go to it, or bring the file here.
   ipcMain.handle('scope:openFolder', async (e, folder: unknown) => {

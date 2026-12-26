@@ -687,7 +687,7 @@ function registerIpc(): void {
       const deps = exportDeps();
       const changed = await Promise.all([file, await existingSidecar(file)].map((p) => (p ? fsp.stat(p).then((s) => s.mtimeMs, () => 0) : 0)));
       const all = (await deps.loadEditions?.(file).catch(() => undefined)) ?? [];
-      return { changedAt: new Date(Math.max(...changed)).toISOString(), editions: all.filter((x) => x.kind !== 'ebook' && x.kind !== 'word').map((x) => ({ editionId: x.id, name: x.name, kind: x.kind, trim: x.trim, paper: x.paper })) };
+      return { changedAt: new Date(Math.max(...changed)).toISOString(), stores: [...new Set(all.filter((x) => x.kind === 'ebook').map((x) => x.channel))], editions: all.filter((x) => x.kind !== 'ebook' && x.kind !== 'word').map((x) => ({ editionId: x.id, name: x.name, kind: x.kind, trim: x.trim, paper: x.paper })) };
     },
     async layOut(file, editionId, signal) {
       const deps = exportDeps();
@@ -1236,7 +1236,7 @@ export interface WriteModule {
   /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
   matterPages(file: string): Promise<string[]>;
   /** The print editions a manuscript has, laid out or not, and when its text or format last changed (docs/UX-PLAN.md step 22). */
-  printEditions(file: string): Promise<{ changedAt: string; editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[] }>;
+  printEditions(file: string): Promise<{ changedAt: string; stores: string[]; editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[] }>;
   /** Lays one print edition out, as its preview does, and hands the host its pages. Cancelled by `signal`. */
   layOutEdition(file: string, editionId: string, signal: AbortSignal): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
   /** A manuscript's language, as its export settings have it (step 5: set once in Book details). */

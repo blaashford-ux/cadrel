@@ -321,6 +321,7 @@ function BookFormat({
                 {step === 'editions' && (
                   <>
                     <EditionList
+                      file={file}
                       editions={editions}
                       locked={locked}
                       onChange={(next) => {

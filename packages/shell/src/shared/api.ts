@@ -1527,6 +1527,8 @@ export interface CoverOwnBook {
   title: string;
   /** When its text or format last changed: a count made before this is out of date. */
   changedAt: string;
+  /** The stores its eBook editions are for. */
+  stores?: string[];
   editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[];
 }
 export type CoverContext =
@@ -1617,6 +1619,8 @@ export interface CoverApi {
   /** Lays a print edition out in the background to count its pages (docs/UX-PLAN.md step 22). */
   layOut(bookKey: string, editionId: string): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
   cancelLayOut(): Promise<void>;
+  /** A cover asked for from Format: which edition, and the design it already has. Given once. */
+  pending?(): Promise<{ bookKey: string; editionId: string; path: string | null } | null>;
 }
 
 export interface PreflightFileRow {

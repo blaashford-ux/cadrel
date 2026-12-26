@@ -75,7 +75,8 @@ describe('the Art page and the Cover Designer', () => {
     await click(byText(/^Create asset/));
     expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸']);
     await click(byText(/^Cover/));
-    await click(byText('Paperback'));
+    await click(byText(/^Paperback/));
+    await click(byText('Blank'));
     expect(host.querySelector('[aria-label="Cover Designer"]')).toBeTruthy();
     expect(host.textContent).toContain('Paperback wrap');
     expect(host.textContent).toContain('Dragon Rider');

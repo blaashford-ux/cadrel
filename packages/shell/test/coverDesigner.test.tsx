@@ -95,9 +95,10 @@ describe('the Create asset menu', () => {
     expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸']);
     expect(button(/^Cover/)!.getAttribute('aria-expanded')).toBe('false');
     await click(button(/^Cover/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸', 'eBook', 'Paperback']);
-    await click(button('Paperback'));
-    expect(make).toHaveBeenCalledWith('paperback');
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸', 'eBook', 'Paperback ▸']);
+    await click(button(/^Paperback/));
+    await click(button('From this book'));
+    expect(make).toHaveBeenCalledWith('paperback', 'first');
     expect(q('[role=menu]')).toBeNull(); // it closes once chosen
     await click(button(/^Create asset/));
     await click(button(/^Cover/));

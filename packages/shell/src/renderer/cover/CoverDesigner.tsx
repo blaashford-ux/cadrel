@@ -1,8 +1,8 @@
 import { askName } from '@cadrel/ui';
-import { spineInches, type EditionSpec } from '@cadrel/kernel';
+import { PACK_FOR_CHANNEL, PACKS, spineInches, type EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CoverPicture, CoverOwnBook } from '../../shared/api';
+import type { CoverDesignRow, CoverPicture, CoverOwnBook } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
 import { addLayer, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
 import { PAIRINGS } from '../../shared/cover/fonts';
@@ -12,7 +12,7 @@ import { renderSvg } from '../../shared/cover/render';
 import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
 import { centreIn, CLIP_KEY, copyText, paste, styleOf, stylePatch } from '../../shared/cover/clipboard';
 import { wrapParts } from '../../shared/cover/snap';
-import { templateDisagrees, wrapGuides } from '../../shared/cover/wrapGuides';
+import { ebookIntoWrap, templateDisagrees, wrapGuides } from '../../shared/cover/wrapGuides';
 import { LayerMenu, type MenuEntry } from './LayerMenu';
 import { fitTextFrames, type Measure } from '../../shared/cover/text';
 import { canRedo, canUndo, commit, redo, settle, startHistory, undo, type History } from '../../shared/cover/history';
@@ -40,6 +40,8 @@ export interface DesignerProps {
   openPath?: string | null;
   /** A picture to start a new design from: it is laid on the canvas as the first layer. */
   startPicture?: string | null;
+  /** A new wrap started from the book: sized from its edition (the one asked for, or the first). `blank` leaves it as it is. */
+  fromBook?: { bookKey: string; editionId: string } | 'first' | 'blank';
   fields: { title: string; series: string; author: string };
   pictures: CoverPicture[];
   /** The print editions Write has published: a paperback wrap can be sized from one. */
@@ -159,6 +161,32 @@ export function CoverDesigner(props: DesignerProps) {
       window.removeEventListener('focus', again);
     };
   }, [kind, refresh]);
+  // an eBook cover takes its size and shape from the store the edition is for
+  const stores = [...new Set(own.flatMap((b) => b.stores ?? []))];
+  const storeSize = (c: string) => PACKS[PACK_FOR_CHANNEL[c] ?? '']?.cover?.recommended;
+  useEffect(() => {
+    if (kind !== 'ebook' || openPath || restored || props.startPicture || stores.length !== 1) return;
+    const size = storeSize(stores[0]!);
+    const d = designRef.current;
+    if (size && d.layers.length === 0 && (size.width !== d.canvas.w || size.height !== d.canvas.h)) edit((x) => ({ ...x, canvas: { w: size.width, h: size.height } }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [others_, setDesigns] = useState<CoverDesignRow[]>([]);
+  useEffect(() => void (kind === 'paperback' && window.cadrel?.cover?.context?.(props.projectId)?.then((c) => c?.available && setDesigns(c.designs.filter((x) => x.path !== designPath)), () => undefined)), [kind, props.projectId]);
+  const copyEbook = async (p: string) => {
+    try {
+      const got = await window.cadrel.cover.open(p);
+      const from = parse(got.text);
+      if (from.kind !== 'ebook') return setError('That is not an eBook cover.');
+      const next = ebookIntoWrap(designRef.current, from);
+      if (!next) return setError('Size the wrap from the book or mark the template first, so its front is known.');
+      edit(() => next);
+      setError(null);
+      setStatus('The eBook cover is on the front.');
+    } catch (e) {
+      setError(message(e));
+    }
+  };
   const verdict = useMemo(() => coverVerdict(design, editions), [design, editions]);
   const useEdition = (e: EditionSpec) => {
     const next = applyEditionSpec(designRef.current, e);
@@ -215,7 +243,15 @@ export function CoverDesigner(props: DesignerProps) {
   const disagrees = templateDisagrees(design);
   // a new wrap for a book with one laid-out print edition starts at that edition's size; an existing cover never resizes by itself
   useEffect(() => {
-    if (kind !== 'paperback' || openPath || restored) return;
+    if (kind !== 'paperback' || openPath || restored || props.fromBook === 'blank') return;
+    if (props.fromBook) {
+      const want = typeof props.fromBook === 'object' ? props.fromBook : null;
+      const book = want ? own.find((b) => b.bookKey === want.bookKey) : own.find((b) => b.editions.length);
+      const ed = want ? book?.editions.find((x) => x.editionId === want.editionId) : book?.editions[0];
+      if (book && ed) void sizeFrom(book, ed.editionId, ed.name || ed.kind);
+      else setStatus('This book has no print edition to size from: add one on the Format page.');
+      return;
+    }
     const mine = (props.editions ?? []).filter((e) => e.pages && !!fields.title && e.title === fields.title);
     const d = designRef.current;
     if (mine.length === 1 && d.layers.length === 0 && !d.template && !d.edition) useEdition(mine[0]!);
@@ -875,6 +911,15 @@ export function CoverDesigner(props: DesignerProps) {
           {tab === 'cover' && (
             <div className="cv-panel">
               <PaintEditor label="Background" paint={design.background} palette={palette} onChange={(p: Paint, k) => edit((d) => ({ ...d, background: p }), `bg-${k}`)} />
+              {design.kind === 'ebook' && stores.length > 0 && (
+                <section className="cv-section" aria-label="Store size">
+                  <h4>Size for the store</h4>
+                  {stores.map((c) => {
+                    const s = storeSize(c);
+                    return s && <button key={c} type="button" aria-pressed={design.canvas.w === s.width && design.canvas.h === s.height} onClick={() => edit((d) => ({ ...d, canvas: { w: s.width, h: s.height } }))}>{PACKS[PACK_FOR_CHANNEL[c]!]!.title} ({s.width} × {s.height})</button>;
+                  })}
+                </section>
+              )}
               {design.kind === 'paperback' && (
                 <section className="cv-section" aria-label="Print edition">
                   <h4>Size from the book</h4>
@@ -915,6 +960,15 @@ export function CoverDesigner(props: DesignerProps) {
                     <details><summary>View all ({others.length})</summary><ul className="cv-editions">{others.map(editionRow)}</ul></details>
                   )}
                   {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.{sizedFrom?.madeAt ? ` From the book as laid out ${new Date(sizedFrom.madeAt).toLocaleDateString()}.` : ''}</p>}
+                  {drawn && others_.length > 0 && (
+                    <label className="cv-field cv-block">
+                      <span>Copy an eBook cover onto the front</span>
+                      <select aria-label="Copy an eBook cover onto the front" value="" onChange={(e) => e.target.value && void copyEbook(e.target.value)}>
+                        <option value="">Choose…</option>
+                        {others_.map((x) => <option key={x.path} value={x.path}>{x.name}</option>)}
+                      </select>
+                    </label>
+                  )}
                   {drawn && (
                     <>
                       <label className="cv-check"><input type="checkbox" checked={bookGuides.show} onChange={(e) => setBookGuides({ ...bookGuides, show: e.target.checked })} /> Trim, safe margins and barcode space</label>

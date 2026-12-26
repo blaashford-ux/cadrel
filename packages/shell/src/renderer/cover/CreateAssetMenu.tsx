@@ -7,16 +7,18 @@ export interface CreateEntry {
   label: string;
   /** What choosing a leaf does. */
   make?: CoverKind;
+  /** A wrap sized from the book, or left blank. */
+  from?: 'first' | 'blank';
   children?: CreateEntry[];
 }
 export const CREATE_ENTRIES: readonly CreateEntry[] = [
-  { id: 'cover', label: 'Cover', children: [{ id: 'ebook', label: 'eBook', make: 'ebook' }, { id: 'paperback', label: 'Paperback', make: 'paperback' }] }
+  { id: 'cover', label: 'Cover', children: [{ id: 'ebook', label: 'eBook', make: 'ebook' }, { id: 'paperback', label: 'Paperback', children: [{ id: 'from-book', label: 'From this book', make: 'paperback', from: 'first' }, { id: 'blank', label: 'Blank', make: 'paperback', from: 'blank' }] }] }
 ];
 
 /** "Create asset" as a button that opens a short menu: Cover, with eBook and Paperback under it. */
-export function CreateAssetMenu({ onCreate, disabled }: { onCreate: (kind: CoverKind) => void; disabled?: boolean }) {
+export function CreateAssetMenu({ onCreate, disabled }: { onCreate: (kind: CoverKind, from?: 'first' | 'blank') => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
-  const [sub, setSub] = useState<string | null>(null);
+  const [sub, setSub] = useState<readonly string[]>([]);
   const root = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
@@ -27,17 +29,17 @@ export function CreateAssetMenu({ onCreate, disabled }: { onCreate: (kind: Cover
     return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
   }, [open]);
   const choose = (e: CreateEntry) => {
-    if (e.children) return setSub(sub === e.id ? null : e.id);
-    if (e.make) { setOpen(false); setSub(null); onCreate(e.make); }
+    if (e.children) return setSub(sub.includes(e.id) ? sub.filter((x) => x !== e.id) : [...sub, e.id]);
+    if (e.make) { setOpen(false); setSub([]); onCreate(e.make, ...(e.from ? [e.from] as const : [])); }
   };
   const list = (entries: readonly CreateEntry[], depth: number): JSX.Element => (
     <ul role="menu" className={depth ? 'cam-sub' : 'cam-list'}>
       {entries.map((e) => (
         <li key={e.id} role="none">
-          <button type="button" role="menuitem" aria-haspopup={e.children ? 'menu' : undefined} aria-expanded={e.children ? sub === e.id : undefined} onClick={() => choose(e)}>
+          <button type="button" role="menuitem" aria-haspopup={e.children ? 'menu' : undefined} aria-expanded={e.children ? sub.includes(e.id) : undefined} onClick={() => choose(e)}>
             {e.label}{e.children ? <span aria-hidden="true"> ▸</span> : null}
           </button>
-          {e.children && sub === e.id && list(e.children, depth + 1)}
+          {e.children && sub.includes(e.id) && list(e.children, depth + 1)}
         </li>
       ))}
     </ul>

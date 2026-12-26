@@ -195,7 +195,20 @@ export { applyEditions } from '../shared/export/applyEditions';
 /** What one edition may say differently from the book, besides its matter. */
 export const OWN_FIELDS: [path: string, label: string][] = [['title', 'Title'], ['author', 'Author or pen name'], ['export.epub.description', 'Description']];
 
-export function EditionList({ editions, onChange, locked }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean }) {
+/** Makes or opens the edition's cover in Art (docs/UX-PLAN.md step 22). Only inside Cadrel, where Art is. */
+function CoverButton({ file, editionId }: { file: string; editionId: string }) {
+  const host = (window as unknown as { cadrelScope?: { coverFor?(file: string, editionId: string): Promise<boolean>; openCover?(file: string, editionId: string): Promise<void> } }).cadrelScope;
+  const [has, setHas] = useState(false);
+  useEffect(() => void host?.coverFor?.(file, editionId).then(setHas, () => undefined), [host, file, editionId]);
+  if (!host?.openCover) return null;
+  return (
+    <button type="button" onClick={() => void host.openCover!(file, editionId)}>
+      {has ? 'Open cover' : 'Create cover'}
+    </button>
+  );
+}
+
+export function EditionList({ editions, onChange, locked, file }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean; file?: string }) {
   const [template, setTemplate] = useState(EDITION_TEMPLATES[0].id);
   const patch = (id: string, change: Partial<Edition>) => onChange(editions.map((e) => (e.id === id ? { ...e, ...change } : e)));
   const add = (t = EDITION_TEMPLATES.find((x) => x.id === template)!) => onChange([...editions, editionFromTemplate(t, editions)]);
@@ -223,6 +236,7 @@ export function EditionList({ editions, onChange, locked }: { editions: Edition[
             {isPrint(e.kind) && <Select label="Paper" value={e.paper} options={PAPERS.map((p) => ({ value: p, label: PAPER_LABEL[p] }))} onChange={(v) => patch(e.id, { paper: v })} />}
           </div>
           {isPrint(e.kind) && <Toggle label="Images run to the page edge (bleed)" checked={e.bleed} onChange={(v) => patch(e.id, { bleed: v })} />}
+          {isPrint(e.kind) && file && <CoverButton file={file} editionId={e.id} />}
           {e.kind === 'ebook' && e.channel === 'kdp' && <p className="muted small">Made for Kindle: a plain-border stylesheet, no links to other stores.</p>}
           {e.kind === 'hardcover' && <p className="muted small">KDP case-laminate hardcover: 75 to 550 pages, in KDP’s hardcover sizes.</p>}
           {e.kind === 'largePrint' && <p className="muted small">Large print: 16 pt type, looser lines, and “Large Print Edition” on the title and copyright pages.</p>}

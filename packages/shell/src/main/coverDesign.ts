@@ -108,6 +108,21 @@ export class CoverDesign {
     return e;
   }
 
+  /** The design already sized for this edition, if the project has one. */
+  async designFor(projectId: string, bookKey: string, editionId: string): Promise<string | null> {
+    const inside = new Set(subtreeIds(await this.studio.tree(), projectId));
+    for (const f of this.vault ? await this.vault.files() : []) {
+      if (!f.projectId || !inside.has(f.projectId) || !f.path.endsWith(DESIGN_SUFFIX)) continue;
+      try {
+        const d = parse(new TextDecoder().decode(await this.files().bytesOf(f.fileId, f.version)));
+        if (d.edition?.bookKey === bookKey && d.edition.editionId === editionId) return f.path;
+      } catch {
+        // a design that cannot be read is reported when it is opened
+      }
+    }
+    return null;
+  }
+
   async open(rel: string): Promise<CoverOpened> {
     const e = await this.entry(String(rel));
     if (!e.path.endsWith(DESIGN_SUFFIX)) throw new CoverError('That is not a Cover Designer file.');

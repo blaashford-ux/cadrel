@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec } from '../src/shared/cover/editionSize';
-import { templateDisagrees, wrapGuides } from '../src/shared/cover/wrapGuides';
+import { ebookIntoWrap, templateDisagrees, wrapGuides } from '../src/shared/cover/wrapGuides';
 import { titleBlock } from '../src/shared/cover/arrange';
 import { newDesign, newText, type Design } from '../src/shared/cover/doc';
 
@@ -50,5 +50,16 @@ describe('a wrap drawn from the numbers (step 22)', () => {
       expect(l.frame.x).toBeGreaterThanOrEqual(front.x0);
       expect(l.frame.x + l.frame.w).toBeLessThanOrEqual(front.x1 + 0.001);
     }
+  });
+
+  it('copies an eBook cover onto the front of a wrap', () => {
+    const d = sized(300);
+    const front = wrapGuides(d)!.parts[2]!;
+    const ebook = { ...newDesign('ebook'), layers: [newText('Title', { frame: { x: 0.1, y: 0.1, w: 0.8, h: 0.1, rot: 0 } })] };
+    const r = ebookIntoWrap(d, ebook)!;
+    expect(r.layers[0]!.frame.x).toBeGreaterThan(front.x0);
+    expect(r.layers[0]!.frame.x + r.layers[0]!.frame.w).toBeLessThan(front.x1);
+    expect(r.background).toEqual(ebook.background);
+    expect(ebookIntoWrap(newDesign('paperback', { w: 3900, h: 2775 }), ebook)).toBeNull();
   });
 });

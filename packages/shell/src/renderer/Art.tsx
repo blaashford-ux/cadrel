@@ -42,7 +42,7 @@ export function ArtPage({ studio }: Props) {
   /** What the Cover Designer is offered for this project, and the designer itself when it is open. */
   const [cover, setCover] = useState<CoverContext | null>(null);
   /** The open designer keeps the context it was opened with, so a reload of this page (the Studio refreshing, a moment offline) can never close it or restart it empty. */
-  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; startPicture?: string; ctx: Extract<CoverContext, { available: true }> } | null>(null);
+  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; startPicture?: string; fromBook?: 'first' | 'blank' | { bookKey: string; editionId: string }; ctx: Extract<CoverContext, { available: true }> } | null>(null);
   const [, setDrafts] = useState(0); // redraws the list of kept drafts after one is discarded
   const reload = useCallback(() => {
     // a context that cannot be read this time leaves the last one in place
@@ -57,6 +57,12 @@ export function ArtPage({ studio }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
+  // a cover asked for from Format opens as soon as the page knows what it may offer
+  useEffect(() => {
+    if (!cover?.available) return;
+    void Promise.resolve(window.cadrel.cover?.pending?.()).then((p) => p && setDesigner({ kind: 'paperback', openPath: p.path, ctx: cover, ...(p.path ? {} : { fromBook: { bookKey: p.bookKey, editionId: p.editionId } }) }), () => undefined);
+  }, [cover]);
+
   // an open designer is never replaced by the page's own loading or error states
   if (designer) {
     return (
@@ -65,6 +71,7 @@ export function ArtPage({ studio }: Props) {
         projectName={designer.ctx.project.name}
         kind={designer.kind}
         openPath={designer.openPath}
+        fromBook={designer.fromBook}
         startPicture={designer.startPicture ?? null}
         fields={designer.ctx.fields}
         pictures={designer.ctx.pictures}
@@ -130,7 +137,7 @@ export function ArtPage({ studio }: Props) {
               <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
             ))}
           </div>
-          {tab === 'assets' && <AssetsTab s={state} act={act} onDuplicate={duplicate} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
+          {tab === 'assets' && <AssetsTab s={state} act={act} onDuplicate={duplicate} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind, from) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover, ...(from ? { fromBook: from } : {}) })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
       )}
@@ -142,7 +149,7 @@ export function ArtPage({ studio }: Props) {
 
 type Duplicate = (id: string, name: string) => Promise<boolean>;
 
-function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; onDuplicate: Duplicate; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; onDuplicate: Duplicate; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind, from?: 'first' | 'blank') => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   const [picked, setChosen] = useState<string[]>([]);
   const last = useRef<string | null>(null);
   const setPicked = (ids: string[]) => setChosen(ids);

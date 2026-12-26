@@ -4,7 +4,8 @@
  */
 import { spineFractions, WRAP_DPI } from './editionSize';
 import { wrapParts, type Part } from './snap';
-import type { Design } from './doc';
+import { round } from './doc';
+import { uid, type Design, type Layer } from './doc';
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface WrapGuides {
@@ -40,4 +41,22 @@ export function templateDisagrees(d: Design): string | null {
   const off = Math.max(inches(f.back, t.back), inches(f.front, t.front));
   if (off <= 0.04) return null;
   return `The KDP template and the book disagree: the spine is ${inches(t.back, t.front).toFixed(3)} in on the template and ${inches(f.back, f.front).toFixed(3)} in for ${e.pages} pages. Check the template was made for this page count and paper.`;
+}
+
+/** An eBook cover copied into a wrap, landing on its front (docs/UX-PLAN.md step 22). Null when the wrap's parts are not known. */
+export function ebookIntoWrap(wrap: Design, ebook: Design): Design | null {
+  const g = wrapGuides(wrap);
+  if (!g) return null;
+  const front = g.parts[2]!;
+  const fw = front.x1 - front.x0;
+  const layers = ebook.layers.map((l): Layer => {
+    const f = l.frame;
+    // what fills the eBook cover fills the front and its bleed
+    const fills = f.x <= 0.01 && f.y <= 0.01 && f.w >= 0.98 && f.h >= 0.98;
+    const frame = fills
+      ? { ...f, x: round(front.x0), y: 0, w: round(1 - front.x0), h: 1 }
+      : { ...f, x: round(front.x0 + f.x * fw), y: round(g.trim.y + f.y * g.trim.h), w: round(f.w * fw), h: round(f.h * g.trim.h) };
+    return { ...l, id: uid(l.type[0]), frame, ...(l.type === 'text' ? { size: l.size * g.trim.h } : {}) } as Layer;
+  });
+  return { ...wrap, background: ebook.background, layers: [...wrap.layers, ...layers] };
 }
