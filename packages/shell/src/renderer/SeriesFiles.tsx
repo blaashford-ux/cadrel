@@ -181,6 +181,17 @@ function Branch({ node, base, open, on, mark }: { node: TreeNode; base: string; 
 }
 
 /** The Series' folder as a tree, with the editor beside it. */
+/** A character or location sheet gets its entry in the series bible (docs/UX-PLAN.md step 10), so it counts where entries are counted. */
+async function addToBible(seriesId: string, file: string): Promise<string> {
+  const name = file.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+  const state = await window.cadrel.canon.state(seriesId);
+  if (!state.available) return state.reason;
+  if (state.entries.some((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase() === name.toLowerCase()))) return `${name} is already in the series bible.`;
+  const change = { change: 'add_entry', kind: /^characters\//i.test(file) ? 'character' : 'place', name, aliases: [], summary: `The full description is in ${file}.` };
+  await window.cadrel.canon.call(state.may.approve ? 'apply' : 'propose', state.current.id, change);
+  return state.may.approve ? `${name} is in the series bible.` : `${name} was proposed for the series bible.`;
+}
+
 export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; scope: ScopeView; onFolder?: () => void }) {
   const { list, error, reload } = useDocs(seriesId);
   const [open, setOpen] = useState<string | null>(null);
@@ -259,6 +270,9 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                   <div className="row">
                     <button type="button" onClick={() => setRename(shown)}>Rename or move</button>
                     <button type="button" onClick={() => void act(() => api.docs.designate(seriesId, 'bible', { projectId: seriesId, file: shown })).then((ok) => ok && setNote(`${shown} is now the series bible.`))}>Use as series bible</button>
+                    {/^(characters|locations)\//i.test(shown) && (
+                      <button type="button" onClick={() => void act(async () => setNote(await addToBible(seriesId, shown)))}>Add to the series bible</button>
+                    )}
                     {confirmDelete ? (
                       <>
                         <button type="button" className="danger" onClick={() => void act(() => api.docs.remove(seriesId, shown)).then(() => (setOpen(null), setConfirmDelete(false)))}>Delete it</button>

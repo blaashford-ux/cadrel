@@ -45,7 +45,10 @@ function BookOutlines({ bookId, bookName, studio }: { bookId: string; bookName: 
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const outlines = (list?.files ?? []).filter((f) => f.kind === 'outline');
-  const shown = open && outlines.some((o) => o.file === open) ? open : outlines[0]?.file ?? null;
+  // the book's outline: the one chosen, or the only one there is
+  const chosen = list?.designated?.outline?.projectId === bookId ? list.designated.outline.file : null;
+  const the = outlines.some((o) => o.file === chosen) ? chosen : outlines.length === 1 ? outlines[0]!.file : null;
+  const shown = open && outlines.some((o) => o.file === open) ? open : the ?? outlines[0]?.file ?? null;
   if (error) return <div className="banner error" role="alert">{error}</div>;
   if (!list) return null;
   if (!list.folder) return <section className="card"><FolderNeeded projectId={bookId} level="book" onMade={reload} /></section>;
@@ -65,6 +68,9 @@ function BookOutlines({ bookId, bookName, studio }: { bookId: string; bookName: 
         <div className="row">
           <h3 style={{ margin: 0 }}>Chapter outline</h3>
           <span className="grow" />
+          {outlines.length > 1 && shown && (shown === the
+            ? <span className="chip ok">This is the book’s outline</span>
+            : <button type="button" onClick={() => void api.docs.designate(bookId, 'outline', { projectId: bookId, file: shown }).then(reload, (e) => setErr(message(e)))}>Use this as the outline</button>)}
           <button type="button" onClick={() => void start()}>New outline</button>
         </div>
         {err && <div className="banner error" role="alert">{err}</div>}
