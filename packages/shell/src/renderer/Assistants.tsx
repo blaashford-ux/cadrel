@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AssistantsView } from '../shared/api';
 import { AssistantRunners } from './AssistantRunners';
@@ -85,9 +86,7 @@ export function Assistants() {
       {v.available && (
       <section className="card" aria-labelledby="as-hand">
         <h3 id="as-hand">Set it up by hand</h3>
-        <div className="subtabs" role="tablist">
-          {APPS.map((a) => <button key={a.id} type="button" role="tab" aria-selected={which === a.id} className={which === a.id ? 'active' : ''} onClick={() => setWhich(a.id)}>{a.label}</button>)}
-        </div>
+        <Tabs className="subtabs" label="Assistant" items={APPS.map((a) => ({ id: a.id, label: a.label }))} value={which} onChange={setWhich} />
         <p className="muted small">{APPS.find((a) => a.id === which)!.where}</p>
         <pre className="snippet"><code>{snippet}</code></pre>
         <button type="button" onClick={() => void copy(snippet, APPS.find((a) => a.id === which)!.label + ' setting')}>Copy</button>

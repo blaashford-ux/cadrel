@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { inViewScope } from '@cadrel/kernel';
 import type { PlanProject, PlanState, StudioState } from '../shared/api';
@@ -97,11 +98,7 @@ export function Planner({ studio, onProject }: Props) {
     <div className={`planner${opened ? ' with-panel' : ''}`}>
       <div className="planner-main">
         <div className="row planner-top">
-          <div className="tabs" role="tablist" aria-label="Planner">
-            {(['board', 'list', 'timeline', 'calendar', 'stages'] as const).map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>
-            ))}
-          </div>
+          <Tabs label="Planner" active="on" items={(['board', 'list', 'timeline', 'calendar', 'stages'] as const).map((id) => ({ id, label: TAB_NAMES[id] }))} value={tab} onChange={setTab} />
           {(tab === 'board' || tab === 'list') && home && <NewTask onAdd={(title) => add(title).then((t) => t && setOpenId(t.id))} />}
         </div>
         {(tab === 'board' || tab === 'list') && (

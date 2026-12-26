@@ -1,4 +1,4 @@
-import { askName, formatDate } from '@cadrel/ui';
+import { askName, formatDate, Tabs } from '@cadrel/ui';
 import { PACK_FOR_CHANNEL, PACKS, spineInches, type EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -877,11 +877,7 @@ export function CoverDesigner(props: DesignerProps) {
 
       <div className="cv-body">
         <nav className="cv-left" aria-label="Add to the cover">
-          <div className="cv-tabs" role="tablist">
-            {([['add', 'Add'], ['library', 'Library'], ['title', 'Title block'], ['cover', design.kind === 'paperback' ? 'Wrap' : 'Cover']] as const).map(([k, n]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{n}</button>
-            ))}
-          </div>
+          <Tabs className="cv-tabs" label="Cover tools" active="on" items={([['add', 'Add'], ['library', 'Library'], ['title', 'Title block'], ['cover', design.kind === 'paperback' ? 'Wrap' : 'Cover']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
           {tab === 'add' && (
             <div className="cv-panel">
               <h4>Words</h4>

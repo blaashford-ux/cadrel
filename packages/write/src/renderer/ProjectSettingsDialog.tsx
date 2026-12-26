@@ -1,4 +1,4 @@
-import { Modal, formatDate } from '@cadrel/ui';
+import { Modal, formatDate, Tabs } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { localDate, sanitizeGoal, withBaseline } from '../shared/progress';
@@ -120,19 +120,7 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
           void save();
         }}>
         <h3>Project settings — {meta.name}</h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['general', 'General'],
-              ['goal', 'Goal'],
-              ['defaults', 'Export defaults']
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Project settings" items={([['general', 'General'], ['goal', 'Goal'], ['defaults', 'Export defaults']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
         <div className="dialog-body">
           {error && <div className="banner error">{error}</div>}
           {info && <div className="banner info">{info}</div>}

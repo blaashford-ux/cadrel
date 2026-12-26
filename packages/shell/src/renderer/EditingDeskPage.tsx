@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DeskManuscript, DeskNote, DeskText, StudioState } from '../shared/api';
 import { DeskReportView } from './DeskReport';
@@ -117,12 +118,7 @@ export function Editing({ studio, onProject }: Props) {
         <button type="button" onClick={() => void upload()} disabled={busy} title="Bring in a Word document, with its tracked changes and comments as notes">Upload document…</button>
         <button type="button" onClick={() => void exportWord()} disabled={busy || !chosen} title="The manuscript with its open notes as Word comments and tracked changes">Export to Word…</button>
       </div>
-      <div className="seg desk-tabs" role="tablist" aria-label="Editing">
-        <button type="button" role="tab" aria-selected={tab === 'edit'} aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>Edit</button>
-        <button type="button" role="tab" aria-selected={tab === 'report'} aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Editing Report</button>
-        <button type="button" role="tab" aria-selected={tab === 'passes'} aria-pressed={tab === 'passes'} onClick={() => setTab('passes')}>Pass history</button>
-        <button type="button" role="tab" aria-selected={tab === 'checklist'} aria-pressed={tab === 'checklist'} onClick={() => setTab('checklist')}>Checklist</button>
-      </div>
+      <Tabs className="seg desk-tabs" label="Editing" value={tab} onChange={setTab} items={([['edit', 'Edit'], ['report', 'Editing Report'], ['passes', 'Pass history'], ['checklist', 'Checklist']] as const).map(([id, label]) => ({ id, label, props: { 'aria-pressed': tab === id } }))} />
       {error && <div className="banner error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></div>}
       {notice && <div className="banner info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></div>}
       {tab === 'checklist' ? (

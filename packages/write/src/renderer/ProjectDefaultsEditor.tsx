@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useState } from 'react';
 import type { Overrides } from '../shared/export/layers';
 import type { BookDetails } from '../shared/export/model';
@@ -41,21 +42,7 @@ export function ProjectDefaultsEditor({ value, app, onChange }: Props) {
 
   return (
     <div className="defaults-editor">
-      <div className="subtabs" role="tablist">
-        {(
-          [
-            ['chapters', 'Chapters'],
-            ['title', 'Title & copyright'],
-            ['front', 'Front matter'],
-            ['back', 'Back matter'],
-            ['export', 'Export']
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs className="subtabs" label="Project defaults" items={([['chapters', 'Chapters'], ['title', 'Title & copyright'], ['front', 'Front matter'], ['back', 'Back matter'], ['export', 'Export']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
       {tab === 'chapters' && (
         <section>

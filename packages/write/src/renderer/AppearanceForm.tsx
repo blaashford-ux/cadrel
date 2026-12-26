@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useState, type CSSProperties } from 'react';
 import {
   colorsFor,
@@ -74,14 +75,7 @@ export function AppearanceForm({ custom, onChange }: Props) {
         (or the Light / Dark choice). Pick five colours; panels, buttons and softer text are worked out from them.
       </p>
 
-      <div className="subtabs" role="tablist" aria-label="Theme to edit">
-        {(['light', 'dark'] as const).map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={scheme === s} className={scheme === s ? 'active' : ''} onClick={() => setScheme(s)}>
-            {s === 'light' ? 'Light theme' : 'Dark theme'}
-            {isCustomised(custom, s) ? ' •' : ''}
-          </button>
-        ))}
-      </div>
+      <Tabs className="subtabs" label="Theme to edit" items={(['light', 'dark'] as const).map((id) => ({ id, label: (id === 'light' ? 'Light theme' : 'Dark theme') + (isCustomised(custom, id) ? ' •' : '') }))} value={scheme} onChange={setScheme} />
 
       <div className="theme-presets" role="group" aria-label="Starting points">
         <span className="muted small">Start from</span>

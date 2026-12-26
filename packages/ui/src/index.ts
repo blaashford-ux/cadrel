@@ -7,3 +7,4 @@ export { trapDialogs } from './trap';
 export { Toolbar } from './Toolbar';
 export { Modal, type ModalProps } from './Modal';
 export { Menu, type MenuItem } from './Menu';
+export { Tabs, tabKeys, type TabItem, type TabsProps } from './Tabs';

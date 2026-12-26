@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { useKeptText, Tabs } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useState } from 'react';
 import { subtreeIds } from '@cadrel/kernel';
@@ -72,11 +72,7 @@ export function CanonPage({ studio, onProject }: Props) {
         {state.waitingOnMe > 0 && <span className="chip warn" title="Proposals you may approve, in every series">{state.waitingOnMe} waiting on you</span>}
       </div>
       <details className="rules"><summary>How this page works</summary><p className="muted small">The series hub: its premise, market and bible, and the series files (characters, locations, magic systems) developed and kept here. What the series has agreed about its characters, places, rules, events and terms. It follows the project you are in. Nothing becomes canon until someone who may approve it does; every fact says where it was established.</p></details>
-      <div className="tabs" role="tablist" aria-label="Canon">
-        {([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </div>
+      <Tabs label="Canon" active="on" items={([['develop', scope.book ? 'Book details' : 'Premise & market'], ['files', 'Series files'], ['canon', `Series bible (${state.entries.length})`], ['proposals', open.length ? `Proposals (${open.length})` : 'Proposals'], ['continuity', 'Continuity checks']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
       {error && <div className="banner error" role="alert">{error}</div>}
       {tab === 'develop' && <DevelopTab key={scope.book ?? scope.project ?? ''} studio={studio} />}
       {tab === 'files' && scope.project && (

@@ -28,4 +28,14 @@ describe('one design system', () => {
       .map((f) => path.relative(packages, f));
     expect(own).toEqual([]);
   });
+
+  it('has one tab strip; the row of open files is its own thing and takes the same keys', () => {
+    const own = fs
+      .readdirSync(packages)
+      .filter((p) => p !== 'ui')
+      .flatMap((p) => sources(path.join(packages, p, 'src')))
+      .filter((f) => /role="tablist"/.test(fs.readFileSync(f, 'utf8')))
+      .map((f) => path.relative(packages, f).split(path.sep).join('/'));
+    expect(own).toEqual(['write/src/renderer/Tabs.tsx']);
+  });
 });

@@ -1,3 +1,4 @@
+import { tabKeys } from '@cadrel/ui';
 import { Icon } from './Icon';
 import { FileLockBadge } from './FileLockBadge';
 import type { FileLock } from '../shared/api';
@@ -28,7 +29,7 @@ export function Tabs({ tabs, activeId, onActivate, onClose, lockOf }: Props) {
   const labels = tabLabels(tabs);
   if (tabs.length === 0) return null;
   return (
-    <div className="tabs" role="tablist" aria-label="Open files">
+    <div className="tabs" role="tablist" aria-label="Open files" onKeyDown={tabKeys}>
       {tabs.map((t) => {
         const active = t.id === activeId;
         return (

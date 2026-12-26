@@ -2,7 +2,7 @@ import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
-import { offerUndo, askConfirm, Menu, formatTime } from '@cadrel/ui';
+import { offerUndo, askConfirm, Menu, formatTime, Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { VaultState } from '../shared/api';
@@ -302,11 +302,7 @@ function History({ path, entries, canWrite, onChanged }: { path: string; entries
   const others = entries.filter((e) => e.fileId && e.path !== path && !d.uses.some((u) => u.path === e.path));
   return (
     <div className="file-detail">
-      <div className="tabs" role="tablist" aria-label={`About ${path}`}>
-        {([['versions', 'Versions'], ['links', `Uses and used by (${d.uses.length + d.usedBy.length})`], ['card', 'Data card']] as const).map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-        ))}
-      </div>
+      <Tabs label={`About ${path}`} active="on" items={([['versions', 'Versions'], ['links', `Uses and used by (${d.uses.length + d.usedBy.length})`], ['card', 'Data card']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
       {err && <p className="warn small" role="alert">{err}</p>}
       {tab === 'versions' && (
         <ul className="plain" aria-label={`Versions of ${path}`}>

@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Tabs } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { defaultAppDefaults, type AppDefaults } from '../shared/appDefaults';
 import type { BookDetails } from '../shared/export/model';
@@ -169,21 +169,7 @@ export function SettingsDialog({ onSave, beforeMove, onClose, file }: Props) {
           void save();
         }}>
         <h3>Settings</h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['chapters', 'Chapters'],
-              ['appearance', 'Appearance'],
-              ['title', 'Title & copyright'],
-              ['export', 'Export'],
-              ['projects', 'Projects']
-            ] as const
-          ).filter(([k]) => (window.cadrelWrite.capabilities.reader ? k === 'appearance' : k !== 'projects' || window.cadrelWrite.capabilities.manageProjects)).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Settings sections" items={([['chapters', 'Chapters'], ['appearance', 'Appearance'], ['title', 'Title & copyright'], ['export', 'Export'], ['projects', 'Projects']] as const).filter(([k]) => (window.cadrelWrite.capabilities.reader ? k === 'appearance' : k !== 'projects' || window.cadrelWrite.capabilities.manageProjects)).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
         <div className="dialog-body">
           {error && <div className="banner error">{error}</div>}

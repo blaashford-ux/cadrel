@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Tabs } from '@cadrel/ui';
 import { useState } from 'react';
 import { basename } from '../shared/paths';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
@@ -66,19 +66,7 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
         <h3>
           Book Details <span className="muted">— {basename(file)}</span>
         </h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['title', 'Title & copyright'],
-              ['front', 'Front matter'],
-              ['back', 'Back matter']
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Book details" items={([['title', 'Title & copyright'], ['front', 'Front matter'], ['back', 'Back matter']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
         <div className="dialog-body">
           {damaged && (

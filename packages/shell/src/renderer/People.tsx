@@ -1,4 +1,4 @@
-import { formatDate } from '@cadrel/ui';
+import { formatDate, Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultRole, STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudioPeople } from '../shared/api';
@@ -73,9 +73,7 @@ export function People() {
   const tabs = PEOPLE_TABS.filter((t) => t !== 'audit' || mayAudit);
   return (
     <div className="settings people-page">
-      <div className="subtabs people-tabs" role="tablist" aria-label="People and access">
-        {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>)}
-      </div>
+      <Tabs className="subtabs people-tabs" label="People and access" items={tabs.map((t) => ({ id: t, label: TAB_NAMES[t] }))} value={tab} onChange={setTab} />
       {tab === 'members' && <PeopleRoles statuses={statuses} tab="people" />}
       {tab === 'invitations' && (owns && behind ? <NeedsUpgrade /> : owns ? <Invite studio={studio} people={people} emails={emails} reload={reload} /> : <NoInvites studio={studio} />)}
       {tab === 'access' && <PeopleRoles tab="access" />}

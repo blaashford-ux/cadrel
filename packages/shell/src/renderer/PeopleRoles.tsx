@@ -1,4 +1,4 @@
-import { askName, askConfirm } from '@cadrel/ui';
+import { askName, askConfirm, Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
@@ -68,9 +68,7 @@ export function PeopleRoles({ statuses, tab: fixed }: { statuses?: Record<string
           <button type="button" className="link" onClick={() => void act(() => api.acknowledgeCapabilities(s.review))}>Mark as reviewed</button>
         </div>
       )}
-      {!fixed && <div className="subtabs" role="tablist" aria-label="People and roles">
-        {(['people', 'teams', 'roles'] as const).map((t) => <button key={t} type="button" role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'people' ? 'People' : t === 'teams' ? 'Teams' : 'Roles'}</button>)}
-      </div>}
+      {!fixed && <Tabs className="subtabs" label="People and roles" tabClass="tab" value={tab} onChange={setTab} items={(['people', 'teams', 'roles'] as const).map((id) => ({ id, label: id === 'people' ? 'People' : id === 'teams' ? 'Teams' : 'Roles' }))} />}
       {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
       {tab === 'people' && <PeopleTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} statuses={statuses} />}
       {tab === 'teams' && <TeamsTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} />}

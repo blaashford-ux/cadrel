@@ -1,5 +1,5 @@
 import type { AppDefaults } from '../shared/appDefaults';
-import { useSaveOnLeave } from '@cadrel/ui';
+import { useSaveOnLeave, Tabs } from '@cadrel/ui';
 /**
  * Cadrel's Matter and Export pages, shown in Write's own view in place of the editor (the shell asks for them by mode, as it does for
  * Read). Matter: the front and back matter of each Book, as saved sets that any Book can use, or the Book's own. Export: one Book put
@@ -391,13 +391,7 @@ export function SeriesPages({ name, books, sets, onChanged }: { name: string; bo
   return (
     <section className="matter-editor" aria-label={`Pages of the Series`}>
       <h3>{name}: the Series’ pages</h3>
-      <div className="subtabs" role="tablist">
-        {MATTER_KINDS.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => void (async () => (await save(), setDraft(null), setTab(k), dirty && onChanged()))()}>
-            {MATTER_LABEL[k]}
-          </button>
-        ))}
-      </div>
+      <Tabs className="subtabs" label="Matter" items={MATTER_KINDS.map((k) => ({ id: k, label: MATTER_LABEL[k] }))} value={tab} onChange={(k) => void (async () => (await save(), setDraft(null), setTab(k), dirty && onChanged()))()} />
       {error && <div className="banner error">{error}</div>}
       {!set ? (
         <p>
@@ -490,13 +484,7 @@ function MatterEditor({
         <h3>{book.label}</h3>
         <span className="muted small">{basename(book.file)}</span>
       </div>
-      <div className="subtabs" role="tablist">
-        {MATTER_KINDS.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-            {MATTER_LABEL[k]}
-          </button>
-        ))}
-      </div>
+      <Tabs className="subtabs" label="Matter" items={MATTER_KINDS.map((k) => ({ id: k, label: MATTER_LABEL[k] }))} value={tab} onChange={setTab} />
       <MatterSetBar
         book={{ file: book.file, matter: loaded?.matter ?? book.matter }}
         books={books}

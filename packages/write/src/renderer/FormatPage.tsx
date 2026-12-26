@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, Tabs } from '@cadrel/ui';
 import { applyOverrides, diffOverrides, getPath } from '../shared/export/layers';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
@@ -292,17 +292,15 @@ function BookFormat({
       {!book.closed && !caps.edit && <div className="banner info">Your role can look at this Book’s format but not change it.</div>}
       <div className="format-body">
         <aside className="format-panel">
-          <nav className="format-steps" role="tablist" aria-label="Format steps">
-            {STEPS.map((s, i) => (
-              <button key={s.id} type="button" role="tab" aria-selected={step === s.id} className={step === s.id ? 'active' : ''} onClick={() => pick(s.id)}>
+          <Tabs as="nav" className="format-steps" label="Format steps" value={step} onChange={pick} items={STEPS.map((s, i) => ({ id: s.id, label: (
+              <>
                 <span className="step-n">{i + 1}</span>
                 <span className="step-text">
                   <span className="step-label">{s.label}</span>
                   <span className="step-hint">{s.id === 'front' || s.id === 'back' ? matterSummary(s.id, view) : s.hint}</span>
                 </span>
-              </button>
-            ))}
-          </nav>
+              </>
+            ) }))} />
           <fieldset className="format-step" disabled={locked}>
             <BookToolsProvider>
               <LayerProvider value={layer}>
@@ -357,14 +355,7 @@ function BookFormat({
           </div>
         </aside>
         <div className="format-preview-wrap">
-          <div className="subtabs preview-mode" role="tablist" aria-label="Preview">
-            <button type="button" role="tab" aria-selected={previewMode === 'ebook'} className={previewMode === 'ebook' ? 'active' : ''} onClick={() => setPreviewMode('ebook')}>
-              eBook
-            </button>
-            <button type="button" role="tab" aria-selected={previewMode === 'print'} className={previewMode === 'print' ? 'active' : ''} onClick={() => setPreviewMode('print')}>
-              Print
-            </button>
-          </div>
+          <Tabs className="subtabs preview-mode" label="Preview" items={[{ id: 'ebook' as const, label: 'eBook' }, { id: 'print' as const, label: 'Print' }]} value={previewMode} onChange={setPreviewMode} />
           {previewMode === 'ebook' ? (
             <PreviewPane file={file} result={preview} busy={previewBusy} focus={focus} onJump={goTo} onFix={runFix} extra={<EditionPicker editions={editions} value={previewEdition} onChange={setPreviewEdition} />} />
           ) : (
@@ -1126,13 +1117,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
             </option>
           ))}
         </select>
-        <div className="subtabs device-tabs" role="tablist" aria-label="Screen">
-          {DEVICES.map((d) => (
-            <button key={d.id} type="button" role="tab" aria-selected={deviceId === d.id} className={deviceId === d.id ? 'active' : ''} onClick={() => setDevice(d.id)}>
-              {d.label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs device-tabs" label="Screen" items={DEVICES.map((d) => ({ id: d.id, label: d.label }))} value={deviceId} onChange={setDevice} />
         <div className="subtabs" role="group" aria-label="Reader text size (this preview only)" title="Reader text size, for this preview only. The book keeps its own size.">
           <button type="button" aria-label="Smaller text" disabled={scale <= 0.8} onClick={() => setScale(Math.max(0.8, Math.round((scale - 0.1) * 10) / 10))}>
             A−

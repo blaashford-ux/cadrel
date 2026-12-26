@@ -1,4 +1,4 @@
-import { useKeptText } from '@cadrel/ui';
+import { useKeptText, Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -88,11 +88,7 @@ export function LaunchPage({ studio }: Props) {
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
         <>
-          <div className="tabs" role="tablist" aria-label="Launch">
-            {([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market'], ['templates', `Templates (${state.templates.length})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-            ))}
-          </div>
+          <Tabs label="Launch" active="on" items={([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market'], ['templates', `Templates (${state.templates.length})`]] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
           {tab === 'plans' && <PlansTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'plan', id })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
           {tab === 'requests' && <RequestsTab s={state} act={act} />}

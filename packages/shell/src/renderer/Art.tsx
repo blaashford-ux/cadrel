@@ -1,4 +1,4 @@
-import { askConfirm, offerUndo, useKeptText, formatDateTime } from '@cadrel/ui';
+import { askConfirm, offerUndo, useKeptText, formatDateTime, Tabs } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
@@ -136,11 +136,7 @@ export function ArtPage({ studio }: Props) {
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
         <>
-          <div className="tabs" role="tablist" aria-label="Art">
-            {([['assets', `Assets (${state.assets.length})`], ['briefs', `Briefs and concepts (${state.briefs.length})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-            ))}
-          </div>
+          <Tabs label="Art" active="on" items={[{ id: 'assets' as const, label: `Assets (${state.assets.length})` }, { id: 'briefs' as const, label: `Briefs and concepts (${state.briefs.length})` }]} value={tab} onChange={setTab} />
           {tab === 'assets' && <AssetsTab s={state} act={act} onDuplicate={duplicate} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind, from) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover, ...(from ? { fromBook: from } : {}) })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
