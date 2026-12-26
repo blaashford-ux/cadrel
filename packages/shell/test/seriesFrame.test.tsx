@@ -76,10 +76,10 @@ describe('the Series header', () => {
     expect(go).toHaveBeenCalledWith('home');
     expect(bridge.scope.set).not.toHaveBeenCalledWith(expect.objectContaining({ project: expect.anything() }));
   });
-  it('a standalone novel (one Book, implied) shows just its Book, with nothing to choose', () => {
+  it('a standalone novel (one Book, implied) has no tabs, and can still be given a second Book', () => {
     act(() => root.render(<SeriesBar scope={scopeOf({ books: ['b1'], book: 'b1', bookImplied: true })} onGo={() => undefined} overlay={false} />));
-    expect(tabs()).toEqual(['Book One']);
-    expect((host.querySelector('.series-tabs [role="tab"]') as HTMLButtonElement).disabled).toBe(true);
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(host.querySelector('.series-add')).toBeTruthy();
   });
   it('published Books are hidden behind a switch, and marked when shown', () => {
     act(() => root.render(<SeriesBar scope={scopeOf({ closed: ['b3'] })} onGo={() => undefined} overlay={false} />));

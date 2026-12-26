@@ -58,25 +58,9 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
         <span aria-hidden>◀</span> Studio
       </button>
       <strong className="series-name" title={scope.projectName ?? ''}>{scope.projectName}</strong>
-      <Tabs
-        as="nav"
-        className="series-tabs"
-        label="Series or book"
-        active="on"
-        value={scope.book}
-        onChange={(id) => (id !== null && scope.book === id ? onGo('overview') : pick(id))}
-        items={[
-          ...(scope.bookImplied ? [] : [{ id: null as string | null, label: 'Series', title: 'The whole series: its bible, characters, world and every book', props: takes(scope.projectName ?? '') }]),
-          ...scope.books.map((id) => ({
-            id: id as string | null,
-            label: <>{name(id)}{closed.has(id) && <span aria-label=" (closed)"> ✓</span>}</>,
-            title: closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id),
-            className: closed.has(id) ? 'closed' : '',
-            disabled: scope.bookImplied,
-            props: takes(name(id))
-          }))
-        ]}
-      >
+      {scope.bookImplied ? (
+        // a standalone book is a series of one: there is nothing to choose between, so no tabs
+        <nav className="series-tabs" aria-label="Series or book">
         {scope.closed.length > 0 && (
           <button type="button" className="series-closed quiet" aria-pressed={scope.showClosed} onClick={() => void scopeApi.set({ showClosed: !scope.showClosed }).catch(() => undefined)} title="Published and closed books are hidden unless shown">
             {scope.showClosed ? 'Hide published' : `Show published (${hiddenClosed})`}
@@ -85,7 +69,36 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
         <button type="button" className="series-add quiet" onClick={() => (requestAddBook(), onGo('overview'))} title="Add a book to this series">
           + Book
         </button>
-      </Tabs>
+        </nav>
+      ) : (
+        <Tabs
+          as="nav"
+          className="series-tabs"
+          label="Series or book"
+          active="on"
+          value={scope.book}
+          onChange={(id) => (id !== null && scope.book === id ? onGo('overview') : pick(id))}
+          items={[
+            { id: null as string | null, label: 'Series', title: 'The whole series: its bible, characters, world and every book', props: takes(scope.projectName ?? '') },
+            ...scope.books.map((id) => ({
+              id: id as string | null,
+              label: <>{name(id)}{closed.has(id) && <span aria-label=" (closed)"> ✓</span>}</>,
+              title: closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id),
+              className: closed.has(id) ? 'closed' : '',
+              props: takes(name(id))
+            }))
+          ]}
+        >
+          {scope.closed.length > 0 && (
+            <button type="button" className="series-closed quiet" aria-pressed={scope.showClosed} onClick={() => void scopeApi.set({ showClosed: !scope.showClosed }).catch(() => undefined)} title="Published and closed books are hidden unless shown">
+              {scope.showClosed ? 'Hide published' : `Show published (${hiddenClosed})`}
+            </button>
+          )}
+          <button type="button" className="series-add quiet" onClick={() => (requestAddBook(), onGo('overview'))} title="Add a book to this series">
+            + Book
+          </button>
+        </Tabs>
+      )}
       {overlay && <span className="strip-gap" aria-hidden="true" />}
     </header>
   );

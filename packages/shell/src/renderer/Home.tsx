@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { childrenOf, kindLabel } from '@cadrel/kernel';
 import type { MineState, Overview, Page, StudioState, StudiosView } from '../shared/api';
@@ -43,6 +43,34 @@ function MarketConnection({ m, onRefresh }: { m: NonNullable<Overview['market']>
       )}
       {tone === 'on' && <button type="button" className="link" disabled={busy !== null} onClick={() => run('disconnect', () => window.cadrel.market.forceDisconnect())}>{busy === 'disconnect' ? 'Stopping…' : 'Stop listening'}</button>}
     </>
+  );
+}
+
+/** Folders in the Projects folder that belong to no series yet (docs/UX-PLAN.md section 4): each can be made one, and its files moved. */
+function Unfiled({ studio, onProject, onGo, onRefresh }: { studio: StudioState | null; onProject: (id: string) => void; onGo: (p: Page) => void; onRefresh?: () => void }) {
+  const [found, setFound] = useState<{ name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void window.cadrel.manage.unfiled().then((u) => setFound([...u.projects, ...u.folders]), () => setFound([]));
+  }, [studio]);
+  if (!found.length) return null;
+  return (
+    <section className="card" aria-labelledby="h-unfiled">
+      <div className="card-head">
+        <h3 id="h-unfiled">Unfiled</h3>
+        <button type="button" className="link" onClick={() => onGo('files')}>Open Files</button>
+      </div>
+      <p className="muted">Manuscripts and folders in your Projects folder that belong to no series yet. Make one a series, or move its files into a book from Files.</p>
+      {error && <Message tone="error" role="alert">{error}</Message>}
+      <ul className="project-list">
+        {found.map((f) => (
+          <li key={f.name}>
+            <span>{f.name}</span>
+            <button type="button" onClick={() => void window.cadrel.manage.adopt(f.name, null).then((id) => (onRefresh?.(), onProject(id)), (e) => setError((e as Error).message))}>Make it a series</button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -134,6 +162,8 @@ export function Home({ overview, studio, onGo, onProject, studios, onRefresh }: 
           </ul>
         )}
       </section>
+
+      <Unfiled studio={studio} onProject={onProject} onGo={onGo} onRefresh={onRefresh} />
 
       <Mine studio={studio} onProject={onProject} />
 

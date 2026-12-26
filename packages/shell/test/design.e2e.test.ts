@@ -103,6 +103,21 @@ describe.skipIf(!have)('the design, page by page', () => {
       await shell.emulateMedia({ colorScheme: theme });
       found.push(...(await visit(theme, 'series', SERIES)));
     }
+    // twice the size: the same pages still fit across the window
+    await app.evaluate(({ nativeTheme, webContents }) => {
+      nativeTheme.themeSource = 'light';
+      for (const w of webContents.getAllWebContents()) w.setZoomFactor(2);
+    });
+    await shell.emulateMedia({ colorScheme: 'light' });
+    for (const name of SERIES) {
+      await shell.locator('nav.rail button').filter({ hasText: name }).first().click();
+      await shell.waitForTimeout(500);
+      const over = await overflow(shell);
+      if (over > 1) found.push(`200% series ${name}: runs ${over}px off the side`);
+      // the window's own picture: a page screenshot does not know it is zoomed
+      const png = await app.evaluate(async ({ BrowserWindow }) => (await BrowserWindow.getAllWindows()[0]!.capturePage()).toPNG().toString('base64'));
+      fs.writeFileSync(path.join(process.env.CADREL_SHOTS ?? tmp, `zoom-${name.replace(/\W+/g, '')}.png`), Buffer.from(png, 'base64'));
+    }
     expect(found).toEqual([]);
   }, 300_000);
 });
