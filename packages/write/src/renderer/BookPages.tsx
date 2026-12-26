@@ -113,6 +113,7 @@ export function NoBooks({ what }: { what: string }) {
     <div className="book-page">
       <h2>{what}</h2>
       <p className="muted">No manuscript in this Series yet. Link a Write project to a Book and set a file in it as a manuscript, then come back here.</p>
+      {window.cadrelScope?.openFiles && <button type="button" className="primary" onClick={() => void window.cadrelScope!.openFiles!()}>Open Files</button>}
     </div>
   );
 }

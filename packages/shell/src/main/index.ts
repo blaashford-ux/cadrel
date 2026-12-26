@@ -1843,6 +1843,10 @@ function registerShellIpc(): void {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('format');
   });
+  ipcMain.handle('scope:openFiles', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('files');
+  });
   studioOp('studio:state', () => studio.state());
   studioOp('studio:createProject', async (o: Parameters<StudioService['createProject']>[0]) => ({ id: (await studio.createProject(o)).id }));
   studioOp('studio:updateProject', (id: string, c: { name?: string; kind?: string }) => studio.updateProject(id, c));
