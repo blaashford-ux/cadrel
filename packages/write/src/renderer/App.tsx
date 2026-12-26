@@ -5,6 +5,7 @@ import type { ElementApi } from './sceneNav';
 import { INSERTABLE } from './fencePlugin';
 import type { ElementName } from '../shared/fences';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Toolbar } from '@cadrel/ui';
 import { flattenMarkdown, flattenMarkdownBlocks } from '../shared/agent/flatten';
 import { upgradeAnchor } from '../shared/review/anchorV2';
 import { locateAnchor } from '../shared/review/comments';
@@ -1469,6 +1470,7 @@ export function App() {
             onCheckReference={s.root ? () => setShowReference(true) : undefined}
             scoped={scoped}
           />
+          <Toolbar className="tool-row">
           <button
             onClick={() => void ws.refresh()}
             disabled={!s.root || toolbarBusy}
@@ -1511,6 +1513,7 @@ export function App() {
           </button>
             </>
           )}
+        </Toolbar>
         </div>
         {s.root ? (
           <>
@@ -1684,7 +1687,7 @@ export function App() {
                       {sceneMsg}
                     </span>
                   )}
-                  <div className="head-actions">
+                  <Toolbar className="head-actions">
                     <button aria-label="Previous chapter" title="Previous chapter (Ctrl+PgUp)" disabled={tab.chapter === 0} onClick={() => void ws.gotoChapter(-1)}>
                       <Icon name="left" />
                     </button>
@@ -1775,17 +1778,18 @@ export function App() {
                       {tab.mode === 'visual' ? 'Source' : 'Visual'}
                     </button>
                     )}
-                    {!caps.reader && (
-                      <button className="save-btn" onClick={() => void ws.save(tab.id)} disabled={!dirty}>
-                        Save (Ctrl+S)
-                      </button>
-                    )}
+
                     {caps.windowChrome && (
                       <button className="zone-btn" aria-label="Zone Mode" aria-pressed={zone} title={zone ? 'Leave Zone Mode (F8)' : 'Zone Mode: full screen, just this file (F8)'} onClick={toggleZone}>
                         <Icon name={zone ? 'shrink' : 'expand'} /> Zone
                       </button>
                     )}
-                  </div>
+                  </Toolbar>
+                    {!caps.reader && (
+                      <button className="save-btn" onClick={() => void ws.save(tab.id)} disabled={!dirty}>
+                        Save
+                      </button>
+                    )}
                 </div>
                 {active && find.open && (
                   <FindBar

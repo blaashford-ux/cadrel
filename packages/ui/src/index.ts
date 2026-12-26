@@ -4,3 +4,4 @@ export { readDraft, writeDraft, useKeptText, useAutoText, useSaveOnLeave, type A
 export { Dialog, askName, askConfirm } from './dialog';
 export { offerUndo, type UndoOffer } from './undo';
 export { trapDialogs } from './trap';
+export { Toolbar } from './Toolbar';

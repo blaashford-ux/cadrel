@@ -148,8 +148,10 @@ export function NoBooks({ what, scope = null, onSet = () => undefined }: { what:
     <div className="book-page">
       <h2>{what}</h2>
       <p className="muted">No manuscript in this Series yet. Link a Write project to a Book and set a file in it as a manuscript, then come back here.</p>
-      <OfferDraft scope={scope} onSet={onSet} />
-      {window.cadrelScope?.openFiles && <button type="button" className="primary" onClick={() => void window.cadrelScope!.openFiles!()}>Open Files</button>}
+      <div className="row-actions">
+        <OfferDraft scope={scope} onSet={onSet} />
+        {window.cadrelScope?.openFiles && <button type="button" onClick={() => void window.cadrelScope!.openFiles!()}>Open Files</button>}
+      </div>
     </div>
   );
 }

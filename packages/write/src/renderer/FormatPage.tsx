@@ -13,6 +13,7 @@ import { DesignControls } from './DesignStep';
 import { fixFor, type Fix, type FixStep } from './problemFixes';
 import { PrintPreview } from './PrintPreview';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Toolbar } from '@cadrel/ui';
 import type { ArtCoverChoice, ExportPlan, ExportProgress, ExportResult, LoremResult } from '../shared/api';
 import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords, loremChapterCount } from '../shared/export/lorem';
 import { splitChapters } from '../shared/chapters';
@@ -1106,7 +1107,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
   const contents = useMemo(() => p?.pages ?? [], [p]);
   return (
     <section className="format-preview" aria-label="EPUB preview">
-      <div className="preview-bar">
+      <Toolbar className="preview-bar">
         <strong>EPUB preview</strong>
         {extra}
         {p && (
@@ -1149,7 +1150,7 @@ export function PreviewPane({ file, result, busy, focus, onJump, onFix, extra }:
             </button>
           ))}
         </div>
-      </div>
+      </Toolbar>
       {result && (result.errors.length > 0 || result.warnings.length > 0) && (
         <div className="preview-notes">
           {result.errors.map((e) => (
