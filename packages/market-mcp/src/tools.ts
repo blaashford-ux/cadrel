@@ -616,7 +616,7 @@ export const TOOLS: ToolSpec[] = [
   },
   {
     name: 'community_sources',
-    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync last 7 days" in the app, by start_community_sync, or (when the archive is unavailable) by the user sending an open Reddit page from the browser extension; it is never fetched live by the other tools.',
+    description: 'The subreddits the user linked to a category, with how many threads and comments are stored for each, the period covered and when each was last synced. Community text is added by the user pressing "Sync" under Community sources in the app, by start_community_sync, or (when the archive is unavailable) by the user sending an open Reddit page from the browser extension; it is never fetched live by the other tools.',
     shape: { category: categoryArg },
     readOnly: true,
     run: (ctx, a) => {

@@ -208,7 +208,7 @@ describe.skipIf(!have)('desktop app in Electron', () => {
     await opp.locator('tr[data-component="churn"]').getByText('Missing').waitFor(); // one list capture only
     await page.getByRole('heading', { name: 'Sub-category shelves' }).waitFor();
     // the text-derived sections live on their own sub-tab
-    await page.getByLabel('Community sources').getByRole('button', { name: 'Sync last 7 days' }).waitFor();
+    await page.getByLabel('Community sources').getByRole('button', { name: 'Sync all, in this order' }).waitFor();
     await page.getByRole('button', { name: 'Text Analysis' }).click();
     await page.getByRole('heading', { name: 'Trope clusters' }).waitFor();
     await page.getByRole('heading', { name: 'Main character and love interest(s)' }).waitFor();
