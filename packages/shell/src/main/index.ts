@@ -1843,6 +1843,10 @@ function registerShellIpc(): void {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
+  ipcMain.handle('scope:openMatter', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('matter');
+  });
   ipcMain.handle('scope:openFiles', (e) => {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('files');

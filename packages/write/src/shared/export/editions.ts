@@ -24,6 +24,8 @@ export interface Edition {
   bleed: boolean;
   /** Field path → value, laid over the Book's design as the last layer. */
   overrides: Record<string, unknown>;
+  /** For an overridden matter page: what the Book's page said when the override was written, to say when the Book's is newer. */
+  base?: Record<string, unknown>;
 }
 
 /** A reusable edition without the Book-specific parts (no ISBN). */
@@ -69,7 +71,8 @@ export function sanitizeEdition(raw: unknown): Edition | null {
     trim: kind === 'ebook' ? '' : text(raw.trim, 20),
     paper: oneOf(raw.paper, PAPERS, 'white'),
     bleed: isPrint(kind) && raw.bleed === true,
-    overrides: isObj(raw.overrides) ? structuredClone(raw.overrides) : {}
+    overrides: isObj(raw.overrides) ? structuredClone(raw.overrides) : {},
+    ...(isObj(raw.base) && Object.keys(raw.base).length ? { base: structuredClone(raw.base) } : {})
   };
 }
 

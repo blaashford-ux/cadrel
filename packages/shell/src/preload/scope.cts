@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('cadrelScope', {
   save: (module: 'market' | 'comp', ref: string): Promise<{ ok: boolean; project?: string | null; error?: string }> => ipcRenderer.invoke('scope:save', module, ref),
   /** For an empty page: where a manuscript is linked and set. */
   openFiles: (): Promise<void> => ipcRenderer.invoke('scope:openFiles'),
+  /** Format's *Edit in Matter*: the same Book, on the Matter page. */
+  openMatter: (): Promise<void> => ipcRenderer.invoke('scope:openMatter'),
   onChange: (cb: (scope: ScopeView) => void): (() => void) => {
     const h = (_e: unknown, v: ScopeView) => cb(v);
     ipcRenderer.on('scope:changed', h);

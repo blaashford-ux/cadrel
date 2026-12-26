@@ -237,16 +237,16 @@ describe('Matter page', () => {
     expect(bridge.saveMatterSet).toHaveBeenCalledWith(expect.objectContaining({ kind: 'back', name: `Series: ${scope.projectName}` }));
   });
 
-  it('edits a linked set for every Book that uses it, and the Book’s own fields for the Book alone', async () => {
+  it('keeps what is typed for the Book, and changes the set only by its own action, which names the books', async () => {
     await draw(<MatterPage scope={scope} />);
     await click(tab('Back matter'));
-    expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
-    const bio = host.querySelector('textarea[aria-label="Bio"]') ?? [...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio');
-    expect((bio as HTMLTextAreaElement).value).toBe('Set bio');
-    await typeIn(bio!, 'New bio');
+    expect(host.textContent).toContain('Starts from the set “Standard back” · used by 1 book here');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => t.value === 'Set bio')!, 'New bio');
     await click(button('Save'));
-    expect(bridge.saveMatterSet).toHaveBeenCalledWith({ id: 'back1', overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) });
-    expect(bridge.saveBookDetails).not.toHaveBeenCalled();
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
+    await click(button('Update the set from these pages…'));
+    expect(host.querySelector('[aria-label="Update the set"]')!.textContent).toContain('changes it for');
+    await click(button('Update the set'));
     expect(sets[0].overrides['back.about.text']).toBe('New bio');
   });
 

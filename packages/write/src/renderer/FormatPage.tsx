@@ -1,4 +1,4 @@
-import { applyOverrides, diffOverrides } from '../shared/export/layers';
+import { applyOverrides, diffOverrides, getPath } from '../shared/export/layers';
 import { useSaveOnLeave } from '@cadrel/ui';
 /**
  * Cadrel's Format page: one Book made into its final form. The manuscript, its front and back matter, its cover and every export
@@ -18,7 +18,7 @@ import { LOREM_CHAPTER_WORDS, LOREM_MAX_WORDS, LOREM_MIN_WORDS, clampLoremWords,
 import { splitChapters } from '../shared/chapters';
 import type { BookDetails } from '../shared/export/model';
 import type { EpubPreview, PreviewKind } from '../shared/export/preview';
-import { MATTER_LABEL, MATTER_PATHS, type MatterKind } from '../shared/matterSets';
+import { MATTER_KINDS, PAGE_GROUPS, pagePaths, MATTER_LABEL, MATTER_PATHS, type MatterKind } from '../shared/matterSets';
 import { basename } from '../shared/paths';
 import type { WriteScope } from '../shared/scope';
 import { countWords } from '../shared/words';
@@ -164,7 +164,7 @@ function BookFormat({
   const [formatAs, setFormatAs] = useState<FormatAsSession>(NO_SESSION);
   const [previewEdition, setPreviewEdition] = useState<string | null>(null);
   const [previewMode, setPreviewMode] = useState<'ebook' | 'print'>('ebook');
-  const anyDirty = dirty || ed.setsDirty || editionsDirty;
+  const anyDirty = dirty || editionsDirty;
   const locked = book.closed || !caps.edit;
   // zero setup: a Book with no settings yet takes its Series' default profile (or Classic) on its first visit
   const [firstSetup, setFirstSetup] = useState<{ profile: string; undo: string | null } | null>(null);
@@ -221,7 +221,6 @@ function BookFormat({
 
   const saveAll = useCallback(async () => {
     if (dirty) await saveLayer();
-    await ed.saveSets();
     if (editionsDirty && editionsDraft) {
       await window.cadrelWrite.saveEditions?.(file, editionsDraft);
       setEditionsDraft(null);
@@ -259,8 +258,8 @@ function BookFormat({
         {picker}
         <FormatAs session={formatAs} setSession={setFormatAs} file={file} books={books} current={view} bookSetup={{ design: loaded?.design?.design ?? null, front: link.front, back: link.back, editions }} designs={designSets} saveFirst={saveAll} locked={locked} canManage={caps.design} onChanged={onChanged} />
         <span className="spacer" />
-        {anyDirty && <span className="muted small">{ed.setsDirty ? 'Unsaved changes (a set is used by other books too)' : 'Unsaved changes'}</span>}
-        <button type="button" disabled={!anyDirty || saving} onClick={() => (ed.discard(), setEditionsDraft(null), onChanged())}>
+        {anyDirty && <span className="muted small">Unsaved changes</span>}
+        <button type="button" disabled={!anyDirty || saving} onClick={() => (setEditionsDraft(null), onChanged())}>
           Discard
         </button>
         <button type="button" className="primary" disabled={!anyDirty || saving || locked} onClick={() => void save()}>
@@ -588,6 +587,7 @@ function ExportStep({ file, details, editions, layer, saveAll, manuscriptDirty, 
     );
   return (
     <>
+      {overrideNotes(editions).map((n) => <p key={n} className="notice">{n}.</p>)}
       <section className="readback" aria-label="Confirm title and author">
         <h4>Check these are exactly right</h4>
         <dl>
@@ -778,6 +778,12 @@ function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manu
  * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
  * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
  */
+/** "About the author is overridden for Kindle": every page an edition says differently from the Book. */
+export function overrideNotes(editions: Edition[]): string[] {
+  const groups = MATTER_KINDS.flatMap((k) => PAGE_GROUPS[k].map((g) => ({ ...g, paths: pagePaths(k, g.prefix) })));
+  return editions.flatMap((e) => groups.filter((g) => g.paths.some((p) => p in e.overrides)).map((g) => `${g.label} is overridden for ${e.name}`));
+}
+
 const MATTER_FIELDS = new Set([...MATTER_PATHS.front, ...MATTER_PATHS.back]);
 const heading = (path: string) => (path.startsWith('back.') ? path.split('.')[1]! : path.split('.')[0]!).replace(/([A-Z])/g, ' $1').toLowerCase();
 
@@ -793,7 +799,9 @@ function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: Ma
     if (!chosen.length) return;
     const changed = Object.fromEntries(Object.entries(diffOverrides(view, { ...shown, ...patch })).filter(([p]) => MATTER_FIELDS.has(p)));
     const ids = new Set(chosen.map((e) => e.id));
-    onChange(editions.map((e) => (ids.has(e.id) ? { ...e, overrides: { ...Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))), ...Object.fromEntries(Object.entries(changed).filter(([p]) => MATTER_PATHS[kind].includes(p))) } } : e)));
+    const own = Object.fromEntries(Object.entries(changed).filter(([p]) => MATTER_PATHS[kind].includes(p)));
+    const rest = (r: Record<string, unknown> = {}) => Object.fromEntries(Object.entries(r).filter(([p]) => !MATTER_PATHS[kind].includes(p)));
+    onChange(editions.map((e) => (ids.has(e.id) ? { ...e, overrides: { ...rest(e.overrides), ...own }, base: { ...rest(e.base), ...Object.fromEntries(Object.keys(own).map((p) => [p, e.base?.[p] ?? getPath(view, p)])) } } : e)));
   };
   const overridden = editions.flatMap((e) => {
     const pages = [...new Set(Object.keys(e.overrides).filter((p) => MATTER_PATHS[kind].includes(p)).map(heading))];
@@ -803,6 +811,7 @@ function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: Ma
     <>
       <h3>{MATTER_LABEL[kind]}</h3>
       <p className="muted small">These are the Book’s own pages{linked ? `, from the set “${linked}”` : ''}. Write them on the Matter page.</p>
+      {window.cadrelScope?.openMatter && <button type="button" onClick={() => void window.cadrelScope!.openMatter!()}>Edit in Matter</button>}
       {editions.length > 0 && (
         <label className="field">
           <span className="field-label">Override for this export only</span>
@@ -816,7 +825,8 @@ function MatterStep({ kind, view, editions, linked, kept, onChange }: { kind: Ma
       {overridden.map(({ edition, pages }) => (
         <p key={edition.id} className="notice">
           Overridden for {edition.name}: {pages.join(', ')}.{' '}
-          <button type="button" onClick={() => onChange(editions.map((e) => (e.id === edition.id ? { ...e, overrides: Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))) } : e)))}>Remove override</button>
+          {Object.entries(edition.base ?? {}).some(([p, was]) => MATTER_PATHS[kind].includes(p) && JSON.stringify(was) !== JSON.stringify(getPath(view, p))) && <strong>The Book’s page is newer than this override. </strong>}
+          <button type="button" onClick={() => onChange(editions.map((e) => (e.id === edition.id ? { ...e, overrides: Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !MATTER_PATHS[kind].includes(p))), base: Object.fromEntries(Object.entries(e.base ?? {}).filter(([p]) => !MATTER_PATHS[kind].includes(p))) } : e)))}>Remove override</button>
         </p>
       ))}
       <fieldset className="format-matter" disabled={!chosen.length}>

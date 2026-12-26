@@ -192,9 +192,11 @@ export function MatterChooser({
   );
 }
 
-/** The forms for one Book, where the fields of a linked set edit the set (a draft until saved) and everything else edits the Book. */
+/**
+ * The forms for one Book. What is typed is the Book's own: a saved set is only what it starts from, and is changed by its own action, which
+ * names the books it reaches (docs/UX-PLAN.md step 2).
+ */
 export function useMatterEditor(layer: LayerEditor | null, link: MatterBook['matter'] | undefined, sets: MatterSet[]) {
-  const [drafts, setDrafts] = useState<Partial<Record<MatterKind, Overrides>>>({});
   const linked = useMemo(() => {
     const out: Partial<Record<MatterKind, MatterSet>> = {};
     for (const k of MATTER_KINDS) {
@@ -203,51 +205,9 @@ export function useMatterEditor(layer: LayerEditor | null, link: MatterBook['mat
     }
     return out;
   }, [link, sets]);
-  /** Fields that edit a set: those of a linked kind the Book does not set itself. */
-  const setPathOf = useMemo(() => {
-    const m = new Map<string, MatterKind>();
-    if (layer) for (const k of MATTER_KINDS) if (linked[k] && !isSeriesSet(linked[k]!)) for (const p of MATTER_PATHS[k]) if (!layer.isOwn(p)) m.set(p, k);
-    return m;
-  }, [layer, linked]);
-  const view: BookDetails | null = useMemo(() => {
-    if (!layer) return null;
-    const d = structuredClone(layer.details) as unknown as Record<string, unknown>;
-    for (const [p, k] of setPathOf) {
-      const o = drafts[k] ?? linked[k]!.overrides;
-      if (p in o) setPath(d, p, structuredClone(o[p]));
-    }
-    return d as unknown as BookDetails;
-  }, [layer, drafts, linked, setPathOf]);
-
-  const set = useCallback(
-    (patch: Partial<BookDetails>) => {
-      if (!layer || !view) return;
-      const next = { ...view, ...patch } as BookDetails;
-      layer.edit((d) => {
-        for (const p of LEAF_PATHS) if (!setPathOf.has(p)) setPath(d as unknown as Record<string, unknown>, p, structuredClone(getPath(next, p)));
-        d.title = next.title;
-        d.subtitle = next.subtitle;
-        d.marked = next.marked;
-      });
-      const changed: Partial<Record<MatterKind, Overrides>> = {};
-      for (const [p, k] of setPathOf) {
-        const v = getPath(next, p);
-        if (JSON.stringify(v) !== JSON.stringify(getPath(view, p))) changed[k] = { ...(changed[k] ?? drafts[k] ?? linked[k]!.overrides), [p]: structuredClone(v) };
-      }
-      if (Object.keys(changed).length) setDrafts((cur) => ({ ...cur, ...changed }));
-    },
-    [layer, view, setPathOf, drafts, linked]
-  );
-  const setsDirty = MATTER_KINDS.some((k) => drafts[k] && JSON.stringify(drafts[k]) !== JSON.stringify(linked[k]?.overrides));
-  const saveSets = async () => {
-    for (const k of MATTER_KINDS) {
-      const d = drafts[k];
-      const s = linked[k];
-      if (d && s && JSON.stringify(d) !== JSON.stringify(s.overrides)) await window.cadrelWrite.saveMatterSet?.({ id: s.id, overrides: d });
-    }
-    setDrafts({});
-  };
-  return { view, set, linked, setsDirty, saveSets, discard: () => setDrafts({}) };
+  const view: BookDetails | null = layer?.details ?? null;
+  const set = useCallback((patch: Partial<BookDetails>) => layer?.set(patch), [layer]);
+  return { view, set, linked };
 }
 
 /** Front and back matter, for every Book in the Series, as sets or each Book's own. */
@@ -397,7 +357,7 @@ function MatterEditor({
   const ed = useMatterEditor(layer, loaded?.matter ?? book.matter, sets);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const anyDirty = dirty || ed.setsDirty;
+  const anyDirty = dirty;
   const set = ed.linked[tab];
 
   const run = async (job: () => Promise<void>, after = true) => {
@@ -415,7 +375,6 @@ function MatterEditor({
   };
   const saveAll = async () => {
     if (dirty) await saveLayer();
-    await ed.saveSets();
   };
   // another book, another tool or the window closing: what was changed here is saved, not dropped
   const drop = useSaveOnLeave(anyDirty && !book.closed, () => saveAll().catch(() => undefined));
@@ -448,16 +407,16 @@ function MatterEditor({
         locked={locked || busy}
         onChanged={onChanged}
       />
-      {set && isSeriesSet(set) && (
+      {set && (
         <ul className="series-pages" aria-label="Where each page comes from">
           {PAGE_GROUPS[tab].map((g) => {
             const paths = pagePaths(tab, g.prefix);
             const own = paths.some((p) => layer.isOwn(p));
             return (
               <li key={g.id}>
-                <strong>{g.label}</strong> <span className={own ? 'chip' : 'chip ok'}>{own ? 'This book’s own' : 'From the Series'}</span>{' '}
+                <strong>{g.label}</strong> <span className={own ? 'chip' : 'chip ok'}>{own ? 'This book’s own' : isSeriesSet(set) ? 'From the Series' : 'From the set'}</span>{' '}
                 {own ? (
-                  <button type="button" disabled={locked || busy} aria-label={`Go back to the Series’ ${g.label}`} onClick={() => layer.reset([...paths])}>Go back to the Series’</button>
+                  <button type="button" disabled={locked || busy} aria-label={`Go back to the Series’ ${g.label}`} onClick={() => layer.reset([...paths])}>{isSeriesSet(set) ? 'Go back to the Series’' : 'Go back to the set’s'}</button>
                 ) : (
                   <span className="muted small">Type below to change it for this book.</span>
                 )}
@@ -482,8 +441,8 @@ function MatterEditor({
         </BookToolsProvider>
       </fieldset>
       <div className="page-actions">
-        {anyDirty && <span className="muted small">{ed.setsDirty && set ? `Saving changes the set for every book that uses it.` : 'Unsaved changes'}</span>}
-        <button type="button" disabled={!anyDirty || busy} onClick={() => (drop(), ed.discard(), onChanged())}>
+        {anyDirty && <span className="muted small">Unsaved changes</span>}
+        <button type="button" disabled={!anyDirty || busy} onClick={() => (drop(), onChanged())}>
           Discard
         </button>
         <button type="button" className="primary" disabled={!anyDirty || busy || locked} onClick={() => void run(saveAll)}>
@@ -523,6 +482,7 @@ export function MatterSetBar({
 }) {
   const [naming, setNaming] = useState<null | { mode: 'new' | 'rename'; name: string }>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmUpdate, setConfirmUpdate] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -552,8 +512,11 @@ export function MatterSetBar({
         {set ? (
           <>
             <span className="muted small">
-              Editing the set “{set.name}” · used by {users.length} book{users.length === 1 ? '' : 's'} here
+              Starts from the set “{set.name}” · used by {users.length} book{users.length === 1 ? '' : 's'} here. What you type is this book’s own.
             </span>
+            <button type="button" disabled={off} onClick={() => setConfirmUpdate(true)}>
+              Update the set from these pages…
+            </button>
             <button type="button" disabled={off} onClick={() => setNaming({ mode: 'rename', name: set.name })}>
               Rename
             </button>
@@ -596,6 +559,27 @@ export function MatterSetBar({
             {naming.mode === 'rename' ? 'Rename' : 'Save set'}
           </button>
         </form>
+      )}
+      {confirmUpdate && set && (
+        <div className="notice" role="alertdialog" aria-label="Update the set">
+          Saving these pages into “{set.name}” changes it for {users.length ? users.map((u) => ('label' in u ? String(u.label) : basename(u.file))).join(', ') : 'no book here'}. A page a book has of its own stays as it is.{' '}
+          <button type="button" onClick={() => setConfirmUpdate(false)}>Cancel</button>{' '}
+          <button
+            type="button"
+            className="primary"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await saveFirst();
+                await window.cadrelWrite.saveMatterSet?.({ id: set.id, overrides: matterFrom(kind, current) });
+                await window.cadrelWrite.linkMatter?.(book.file, kind, set.id);
+                setConfirmUpdate(false);
+              })
+            }
+          >
+            Update the set
+          </button>
+        </div>
       )}
       {confirmDelete && set && (
         <div className="banner warn" role="alert">
