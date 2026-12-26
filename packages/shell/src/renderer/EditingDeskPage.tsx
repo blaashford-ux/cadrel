@@ -53,6 +53,11 @@ export function Editing({ studio, onProject }: Props) {
     if (list && sel && !list.some((m) => m.project === sel.project && m.file === sel.file)) setSel(null);
   }, [list, sel]);
 
+  // the book's manuscript opens by itself; a choice is only needed when there is more than one and no one book is shown
+  useEffect(() => {
+    if (!sel && list?.length && (list.length === 1 || scope?.book)) setSel({ project: list[0]!.project, file: list[0]!.file });
+  }, [list, sel, scope?.book]);
+
   const key = (m: { project: string; file: string }) => `${m.project}/${m.file}`;
   const chosen = list?.find((m) => sel && m.project === sel.project && m.file === sel.file) ?? null;
 
