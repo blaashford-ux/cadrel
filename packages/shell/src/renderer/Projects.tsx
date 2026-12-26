@@ -355,7 +355,14 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
             aria-label="Move to"
             onChange={(e) => {
               const v = e.target.value;
-              if (v !== '') void act(() => api.moveProject(p.id, v === '__top' ? null : v));
+              if (v === '') return;
+              const to = v === '__top' ? null : v;
+              const toName = moveTargets(tree, p.id).find((t) => t.id === to)?.label ?? 'the top level';
+              const from = p.parentId ?? null;
+              // what moves is said first, and Undo puts it back (docs/UX-PLAN.md step 8)
+              void askConfirm({ title: `Move “${p.name}” to ${toName.trim()}?`, body: 'Its files, notes, tasks and Write folder stay with it. Who can see it follows its new place.', action: 'Move' }).then((yes) => {
+                if (yes) void act(() => api.moveProject(p.id, to)).then(() => offerUndo(`Moved “${p.name}”`, () => act(() => api.moveProject(p.id, from))));
+              });
             }}
           >
             <option value="">Choose…</option>
