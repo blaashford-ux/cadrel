@@ -2,6 +2,20 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.3.0 (One book at a time; one right-click menu; covers sized from the book)
+
+A Studio on a server asks to be upgraded once. Back up first.
+
+- **The book tab at the top now sets everything.** Files, Matter, Format and Write show that book only; *View all files* looks outside. Write has no project switcher inside Cadrel.
+- **A grouped sidebar, Ctrl+K to go anywhere, F1 for shortcuts.**
+- **What you type is kept** when you click away or close.
+- **Renames, moves and deletes stick** through a sync, and Files can restore what was deleted and move ticked files to another project.
+- **One record for a book's details**, one release date, and Format shows the Matter pages and only overrides them for an edition.
+- **Write has one right-click menu** in place of the pop-up bar: make selected words into text messages, a stat sheet, a letter and more, turn them back, and set titles. Each kind of element can have a usual title.
+- **Spelling can be corrected** by right-click in every window.
+- **Text analysis reports open drawn**, not as raw text.
+- **Covers:** size from Format's print preview without exporting; items snap to the centre of the back, spine and front; a right-click menu; the hardcover spine is in the right place; large print previews with its own type size.
+
 ## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
 
 - **Art: duplicate an asset.** **Duplicate…** in the list and on an asset's page makes a separate copy under a name you choose, with its own file. A cover made in the Cover Designer is copied with its design, so you can change one and keep the other. The copy starts as a draft with the original's licence; approvals, uses and comments stay with the original.
