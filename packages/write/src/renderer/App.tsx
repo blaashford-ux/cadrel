@@ -1214,7 +1214,9 @@ export function App() {
       else ws.setMode(activeTab.id, activeTab.mode === 'visual' ? 'source' : 'visual');
     },
     export: () => {
-      if (activeTab) void exportFileNow(activeTab.file);
+      // inside Cadrel there is one place to export and style: Format, which follows the book in the header
+      if (window.cadrelScope?.openFormat && scoped) void (async () => (await ws.save(), await window.cadrelScope!.openFormat!()))();
+      else if (activeTab) void exportFileNow(activeTab.file);
       else ws.setError('Open the file you want to export, or right-click it in the tree and choose Export…');
     },
     'focus-filter': () => filterRef.current?.focus()

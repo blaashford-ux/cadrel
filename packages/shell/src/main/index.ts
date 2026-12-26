@@ -1839,6 +1839,10 @@ function registerShellIpc(): void {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
+  ipcMain.handle('scope:openFormat', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('format');
+  });
   studioOp('studio:state', () => studio.state());
   studioOp('studio:createProject', async (o: Parameters<StudioService['createProject']>[0]) => ({ id: (await studio.createProject(o)).id }));
   studioOp('studio:updateProject', (id: string, c: { name?: string; kind?: string }) => studio.updateProject(id, c));

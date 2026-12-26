@@ -4,6 +4,7 @@
 interface Window {
   cadrelScope?: {
     get(): Promise<import('../shared/scope').WriteScope>;
+    openFormat?(): Promise<void>;
     onChange(cb: (scope: import('../shared/scope').WriteScope) => void): () => void;
   };
 }
