@@ -238,6 +238,7 @@ export function MatterPage({ scope }: { scope: WriteScope | null }) {
       {book ? (
         <>
           <BookPicker books={own} file={file} onPick={pick} />
+          {book.only && <p className="muted small">Using {basename(book.file)}, the only manuscript in this folder.</p>}
           <MatterEditor key={`${file}:${version}`} book={book} books={books} sets={sets} tab={tab} setTab={setTab} onChanged={bump} />
         </>
       ) : series ? (

@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DocEditor, useDocs } from './PhaseTools';
 import { PRODUCTION_CHANGED } from './plannerModel';
 import type { ScopeView } from '../shared/api';
+import type { DocRole } from '../shared/api';
 
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -16,6 +17,8 @@ const HIDDEN_FOLDER = /^(manuscripts?|exports?)$/i;
 // ---- the series folder -----------------------------------------------------------------------------------------------------------
 
 /** A Series with Books but no folder of its own: makes one and moves the series material into it from the Book that holds it. */
+const ROLE_NAMES: Record<DocRole, string> = { bible: 'series bible', outline: 'outline', blurb: 'blurb', keywords: 'keywords', premise: 'premise', arc: 'series arc' };
+
 export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMade: () => void }) {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -269,7 +272,10 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                 <>
                   <div className="row">
                     <button type="button" onClick={() => setRename(shown)}>Rename or move</button>
-                    <button type="button" onClick={() => void act(() => api.docs.designate(seriesId, 'bible', { projectId: seriesId, file: shown })).then((ok) => ok && setNote(`${shown} is now the series bible.`))}>Use as series bible</button>
+                    <select aria-label="Use this file as" value="" onChange={(e) => { const role = e.target.value as DocRole; if (role) void act(() => api.docs.designate(seriesId, role, { projectId: seriesId, file: shown })).then((ok) => ok && setNote(`${shown} is now the ${ROLE_NAMES[role]}.`)); }}>
+                      <option value="">Use this file as…</option>
+                      {(Object.keys(ROLE_NAMES) as DocRole[]).map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
+                    </select>
                     {/^(characters|locations)\//i.test(shown) && (
                       <button type="button" onClick={() => void act(async () => setNote(await addToBible(seriesId, shown)))}>Add to the series bible</button>
                     )}

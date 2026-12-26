@@ -16,11 +16,12 @@ import path from 'node:path';
 import type { Tracked } from './tracked';
 
 /** A file a person chose by hand to be the series bible or the outline: any text file in the Series' or its Books' folders. */
-export type DocRole = 'bible' | 'outline';
+export type DocRole = 'bible' | 'outline' | 'blurb' | 'keywords' | 'premise' | 'arc';
+export const DOC_ROLES: DocRole[] = ['bible', 'outline', 'blurb', 'keywords', 'premise', 'arc'];
 export interface DocRef { folder: string; file: string }
 export type Designations = Partial<Record<DocRole, DocRef>>;
 const DESIGNATED = '.cadrel/designated-docs.json';
-const isRole = (r: unknown): r is DocRole => r === 'bible' || r === 'outline';
+const isRole = (r: unknown): r is DocRole => DOC_ROLES.includes(r as DocRole);
 const plainName = (n: string) => !!n && n !== '.' && n !== '..' && !/[\\/:*?"<>|]/.test(n) && !n.startsWith('.');
 /** A path inside a folder, with nothing that could leave it or reach a hidden folder. */
 const cleanRel = (file: string): string | null => {
@@ -77,7 +78,7 @@ export class ProjectDocs {
       return {};
     }
     const out: Designations = {};
-    for (const role of ['bible', 'outline'] as const) {
+    for (const role of DOC_ROLES) {
       const r = raw[role] as Partial<DocRef> | undefined;
       const rel = r && typeof r.folder === 'string' && typeof r.file === 'string' ? cleanRel(r.file) : null;
       const base = r && typeof r.folder === 'string' ? this.dirOf(r.folder) : null;
@@ -267,8 +268,10 @@ export class ProjectDocs {
   async facts(folder: string | null): Promise<{ docs: string[]; exports: string[] }> {
     if (!folder) return { docs: [], exports: [] };
     const docs: string[] = [];
+    const chosen = await this.designations(folder);
     for (const [key, d] of Object.entries(PROJECT_DOCS)) {
-      const r = await this.read(folder, d.file);
+      const ref = chosen[key as DocRole];
+      const r = ref ? await this.read(ref.folder, ref.file) : await this.read(folder, d.file);
       if (r && words(r.text.replace(/^#.*$/gm, '')) >= d.minWords) docs.push(key);
     }
     return { docs, exports: [...new Set((await this.exportsOf(folder)).map((e) => e.format))] };

@@ -50,6 +50,7 @@ import { jsonPlacedStore } from './assistantRunner';
 import { agentRunner, fakeRunner } from './agentRunner';
 import { localRunners } from './localRunners';
 import type { LocalSources } from './production';
+import type { DocRole } from './projectDocs';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
 import { EditingDesk } from './editingDesk';
@@ -1528,8 +1529,8 @@ function registerShellIpc(): void {
     // a chosen file is named by the project whose folder holds it, so the page can read it through that project
     const tree = await studio.tree();
     const owner = (folder: string) => tree.links.find((k) => k.module === 'write' && k.ref === folder)?.projectId ?? null;
-    const designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> = {};
-    for (const [role, ref] of Object.entries(l.designated) as ['bible' | 'outline', { folder: string; file: string }][]) {
+    const designated: Partial<Record<DocRole, { projectId: string; file: string }>> = {};
+    for (const [role, ref] of Object.entries(l.designated) as [DocRole, { folder: string; file: string }][]) {
       const id = owner(ref.folder);
       if (id) designated[role] = { projectId: id, file: ref.file };
     }
@@ -1544,7 +1545,7 @@ function registerShellIpc(): void {
   manageLike('docs:setNote', async (projectId: string, id: string, status: 'open' | 'resolved' | 'deleted') => projectDocs.setNote(await needFolder(projectId), String(id), status));
   manageLike('docs:remove', async (projectId: string, file: string) => projectDocs.remove(await needFolder(projectId), String(file)));
   manageLike('docs:readFrom', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
-  manageLike('docs:designate', async (projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null) => {
+  manageLike('docs:designate', async (projectId: string, role: DocRole, ref: { projectId: string; file: string } | null) => {
     const own = await needFolder(projectId);
     const tree = await studio.tree();
     // only a file in this project's own folder or in its Books' folders can be chosen

@@ -196,7 +196,8 @@ export interface BookDetails {
     patreon: { enabled: boolean; heading: string };
     /** The Studio's community links (Discord, a reader group…): the page is on by default, and `off` holds the ids of the communities this book leaves out (a new community is therefore on everywhere until switched off). */
     community: { enabled: boolean; heading: string; off: string[] };
-    about: { enabled: boolean; heading: string; text: string };
+    /** `chapter`: the About page is a chapter of the manuscript with this title, one the heading words do not catch. */
+    about: { enabled: boolean; heading: string; text: string; chapter?: string };
     custom: { enabled: boolean; heading: string; text: string };
   };
   export: ExportSettings;
@@ -280,7 +281,7 @@ export function defaultBookDetails(seed: { title?: string; author?: string; year
       alsoBy: { enabled: false, heading: '', items: [] },
       patreon: { enabled: false, heading: '' },
       community: { enabled: true, heading: '', off: [] },
-      about: { enabled: false, heading: 'ABOUT THE AUTHOR', text: '' },
+      about: { enabled: false, heading: 'ABOUT THE AUTHOR', text: '', chapter: '' },
       custom: { enabled: false, heading: '', text: '' }
     },
     export: defaultExportSettings()
@@ -385,7 +386,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         heading: str(community.heading, '', 300),
         off: Array.isArray(community.off) ? [...new Set(community.off.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length < 100))].slice(0, 200) : []
       },
-      about: { enabled: bool(about.enabled, false), heading: str(about.heading, d.back.about.heading, 300), text: str(about.text, '') },
+      about: { enabled: bool(about.enabled, false), heading: str(about.heading, d.back.about.heading, 300), text: str(about.text, ''), chapter: str(about.chapter, '', 300) },
       custom: { enabled: bool(custom.enabled, false), heading: str(custom.heading, '', 300), text: str(custom.text, '') }
     },
     export: {

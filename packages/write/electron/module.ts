@@ -753,18 +753,24 @@ function registerIpc(): void {
   });
   handle('format:undo', async (_e, p: string, id: string) => undoFormat(mdPath(p), String(id)));
   handle('editions:save', async (_e, p: string, editions: unknown) => saveEditions(mdPath(p), sanitizeEditions(editions), await defaultsFor(mdPath(p))));
+  const onlyMarkdown = async (dir: string): Promise<string | null> => {
+    const md = (await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])).filter((e) => e.isFile() && isMarkdown(e.name) && !/^(outline|notes|premise|series arc|readme)\b/i.test(e.name));
+    return md.length === 1 ? md[0]!.name : null;
+  };
   /** The manuscripts of a project, each with its title and the sets it uses. */
   handle('matter:books', async (_e, project: string) => {
     const dir = inBooks(project);
     const meta = await projects.readMeta(dir);
     if (!meta) return [];
-    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink }[] = [];
-    for (const rel of meta.manuscripts) {
+    const out: { file: string; rel: string; title: string; matter: MatterLink; design: DesignLink; only?: boolean }[] = [];
+    // nothing marked as a manuscript, but one Markdown file in the folder: that is the one, and the page says so
+    const only = meta.manuscripts.length ? null : await onlyMarkdown(dir);
+    for (const rel of only ? [only] : meta.manuscripts) {
       if (!rel || rel.startsWith('/') || rel.split('/').some((x) => x === '' || x === '.' || x === '..') || !isMarkdown(rel)) continue;
       const file = path.join(dir, ...rel.split('/'));
       if (!(await fsp.lstat(file).then((st) => st.isFile(), () => false))) continue;
       const loaded = await loadDetails(file, await defaultsFor(file));
-      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design });
+      out.push({ file, rel, title: loaded.details.title, matter: loaded.matter, design: loaded.design, ...(only ? { only: true } : {}) });
     }
     return out;
   });

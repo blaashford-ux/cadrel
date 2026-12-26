@@ -1296,7 +1296,7 @@ export interface DocNote { id: string; kind: 'comment' | 'suggestion'; status: s
 
 /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
 export interface DocsApi {
-  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> }>;
+  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<DocRole, { projectId: string; file: string }>> }>;
   read(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Saves a document, keeping the old copy; `create` refuses to overwrite one that is there. */
   save(projectId: string, file: string, text: string, create?: boolean): Promise<{ file: string; created: boolean }>;
@@ -1315,7 +1315,7 @@ export interface DocsApi {
   /** Reads a file of another project (the Series' or one of its Books'), as the Series' picker offers it. */
   readFrom(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Chooses (or with null, clears) an existing file as this project's series bible or outline. The file may be in the Series' or any of its Books' folders. */
-  designate(projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null): Promise<void>;
+  designate(projectId: string, role: DocRole, ref: { projectId: string; file: string } | null): Promise<void>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */
@@ -2015,3 +2015,6 @@ export interface CadrelApi {
   windowControl(action: 'minimize' | 'maximize' | 'close'): void;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
 }
+
+/** The jobs a file can be chosen for. */
+export type DocRole = 'bible' | 'outline' | 'blurb' | 'keywords' | 'premise' | 'arc';

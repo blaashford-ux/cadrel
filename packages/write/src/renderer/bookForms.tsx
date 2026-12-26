@@ -192,6 +192,7 @@ export function BackMatterForm(props: BookFormProps) {
               <PatreonSection details={details} set={(patch) => props.set({ back: { ...details.back, ...patch } })} />
               <section>
                 <h4>About the author</h4>
+                <Field label="Written as a chapter called" value={details.back.about.chapter ?? ''} path="back.about.chapter" onChange={(v) => setBack('about', { chapter: v })} hint="Only when it is a chapter of the manuscript whose title does not say “About the author”." />
                 <Toggle label="Include this page" checked={details.back.about.enabled} path="back.about.enabled" onChange={(v) => setBack('about', { enabled: v })} />
                 {details.back.about.enabled && (
                   <>

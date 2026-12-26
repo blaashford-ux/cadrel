@@ -2,13 +2,15 @@
 import { headingsIn, isMatterHeading, MATTER_PAGES } from '@cadrel/kernel';
 import type { BookDetails } from './export/model';
 
+export const isChapter = (headings: string[], title?: string): boolean => !!title?.trim() && headings.some((h) => h.toLowerCase() === title.trim().toLowerCase());
+
 export function presentMatter(d: BookDetails, markdown: string): string[] {
   const headings = headingsIn(markdown);
   const filled: Record<string, boolean> = {
     title: !!d.title.trim(),
     copyright: !!(d.copyright.year.trim() || d.copyright.publisher.trim()),
     dedication: d.dedication.enabled && !!d.dedication.text.trim(),
-    about: d.back.about.enabled && !!d.back.about.text.trim(),
+    about: (d.back.about.enabled && !!d.back.about.text.trim()) || isChapter(headings, d.back.about.chapter),
     alsoBy: d.back.alsoBy.enabled && d.back.alsoBy.items.length > 0,
     links: d.back.links.enabled && d.back.links.items.length > 0
   };
