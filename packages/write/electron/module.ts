@@ -125,7 +125,7 @@ export interface WriteHost {
   learnWord?: (word: string) => void;
   /** The Studio's dictionary, for a checker. */
   words?: () => Promise<string[]>;
-  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<void> | void;
+  onPrintEditions?: (bookKey: string, editions: { editionId: string; name: string; pages: number; spec: NonNullable<ExportOutput['spec']>; madeAt: string }[]) => Promise<boolean | void> | boolean | void;
   /** When set, files are kept in a Studio's vault: they are read-only until checked out, and Write shows Check out / Check in (the host does the work). */
   files?: FileControl;
   /**
@@ -808,13 +808,16 @@ function registerIpc(): void {
     return r;
   });
   /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
-  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<void> => {
-    if (!host.onPrintEditions) return;
+  /** Says whether the sizes reached Art; nothing when there was no print size to send. */
+  const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<boolean | undefined> => {
+    if (!host.onPrintEditions) return undefined;
     try {
       const found = printEditionsToPublish(file, await projectDirOf(file), outputs, new Date().toISOString());
-      if (found) await host.onPrintEditions(found.bookKey, found.made);
+      if (!found) return undefined;
+      return (await host.onPrintEditions(found.bookKey, found.made)) !== false;
     } catch {
       // the Studio is away or the person may not publish; the files were made all the same
+      return false;
     }
   };
   handle('art:covers', async (_e, p: string) => (host.art ? await host.art.covers(mdPath(p)).catch(() => []) : []));
@@ -849,8 +852,8 @@ function registerIpc(): void {
       if (held) return { ok: false, errors: [held], warnings: [], outputs: [] };
       const result = await runExport(file, exportDeps(), (prog) => e.sender.send('export:progress', prog), exportAbort.signal);
       result.outputs.forEach((o) => exportedFiles.add(path.resolve(o.path)));
-      void tellHostPrintEditions(file, result.outputs);
-      return result;
+      const sizeSent = await tellHostPrintEditions(file, result.outputs);
+      return sizeSent === undefined ? result : { ...result, sizeSent };
     } catch (err) {
       return { ok: false, errors: [err instanceof Error ? err.message : String(err)], warnings: [], outputs: [] };
     } finally {

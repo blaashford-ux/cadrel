@@ -354,6 +354,8 @@ export function ExportOutcome({ result, fixes }: { result: ExportResult; fixes?:
     <>
             <div className={'banner ' + (result.ok ? 'info' : 'warn')} role="status">
               {result.ok ? `Done — ${result.outputs.length} file${result.outputs.length === 1 ? '' : 's'} created.` : 'The export finished with problems.'}
+              {result.sizeSent === true && ' The book’s size was sent to Art.'}
+              {result.sizeSent === false && ' The book’s size could not be sent to Art: the Studio may be out of reach or need its upgrade.'}
             </div>
             {result.outputs.length > 0 && (
               <ul className="results">

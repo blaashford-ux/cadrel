@@ -2197,7 +2197,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       })(),
       words: async () => (await dictionary.list()).map((w) => w.word),
       learnWord: (word) => void dictionary.add(word).catch(() => undefined),
-      onPrintEditions: async (bookKey, made) => void (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)),
+      onPrintEditions: async (bookKey, made) => (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)) !== null,
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),
       assetsDir: path.join(here, 'assets'),
