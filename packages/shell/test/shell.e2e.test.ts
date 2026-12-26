@@ -207,7 +207,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.locator('.project-list li', { hasText: 'The Lost King' }).getByRole('button', { name: 'The Lost King' }).click();
     await waitFor(async () => (await shell.locator('.series-name').count()) === 1 && (await shell.locator('.series-name').innerText()) === 'The Lost King', 'The Lost King to open');
     expect(await scopeNow()).toMatchObject({ projectName: 'The Lost King', book: lostBook.id, bookImplied: true });
-    expect(await tabs()).toEqual(['The Lost King']); // one Book: nothing to choose
+    expect(await tabs()).toEqual([]); // a standalone book: no tabs
     await app.close();
 
     // Remembered for the Studio across a restart, page and all.
