@@ -269,6 +269,26 @@ describe('the right-click menu on a cover', () => {
   });
 });
 
+describe('the right-click menu on words and shapes (step 20)', () => {
+  const item = (name: string) => [...host.querySelectorAll('.cv-menu [role=menuitem]')].find((b) => b.querySelector('span')!.textContent === name) as HTMLButtonElement | undefined;
+  const rightClick = async (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+  it('edits and darkens words, fills the cover, and says why an entry is grey', async () => {
+    localStorage.clear();
+    await mount();
+    await click(button('Add a title'));
+    const row = () => [...host.querySelectorAll('.cv-layers li')].find((li) => li.textContent!.includes('Title') && !li.textContent!.includes('Darken'))!;
+    await rightClick(row());
+    expect(item('Edit words')).toBeTruthy();
+    expect(item('Paste')!.textContent).toContain('Nothing copied');
+    await click(item('Darken behind this text'));
+    expect(host.querySelector('.cv-layers')!.textContent).toContain('Darken behind');
+    await rightClick(row());
+    await click(item('Fill the cover'));
+    await rightClick(row());
+    expect(item('Change colour…')).toBeUndefined();
+  });
+});
+
 describe('moving and snapping', () => {
   it('drags a layer, snaps it to the middle with a guide line, and a nudge moves it a little', async () => {
     await mount();

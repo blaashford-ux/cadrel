@@ -4,7 +4,7 @@ import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/edi
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoverDesignRow, CoverPicture, CoverOwnBook } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
-import { addLayer, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
+import { addLayer, addScrim, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, solid, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
 import { PAIRINGS } from '../../shared/cover/fonts';
 import { handleAt, HANDLES, handleSpots, hitTest, inFrame, inRect, snapAngle, toLocal, unionFrame } from '../../shared/cover/hit';
 import { GROUP_NAME, libraryItem, LIBRARY, type LibraryGroup } from '../../shared/cover/library';
@@ -671,14 +671,25 @@ export function CoverDesigner(props: DesignerProps) {
     const hit = under(d, p).hit ?? stack[0] ?? null;
     openMenu(hit ? (selRef.current.includes(hit.id) ? selRef.current : [hit.id]) : [], e.clientX, e.clientY, stack);
   };
+  const addInput = useRef<HTMLInputElement | null>(null);
+  const colourInput = useRef<HTMLInputElement | null>(null);
+  const fill = (ids: string[], where: 'cover' | 'back' | 'spine' | 'front') => edit((dd) => {
+    const wrap = where === 'cover' ? null : wrapParts(dd);
+    const p = wrap?.parts.find((x) => x.name === where);
+    // a part's own edge of the cover is filled out into the bleed
+    const x0 = !p ? 0 : p.name === 'back' ? 0 : p.x0;
+    const x1 = !p ? 1 : p.name === 'front' ? 1 : p.x1;
+    return ids.reduce((acc, id) => setFrame(acc, id, { x: round(x0), y: 0, w: round(x1 - x0), h: 1, rot: 0 }), dd);
+  });
   const menuEntries = (): MenuEntry[] => {
     const d = designRef.current;
     const ids = selRef.current;
     const nothing = clip() === null;
     if (!ids.length)
       return [
-        { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, onPick: pasteIn },
+        { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, why: 'Nothing copied', onPick: pasteIn },
         { label: 'Add words', onPick: () => addText(false) },
+        { label: 'Add a picture…', onPick: () => addInput.current?.click() },
         { label: 'Select all', keys: 'Ctrl+A', disabled: !d.layers.length, onPick: () => setSel(d.layers.map((l) => l.id)) },
         { gap: true, label: safe ? 'Hide the safe margin' : 'Show the safe margin', onPick: () => setSafe(!safe) }
       ];
@@ -689,14 +700,16 @@ export function CoverDesigner(props: DesignerProps) {
     const out: MenuEntry[] = [
       { label: 'Cut', keys: 'Ctrl+X', onPick: () => (copy(ids), drop(ids)) },
       { label: 'Copy', keys: 'Ctrl+C', onPick: () => copy(ids) },
-      { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, onPick: pasteIn },
+      { label: 'Paste', keys: 'Ctrl+V', disabled: nothing, why: 'Nothing copied', onPick: pasteIn },
       { label: 'Duplicate', keys: 'Ctrl+D', onPick: () => copies(ids) },
       { label: 'Delete', keys: 'Delete', onPick: () => drop(ids) },
       { gap: true, label: 'Bring to front', onPick: () => order(ids, 'front') },
       { label: 'Bring forward', keys: 'Ctrl+]', onPick: () => order(ids, 1) },
       { label: 'Send backward', keys: 'Ctrl+[', onPick: () => order(ids, -1) },
       { label: 'Send to back', onPick: () => order(ids, 'back') },
-      { gap: true, label: 'Centre across', disabled: locked, onPick: () => edit((dd) => centreIn(dd, ids, 'x')) },
+      { gap: true, label: 'Fill the cover', disabled: locked, why: 'Locked', onPick: () => fill(ids, 'cover') },
+      ...(wrapParts(d)?.parts.map((p) => ({ label: `Fill the ${p.name}`, disabled: locked, why: 'Locked', onPick: () => fill(ids, p.name) })) ?? []),
+      { label: 'Centre across', disabled: locked, why: 'Locked', onPick: () => edit((dd) => centreIn(dd, ids, 'x')) },
       { label: 'Centre up and down', disabled: locked, onPick: () => edit((dd) => centreIn(dd, ids, 'y')) },
       ...(wrapParts(d)?.parts.map((p) => ({ label: `Centre on the ${p.name}`, disabled: locked, onPick: () => edit((dd) => centreIn(centreIn(dd, ids, 'x', p.name), ids, 'y', p.name)) })) ?? [])
     ];
@@ -704,16 +717,23 @@ export function CoverDesigner(props: DesignerProps) {
       out.push(
         { gap: true, label: 'Align left', onPick: () => edit((dd) => align(dd, ids, 'left', 'selection')) },
         { label: 'Align centres', onPick: () => edit((dd) => align(dd, ids, 'centre', 'selection')) },
-        { label: 'Space evenly down', disabled: ids.length < 3, onPick: () => edit((dd) => distribute(dd, ids, 'y')) },
+        { label: 'Space evenly across', disabled: ids.length < 3, why: 'Needs three', onPick: () => edit((dd) => distribute(dd, ids, 'x')) },
+        { label: 'Space evenly down', disabled: ids.length < 3, why: 'Needs three', onPick: () => edit((dd) => distribute(dd, ids, 'y')) },
         { label: 'Stack', onPick: () => edit((dd) => stack(dd, ids)) },
         { label: 'Match width', onPick: () => edit((dd) => matchSize(dd, ids, 'width')) }
       );
     const only = chosen.length === 1 ? chosen[0]! : null;
     out.push(
-      { gap: true, label: 'Copy style', disabled: !only, onPick: () => void (style.current = styleOf(only!)) },
-      { label: 'Paste style', disabled: !style.current || locked, onPick: () => pasteStyle(ids) },
+      { gap: true, label: 'Copy style', disabled: !only, why: 'Pick one', onPick: () => void (style.current = styleOf(only!)) },
+      { label: 'Paste style', disabled: !style.current || locked, why: locked ? 'Locked' : 'Copy a style first', onPick: () => pasteStyle(ids) },
       { label: 'Rename…', keys: 'F2', disabled: !only, onPick: () => void rename(only!.id) }
     );
+    if (only?.type === 'text')
+      out.unshift(
+        { label: 'Edit words', disabled: locked, why: 'Locked', onPick: () => (setSel([only.id]), setTimeout(() => textRef.current?.focus(), 0)) },
+        { label: 'Darken behind this text', disabled: locked, why: 'Locked', onPick: () => edit((dd) => addScrim(dd, only.id).design) }
+      );
+    if (only?.type === 'shape') out.unshift({ label: 'Change colour…', disabled: locked, why: 'Locked', onPick: () => { swapTarget.current = only.id; colourInput.current?.click(); } });
     if (only?.type === 'image')
       out.push(
         { gap: true, label: 'Swap picture…', disabled: locked, onPick: () => (swapTarget.current = only.id, swapInput.current?.click()) },
@@ -1119,6 +1139,8 @@ export function CoverDesigner(props: DesignerProps) {
           )}
         </aside>
       </div>
+      <input ref={addInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" aria-label="Add a picture from the menu" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file, 'picture'); }} />
+      <input ref={colourInput} type="color" className="cv-offscreen" tabIndex={-1} aria-label="Change the colour" onChange={(e) => edit((d) => patchLayer(d, swapTarget.current, { fill: solid(e.target.value) } as Partial<Layer>), 'menu-colour')} />
       {menu && <LayerMenu x={menu.x} y={menu.y} entries={menuEntries()} onClose={() => setMenu(null)} />}
     </div>
   );

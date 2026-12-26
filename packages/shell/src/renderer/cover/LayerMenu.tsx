@@ -4,6 +4,8 @@ export interface MenuEntry {
   label: string;
   keys?: string;
   disabled?: boolean;
+  /** Why it cannot be done now, shown when it is grey. */
+  why?: string;
   onPick?: () => void;
   /** A line above this entry. */
   gap?: boolean;
@@ -37,7 +39,7 @@ export function LayerMenu({ x, y, entries, onClose }: { x: number; y: number; en
           <li key={it.label} role="none" className={it.gap ? 'gap' : ''}>
             <button type="button" role="menuitem" disabled={it.disabled} onClick={() => (onClose(), it.onPick?.())}>
               <span>{it.label}</span>
-              {it.keys && <span className="muted small">{it.keys}</span>}
+              {it.disabled && it.why ? <span className="muted small">{it.why}</span> : it.keys && <span className="muted small">{it.keys}</span>}
             </button>
           </li>
         ))}
