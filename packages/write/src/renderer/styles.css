@@ -1073,3 +1073,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 .problem-grammar { text-decoration-style: double; text-decoration-color: var(--accent, #2f6fdd); }
 .problem-style { text-decoration-style: dotted; text-decoration-color: var(--accent, #2f6fdd); }
 .problem-consistency { text-decoration-style: dashed; text-decoration-color: var(--warn, #b7791f); }
+
+.context-menu .menu-row { display: flex; gap: 2px; padding: 2px 4px; }
+.context-menu .menu-row button { width: auto; flex: 1; justify-content: center; }
+.context-menu .menu-row button[aria-checked='true'] { background: var(--accent-soft, rgba(80,120,200,.22)); }

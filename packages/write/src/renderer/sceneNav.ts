@@ -33,6 +33,8 @@ export interface FormatApi {
   quote(): void;
   bullets(): void;
   numbered(): void;
+  /** The selected block as an ordinary paragraph. */
+  paragraph(): void;
   sceneBreak(): void;
   undo(): void;
   redo(): void;
@@ -56,6 +58,8 @@ export interface ElementApi {
   remove(pos: number): void;
   strike(): void;
   clearFormatting(): void;
+  /** The inline marks on the selection, so the menu shows them pressed. */
+  active(): string[];
 }
 
 export interface SceneNav {

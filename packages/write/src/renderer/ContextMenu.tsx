@@ -8,6 +8,8 @@ export interface MenuItem {
   onClick?(): void;
   /** A submenu: picking this shows these in its place, with a way back. */
   items?: MenuItem[];
+  /** A line of small buttons side by side instead of one entry; `label` only names the group. */
+  row?: { label: string; short: string; pressed?: boolean; disabled?: boolean; onClick(): void }[];
 }
 
 interface Props {
@@ -29,7 +31,7 @@ export function ContextMenu({ x, y, items: top, onClose, keepFocus }: Props) {
     it.onClick?.();
   };
   const ref = useRef<HTMLDivElement>(null);
-  const enabled = items.map((it, i) => (it.disabled ? -1 : i)).filter((i) => i >= 0);
+  const enabled = items.map((it, i) => (it.disabled || it.row ? -1 : i)).filter((i) => i >= 0);
   const [index, setIndex] = useState(enabled[0] ?? -1);
   const [pos, setPos] = useState({ x, y });
   useEffect(() => setIndex(0), [sub]);
@@ -75,12 +77,23 @@ export function ContextMenu({ x, y, items: top, onClose, keepFocus }: Props) {
           pick(items[index]);
         } else if (e.key === 'ArrowRight' && items[index]?.items) pick(items[index]);
         else if (e.key === 'ArrowLeft' && sub) setSub(null);
-        else return;
+        else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          // a letter goes to the next entry that starts with it
+          const starting = enabled.filter((i) => items[i]!.label.toLowerCase().startsWith(e.key.toLowerCase()));
+          if (!starting.length) return;
+          setIndex(starting.find((i) => i > index) ?? starting[0]!);
+        } else return;
         e.preventDefault();
         e.stopPropagation();
       }}
     >
-      {items.map((it, i) => (
+      {items.map((it, i) => it.row ? (
+        <div key={it.label} className="menu-row" role="group" aria-label={it.label}>
+          {it.row.map((b) => (
+            <button key={b.label} role="menuitemcheckbox" aria-checked={!!b.pressed} aria-label={b.label} title={b.label} disabled={b.disabled} onMouseDown={(e) => keepFocus && e.preventDefault()} onClick={() => (onClose(), b.onClick())}>{b.short}</button>
+          ))}
+        </div>
+      ) : (
         <button
           key={it.label}
           role="menuitem"

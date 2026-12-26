@@ -49,6 +49,8 @@ interface Props {
   /** Attach a note to the selection (absent outside a project, or in the source box). */
   onComment?(): void;
   onSuggest?(): void;
+  /** Opens "Make this" for the selected paragraphs, at these coordinates. */
+  onMake?(x: number, y: number): void;
   onFind(): void;
 }
 
@@ -57,7 +59,7 @@ interface Props {
  * its handles); nothing opens over the text, so the handles are never covered. With text selected the bar offers
  * Cut / Copy / Paste and notes; otherwise formatting. Buttons take no focus, so the keyboard and selection stay put.
  */
-export function EditBar({ format, onComment, onSuggest, onFind }: Props) {
+export function EditBar({ format, onComment, onSuggest, onFind, onMake }: Props) {
   const inset = useKeyboardInset();
   const { focused, selected } = useEditorState();
   if (!focused) return null;
@@ -84,7 +86,7 @@ export function EditBar({ format, onComment, onSuggest, onFind }: Props) {
     btn('Paste', 'Paste', () => { const h = host(); if (h) pasteInto(h); }, 'word')
   ];
   const notes = [onComment && btn('Comment', 'Add comment', onComment, 'word'), onSuggest && btn('Suggest', 'Suggest a change', onSuggest, 'word')];
-  const inline = format ? [btn('B', 'Bold', format.bold, 'b'), btn('I', 'Italic', format.italic, 'i')] : [];
+  const inline = format ? [btn('B', 'Bold', format.bold, 'b'), btn('I', 'Italic', format.italic, 'i'), ...(onMake ? [btn('Make', 'Make this', () => onMake(window.innerWidth / 2, window.innerHeight / 3), 'word')] : [])] : [];
   const blocks = format
     ? [
         btn('H1', 'Chapter heading', () => format.heading(1)),

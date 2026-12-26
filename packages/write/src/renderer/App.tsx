@@ -86,6 +86,23 @@ trapDialogs();
 const POLL_MS = 2000;
 
 const reportCache = new WeakMap<MarkdownDoc, ReturnType<typeof extractAnalysis>>();
+/** The last few kinds of element made from the menu, newest first; they are offered at the top of "Make this". */
+const RECENT = 'cadrel-write:recent-elements';
+const recentKinds = (): string[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT) ?? '[]') as unknown;
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+};
+const rememberKind = (name: string): void => {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([name, ...recentKinds().filter((n) => n !== name)].slice(0, 3)));
+  } catch {
+    // no storage: nothing is remembered
+  }
+};
 /** The analysis a text-analysis report carries, wherever in the file it now is (null for any other file). */
 function reportOf(doc: MarkdownDoc): ReturnType<typeof extractAnalysis> {
   if (!reportCache.has(doc)) reportCache.set(doc, extractAnalysis(doc.chapters.map((c) => c.raw).join('')));
@@ -209,7 +226,7 @@ export function App() {
   };
   const [betaFile, setBetaFile] = useState<string | null>(null);
   const [showAi, setShowAi] = useState(false);
-  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']>; problem?: TextProblem | null } | null>(null);
+  const [textMenu, setTextMenu] = useState<{ x: number; y: number; sel: { anchor: Anchor; oneBlock: boolean } | null; api?: ElementApi; element: ReturnType<ElementApi['at']>; problem?: TextProblem | null; locked?: boolean } | null>(null);
   const [spelling, setSpelling] = useState<{ word: string; suggestions: string[] } | null>(null);
   /** The titles each kind of element prints when it has none of its own, from the open book's design. */
   const [usual, setUsual] = useState<Record<string, string>>({});
@@ -248,6 +265,10 @@ export function App() {
     if (!api) return [];
     const nav = navs.current.get(activeTab?.id ?? '');
     const kinds = INSERTABLE.filter((i) => !isVoidElement(i.name) && i.name !== 'image');
+    const recent = recentKinds().flatMap((n) => kinds.find((k) => k.name === n) ?? []);
+    const make = (name: ElementName) => (rememberKind(name), void api.make(name));
+    const pressed = new Set(api.active());
+    const askLink = () => setPrompt({ title: 'Link the selected words', label: 'Web address (empty takes the link off)', initial: '', confirm: 'Link', validate: () => null, onSubmit: async (v: string) => (api.link(v.trim()), null) });
     const here = m.element;
     const own: MenuItem[] = here
       ? [
@@ -291,22 +312,29 @@ export function App() {
           { label: 'Turn back into ordinary text', onClick: () => api.unwrap(here.pos) },
           { label: 'Delete element', danger: true, onClick: () => api.remove(here.pos) }
         ]
-      : [{ label: 'Make this', items: kinds.map((k) => ({ label: k.label, onClick: () => void api.make(k.name) })) }];
+      : [{
+          label: 'Make this',
+          items: [
+            ...recent.map((k) => ({ label: `${k.label} (recent)`, onClick: () => make(k.name) })),
+            { label: 'Paragraph', onClick: () => nav?.format?.paragraph() },
+            { label: 'Heading', onClick: () => nav?.format?.heading(2) },
+            { label: 'Quote', onClick: () => nav?.format?.quote() },
+            { label: 'List', onClick: () => nav?.format?.bullets() },
+            ...kinds.map((k) => ({ label: k.label, onClick: () => make(k.name) }))
+          ]
+        }];
     return [
-      ...own,
       {
-        label: 'Format',
-        items: [
-          { label: 'Bold', onClick: () => nav?.format?.bold() },
-          { label: 'Italic', onClick: () => nav?.format?.italic() },
-          { label: 'Strikethrough', onClick: () => api.strike() },
-          { label: 'Heading', onClick: () => nav?.format?.heading(2) },
-          { label: 'Quote', onClick: () => nav?.format?.quote() },
-          { label: 'List', onClick: () => nav?.format?.bullets() },
-          { label: 'Link…', onClick: () => setPrompt({ title: 'Link the selected words', label: 'Web address (empty takes the link off)', initial: '', confirm: 'Link', validate: () => null, onSubmit: async (v: string) => (api.link(v.trim()), null) }) },
-          { label: 'Clear formatting', onClick: () => api.clearFormatting() }
+        label: 'Formatting',
+        row: [
+          { label: 'Bold', short: 'B', pressed: pressed.has('bold'), onClick: () => nav?.format?.bold() },
+          { label: 'Italic', short: 'I', pressed: pressed.has('italic'), onClick: () => nav?.format?.italic() },
+          { label: 'Strikethrough', short: 'S̶', pressed: pressed.has('strike'), onClick: () => api.strike() },
+          { label: 'Link…', short: '🔗', pressed: pressed.has('link'), onClick: askLink },
+          { label: 'Clear formatting', short: '⌫', onClick: () => api.clearFormatting() }
         ]
       },
+      ...own,
       { label: 'Align', items: (['left', 'center', 'right', 'justify'] as const).map((a) => ({ label: a === 'center' ? 'Centre' : a[0]!.toUpperCase() + a.slice(1), onClick: () => nav?.format?.align(a) })) },
       {
         label: 'Insert here',
@@ -1768,7 +1796,7 @@ export function App() {
                         ? ({ x, y, problem }) => {
                             const nav = navs.current.get(tab.id);
                             const sel = nav?.review?.selectionAt(x, y) ?? null;
-                            setTextMenu({ x, y, sel, problem, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
+                            setTextMenu({ x, y, sel, problem, locked: paneLocked, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
                           }
                         : undefined
                     }
@@ -1784,6 +1812,10 @@ export function App() {
                     onNav={(n) => registerNav(tab.id, n)}
                     firstLine={firstRowOf(doc, tab.chapter, 'source')}
                     readOnly={paneLocked}
+                    onContextMenu={!paneLocked ? ({ x, y }) => {
+                      const nav = navs.current.get(tab.id);
+                      setTextMenu({ x, y, sel: null, api: nav?.elements, element: nav?.elements?.at(x, y) ?? null });
+                    } : undefined}
                   />
                 )}
               </section>
@@ -1798,6 +1830,10 @@ export function App() {
             onComment={activeTab.mode === 'visual' && projectPath ? () => noteFromSelection(activeTab.id, 'comment') : undefined}
             onSuggest={activeTab.mode === 'visual' && projectPath ? () => noteFromSelection(activeTab.id, 'suggestion') : undefined}
             onFind={() => openFind(false)}
+            onMake={activeTab.mode === 'visual' ? (x, y) => {
+              const api = navs.current.get(activeTab.id)?.elements;
+              setTextMenu({ x, y, sel: navs.current.get(activeTab.id)?.review?.selectionAt(x, y) ?? null, api, element: null });
+            } : undefined}
           />
         )}
 
@@ -1856,7 +1892,11 @@ export function App() {
           x={textMenu.x}
           y={textMenu.y}
           keepFocus
-          items={[
+          items={textMenu.locked ? [
+            // a chapter that cannot be changed: what can still be done with it, and nothing else
+            { label: 'Copy', onClick: () => void document.execCommand('copy') },
+            ...(textMenu.sel ? [{ label: 'Add comment…', onClick: () => textMenu.sel && openNote('comment', textMenu.sel) }] : [])
+          ] : [
             ...(textMenu.problem
               ? [
                   ...textMenu.problem.suggestions.map((w) => ({ label: w, onClick: () => textMenu.problem!.replace(w) })),
@@ -1873,11 +1913,12 @@ export function App() {
                   { label: 'Add to dictionary', onClick: () => void window.cadrelWrite.addToDictionary?.(spelling.word) }
                 ]
               : []),
+            ...elementItems(textMenu).filter((i) => i.row),
             { label: 'Cut', onClick: () => void document.execCommand('cut') },
             { label: 'Copy', onClick: () => void document.execCommand('copy') },
             { label: 'Paste', onClick: () => void document.execCommand('paste') },
             { label: 'Paste as plain text', onClick: () => void navigator.clipboard.readText().then((t) => t && document.execCommand('insertText', false, t), () => undefined) },
-            ...elementItems(textMenu),
+            ...elementItems(textMenu).filter((i) => !i.row),
             { label: 'Add comment…', disabled: !textMenu.sel, onClick: () => textMenu.sel && openNote('comment', textMenu.sel) },
             { label: 'Suggest a change…', disabled: !textMenu.sel?.oneBlock, onClick: () => textMenu.sel && openNote('suggestion', textMenu.sel) }
           ]}

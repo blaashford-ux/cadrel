@@ -10,6 +10,7 @@ import {
   wrapInBlockquoteCommand,
   wrapInBulletListCommand,
   wrapInHeadingCommand,
+  turnIntoTextCommand,
   wrapInOrderedListCommand
 } from '@milkdown/kit/preset/commonmark';
 import { redoCommand, undoCommand } from '@milkdown/kit/plugin/history';
@@ -225,7 +226,17 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           setBody: (pos, body) => onView((view) => setElementBody(view, pos, body)),
           link: (href) => onView((view) => setLink(view, href)),
           strike: () => run(toggleStrikethroughCommand.key),
-          clearFormatting: () => onView((view) => view.dispatch(view.state.tr.removeMark(view.state.selection.from, view.state.selection.to)))
+          clearFormatting: () => onView((view) => view.dispatch(view.state.tr.removeMark(view.state.selection.from, view.state.selection.to))),
+          active: () => {
+            const view = getView();
+            if (!view) return [];
+            const { from, to, empty, $from } = view.state.selection;
+            const has = (name: string) => {
+              const mark = view.state.schema.marks[name];
+              return !!mark && (empty ? !!mark.isInSet(view.state.storedMarks ?? $from.marks()) : view.state.doc.rangeHasMark(from, to, mark));
+            };
+            return ([['strong', 'bold'], ['emphasis', 'italic'], ['strike_through', 'strike'], ['link', 'link']] as const).filter(([m]) => has(m)).map(([, n]) => n);
+          }
         },
         format: {
           bold: () => run(toggleStrongCommand.key),
@@ -234,6 +245,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           quote: () => run(wrapInBlockquoteCommand.key),
           bullets: () => run(wrapInBulletListCommand.key),
           numbered: () => run(wrapInOrderedListCommand.key),
+          paragraph: () => run(turnIntoTextCommand.key),
           sceneBreak: () => run(insertHrCommand.key),
           undo: () => run(undoCommand.key),
           redo: () => run(redoCommand.key),
