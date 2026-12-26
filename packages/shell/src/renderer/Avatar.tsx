@@ -27,7 +27,8 @@ export function Avatar({ size = 32, onClick, title }: { size?: number; onClick?:
       off();
     };
   }, []);
-  const face = src ? <img src={src} alt="" /> : initials(name);
+  // the initial is drawn by the style sheet, so it is a picture of the person and not part of any button's words
+  const face = src ? <img src={src} alt="" /> : <span className="avatar-initial" data-initial={initials(name)} aria-hidden="true" />;
   const style = { width: size, height: size, fontSize: size * 0.4 };
   if (!onClick) return <span className="avatar" style={style} role="img" aria-label={name || 'You'}>{face}</span>;
   // Clickable: choosing a picture here is how a person sets their photo.

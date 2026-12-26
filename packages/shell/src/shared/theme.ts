@@ -26,7 +26,8 @@ export function marketVars(c: ThemeColors): Record<string, string> {
     '--panel': c.bg,
     '--surface': c.bg,
     '--ink': c.fg,
-    '--muted': mix(c.bg, c.fg, 0.64),
+    // drawn on the window as well as on cards, so measured against the window, the darker of the two
+    '--muted': mix(c.shell, c.fg, 0.78),
     '--line': mix(c.bg, c.fg, 0.16),
     '--grid': mix(c.bg, c.fg, 0.12),
     '--accent': c.accent

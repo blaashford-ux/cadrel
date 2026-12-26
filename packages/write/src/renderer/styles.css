@@ -438,6 +438,7 @@ code.path { background: var(--raised); padding: 1px 6px; border-radius: var(--r-
 .projects-settings h4 { margin-top: 14px; }
 .template-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 14px; }
 .template-list { display: flex; flex-direction: column; gap: 4px; }
+.template-options { display: flex; flex-direction: column; gap: 4px; }
 .template-item { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: none; text-align: left; border-radius: var(--r-2); }
 .template-item:hover { background: var(--raised); }
 .template-item.active { background: var(--selected); font-weight: 600; }

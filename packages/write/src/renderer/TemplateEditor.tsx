@@ -101,13 +101,15 @@ export function TemplateEditor({ config, draft, setDraft, app, projectCount, sho
         <h4>Project templates</h4>
         <p className="muted small">A template says which folders (and starter files and defaults) a new project gets. Changing a template never changes projects that already exist.</p>
         <div className="template-layout">
-          <div className="template-list" role="listbox" aria-label="Templates">
+          <div className="template-list">
+            <div className="template-options" role="listbox" aria-label="Templates">
             {draft.templates.map((x) => (
               <button key={x.id} type="button" role="option" aria-selected={x.id === t.id} className={'template-item' + (x.id === t.id ? ' active' : '')} onClick={() => setSelected(x.id)}>
                 <span className="template-name">{x.name || '(unnamed)'}</span>
                 {x.id === draft.defaultTemplateId && <span className="chip">default</span>}
               </button>
             ))}
+            </div>
             <div className="template-actions">
               <button
                 type="button"

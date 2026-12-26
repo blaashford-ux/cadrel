@@ -118,7 +118,7 @@ export function Editing({ studio, onProject }: Props) {
         <button type="button" onClick={() => void upload()} disabled={busy} title="Bring in a Word document, with its tracked changes and comments as notes">Upload document…</button>
         <button type="button" onClick={() => void exportWord()} disabled={busy || !chosen} title="The manuscript with its open notes as Word comments and tracked changes">Export to Word…</button>
       </div>
-      <Tabs className="seg desk-tabs" label="Editing" value={tab} onChange={setTab} items={([['edit', 'Edit'], ['report', 'Editing Report'], ['passes', 'Pass history'], ['checklist', 'Checklist']] as const).map(([id, label]) => ({ id, label, props: { 'aria-pressed': tab === id } }))} />
+      <Tabs className="seg desk-tabs" label="Editing" value={tab} onChange={setTab} items={([['edit', 'Edit'], ['report', 'Editing Report'], ['passes', 'Pass history'], ['checklist', 'Checklist']] as const).map(([id, label]) => ({ id, label}))} />
       {error && <Message tone="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></Message>}
       {notice && <Message tone="info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></Message>}
       {tab === 'checklist' ? (

@@ -126,7 +126,7 @@ export function Rail({ page, inSeries = isSeriesPage(page), onGo, isAdmin, canRe
         {item(INBOX)}
         <li>
           <button type="button" className="rail-btn" aria-label="Profile" aria-current={page === 'profile' ? 'page' : undefined} title="Your profile" onClick={() => onGo('profile')}>
-            <Avatar size={26} />
+            <span aria-hidden="true"><Avatar size={26} /></span>
             <span className="rail-label">Profile</span>
           </button>
         </li>

@@ -41,9 +41,7 @@ export function tabKeys(e: KeyboardEvent<HTMLElement>): void {
 }
 
 export function Tabs<T extends Id>({ items, value, onChange, label, as: Box = 'div', className = 'tabs', active = 'active', tabClass, children }: TabsProps<T>) {
-  return (
-    <Box className={className} role="tablist" aria-label={label} onKeyDown={tabKeys}>
-      {items.map((t) => (
+  const tabs = items.map((t) => (
         <button
           {...t.props}
           key={String(t.id)}
@@ -57,7 +55,17 @@ export function Tabs<T extends Id>({ items, value, onChange, label, as: Box = 'd
         >
           {t.label}
         </button>
-      ))}
+      ));
+  // Anything else on the line sits beside the tabs, not among them; the wrapper takes no room of its own.
+  return (
+    <Box className={className} {...(children ? {} : { role: 'tablist', 'aria-label': label })} onKeyDown={tabKeys}>
+      {children ? (
+        <div role="tablist" aria-label={label} style={{ display: 'contents' }}>
+          {tabs}
+        </div>
+      ) : (
+        tabs
+      )}
       {children}
     </Box>
   );
