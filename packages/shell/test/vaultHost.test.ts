@@ -153,3 +153,27 @@ describe('manuscripts: a setting each project keeps, read by the Files page and 
     expect(folderOf('a.md')).toBe('');
   });
 });
+
+describe('moving files to another project', () => {
+  it('takes them, with their export settings and history, and moves nothing when a name is taken', async () => {
+    const root = path.join(dir, 'Vault');
+    const put = async (f: string, text: string) => {
+      await fsp.mkdir(path.dirname(path.join(root, f)), { recursive: true });
+      await fsp.writeFile(path.join(root, f), text);
+    };
+    await put('One/Manuscript/a.md', '# A');
+    await put('One/Manuscript/a.export.json', '{}');
+    await put('Two/Manuscript/b.md', '# B');
+    for (const f of ['One/Manuscript/a.md', 'One/Manuscript/a.export.json', 'Two/Manuscript/b.md']) await v.call('add', [f]);
+    expect(await v.call('move', [['One/Manuscript/a.md'], 'Two'])).toEqual([
+      { from: 'One/Manuscript/a.md', to: 'Two/Manuscript/a.md' },
+      { from: 'One/Manuscript/a.export.json', to: 'Two/Manuscript/a.export.json' }
+    ]);
+    expect(await fsp.readFile(path.join(root, 'Two/Manuscript/a.md'), 'utf8')).toBe('# A');
+    expect((await v.history('Two/Manuscript/a.md')).length).toBeGreaterThan(0);
+    await put('One/Manuscript/b.md', '# Other');
+    await v.call('add', ['One/Manuscript/b.md']);
+    await expect(v.call('move', [['One/Manuscript/b.md'], 'Two'])).rejects.toThrow(/already/);
+    expect(await fsp.readFile(path.join(root, 'One/Manuscript/b.md'), 'utf8')).toBe('# Other');
+  });
+});

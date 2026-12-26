@@ -70,6 +70,8 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
   const [onlyMs, setOnlyMsState] = useState(() => remembered('cadrel.files.manuscripts') === '1');
   const setOnlyMs = (v: boolean) => (setOnlyMsState(v), remember('cadrel.files.manuscripts', v ? '1' : '0'));
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);
+  /** The files ticked to be moved together. */
+  const [picked, setPicked] = useState<string[]>([]);
   const load = useCallback(() => api.state().then((v) => (setS(v), v), (e) => (setError(clean(e)), null)), []);
   useEffect(() => {
     void load();
@@ -106,6 +108,18 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
   const mine = s.entries.filter((e) => e.status === 'checked-out-by-me').length;
   const stale = s.entries.filter((e) => e.status === 'out-of-date').length;
 
+  const chosen = picked.filter((p) => s.entries.some((e) => e.path === p));
+  const move = (to: string) =>
+    void run(() => api.move(chosen, to)).then((r) => {
+      if (!r.ok) return;
+      setPicked([]);
+      offerUndo(`Moved ${r.value.length === 1 ? r.value[0]!.from : `${r.value.length} files`} to ${to}`, () => run(async () => {
+        const back = new Map<string, string[]>();
+        for (const m of r.value) back.set(m.from.slice(0, m.from.indexOf('/')), [...(back.get(m.from.slice(0, m.from.indexOf('/'))) ?? []), m.to]);
+        for (const [folder, files] of back) await api.move(files, folder);
+      }));
+    });
+
   return (
     <div className="files">
       <p className="muted">These are your projects’ own files, in your Projects folder: one folder, not a copy. A file is read-only until you <em>check it out</em>; edit it (in Write, which has a Check out button, or any program), then <em>check it in</em> to make a new version. Only a check-in makes a version. New files are added to the Studio automatically and stay checked out to you; new versions made elsewhere come in by themselves. A project’s notes travel with it. <button type="button" className="link" onClick={() => void api.openFolder()}>Open the folder</button> <span className="muted small">{s.dir}</span></p>
@@ -133,6 +147,14 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
           Get latest{stale ? ` (${stale})` : ''}
         </button>
         <span className="muted small">{mine ? `${mine} checked out by you` : 'Nothing checked out by you'}</span>
+        {chosen.length > 0 && (
+          <label className="small">Move {chosen.length === 1 ? '1 file' : `${chosen.length} files`} to{' '}
+            <select aria-label="Move to" value="" onChange={(e) => e.target.value && move(e.target.value)}>
+              <option value="">Choose a project or book…</option>
+              {s.projects.map((p) => <option key={p.folder} value={p.folder}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
         {narrowed && <span className="muted small" role="status">Showing {rows.length} of {s.entries.length} files</span>}
       </div>
       {s.entries.length === 0 ? (
@@ -141,7 +163,7 @@ export function Files({ find }: { /** A file to show, picked elsewhere: the list
         <table className="table">
           <thead><tr><th>File</th><th>State</th><th className="num">Version</th><th className="num">Size</th><th /></tr></thead>
           <tbody>
-            {rows.map((e) => <Row key={e.path} e={e} s={s} nameOf={nameOf} run={run} manuscript={manuscripts.has(e.path)} onMenu={(x, y) => setMenu({ x, y, path: e.path })} open={open === e.path} onOpen={() => setOpen(open === e.path ? null : e.path)} />)}
+            {rows.map((e) => <Row key={e.path} picked={picked.includes(e.path)} onPick={(on) => setPicked((c) => (on ? [...c, e.path] : c.filter((p) => p !== e.path)))} e={e} s={s} nameOf={nameOf} run={run} manuscript={manuscripts.has(e.path)} onMenu={(x, y) => setMenu({ x, y, path: e.path })} open={open === e.path} onOpen={() => setOpen(open === e.path ? null : e.path)} />)}
           </tbody>
         </table>
       )}
@@ -208,7 +230,7 @@ function SyncLine({ s, onNow }: { s: Ready; onNow(): void }) {
 
 type Run = <T>(job: () => Promise<T>, ok?: string | ((v: T) => string | null)) => Promise<{ ok: true; value: T } | { ok: false }>;
 
-function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen }: { e: Entry; s: Ready; nameOf: (id: string) => string; run: Run; manuscript: boolean; onMenu: (x: number, y: number) => void; open: boolean; onOpen: () => void }) {
+function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen, picked, onPick }: { picked: boolean; onPick: (on: boolean) => void; e: Entry; s: Ready; nameOf: (id: string) => string; run: Run; manuscript: boolean; onMenu: (x: number, y: number) => void; open: boolean; onOpen: () => void }) {
   const [comment, setComment] = useState('');
   const [mode, setMode] = useState<'in' | 'force' | null>(null);
   const [reason, setReason] = useState('');
@@ -220,7 +242,7 @@ function Row({ e, s, nameOf, run, manuscript, onMenu, open, onOpen }: { e: Entry
   return (
     <>
       <tr data-path={e.path} onContextMenu={(ev) => { ev.preventDefault(); onMenu(ev.clientX, ev.clientY); }}>
-        <th>{e.fileId ? <button type="button" className="link" aria-expanded={open} onClick={onOpen}>{e.path}</button> : e.path} <span className="chip">{e.kind}</span>{manuscript && <span className="chip ok" title="Set as a manuscript of its project (Write's Set as Manuscript)"> set as manuscript</span>}</th>
+        <th>{e.fileId && e.status !== 'checked-out-by-other' && <input type="checkbox" aria-label={`Select ${e.path}`} checked={picked} onChange={(ev) => onPick(ev.target.checked)} />} {e.fileId ? <button type="button" className="link" aria-expanded={open} onClick={onOpen}>{e.path}</button> : e.path} <span className="chip">{e.kind}</span>{manuscript && <span className="chip ok" title="Set as a manuscript of its project (Write's Set as Manuscript)"> set as manuscript</span>}</th>
         <td title={st.hint}>
           {st.label}{e.status === 'checked-out-by-other' && holder ? ` by ${holder}` : ''}{e.status === 'checked-out-by-me' && e.modified ? ' · changed' : ''}
           {e.lock && <span className="muted small"> since {e.lock.since.slice(0, 10)}</span>}

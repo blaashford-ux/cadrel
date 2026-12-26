@@ -11,7 +11,7 @@ import type { PeopleHost } from './people';
 export class VaultHostError extends Error {}
 
 /** The changes the page may ask for, by name. A list, so inherited names such as `constructor` are not reachable. */
-export const VAULT_CALL_NAMES = ['add', 'checkOut', 'checkIn', 'undoCheckOut', 'discardLocalChanges', 'getLatest', 'forceRelease', 'saveVersionAs', 'addReference', 'setReferenceVersion', 'removeReference', 'setCard', 'remove', 'restore'] as const;
+export const VAULT_CALL_NAMES = ['add', 'checkOut', 'checkIn', 'undoCheckOut', 'discardLocalChanges', 'getLatest', 'forceRelease', 'saveVersionAs', 'addReference', 'setReferenceVersion', 'removeReference', 'setCard', 'remove', 'restore', 'move'] as const;
 
 /**
  * Which files are manuscripts: a setting each project keeps in its own metadata (Write's "Set as Manuscript"), read and changed here so the Files
@@ -73,7 +73,39 @@ export class VaultHost {
     if (!(VAULT_CALL_NAMES as readonly string[]).includes(name)) throw new VaultHostError('That is not something the Files page can do.');
     const v = this.vault();
     await fsp.mkdir(this.where.dir, { recursive: true });
+    if (name === 'move') return this.move(args[0] as string[], String(args[1]));
     return (v as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[name]!(...args);
+  }
+
+  /**
+   * Moves files into another project's folder, keeping their place inside it, their history and their export settings. All are checked first, so a
+   * name already taken stops the lot. Returns where each went, for Undo.
+   */
+  private async move(paths: string[], to: string): Promise<{ from: string; to: string }[]> {
+    const v = this.vault();
+    const entries = await v.list();
+    const known = new Set(entries.map((e) => e.path));
+    const folder = to.replace(/\/+$/, '');
+    const planned = paths.map((p) => ({ from: p, to: p.includes('/') ? `${folder}/${p.slice(p.indexOf('/') + 1)}` : `${folder}/${p}` })).filter((m) => m.from !== m.to);
+    // the export settings of a manuscript go with it
+    for (const m of [...planned]) {
+      const side = (x: string) => x.replace(/\.(md|markdown)$/i, '.export.json');
+      if (side(m.from) !== m.from && known.has(side(m.from)) && !paths.includes(side(m.from))) planned.push({ from: side(m.from), to: side(m.to) });
+    }
+    const taken = planned.find((m) => known.has(m.to));
+    if (taken) throw new VaultHostError(`There is already a “${taken.to}”. Nothing was moved.`);
+    const project = entries.find((e) => folderOf(e.path) === folderOf(`${folder}/x`) && e.projectId)?.projectId;
+    const done: { from: string; to: string }[] = [];
+    try {
+      for (const m of planned) {
+        await v.move(m.from, m.to, project ? { projectId: project } : {});
+        done.push(m);
+      }
+    } catch (e) {
+      for (const m of done.reverse()) await v.move(m.to, m.from).catch(() => undefined);
+      throw e;
+    }
+    return planned;
   }
 
   history(path: string): Promise<FileVersion[]> {

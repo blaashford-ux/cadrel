@@ -93,6 +93,7 @@ const api: CadrelApi = {
     discardLocalChanges: (path) => studioCall('shell:vault:call', 'discardLocalChanges', path),
     remove: (path) => studioCall('shell:vault:call', 'remove', path),
     restore: (fileIds) => studioCall('shell:vault:call', 'restore', fileIds),
+    move: (paths, toFolder) => studioCall('shell:vault:call', 'move', paths, toFolder),
     getLatest: (paths, o) => studioCall('shell:vault:call', 'getLatest', paths, o),
     forceRelease: (path, reason) => studioCall('shell:vault:call', 'forceRelease', path, reason),
     history: (path) => studioCall('shell:vault:history', path),
