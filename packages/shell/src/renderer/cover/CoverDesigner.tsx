@@ -1,4 +1,4 @@
-import { askName } from '@cadrel/ui';
+import { askName, formatDate } from '@cadrel/ui';
 import { PACK_FOR_CHANNEL, PACKS, spineInches, type EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -994,7 +994,7 @@ export function CoverDesigner(props: DesignerProps) {
                   {own.some((b) => b.editions.length) && others.length > 0 && (
                     <details><summary>View all ({others.length})</summary><ul className="cv-editions">{others.map(editionRow)}</ul></details>
                   )}
-                  {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.{sizedFrom?.madeAt ? ` From the book as laid out ${new Date(sizedFrom.madeAt).toLocaleDateString()}.` : ''}</p>}
+                  {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.{sizedFrom?.madeAt ? ` From the book as laid out ${formatDate(sizedFrom.madeAt)}.` : ''}</p>}
                   {drawn && others_.length > 0 && (
                     <label className="cv-field cv-block">
                       <span>Copy an eBook cover onto the front</span>

@@ -1,3 +1,4 @@
+import { formatTime } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo, TokenStatus, UpdateState } from '../../shared/api.js';
 
@@ -69,7 +70,7 @@ export function AboutView() {
         <h2 style={{ marginTop: 0 }}>Updates</h2>
         <div className="row">
           <button className="primary" onClick={check} disabled={busy}>{u?.phase === 'checking' ? 'Checking…' : 'Check for updates'}</button>
-          {u?.phase === 'current' && i && <span role="status">You have the latest version ({i.current}). Checked {new Date(i.checkedAt).toLocaleTimeString()}.</span>}
+          {u?.phase === 'current' && i && <span role="status">You have the latest version ({i.current}). Checked {formatTime(i.checkedAt)}.</span>}
           {u?.phase === 'available' && i && <span role="status"><b>Version {i.latest} is available</b> (you have {i.current}).</span>}
         </div>
         {u?.phase === 'error' && u.error && <div className="err" role="alert">{u.error}</div>}

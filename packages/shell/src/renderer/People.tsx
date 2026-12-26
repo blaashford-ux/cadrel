@@ -1,3 +1,4 @@
+import { formatDate } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultRole, STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudioPeople } from '../shared/api';
@@ -239,7 +240,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
           {pending.map((i) => (
             <li key={i.id}>
               <span className="grow-text">
-                <strong>{label(i.personId, i.label)}</strong> <span className="muted small">invited · waiting until {new Date(i.expiresAt).toLocaleDateString()}{i.role !== '_none' ? ` · as ${heldRole(i.role)}` : ''}</span>
+                <strong>{label(i.personId, i.label)}</strong> <span className="muted small">invited · waiting until {formatDate(i.expiresAt)}{i.role !== '_none' ? ` · as ${heldRole(i.role)}` : ''}</span>
               </span>
               {i.personId && <button type="button" disabled={busy} aria-label={`Make a new link for ${label(i.personId, i.label)}`} onClick={() => void renew(i.id, i.personId as string, label(i.personId, i.label))}>New link</button>}
               <button type="button" disabled={busy} aria-label={`Cancel the invitation for ${label(i.personId, i.label)}`} onClick={() => void run(async () => (await api.revokeInvite(studio.id, i.id), reload()))}>Cancel</button>
@@ -251,7 +252,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
         <ul className="studio-list" aria-label="People who have joined">
           {joined.map((m) => (
             <li key={m.id}>
-              <span className="grow-text"><strong>{m.name}</strong> <span className="muted small">joined {new Date(m.joinedAt).toLocaleDateString()} · {heldRole(m.role)}</span></span>
+              <span className="grow-text"><strong>{m.name}</strong> <span className="muted small">joined {formatDate(m.joinedAt)} · {heldRole(m.role)}</span></span>
               <button type="button" disabled={busy} aria-label={`Remove ${m.name} from the Studio`} onClick={() => void run(async () => (await api.removeMember(studio.id, m.id), reload()))}>Remove</button>
             </li>
           ))}

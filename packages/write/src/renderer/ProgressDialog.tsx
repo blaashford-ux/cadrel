@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, formatDay } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import { addDays, burnDown, dailySeries, dateRange, firstDay, localDate, withBaseline, type Goal, type Progress, type Summary, type Projection } from '../shared/progress';
 import { goalFor, withGoal, type ProjectMeta } from '../shared/projects';
@@ -16,7 +16,7 @@ interface Props {
 type Range = 14 | 30 | 'all';
 
 const fmt = (n: number) => Math.round(n).toLocaleString();
-const dayLabel = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const dayLabel = (d: string) => formatDay(d);
 
 function projectionText(p: Projection, goal: Goal): string {
   if (p.date === null) return 'No pace yet';

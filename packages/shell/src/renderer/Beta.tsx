@@ -4,6 +4,7 @@
  * may see the Book, and someone from outside the Studio is invited from People & access. What readers read, and their notes, are in Write:
  * chapters are switched on for beta reading there, and notes come back into the manuscript.
  */
+import { formatDate } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { CheckItem, TaskRecord } from '@cadrel/kernel';
 import type { StudioState, WorkState } from '../shared/api';
@@ -14,7 +15,7 @@ import { PRODUCTION_CHANGED } from './plannerModel';
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'no date');
+const day = (d: string | null) => (d ? formatDate(d) : 'no date');
 /** A reader's line in a round's checklist: their name, then what they are asked to do. */
 export const readerLine = (name: string) => `${name}: read and send notes`;
 

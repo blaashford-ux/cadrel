@@ -5,7 +5,7 @@ import { reportPage } from '@cadrel/write/src/shared/analysis/page';
  * series arc, blurb, keywords) edited in place in the Book's or Series' Write folder, and the Market research kept with the Series.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useAutoText, useKeptText } from '@cadrel/ui';
+import { useAutoText, useKeptText, formatDay } from '@cadrel/ui';
 import { describeRule, getProject, linksOf, type Rule, type TaskRecord } from '@cadrel/kernel';
 import type { ProductionState, ScopeView, StudioState } from '../shared/api';
 import { parseMarkdown, plainQuote, type Inline } from '../shared/markdownBlocks';
@@ -15,7 +15,7 @@ import { PRODUCTION_CHANGED } from './plannerModel';
 
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
-const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '');
+const day = (d: string | null | undefined) => (d ? formatDay(d) : '');
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
 const words = (t: string) => (t.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? []).length;
 

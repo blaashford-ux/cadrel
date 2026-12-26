@@ -1,4 +1,4 @@
-import { Modal, askConfirm } from '@cadrel/ui';
+import { Modal, askConfirm, formatDate } from '@cadrel/ui';
 import { useState } from 'react';
 import type { SyncStatus } from '../shared/api';
 import { appName } from './appName';
@@ -16,7 +16,7 @@ const ago = (ms: number | null, now = Date.now()): string => {
   const m = Math.round(s / 60);
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
-  return h < 24 ? `${h} h ago` : new Date(ms).toLocaleDateString();
+  return h < 24 ? `${h} h ago` : formatDate(ms);
 };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;

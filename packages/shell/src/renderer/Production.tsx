@@ -2,7 +2,7 @@
  * The production template on the pages (docs/OVERHAUL-PLAN.md section 5): the Overview's card (the phase a Series or Book is in, its next action,
  * how far it has slipped), planning a project from the template with a preview, the re-plan proposal, and the template's editor in Admin.
  */
-import { Modal } from '@cadrel/ui';
+import { Modal, formatDate } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, Stage, TaskTrack, WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
@@ -13,7 +13,7 @@ import { WorkflowBuilder } from './WorkflowBuilder';
 
 const api = window.cadrel;
 const TRACK_NAMES: Record<string, string> = { manuscript: 'Manuscript', cover: 'Cover', beta: 'Beta', marketing: 'Marketing' };
-export const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+export const day = (d: string | null | undefined) => (d ? formatDate(d) : '—');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
 

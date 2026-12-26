@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, formatDateTime } from '@cadrel/ui';
 import { useKeptText, useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, TASK_TRACKS, describeRule, type CheckItem, type TaskActivity, type TaskComment, type TaskPatch, type TaskStatus } from '@cadrel/kernel';
@@ -192,7 +192,7 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
 
       <h4>Activity</h4>
       <ul className="plain tk-activity">
-        {detail?.activity.map((a, i) => <li key={i} className="small"><span className="muted">{new Date(a.at).toLocaleString()}</span> {nameOf(a.actor) || a.actor} {activityText(a)}</li>)}
+        {detail?.activity.map((a, i) => <li key={i} className="small"><span className="muted">{formatDateTime(a.at)}</span> {nameOf(a.actor) || a.actor} {activityText(a)}</li>)}
       </ul>
     </Modal>
   );
@@ -215,7 +215,7 @@ function Comments({ taskId, comments, people, me, nameOf, run }: { taskId: strin
   const replies = (id: string) => comments.filter((c) => c.parentId === id);
   const one = (c: TaskComment) => (
     <li key={c.id} className="tk-comment">
-      <div className="small"><strong>{nameOf(c.authorId)}</strong> <span className="muted">{new Date(c.createdAt).toLocaleString()}{c.editedAt ? ' · edited' : ''}</span></div>
+      <div className="small"><strong>{nameOf(c.authorId)}</strong> <span className="muted">{formatDateTime(c.createdAt)}{c.editedAt ? ' · edited' : ''}</span></div>
       {c.deletedAt ? <p className="muted small">Removed.</p> : editing === c.id ? (
         <MentionBox draftKey={`edit:${c.id}`} label="Edit comment" people={people} initial={c.body} submit="Save" onSubmit={(body) => run(() => api.editComment(c.id, body)).then(() => setEditing(null))} onCancel={() => setEditing(null)} />
       ) : (

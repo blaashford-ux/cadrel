@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, formatDate } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudiosView } from '../shared/api';
@@ -123,7 +123,7 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
         <dt>Address</dt><dd>{studio.url ?? 'none yet'}</dd>
         <dt>Cloudflare account</dt><dd>{mask(studio.accountId)}</dd>
         <dt>Folder</dt><dd>{studio.folderName}</dd>
-        <dt>Created</dt><dd>{new Date(studio.createdAt).toLocaleDateString()}</dd>
+        <dt>Created</dt><dd>{formatDate(studio.createdAt)}</dd>
       </dl>
       {studio.note && <p className={`small ${studio.status === 'error' ? 'warn-text' : 'muted'}`} role="status">{studio.note}</p>}
 
@@ -175,7 +175,7 @@ function StudioDetail({ studio, studios, act, setNote, onGone }: { studio: Studi
             <ul className="studio-list" aria-label="Your linked phones">
               {devices.map((d) => (
                 <li key={d.id}>
-                  <span className="grow-text"><strong>{d.label || 'Phone'}</strong> <span className="muted small">linked {d.linkedAt ? new Date(d.linkedAt).toLocaleDateString() : ''}</span></span>
+                  <span className="grow-text"><strong>{d.label || 'Phone'}</strong> <span className="muted small">linked {d.linkedAt ? formatDate(d.linkedAt) : ''}</span></span>
                   <button type="button" aria-label={`Remove ${d.label || 'phone'}`} onClick={() => void act(() => api.removeDevice(studio.id, d.id), setDevices)}>Remove</button>
                 </li>
               ))}

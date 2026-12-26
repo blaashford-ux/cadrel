@@ -1,4 +1,4 @@
-import { useSaveOnLeave } from '@cadrel/ui';
+import { useSaveOnLeave, formatDateTime, formatDate } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Attachment, UserView } from '../shared/api';
 import { IMAGE_MIME } from '@cadrel/kernel';
@@ -127,7 +127,7 @@ export function Profile() {
           <p className="muted small">Through Cadrel’s AI connection the assistant can read the attached files you have not hidden from it. Every time it opens one, it is listed here.</p>
           <ul className="reads">
             {[...p.assistantReads].reverse().slice(0, 20).map((r, i) => (
-              <li key={i} className="small"><strong>{r.by}</strong> opened {r.name} <span className="muted">· {new Date(r.at).toLocaleString()}</span></li>
+              <li key={i} className="small"><strong>{r.by}</strong> opened {r.name} <span className="muted">· {formatDateTime(r.at)}</span></li>
             ))}
           </ul>
         </section>
@@ -158,7 +158,7 @@ export function Profile() {
               <li key={a.id}>
                 <div className="att-main">
                   <strong className="att-name">{a.name}</strong>
-                  <span className="muted small">{formatBytes(a.size)} · added {new Date(a.addedAt).toLocaleDateString()}</span>
+                  <span className="muted small">{formatBytes(a.size)} · added {formatDate(a.addedAt)}</span>
                   {p.avatarId === a.id && <span className="chip">your photo</span>}
                   {a.origin === 'assistant' && <span className="chip ai">added by AI</span>}
                   {problem(a) && <span className="warn small">{problem(a)!.problem === 'missing' ? 'the copy is missing' : 'the copy has changed'}</span>}

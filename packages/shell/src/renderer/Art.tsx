@@ -1,4 +1,4 @@
-import { askConfirm, offerUndo, useKeptText } from '@cadrel/ui';
+import { askConfirm, offerUndo, useKeptText, formatDateTime } from '@cadrel/ui';
 import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
@@ -125,7 +125,7 @@ export function ArtPage({ studio }: Props) {
       {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
         <div key={key} className="banner info" role="status">
-          Unsaved cover work from {new Date(draft.at).toLocaleString()}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
+          Unsaved cover work from {formatDateTime(draft.at)}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
           <button type="button" onClick={() => setDesigner({ kind: draft.kind, openPath: draft.designPath, ctx: cover })}>Resume</button>
           <button type="button" onClick={() => (clearDraft(key), setDrafts((n) => n + 1))}>Discard</button>
         </div>

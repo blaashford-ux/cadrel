@@ -1,4 +1,4 @@
-import { Modal } from '@cadrel/ui';
+import { Modal, formatDate } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { localDate, sanitizeGoal, withBaseline } from '../shared/progress';
@@ -148,7 +148,7 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
               {!window.cadrelScope && <TextArea label="Notes" value={meta.notes} onChange={(v) => patch({ notes: v })} rows={4} placeholder="Anything worth remembering about this project" />}
               <Toggle label="Archived" checked={meta.archived} onChange={(v) => patch({ archived: v })} hint="Archived projects are tucked away on the Projects home." />
               <p className="muted small">
-                Made from the “{meta.templateName}” template on {new Date(meta.createdAt).toLocaleDateString()}.
+                Made from the “{meta.templateName}” template on {formatDate(meta.createdAt)}.
               </p>
               <div className="row-actions">
                 <button type="button" onClick={() => void addMissing()} disabled={!template} title={template ? '' : 'The template this project was made from no longer exists'}>

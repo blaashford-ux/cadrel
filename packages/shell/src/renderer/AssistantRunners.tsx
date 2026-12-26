@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { RUNNER_NAMES } from '@cadrel/kernel';
 import type { AssistantPageState } from '../shared/api';
@@ -101,7 +102,7 @@ export function AssistantRunners() {
                 <ul className="plain" aria-label="Tokens">
                   {s.tokens.filter((t) => !t.revokedAt).map((t) => (
                     <li key={t.id} className="small">
-                      {t.label} <span className="muted">· made {new Date(t.createdAt).toLocaleDateString()}{t.lastUsedAt ? ` · last used ${new Date(t.lastUsedAt).toLocaleString()}` : ' · not used yet'}</span>{' '}
+                      {t.label} <span className="muted">· made {formatDate(t.createdAt)}{t.lastUsedAt ? ` · last used ${formatDateTime(t.lastUsedAt)}` : ' · not used yet'}</span>{' '}
                       <button type="button" className="link" onClick={() => void run(() => api.revokeToken(t.id), 'Revoked.')}>Revoke</button>
                     </li>
                   ))}

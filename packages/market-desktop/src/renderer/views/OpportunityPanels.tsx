@@ -1,3 +1,4 @@
+import { formatTime } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { CategoryReport, Opportunity, OpportunityWeights, SalesCurve } from '../../shared/api.js';
 import { ChartCard, GroupedBars, Legend, S1 } from '../charts.js';
@@ -225,7 +226,7 @@ export function CharactersPanel({ r, onRerun }: { r: CategoryReport; onRerun: ()
       <div className="row">
         <h2 style={{ margin: 0 }}>Main character and love interest(s)</h2>
         <span className="spacer" />
-        <span className="muted" role="status">Last run {new Date(r.generatedAt).toLocaleTimeString()}</span>
+        <span className="muted" role="status">Last run {formatTime(r.generatedAt)}</span>
         <button onClick={onRerun} title="Read every book's blurb, sample and uploaded text again, for example after reading a sample or attaching a book file">Re-run character analysis</button>
       </div>
       <div className="banner">

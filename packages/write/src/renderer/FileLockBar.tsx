@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, formatDate } from '@cadrel/ui';
 import { useState } from 'react';
 import type { FileLock } from '../shared/api';
 
@@ -18,7 +18,7 @@ interface Props {
 
 const when = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? '' : formatDate(d);
 };
 
 /**

@@ -1,3 +1,4 @@
+import { formatDateTime } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { AUDIT_PAGE, type AuditRow } from '@cadrel/kernel';
 
@@ -96,7 +97,7 @@ export function AuditLog() {
           <tbody>
             {rows.map((r) => (
               <tr key={r.id}>
-                <td className="small muted">{new Date(r.at).toLocaleString()}</td>
+                <td className="small muted">{formatDateTime(r.at)}</td>
                 <td>{name(r.actor)}</td>
                 <td title={r.action}>{auditActionText(r.action)}</td>
                 <td>{what(r)}</td>

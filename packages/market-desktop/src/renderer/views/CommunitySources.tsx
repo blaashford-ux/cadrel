@@ -1,4 +1,4 @@
-import { askConfirm } from '@cadrel/ui';
+import { askConfirm, formatDateTime } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { CommunityJob, CommunitySource, SyncResult } from '../../shared/api.js';
 
@@ -106,7 +106,7 @@ export function CommunitySources({ categoryKey }: { categoryKey: string }) {
                 <td className="num">{n(s.posts)}</td>
                 <td className="num">{n(s.comments)}</td>
                 <td>{s.posts ? `${day(s.from)} to ${day(s.to)}` : '–'}</td>
-                <td>{s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleString() : 'never'}{s.resumeFrom ? <span className="muted"> · stopped, resumes from {s.resumeFrom.slice(0, 16).replace('T', ' ')} UTC</span> : ''}</td>
+                <td>{s.lastSyncedAt ? formatDateTime(s.lastSyncedAt) : 'never'}{s.resumeFrom ? <span className="muted"> · stopped, resumes from {s.resumeFrom.slice(0, 16).replace('T', ' ')} UTC</span> : ''}</td>
                 <td>
                   <button className="link" aria-label={`Move r/${s.subreddit} up`} disabled={running || i === 0} onClick={() => void run(async () => setSources(await api.moveCommunitySource(categoryKey, s.subreddit, 'up')))}>↑</button>{' '}
                   <button className="link" aria-label={`Move r/${s.subreddit} down`} disabled={running || i === sources.length - 1} onClick={() => void run(async () => setSources(await api.moveCommunitySource(categoryKey, s.subreddit, 'down')))}>↓</button>

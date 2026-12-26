@@ -2,7 +2,7 @@ import { DRAGGED_FILES, moveFiles } from './moveFiles';
 import { FileSelect } from './FileSelect';
 import { scopedFolders } from '@cadrel/write/src/shared/scope';
 import { useScope } from './useScope';
-import { offerUndo, askConfirm, Menu } from '@cadrel/ui';
+import { offerUndo, askConfirm, Menu, formatTime } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 
 import type { VaultState } from '../shared/api';
@@ -194,7 +194,7 @@ function SyncLine({ s, onNow }: { s: Ready; onNow(): void }) {
   const y = s.sync;
   if (!y) return null;
   const sum = y.summary;
-  const when = y.lastAt ? new Date(y.lastAt).toLocaleTimeString() : null;
+  const when = y.lastAt ? formatTime(y.lastAt) : null;
   return (
     <>
       <div className="row">

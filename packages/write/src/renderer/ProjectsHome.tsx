@@ -1,3 +1,4 @@
+import { formatDate } from '@cadrel/ui';
 import { useMemo, useState } from 'react';
 import { StageChip } from './StageChip';
 import { goalFor, type ProjectSummary, type ProjectsConfig, type RootListing } from '../shared/projects';
@@ -43,7 +44,7 @@ export function timeAgo(ms: number | null, now = Date.now()): string {
   const d = Math.round(h / 24);
   if (d < 14) return `${d} day${d === 1 ? '' : 's'} ago`;
   if (d < 90) return `${Math.round(d / 7)} weeks ago`;
-  return new Date(ms).toLocaleDateString();
+  return formatDate(ms);
 }
 
 type Sort = 'recent' | 'name' | 'words';

@@ -1,3 +1,4 @@
+import { formatTime } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { ASSISTANT_SKILLS, RUNNER_NAMES, type AssistantJob } from '@cadrel/kernel';
 import type { AssistantJobView } from '../shared/api';
@@ -82,7 +83,7 @@ export function AssistantBox({ taskId, onChanged }: { taskId: string; onChanged:
         <>
           <p className="small"><strong>In progress — Assistant ({job.runner ? RUNNER_NAMES[job.runner] : 'an AI app'})</strong></p>
           <ol className="plain assistant-log" aria-label="Assistant log">
-            {job.log.slice(-12).map((l, i) => <li key={i} className="small"><span className="muted">{new Date(l.at).toLocaleTimeString()}</span> {l.text}</li>)}
+            {job.log.slice(-12).map((l, i) => <li key={i} className="small"><span className="muted">{formatTime(l.at)}</span> {l.text}</li>)}
           </ol>
           {here && <button type="button" onClick={() => void act(() => api.stop(job.id))}>Stop</button>}
         </>
