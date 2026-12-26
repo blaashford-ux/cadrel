@@ -15,6 +15,10 @@ A Studio on a server asks to be upgraded once. Back up first.
 - **Spelling can be corrected** by right-click in every window.
 - **Text analysis reports open drawn**, not as raw text.
 - **Covers:** size from Format's print preview without exporting; items snap to the centre of the back, spine and front; a right-click menu; the hardcover spine is in the right place; large print previews with its own type size.
+- **Art: select and delete assets**, with Undo and a *Deleted* list that restores them whole.
+- **Edit: start and close a developmental, line or copy edit** on the Edit page.
+- **A dictionary for the Studio:** *Add to dictionary* is shared and listed in Settings, and spelling follows the book's language.
+- **Launch briefs pick comps from saved lists.**
 
 ## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
 

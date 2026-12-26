@@ -37,7 +37,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 4 | 1 | Quick faults | B1-B5 | Built, not released |
 | 4 | 6 | One release date, one task list | C5, C10 | Building |
 | 4 | 9 | Editing passes on the Edit page | C9 | Built, not released |
-| 4 | 10 | World, outline and comps | C11-C13 | Not started |
+| 4 | 10 | World, outline and comps | C11-C13 | Built in part: saved comps lists |
 | 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Built in part |
 | 5 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | Built, not released |
 | 5 | 24 | Ground for the full checker | H27, H28 | Built in part: Studio dictionary, book language, plug-in point and underlines |
@@ -47,9 +47,9 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 7 | 21 | Repair: the book's size reaches the cover | H17-H19, H22 | Building |
 | 7 | 22 | Cover size straight from Format | H20, H21, H23 | Building |
 | 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Built, not released |
-| 7 | 20 | Right click menu for the items on a cover | H16 | Built in part |
+| 7 | 20 | Right click menu for the items on a cover | H16 | Built, not released |
 | 7 | 19 | Select and delete art assets | H15 | Built, not released |
-| 8 | 16 | Page by page | H1-H10 | Not started |
+| 8 | 16 | Page by page | H1-H10 | Built in part |
 | 8 | 11 | People and money | C14, C15 | Not started |
 | 9 | 12 | Tidy up | A6, D4, D5 | Not started |
 
@@ -865,6 +865,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 26 Dec 2026 | Added section 10, a checklist for the author covering every step |
 | 26 Dec 2026 | The author approved the plan and its decisions and started the full build |
 | 26 Dec 2026 | Built in one run: see *What this build holds* in section 10. Steps 7, 9, 10, 11, 12, 16, 19 and 24 were not started, and several others are built in part. Version 1.3.0 |
+| 26 Dec 2026 | Second run: steps 19 and 9 built; steps 24, 10, 16, 20, 21 and 25 extended. Steps 7, 11 and 12 are not started |
 
 ## 10. Your checklist
 
@@ -883,15 +884,18 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 |---|---|
 | **Saving and look** (13): all of it | The rest of one look (15) |
 | **Context and frame** (3, 4, 14): book tabs, Ctrl+K, F1, Files follows the tab with *View all files* | The check of every page at a small window |
-| **The book** (1, 5, 2, 6): the Book card on the Overview, Format shows Matter and only overrides it, one release date | ISBN, ASIN and price in one place; Series-level matter pages; launch list and Planner merged; editing passes and world pages (9, 10) |
-| **Right click in Write** (25): no bar on selecting, *Make this*, *Turn back*, *Title*, usual titles in Format's design | *Align*, paste as plain text, the menu in Source view, *Add a message* and *Who sent this* |
-| **Spelling** (23): suggestions on right click everywhere | *Ignore*; the dictionary and language (24) |
+| **The book** (1, 5, 2, 6): the Book card on the Overview, Format shows Matter and only overrides it, one release date | ISBN, ASIN and price in one place; Series-level matter pages; launch list and Planner merged |
+| **Editing passes** (9): on the Edit page, start a developmental, line or copy edit on a manuscript, *Close this edit*; the Planner counts it | Carrying an unfinished old pass over |
+| **Comps** (10, part): in a launch brief, *Save as a list*, then *Add from a saved list* in another | Character sheets linked to the series bible; choosing an outline |
+| **Right click in Write** (25): no bar on selecting, *Make this*, *Turn back*, *Title*, *Align*, paste as plain text, Shift+F10, usual titles in Format's design | The menu in Source view, *Link*, *Add a message*, *Who sent this*, stat sheet and picture actions |
+| **Spelling** (23, 24): suggestions on right click everywhere; *Add to dictionary* is kept for the Studio and listed in Settings; the book's language is used | *Ignore* for the computer's own checker; names from the World pages; English dictionaries shipped with the app; settings for a full checker |
 | **Reports** (26): drawn in Write, Develop and *Check Reference* | *View as text* in place of *Edit as Markdown* |
 | **Moving files** (8): tick them in Files, *Move to*, *Undo* | Dragging onto a tab, a preview, moving a whole book, moves from Write; looking at another book beside yours (7) |
-| **Cover size** (21, 22): the spine on a hardcover; a finished print preview in Format sends the size without an export | *From this book* and *Create cover*; the size redrawn as a template; why a size was not sent |
+| **Cover size** (21, 22): the spine on a hardcover; a finished print preview in Format sends the size without an export; an export says whether the size was sent | *From this book* and *Create cover*; the size redrawn as a template; assistant exports sending the size |
 | **Cover snapping** (18): centre of back, spine and front, once the spine is marked or the wrap is sized from the book | Finding a KDP template's edges by itself; *Align to* a part (use the right click menu) |
-| **Right click on a cover** (20): cut, copy, paste, order, centre on a part, align several, lock, hide, pick what is underneath | Copy style, rename, swap picture, flip |
-| | Selecting and deleting art assets (19), page by page (16), people and money (11), tidy up (12) |
+| **Right click on a cover** (20): cut, copy, paste, order, centre on a part, align, lock, hide, pick what is underneath, copy and paste style, rename (F2), fit, fill, flip, safe margin | Swapping a picture; pasting pictures from other programs |
+| **Deleting art** (19): tick assets, *Delete*, *Undo*, the *Deleted* list and *Restore* | A filter for retired art; *Export* and *Move* for a selection |
+| **Pages** (16, part): Edit opens the book's manuscript by itself; Files explains itself under *How files work* | The rest of page by page (16), people and money (11), tidy up (12) |
 
 Not tried by the automatic tests: a Studio kept on a server, two computers at once through the real app, Windows, and dragging on a real KDP template.
 
