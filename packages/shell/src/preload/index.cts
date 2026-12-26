@@ -382,6 +382,14 @@ const api: CadrelApi = {
   },
   navigate: (page) => ipcRenderer.invoke('shell:navigate', page),
   current: () => ipcRenderer.invoke('shell:current'),
+  palette: {
+    onOpen: (cb) => {
+      const h = (_e: unknown, mode: 'go' | 'keys') => cb(mode);
+      ipcRenderer.on('shell:palette', h);
+      return () => ipcRenderer.removeListener('shell:palette', h);
+    },
+    close: () => ipcRenderer.invoke('shell:palette:close')
+  },
   onPage: (cb) => {
     const h = (_e: unknown, p: Page) => cb(p);
     ipcRenderer.on('shell:page', h);

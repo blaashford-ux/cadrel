@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { isSeriesPage, inSeriesAfter, type Overview, type Page, type UpdateStatus, type WindowInfo } from '../shared/api';
+import { Palette } from './Palette';
+import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { isSeriesPage, inSeriesAfter, type Overview, type Page, type UpdateStatus, type WindowInfo, type PaletteMode } from '../shared/api';
 import { SeriesBar } from './SeriesBar';
 import { shellCss } from '../shared/theme';
 import { Admin } from './Admin';
@@ -30,7 +31,7 @@ import { useScope } from './useScope';
 import { viewScopeOf } from '@cadrel/kernel';
 
 const api = window.cadrel;
-const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Projects', notes: 'Notes', read: 'Read', planner: 'Planner', editing: 'Edit', canon: 'Develop', outline: 'Outline', beta: 'Beta', art: 'Cover & Art', matter: 'Front & back matter', format: 'Format', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
+const TITLES: Record<Page, string> = { home: 'Series', overview: 'Overview', mybooks: 'My Books', projects: 'Manage series', notes: 'Notes', read: 'Read', planner: 'Planner', editing: 'Edit', canon: 'Develop', outline: 'Outline', beta: 'Beta', art: 'Cover & Art', matter: 'Matter', format: 'Format', preflight: 'Publish', launch: 'Launch', files: 'Files', write: 'Write', market: 'Market', finance: 'Finance', assistants: 'Extensions', admin: 'Admin', people: 'People & access', inbox: 'Inbox', profile: 'Profile', settings: 'Settings' };
 /** Pages the shell draws itself (the rest are modules in their own views). */
 const OWN = new Set<Page>(['home', 'overview', 'mybooks', 'projects', 'notes', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'preflight', 'launch', 'files', 'assistants', 'admin', 'people', 'inbox', 'profile', 'settings']);
 const STUDIO_PAGES = new Set<Page>(['overview', 'mybooks', 'planner', 'editing', 'canon', 'outline', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'projects', 'notes', 'write', 'read', 'market', 'finance']);
@@ -59,7 +60,8 @@ export function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
   // the project picked on the Projects page, for this visit: what is in view is the scope's, and is remembered there
   const [selected, setSelected] = useState<string | null>(null);
-  const studio = useStudio(NEEDS_STUDIO.has(page), page);
+  const [palette, setPalette] = useState<PaletteMode | null>(null);
+  const studio = useStudio(NEEDS_STUDIO.has(page) || !!palette, palette ? `${page}|palette` : page); // opening the palette reads the Studio again
   // The Inbox's badge: counted when the page changes, when the window comes back, when the Inbox reads something, and every few minutes while the window is showing.
   const [unread, setUnread] = useState(0);
   useEffect(() => {
@@ -144,6 +146,22 @@ export function App() {
   const rounded = !!win?.overlay && !win?.maximized && !win?.fullscreen;
 
   const bar = context.current && scope?.project ? scope : null;
+  // Ctrl+K and F1 arrive from the main process, so they work from a module's view as well
+  useEffect(() => api.palette?.onOpen(setPalette), []);
+  const closePalette = useCallback(() => (setPalette(null), void api.palette?.close()), []);
+  useEffect(() => {
+    const find = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'f') return;
+      const box = document.querySelector<HTMLInputElement>('main input[type="search"], main input[aria-label^="Search"]');
+      if (box) (e.preventDefault(), box.focus(), box.select());
+    };
+    window.addEventListener('keydown', find);
+    return () => window.removeEventListener('keydown', find);
+  }, []);
+  const railPages = useMemo(() => (Object.keys(TITLES) as Page[]).filter((p) => (bar ? true : !isSeriesPage(p)) && !['projects', 'read', 'admin', 'people'].includes(p)).map((p) => ({ page: p, label: TITLES[p] })), [bar]);
+  // a file picked from the palette: the Files page shows it
+  const [fileWanted, setFileWanted] = useState<string | null>(null);
+  const showFile = useCallback((p: string) => (setFileWanted(p), void api.navigate('files')), []);
   return (
     <div className={`shell${rounded ? ' rounded' : ''}${win?.overlay ? ' has-controls' : ''}${bar ? ' in-series' : ''}`}>
       <Rail page={page} inSeries={context.current} onGo={go} unread={unread} isAdmin={isAdmin} canRead={!!studios && studios.studios.find((x) => x.id === studios.activeId)?.role === 'member'} updateAvailable={!!update?.available} />
@@ -174,7 +192,7 @@ export function App() {
           {!blocked && page === 'art' && <ArtPage studio={studio.state} />}
           {!blocked && page === 'preflight' && <PreflightPage studio={studio.state} />}
           {!blocked && page === 'launch' && <LaunchPage studio={studio.state} />}
-          {!blocked && page === 'files' && <Files />}
+          {!blocked && page === 'files' && <Files key={fileWanted ?? ''} find={fileWanted ?? undefined} />}
           {page === 'assistants' && <Assistants />}
           {page === 'admin' && <Admin />}
           {page === 'people' && <People />}
@@ -184,6 +202,7 @@ export function App() {
         </div>
       </main>
       </div>
+      {palette && <Palette mode={palette} pages={railPages} studio={studio.state} onGo={go} onProject={openProject} onFile={showFile} onClose={closePalette} />}
     </div>
   );
 }

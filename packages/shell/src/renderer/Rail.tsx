@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { isSeriesPage, type Page } from '../shared/api';
 import { Avatar } from './Avatar';
 import { Emblem } from './brand/Emblem';
@@ -58,6 +59,8 @@ const SERIES_AFTER: Item[] = [
   { page: 'files', label: 'Files', icon: ICON.files },
   { page: 'notes', label: 'Notes', icon: ICON.notes }
 ];
+/** The Series' tools by what they are for. */
+const SERIES_GROUPS: [string, Page[]][] = [['Plan', ['overview', 'planner', 'canon', 'outline']], ['Write', ['write', 'editing', 'beta']], ['Produce', ['art', 'matter', 'format']], ['Publish', ['preflight', 'launch']]];
 /** Outside a Series: the Studio's pages, and Market, which belongs to no Studio's project. */
 const STUDIO: Item[] = [
   { page: 'home', label: 'Series', icon: ICON.series },
@@ -92,9 +95,16 @@ export function Rail({ page, inSeries = isSeriesPage(page), onGo, isAdmin, canRe
       <div className="rail-mark" role="img" aria-label="Cadrel">
         <span className="mark-tile"><Emblem size={30} /></span>
       </div>
+      {/* the tools scroll when the window is short; Inbox, Profile and Settings below never do */}
+      <div className="rail-scroll">
       {inSeries ? (
         <>
-          <ul aria-label="This series">{SERIES.map(item)}</ul>
+          {SERIES_GROUPS.map(([name, pages], i) => (
+            <Fragment key={name}>
+              {i > 0 && <hr className="rail-sep" />}
+              <ul aria-label={name}>{SERIES.filter((x) => pages.includes(x.page)).map(item)}</ul>
+            </Fragment>
+          ))}
           <hr className="rail-sep" />
           <ul>{SERIES_AFTER.map(item)}</ul>
           <hr className="rail-sep" />
@@ -109,6 +119,7 @@ export function Rail({ page, inSeries = isSeriesPage(page), onGo, isAdmin, canRe
           <ul>{item(ASSISTANTS)}</ul>
         </>
       )}
+      </div>
       <ul className="rail-foot">
         {!inSeries && isAdmin && item(PEOPLE)}
         {!inSeries && isAdmin && item(ADMIN)}

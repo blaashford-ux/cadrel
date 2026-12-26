@@ -1240,7 +1240,7 @@ export function App() {
   return (
     <div className={`frame${caps.windowChrome ? '' : ' mobile'}${drawer ? ' drawer-open' : ''}${zone ? ' zone' : ''}`}>
     {caps.windowChrome ? (zone ? null :
-      <TitleBar title={titleText} dirty={activeDirty} />
+      <TitleBar title={titleText} dirty={activeDirty} embedded={scoped} />
     ) : (
       <MobileBar
         title={titleText}

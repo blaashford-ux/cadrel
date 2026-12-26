@@ -58,15 +58,15 @@ function ManuscriptMenu({ menu, on, can, onChoose, onClose }: { menu: { x: numbe
 }
 
 /** The vault's files: what state each is in for you on this computer, and what you can do with it. */
-export function Files() {
+export function Files({ find }: { /** A file to show, picked elsewhere: the list opens narrowed to it. */ find?: string } = {}) {
   const [s, setS] = useState<VaultState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(find ?? '');
   const [open, setOpen] = useState<string | null>(null);
   /** The list is the Series or Book in view; `everything` looks outside it, for this visit only. */
   const scope = useScope();
-  const [everything, setEverything] = useState(false);
+  const [everything, setEverything] = useState(!!find);
   const [onlyMs, setOnlyMsState] = useState(() => remembered('cadrel.files.manuscripts') === '1');
   const setOnlyMs = (v: boolean) => (setOnlyMsState(v), remember('cadrel.files.manuscripts', v ? '1' : '0'));
   const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null);

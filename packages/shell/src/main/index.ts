@@ -761,6 +761,7 @@ function ensureView(id: ModuleId): WebContentsView {
   if (id === 'market' || id === 'finance') view.webContents.on('did-finish-load', () => paintMarketStyled(id));
   void view.webContents.loadFile(path.join(dir, 'renderer', 'index.html'));
   if (id === 'write') write.attach(view.webContents, win!);
+  watchKeys(view.webContents);
   views[id] = view;
   win!.contentView.addChildView(view);
   view.setBounds(moduleBounds(win!.getContentBounds(), moduleTop()));
@@ -815,6 +816,22 @@ function publishFiguresSoon(): void {
   if (figuresTimer) clearTimeout(figuresTimer);
   figuresTimer = setTimeout(() => void publishToAuthors().catch(() => undefined), 3000);
   figuresTimer.unref();
+}
+
+/** Ctrl+K, F1 and Ctrl+comma work wherever the keyboard is: in the shell's page or in a module's view. */
+function watchKeys(contents: Electron.WebContents): void {
+  contents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !win || win.isDestroyed()) return;
+    const ctrl = (input.control || input.meta) && !input.alt && !input.shift;
+    const mode = ctrl && input.key.toLowerCase() === 'k' ? 'go' : input.key === 'F1' ? 'keys' : null;
+    // Write has its own settings, on the same key, when it has the keyboard
+    if (ctrl && input.key === ',' && contents !== views.write?.webContents) return (e.preventDefault(), showPage('settings'));
+    if (!mode) return;
+    e.preventDefault();
+    for (const v of Object.values(views)) v?.setVisible(false);
+    win.webContents.focus();
+    win.webContents.send('shell:palette', mode);
+  });
 }
 
 /** Inside a Series the shell's header sits across the top, and a module's view (Write) sits below it. */
@@ -922,6 +939,7 @@ function createWindow(): void {
   });
 
   w.webContents.once('did-finish-load', () => showPage(settings.get().page));
+  watchKeys(w.webContents);
   void w.loadFile(path.join(here, 'renderer', 'index.html'));
 }
 
@@ -969,6 +987,8 @@ function registerShellIpc(): void {
     showPage(p);
   }));
   ipcMain.handle('shell:current', guard(() => page));
+  // the module view was hidden so the palette could be seen: put the page back as it was (a choice made in the palette has already moved on)
+  ipcMain.handle('shell:palette:close', guard(() => showPage(page)));
   ipcMain.handle('shell:overview', guard(() => overview()));
   // Projects and notes. A broken rule (a duplicate name, a move into itself) is told to the page as a message, not thrown through IPC.
   const studioOp = <A extends unknown[], R>(channel: string, fn: (...a: A) => Promise<R>) =>

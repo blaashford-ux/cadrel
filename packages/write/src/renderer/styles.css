@@ -1053,3 +1053,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent, #2a6
 
 /* A field can be seen against its card: 3:1, not 1.1:1 (G2). The manuscript itself is not a field. */
 :is(.modal, .book-page) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea, select) { border: 1px solid color-mix(in srgb, var(--fg) 52%, transparent); }
+
+/* Inside Cadrel: one slim row of menus under its header. */
+.titlebar.embedded { height: 30px; min-height: 30px; width: 100%; margin-left: 0; -webkit-app-region: no-drag; }

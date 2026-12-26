@@ -20,6 +20,7 @@ export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'mark
  * have no way to another Series. Everything else is the Studio's (or, for Market, global). In the order of making a book.
  */
 export const SERIES_PAGES = ['overview', 'planner', 'canon', 'outline', 'write', 'editing', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
+export type PaletteMode = 'go' | 'keys';
 export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
 /** Pages that belong to no Series: visited from one, its header and tools stay, as the way back. */
 const PASSING: readonly Page[] = ['market', 'inbox', 'profile', 'settings'];
@@ -1966,6 +1967,8 @@ export interface CadrelApi {
   };
   update: UpdateApi;
   navigate(page: Page): Promise<void>;
+  /** Ctrl+K and F1, pressed anywhere in the window (a module's view too): the shell's own page shows them, over everything. */
+  palette: { onOpen(cb: (mode: PaletteMode) => void): () => void; close(): Promise<void> };
   current(): Promise<Page>;
   onPage(cb: (page: Page) => void): () => void;
   overview(): Promise<Overview>;

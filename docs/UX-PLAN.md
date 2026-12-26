@@ -31,7 +31,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 1 | 15 | One design system | G1-G7 | Building |
 | 2 | 3 | Renames, moves and deletes that stick | A1 | Built, not released |
 | 3 | 4 | One context | A2, A3 | Built, not released |
-| 3 | 14 | The frame: rail, header, search | F1-F5 | Proposed |
+| 3 | 14 | The frame: rail, header, search | F1-F5 | Built, not released |
 | 4 | 5 | Book details | C1-C8, D1, D2 | Proposed |
 | 4 | 2 | Front and back matter | A4, D3 | Proposed |
 | 4 | 1 | Quick faults | B1-B5 | Proposed |
@@ -94,6 +94,7 @@ Stage 2 comes before the screens because almost everything after it needs it. St
 | 1 | 26 Dec 2026 | Step 13 built. Of step 15: the shared dialog, name and confirm boxes, Undo bar and saving text in `ui/`; readable light text, field edges and chosen tabs (G1, G2); Tab stays in every modal (G3); a test that stops new hand-made dialogs. Table, Field, EmptyState and dates (G4, G5) arrive with the pages that use them |
 | 2 | 26 Dec 2026 | Step 3 built: move, delete and restore in the vault (database step 32, server revision 23), followed by the sync on other computers; Write's, documents' and Series and Book renames go through it; Files has Delete, Deleted files and Duplicates. H17 fixed, with one shared list of services. The database additions later stages need are made with those stages, not now: nothing is released until the end, so it is still one upgrade to accept |
 | 3 | 26 Dec 2026 | Step 4 built: a Book's tab holds only that Book; a tab opens its own manuscript in Write (the Series' own on the Series tab); Write has no switcher, project list or "All manuscripts" inside Cadrel; Files follows the tab, with *View all files* to look outside; Matter and Format edit the tab's book and ask on the Series tab; Market keeps the Series header; a closed Book cannot be saved to |
+| 3 | 26 Dec 2026 | Step 14 built: Inbox, Profile and Settings stay in reach; a Series' tools are grouped and drop their labels on a short window; Ctrl+K goes to any series, book, page or file, with F1 listing the shortcuts, Ctrl+F and Ctrl+comma; inside Cadrel, Write's logo row is now a slim row of menus and the open file's name. Still to do at the finish: the walk of every page at 1280×720, and the one test that switches tabs on every tool (step 4) |
 
 **Needed from the author**
 
@@ -833,6 +834,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Agreed, 25 Dec 2026 |
 | 22 | The whole plan is built in one run, in nine stages, and released once | **The author, 26 Dec 2026** (one run); one release is proposed |
 | 23 | The server and its database change once for all of it | **Approved by the author, 26 Dec 2026** |
+| 24 | Inside Cadrel, Write keeps its menus and the open file's name in one slim row under the header, rather than moving each menu into the app | Decided in the build (rule: no second place for one thing, and nothing lost) |
 
 ## 8. Not yet looked at
 

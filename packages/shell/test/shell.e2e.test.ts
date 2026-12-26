@@ -1597,4 +1597,26 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await closed;
   }, 90_000);
+  it('the frame: Ctrl+K goes anywhere, F1 lists the shortcuts, and at 1280×720 Settings is in reach inside a Series', async () => {
+    const { app, shell } = await launch();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 720));
+    const series = (await shell.evaluate(() => (window as any).cadrel.manage.create({ name: 'Frame Saga', kind: 'Series', template: null }))) as { id: string };
+    expect(series.id).toBeTruthy();
+    // the keys are taken by the main process (a module's view may have the keyboard), so they are sent the way the window receives them
+    const press = (keyCode: string, modifiers: ('control')[] = []) => app.evaluate(({ BrowserWindow }, k) => BrowserWindow.getAllWindows()[0]!.webContents.sendInputEvent({ type: 'keyDown', keyCode: k.keyCode, modifiers: k.modifiers }), { keyCode, modifiers });
+    await press('k', ['control']);
+    await shell.getByRole('combobox', { name: 'Go to' }).fill('frame');
+    await shell.getByRole('option', { name: /Frame Saga/ }).waitFor();
+    await shell.keyboard.press('Enter');
+    await shell.locator('.series-bar').waitFor();
+    for (const name of ['Inbox', 'Profile', 'Settings']) {
+      const box = (await shell.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(box.y + box.height, name).toBeLessThanOrEqual(720);
+    }
+    await press('F1');
+    await shell.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+    await shell.keyboard.press('Escape');
+    await app.close();
+  }, 120_000);
+
 });
