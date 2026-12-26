@@ -136,6 +136,8 @@ export interface EditionRef {
   trim: string;
   paper: string;
   bleed: boolean;
+  /** A hardcover's wrap is wider than a paperback's; absent means paperback. */
+  binding?: 'hardcover';
 }
 export interface Design {
   format: typeof COVER_FORMAT;
@@ -270,7 +272,7 @@ export function parse(text: string): Design {
 function editionRefOf(v: unknown): EditionRef | null {
   const e = rec(v);
   if (!isStr(e.bookKey) || !isStr(e.editionId) || !isNum(e.pages) || !isStr(e.trim) || !isStr(e.paper)) return null;
-  return { bookKey: e.bookKey.slice(0, 400), editionId: e.editionId.slice(0, 64), name: isStr(e.name) ? e.name.slice(0, 120) : '', pages: Math.round(clamp(e.pages, 1, 5000)), trim: e.trim.slice(0, 20), paper: e.paper.slice(0, 30), bleed: e.bleed === true };
+  return { bookKey: e.bookKey.slice(0, 400), editionId: e.editionId.slice(0, 64), name: isStr(e.name) ? e.name.slice(0, 120) : '', pages: Math.round(clamp(e.pages, 1, 5000)), trim: e.trim.slice(0, 20), paper: e.paper.slice(0, 30), bleed: e.bleed === true, ...(e.binding === 'hardcover' ? { binding: 'hardcover' as const } : {}) };
 }
 
 export function fontsUsed(d: Design): string[] {

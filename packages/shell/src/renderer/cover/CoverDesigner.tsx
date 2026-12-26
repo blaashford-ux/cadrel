@@ -758,7 +758,7 @@ export function CoverDesigner(props: DesignerProps) {
                     </div>
                   )}
                   {(props.editions ?? []).length === 0 ? (
-                    <p className="muted small">Export a paperback or hardcover from Write and its pages, trim and paper appear here, so the wrap and spine are the real ones. Until then, import the KDP template below.</p>
+                    <p className="muted small">Choose a paperback or hardcover edition on the Format page and let its print preview finish (or export it): its pages, trim and paper appear here, so the wrap and spine are the real ones. Until then, import the KDP template below.</p>
                   ) : (
                     <>
                       <p className="muted small">The size comes from the book as Write last laid it out.</p>

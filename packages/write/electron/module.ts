@@ -779,7 +779,7 @@ function registerIpc(): void {
     // only the newest preview matters: the one before it stops, so layouts don't pile up behind each other
     previewAbort?.abort();
     previewAbort = new AbortController();
-    return printPreviewExport(
+    const r = await printPreviewExport(
       mdPath(p),
       exportDeps(),
       sanitizeBookDetails(unsaved),
@@ -789,6 +789,8 @@ function registerIpc(): void {
       mode === 'draft' ? 'draft' : 'proof',
       previewAbort.signal
     );
+    if (r.laidOut) void tellHostPrintEditions(mdPath(p), [r.laidOut]);
+    return r;
   });
   /** Hands the host the print editions an export made (what each laid out as). Never throws: the Studio being away must not fail an export. */
   const tellHostPrintEditions = async (file: string, outputs: ExportOutput[]): Promise<void> => {

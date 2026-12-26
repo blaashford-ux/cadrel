@@ -2,7 +2,7 @@
  * Smart layout: what a layer snaps to while it is moved or resized, as guide lines, and the short scale type sizes are chosen from.
  * Everything is in fractions of the canvas; nobody types a number. Rotation is ignored (a layer snaps by its unrotated frame).
  */
-import { wrapSize } from '@cadrel/kernel';
+import { HARDCOVER_WRAP_EXTRA } from '@cadrel/kernel';
 import type { Design, Frame, Layer } from './doc';
 import { spineFractions, WRAP_DPI } from './editionSize';
 
@@ -32,11 +32,12 @@ export function wrapParts(d: Design): { parts: Part[]; y0: number; y1: number } 
   if (d.kind === 'ebook') return null;
   const marked = d.template && d.template.back !== null && d.template.front !== null ? { back: d.template.back, front: d.template.front } : null;
   const e = d.edition;
-  const sized = e ? spineFractions({ kind: d.kind, trim: e.trim, paper: e.paper, pages: e.pages }) : null;
+  const binding = e?.binding ?? 'paperback';
+  const sized = e ? spineFractions({ kind: binding, trim: e.trim, paper: e.paper, pages: e.pages }) : null;
   const spine = marked ?? sized;
   if (!spine) return null;
   // KDP's bleed is an eighth of an inch; a case wrap turns more under, which its edition says
-  const inches = (e && wrapSize({ kind: d.kind, trim: e.trim, paper: e.paper, pages: e.pages })?.bleed) || 0.125;
+  const inches = 0.125 + (binding === 'hardcover' ? HARDCOVER_WRAP_EXTRA : 0);
   const bx = (inches * WRAP_DPI) / d.canvas.w;
   const by = (inches * WRAP_DPI) / d.canvas.h;
   return { parts: [{ name: 'back', x0: bx, x1: spine.back }, { name: 'spine', x0: spine.back, x1: spine.front }, { name: 'front', x0: spine.front, x1: 1 - bx }], y0: by, y1: 1 - by };
