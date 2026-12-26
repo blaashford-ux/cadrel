@@ -17,6 +17,7 @@ function fake(settings: Record<string, { saved: boolean; title: string; subtitle
       books: async () => books,
       projectLinks: async () => links,
       createBook: async (i) => (books.push(entry(i)), books[books.length - 1]!),
+      updateEdition: async (id, patch) => Object.assign(books.flatMap((b) => b.editions).find((e) => e.id === id)!, patch),
       updateBook: async (id, patch) => Object.assign(books.find((b) => b.id === id)!, patch),
       linkProject: async (bookId, projectId) => void links.push({ bookId, projectId: projectId! })
     },

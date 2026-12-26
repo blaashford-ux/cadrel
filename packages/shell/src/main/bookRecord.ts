@@ -1,7 +1,7 @@
 // A Book's details have one master: its entry in the Studio's catalogue (docs/UX-PLAN.md step 5). The export settings of its manuscripts are
 // written from it, so covers, title pages, EPUBs and Preflight read the same words. Electron-free; tested in test/bookRecord.test.ts.
 import { childrenOf, getProject, linksOf, type BookWithEditions, type ProjectTree } from '@cadrel/kernel';
-import type { BookField, BookRecordView } from '../shared/api';
+import type { BookField, BookRecordView, EditionNumbers } from '../shared/api';
 
 export const BOOK_FIELDS: BookField[] = ['title', 'subtitle', 'author'];
 type Identity = Record<BookField, string>;
@@ -12,6 +12,7 @@ export interface RecordDeps {
     books(): Promise<BookWithEditions[]>;
     projectLinks(): Promise<{ bookId: string; projectId: string }[]>;
     createBook(i: { title: string; subtitle?: string; penName?: string }): Promise<BookWithEditions>;
+    updateEdition(id: string, patch: { asin?: string | null; isbn?: string | null; price?: number | null; publishedOn?: string | null }): Promise<unknown>;
     updateBook(id: string, patch: { title?: string; subtitle?: string; penName?: string }): Promise<BookWithEditions>;
     linkProject(bookId: string, projectId: string | null): Promise<void>;
   } | null;
@@ -71,7 +72,7 @@ export async function bookRecord(d: RecordDeps, projectId: string): Promise<Book
     ...master,
     series: seriesOf(d.tree, projectId),
     authors: [...new Set([...authors, ...books.map((b) => b.penName).filter(Boolean)])].sort((a, b) => a.localeCompare(b)),
-    editions: (book?.editions ?? []).filter((e) => !e.archivedAt).map((e) => ({ format: e.format, isbn: e.isbn, asin: e.asin, price: e.price, currency: e.currency, publishedOn: e.publishedOn })),
+    editions: (book?.editions ?? []).filter((e) => !e.archivedAt).map((e) => ({ id: e.id, format: e.format, isbn: e.isbn, asin: e.asin, price: e.price, currency: e.currency, publishedOn: e.publishedOn })),
     conflicts,
     // an entry with the same title that no project has: offered, never linked by itself
     matches: book ? [] : books.filter((b) => !linked.has(b.id) && names.some((n) => same(b.title, n))).map((b) => ({ bookId: b.id, title: b.title, author: b.penName }))
@@ -96,5 +97,18 @@ export async function saveBookRecord(d: RecordDeps, projectId: string, patch: Pa
 export async function linkBookRecord(d: RecordDeps, projectId: string, bookId: string): Promise<BookRecordView> {
   if (!d.catalogue) throw new Error('This Studio’s books are managed by its owner.');
   await d.catalogue.linkProject(bookId, projectId);
+  return bookRecord(d, projectId);
+}
+
+export async function saveBookEdition(d: RecordDeps, projectId: string, editionId: string, patch: EditionNumbers): Promise<BookRecordView> {
+  const { book } = await entryOf(d, projectId);
+  if (!d.catalogue || !book?.editions.some((e) => e.id === editionId)) throw new Error('That format is not one of this book’s.');
+  const text = (v: string | undefined) => (v === undefined ? undefined : v.trim() || null);
+  let price: number | null | undefined;
+  if (patch.price !== undefined) {
+    price = patch.price.trim() === '' ? null : Number(patch.price);
+    if (price !== null && !Number.isFinite(price)) throw new Error('A price is a number, such as 4.99.');
+  }
+  await d.catalogue.updateEdition(editionId, { isbn: text(patch.isbn), asin: text(patch.asin), price, publishedOn: text(patch.publishedOn) });
   return bookRecord(d, projectId);
 }

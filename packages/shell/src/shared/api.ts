@@ -474,7 +474,7 @@ export interface BookRecordView {
   author: string;
   series: { name: string; number: number | null } | null;
   authors: string[];
-  editions: { format: string; isbn: string | null; asin: string | null; price: number | null; currency: string; publishedOn: string | null }[];
+  editions: { id: string; format: string; isbn: string | null; asin: string | null; price: number | null; currency: string; publishedOn: string | null }[];
   conflicts: { field: BookField; values: { from: string; value: string }[] }[];
   matches: { bookId: string; title: string; author: string }[];
 }
@@ -482,6 +482,14 @@ export interface BookRecordApi {
   get(projectId: string): Promise<BookRecordView>;
   save(projectId: string, patch: Partial<Record<BookField, string>>): Promise<BookRecordView>;
   link(projectId: string, bookId: string): Promise<BookRecordView>;
+  /** One format's numbers: ISBN, ASIN, price and the day it was published. An empty string clears one. */
+  saveEdition(projectId: string, editionId: string, patch: EditionNumbers): Promise<BookRecordView>;
+}
+export interface EditionNumbers {
+  isbn?: string;
+  asin?: string;
+  price?: string;
+  publishedOn?: string;
 }
 
 export interface MyBookRow {

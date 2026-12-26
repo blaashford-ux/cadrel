@@ -1,6 +1,6 @@
 import { createDictionary } from './dictionary';
 import { attachTextMenu } from '@cadrel/write/electron/textMenu';
-import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps } from './bookRecord';
+import { bookRecord, linkBookRecord, saveBookRecord, saveBookEdition, seriesOf, type RecordDeps } from './bookRecord';
 /**
  * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
  * Market each live in their own view with their own preload, styles and bridge, so neither knows the other exists.
@@ -26,7 +26,7 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
+import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView, type EditionNumbers } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
 import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
@@ -1507,6 +1507,7 @@ function registerShellIpc(): void {
   manageLike('bookRecord:get', async (id: string) => bookRecord(await recordDeps(), String(id)));
   manageLike('bookRecord:save', async (id: string, patch: Record<string, string>) => saveBookRecord(await recordDeps(), String(id), patch ?? {}));
   manageLike('bookRecord:link', async (id: string, bookId: string) => linkBookRecord(await recordDeps(), String(id), String(bookId)));
+  manageLike('bookRecord:saveEdition', async (id: string, editionId: string, patch: EditionNumbers) => saveBookEdition(await recordDeps(), String(id), String(editionId), patch ?? {}));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
   const projectDocs = new ProjectDocs(projectsFolder, tracked);
