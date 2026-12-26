@@ -86,6 +86,12 @@ Stage 2 comes before the screens because almost everything after it needs it. St
 4. Choices the plan leaves open are made by its five rules and written in section 7. The run stops to ask only if someone's work could be lost, a payment figure would change, or two findings cannot both be fixed.
 5. Nothing is released during the run. It ends as one release.
 
+**Done so far**
+
+| Stage | When | What was kept or built |
+|---|---|---|
+| 0 | 26 Dec 2026 | Starting point: every test passes (35 skipped). `write/src/shared/export/baseline.test.ts` pins the EPUB, print and Word output of all 15 edition templates. Pictures of 18 pages were taken for comparison; they are not kept in the repository. The app tests that drive the built app (`shell/test/*.e2e.test.ts`) serve as the app test, and each stage adds its faults to them or to tests beside the code. Server Studios need no saved copy: the database only ever gains, which stage 2 tests with data in it |
+
 **Needed from the author**
 
 | What | When | Without it |
