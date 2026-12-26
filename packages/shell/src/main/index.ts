@@ -1839,10 +1839,6 @@ function registerShellIpc(): void {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
-  ipcMain.handle('scope:openFormat', (e) => {
-    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
-    showPage('format');
-  });
   ipcMain.handle('scope:openFiles', (e) => {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
     showPage('files');

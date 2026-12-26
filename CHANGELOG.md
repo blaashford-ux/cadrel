@@ -19,6 +19,12 @@ A Studio on a server asks to be upgraded once. Back up first.
 - **Edit: start and close a developmental, line or copy edit** on the Edit page.
 - **A dictionary for the Studio:** *Add to dictionary* is shared and listed in Settings, and spelling follows the book's language.
 - **Launch briefs pick comps from saved lists.**
+- **Matter: the Series tab has the Series' own pages**, which each book takes or keeps its own.
+- **ISBN, ASIN, price and published date** are edited on the book card.
+- **Look into another book while you write** (read only) and copy a file here. Moving files shows what will move first, can keep both, and works by dragging onto a book tab.
+- **Covers:** a new wrap starts at the book's size; swap or paste a picture; retired art can be used again.
+- **Plainer pages:** shorter Overview, a warning when a plan would start late, and clearer wording.
+- **The assistant can read Finance's royalty splits.**
 
 ## 1.2.0 (Duplicate an art asset; dragging and resizing on a cover)
 

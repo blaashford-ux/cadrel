@@ -93,7 +93,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.getByRole('heading', { level: 2 }).waitFor();
     // No series yet; Market's server is up even though its page was never opened.
     await shell.getByText('Start your first series').waitFor();
-    await shell.getByText(`Listening for captures on port ${PORT}`).waitFor();
+    await shell.getByText('Ready to capture from your browser').waitFor();
     expect(await get(PORT)).toBeGreaterThan(0);
     // Neither module's view exists until it is first opened.
     expect(await views(app)).toEqual([]);
@@ -154,7 +154,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       if (id === 'finance') await shell.locator('.series-back').click(); // the Studio's pages are reached from the Studio
       await shell.getByRole('button', { name: label, exact: true }).click();
       seen[id] = await waitFor(() => app.windows().find((w) => w.url().includes(`/modules/${id}/`)), `the ${label} view`);
-      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange', 'save']);
+      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange', 'openFiles', 'save']);
       // only Market may keep research with the Series; the shell refuses anyone else
       if (id !== 'market') expect(await seen[id]!.evaluate(() => (window as any).cadrelScope.save('market', 'x').then(() => 'saved', (e: Error) => e.message))).toMatch(/not allowed/);
       expect(await seen[id]!.evaluate(async () => (await (window as any).cadrelScope.get()).projectName)).toBe('Dragon Rider');
