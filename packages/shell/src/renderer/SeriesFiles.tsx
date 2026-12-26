@@ -21,6 +21,13 @@ const HIDDEN_FOLDER = /^(manuscripts?|exports?)$/i;
 /** A Series with Books but no folder of its own: makes one and moves the series material into it from the Book that holds it. */
 const ROLE_NAMES: Record<DocRole, string> = { bible: 'series bible', outline: 'outline', blurb: 'blurb', keywords: 'keywords', premise: 'premise', arc: 'series arc' };
 
+/** The style sheet shows the words the checkers accept: one list, kept in Settings. */
+function SheetWords() {
+  const [words, setWords] = useState<string[]>([]);
+  useEffect(() => void window.cadrel.dictionary.list().then((w) => setWords([...new Set(w.map((x) => x.word))].sort((a, b) => a.localeCompare(b))), () => undefined), []);
+  return words.length ? <p className="muted small" aria-label="Dictionary words">Spelt as in the dictionary (Settings): {words.join(', ')}</p> : null;
+}
+
 /** A report is drawn and is only for reading: no editor, no notes. Any other file gets what is passed. */
 function ReportOr({ projectId, file, children }: { projectId: string; file: string; children: React.ReactNode }) {
   const [text, setText] = useState<string | null>(null);
@@ -30,7 +37,8 @@ function ReportOr({ projectId, file, children }: { projectId: string; file: stri
     return () => void (live = false);
   }, [projectId, file]);
   if (text === null) return null;
-  return extractAnalysis(text) ? <ReportFrame text={text} /> : <>{children}</>;
+  if (extractAnalysis(text)) return <ReportFrame text={text} />;
+  return <>{children}{/style[ -]?sheet/i.test(file) && <SheetWords />}</>;
 }
 
 export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMade: () => void }) {
