@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { COMMUNITY_SYNC_TOOLS } from './communityTools.js';
 import { KEYWORD_TOOLS } from './keywordTools.js';
-import {
+import { listPeople, splitHistory,
   METRICS, amazonUrl, analyzeCovers, contentMetricsOf, contentStats, excerpt, getManuscripts, categoryReport, coverStats, marketShape, packagingStats, readerVoice, reportMarkdown, successScores, trend, categoryBooks, cohortStats, embeddingStatus, getBook, listAnnotations, listBooks, listCategories,
   authorNamesOf, authorCorpus, listAuthors, communityInsights, getCalibration, listOwnBooks, communityThread, communityThreads, listCommunitySources, resolveCategory, searchText, estimateDailySales, estimateSalesRange, findSubCategories, getSalesCurve, opportunityScore, rankCategories, tropeClusters, summarize, type ArcticOptions, type CategoryBook, type Embedder, type Library, type MetricName, type OutlineSource,
 } from '@cadrel/market-library';
@@ -218,6 +218,16 @@ const ANALYSIS_TOOLS: ToolSpec[] = [
     shape: { min_books: z.number().int().min(1).max(50).default(2).describe('Ignore shelves seen on fewer captured books than this'), store: z.enum(['kindle', 'books']).optional() },
     readOnly: true,
     run: (ctx, a) => ({ data: { sales_curve: getSalesCurve(ctx.lib.db), shelves: findSubCategories(ctx.lib.db, { minBooks: a.min_books, store: a.store }) } }),
+  },
+  {
+    name: 'royalty_splits',
+    description: 'The people in Finance and each book’s royalty split, as recorded there (read only; percentages and the month each version applies from, 0000-00 meaning every month). Use it to answer who is paid what share of a book. It does not include amounts.',
+    shape: {},
+    readOnly: true,
+    run: (ctx) => {
+      const asins = ctx.lib.db.prepare('SELECT DISTINCT asin FROM book_split ORDER BY asin').all() as unknown as { asin: string }[];
+      return { data: { people: listPeople(ctx.lib.db).map((p) => ({ name: p.name, pen_names: p.penNames })), splits: asins.map(({ asin }) => ({ asin, versions: splitHistory(ctx.lib.db, asin).map((v) => ({ from_month: v.fromMonth, shares: v.shares.map((x) => ({ person: x.name, percent: x.pct })) })) })) } };
+    },
   },
   {
     name: 'estimate_sales',
