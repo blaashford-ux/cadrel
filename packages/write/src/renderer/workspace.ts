@@ -161,6 +161,10 @@ export class Workspace {
     return () => this.listeners.delete(fn);
   };
 
+  fail(error: string): void {
+    this.set({ error });
+  }
+
   /** Says something in the notice line. */
   note(notice: string): void {
     this.set({ notice });

@@ -2,6 +2,9 @@
  * The vault as the Files page sees it: the local vault for the active Studio, with people's names, what the person may do, and the lock
  * removals that were kept aside. Electron-free; tested in test/vaultHost.test.ts.
  */
+import path from 'node:path';
+import { carryWith } from '@cadrel/write/src/shared/backend/carry';
+import { nodeFs } from '@cadrel/write/electron/nodeFs';
 import { promises as fsp } from 'node:fs';
 import type { DataCard, FileRef, FileVersion } from '@cadrel/kernel';
 import type { LocalVault } from '@cadrel/store';
@@ -110,6 +113,13 @@ export class VaultHost {
     } catch (e) {
       for (const m of done.reverse()) await v.move(m.to, m.from).catch(() => undefined);
       throw e;
+    }
+    // review notes, the manuscript mark, goals and links follow the words
+    for (const m of planned) {
+      if (!/\.(md|markdown)$/i.test(m.from)) continue;
+      const at = (p: string) => ({ dir: path.join(this.where.dir, p.slice(0, p.indexOf('/'))), rel: p.slice(p.indexOf('/') + 1) });
+      const [a, b] = [at(m.from), at(m.to)];
+      await carryWith(nodeFs, { fromDir: a.dir, fromRel: a.rel, toDir: b.dir, toRel: b.rel }).catch(() => undefined);
     }
     return planned;
   }

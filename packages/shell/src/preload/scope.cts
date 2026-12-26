@@ -17,7 +17,9 @@ contextBridge.exposeInMainWorld('cadrelScope', {
   /** The Series or Book a project folder belongs to, shown. */
   openFolder: (folder: string): Promise<void> => ipcRenderer.invoke('scope:openFolder', folder),
   /** Moves a file from another project into the folder given, with its history. */
-  moveHere: (file: string, folder: string): Promise<void> => ipcRenderer.invoke('scope:moveHere', file, folder),
+  moveHere: (file: string, folder: string, keepBoth?: boolean): Promise<void> => ipcRenderer.invoke('scope:moveHere', file, folder, keepBoth === true),
+  /** What that move would do, in plain words. */
+  movePreview: (file: string, folder: string): Promise<string[]> => ipcRenderer.invoke('scope:movePreview', file, folder),
   onChange: (cb: (scope: ScopeView) => void): (() => void) => {
     const h = (_e: unknown, v: ScopeView) => cb(v);
     ipcRenderer.on('scope:changed', h);

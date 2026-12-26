@@ -1,4 +1,11 @@
 import { askConfirm, offerUndo } from '@cadrel/ui';
+import { movePreview } from '../shared/movePreview';
+
+async function preview(paths: string[], toFolder: string): Promise<string[]> {
+  const api = window.cadrel;
+  const [studio, people, vault] = await Promise.all([api.studio.state().catch(() => null), api.people?.state().catch(() => null) ?? null, api.vault.state().catch(() => null)]);
+  return movePreview({ tree: studio?.tree ?? null, people, vault, paths, toFolder });
+}
 
 /**
  * Moving files to another project or book (docs/UX-PLAN.md step 8): what will move is shown first, a name clash offers to keep both, and Undo
@@ -6,7 +13,7 @@ import { askConfirm, offerUndo } from '@cadrel/ui';
  */
 export async function moveFiles(paths: string[], to: { folder: string; name: string }, run: <T>(job: () => Promise<T>) => Promise<{ ok: true; value: T } | { ok: false }>): Promise<boolean> {
   if (!paths.length) return false;
-  if (!(await askConfirm({ title: `Move to ${to.name}?`, body: 'Their history, review notes and export settings go with them. Everyone who can see the new project or book can see them there.', items: paths, action: 'Move' }))) return false;
+  if (!(await askConfirm({ title: `Move to ${to.name}?`, body: 'Their history, review notes, export settings, goals and manuscript marks go with them.', items: [...paths, ...(await preview(paths, to.folder))], action: 'Move' }))) return false;
   const vault = window.cadrel.vault;
   const r = await run(async () => {
     try {

@@ -1,4 +1,5 @@
 import { createDictionary } from './dictionary';
+import { movePreview } from '../shared/movePreview';
 import { attachTextMenu } from '@cadrel/write/electron/textMenu';
 import { bookRecord, linkBookRecord, saveBookRecord, saveBookEdition, seriesOf, type RecordDeps } from './bookRecord';
 /**
@@ -1882,11 +1883,19 @@ function registerShellIpc(): void {
     const want = link && viewScopeOf(tree, link.projectId);
     if (want) await scope.set({ ...want, ...(want.book && (await stages.closedBooks()).has(want.book) ? { showClosed: true } : {}) });
   });
-  ipcMain.handle('scope:moveHere', async (e, file: unknown, folder: unknown) => {
-    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+  const inProjects = (file: unknown) => {
     const rel = path.relative(projectsFolder(), String(file)).split(path.sep).join('/');
     if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('That file is not in the Projects folder.');
-    await new VaultHost(peopleHost, vaultWhere()).call('move', [[rel], path.basename(String(folder)), true]);
+    return rel;
+  };
+  ipcMain.handle('scope:moveHere', async (e, file: unknown, folder: unknown, keepBoth: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    await new VaultHost(peopleHost, vaultWhere()).call('move', [[inProjects(file)], path.basename(String(folder)), keepBoth === true]);
+  });
+  ipcMain.handle('scope:movePreview', async (e, file: unknown, folder: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const [tree, people, vault] = await Promise.all([studio.tree(), peopleHost.state().catch(() => null), new VaultHost(peopleHost, vaultWhere()).state().catch(() => null)]);
+    return movePreview({ tree, people, vault, paths: [inProjects(file)], toFolder: path.basename(String(folder)) });
   });
   ipcMain.handle('scope:openFiles', (e) => {
     if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');

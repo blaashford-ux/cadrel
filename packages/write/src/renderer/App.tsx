@@ -32,6 +32,7 @@ import { ProgressDialog } from './ProgressDialog';
 import { ImportBusy, ImportReviewDialog } from './ImportReviewDialog';
 import { QuickSwitcher } from './QuickSwitcher';
 import { ReferenceWindow } from './ReferenceWindow';
+import { moveBridge, moveOut } from './moveOut';
 import { WelcomeDialog } from './WelcomeDialog';
 import { localDate, summarize, writtenOn } from '../shared/progress';
 import { goalFor, manuscriptPaths, relativeTo, withOpened } from '../shared/projects';
@@ -956,6 +957,17 @@ export function App() {
     await ws.toggleExpanded(row.path, true);
   };
 
+  /** The other Books and Series a file of this project can move to. */
+  const moveTargets = (row: Row): MenuItem[] => {
+    const from = s.project?.path;
+    if (!from || row.kind !== 'file' || !manage || !moveBridge()?.moveHere) return [];
+    const others = (seenListing?.projects ?? []).filter((p) => p.path !== from);
+    if (!others.length) return [];
+    return [{
+      label: 'Move to another Book or Series',
+      items: others.map((p) => ({ label: p.name, onClick: () => void moveOut(row.path, from, p, () => ws.refresh()).catch((e) => ws.fail(String((e as Error)?.message ?? e))) }))
+    }];
+  };
   const menuItems = (row: Row): MenuItem[] => {
     const reveal: MenuItem[] = caps.folderPicker ? [{ label: 'Show in File Explorer', onClick: () => ws.reveal(row.path) }] : [];
     if (row.kind === 'dir') {
@@ -1011,6 +1023,7 @@ export function App() {
         { label: 'Analyze Text', disabled: ws.isAnalyzing(row.path), onClick: () => void ws.analyzeFile(row.path) },
         ...(caps.export ? exportItems : []),
         { label: 'Rename…', hint: 'F2', onClick: () => promptRename(row) },
+        ...moveTargets(row),
         ...reveal,
         { label: 'Delete…', danger: true, hint: 'Del', onClick: () => deleteRow(row) }
       ];
