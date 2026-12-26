@@ -1424,6 +1424,8 @@ export type ArtState =
       licencesDue: { assetId: string; name: string; days: number }[];
       /** Deleted assets, newest first; they come back whole. */
       deleted: { id: string; name: string; fileId: string; deletedAt: string }[];
+      /** Retired: used once, not to be used again. */
+      retired: { id: string; name: string }[];
     };
 export interface VersionRow {
   n: number;
@@ -1466,7 +1468,7 @@ export type BriefView =
       candidates: ArtCandidate[];
     };
 export const ART_CALLS = [
-  'create', 'update', 'submit', 'retire', 'delete', 'restore', 'approve', 'revoke', 'addUse', 'setUseState', 'proposeReplacement', 'decideReplacement', 'withdrawReplacement', 'comment', 'resolveFeedback',
+  'create', 'update', 'submit', 'retire', 'unretire', 'delete', 'restore', 'approve', 'revoke', 'addUse', 'setUseState', 'proposeReplacement', 'decideReplacement', 'withdrawReplacement', 'comment', 'resolveFeedback',
   'createBrief', 'reviseBrief', 'submitConcept', 'decideConcept', 'chooseConcept'
 ] as const;
 export type ArtCallName = (typeof ART_CALLS)[number];

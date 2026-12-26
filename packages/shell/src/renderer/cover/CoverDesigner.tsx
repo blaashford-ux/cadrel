@@ -120,7 +120,7 @@ export function CoverDesigner(props: DesignerProps) {
   const [marquee, setMarquee] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [safe, setSafe] = useState(true);
   const [marking, setMarking] = useState(false);
-  const [alignTo, setAlignTo] = useState<'canvas' | 'selection'>('selection');
+  const [alignTo, setAlignTo] = useState<'canvas' | 'selection' | 'back' | 'spine' | 'front'>('selection');
   const [extra, setExtra] = useState<CoverPicture[]>([]);
   const [palette, setPalette] = useState<string[]>([]);
   const [thumb, setThumb] = useState<string | null>(null);
@@ -666,7 +666,13 @@ export function CoverDesigner(props: DesignerProps) {
 
   const t = design.template;
   const canvasKind = design.kind === 'paperback' ? 'Paperback wrap' : 'eBook cover';
-  const alignHow = (how: AlignHow) => edit((d) => align(d, sel, how, sel.length > 1 ? alignTo : 'canvas'));
+  const alignHow = (how: AlignHow) =>
+    edit((d) => {
+      const wrap = wrapParts(d);
+      const part = wrap?.parts.find((p) => p.name === alignTo);
+      if (part) return align(d, sel, how, { x0: part.x0, y0: wrap!.y0, x1: part.x1, y1: wrap!.y1 });
+      return align(d, sel, how, sel.length > 1 && alignTo === 'selection' ? 'selection' : 'canvas');
+    });
   const stackOrder = [...design.layers].reverse();
 
   if (loading) return <p className="muted">Opening the design…</p>;
@@ -828,7 +834,7 @@ export function CoverDesigner(props: DesignerProps) {
         <main className="cv-mid">
           {/* always here, so picking something does not push the cover down under the pointer */}
             <div className="cv-bar" role="toolbar" aria-label="Arrange">
-              <select aria-label="Align to" disabled={sel.length < 2} value={alignTo} onChange={(e) => setAlignTo(e.target.value as 'canvas' | 'selection')}><option value="selection">Align to each other</option><option value="canvas">Align to the cover</option></select>
+              <select aria-label="Align to" disabled={sel.length < 2 && !wrapParts(design)} value={alignTo} onChange={(e) => setAlignTo(e.target.value as typeof alignTo)}><option value="selection">Align to each other</option><option value="canvas">Align to the cover</option>{wrapParts(design)?.parts.map((p) => <option key={p.name} value={p.name}>Align to the {p.name}</option>)}</select>
               {([['left', '⇤', 'Align left'], ['centre', '⇔', 'Centre across'], ['right', '⇥', 'Align right'], ['top', '⇡', 'Align top'], ['middle', '⇕', 'Centre up and down'], ['bottom', '⇣', 'Align bottom']] as const).map(([how, g, n]) => <button key={how} type="button" disabled={sel.length === 0} title={n} aria-label={n} onClick={() => alignHow(how)}>{g}</button>)}
               <button type="button" disabled={sel.length < 3} onClick={() => edit((d) => distribute(d, sel, 'x'))}>Space evenly across</button>
               <button type="button" disabled={sel.length < 3} onClick={() => edit((d) => distribute(d, sel, 'y'))}>Space evenly down</button>

@@ -19,10 +19,10 @@ const apply = (d: Design, patch: Map<string, Partial<Frame>>): Design =>
   syncScrims({ ...d, layers: d.layers.map((l) => (patch.has(l.id) ? { ...l, frame: { ...l.frame, ...Object.fromEntries(Object.entries(patch.get(l.id)!).map(([k, v]) => [k, round(v as number)])) } } : l)) });
 
 /** Aligns layers to the canvas, or (with two or more) to each other. */
-export function align(d: Design, ids: readonly string[], how: AlignHow, to: 'canvas' | 'selection' = 'canvas'): Design {
+export function align(d: Design, ids: readonly string[], how: AlignHow, to: 'canvas' | 'selection' | { x0: number; y0: number; x1: number; y1: number } = 'canvas'): Design {
   const ls = pick(d, ids);
   if (ls.length === 0) return d;
-  const box = to === 'selection' && ls.length > 1 ? bounds(ls) : { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const box = typeof to === 'object' ? to : to === 'selection' && ls.length > 1 ? bounds(ls) : { x0: 0, y0: 0, x1: 1, y1: 1 };
   const patch = new Map<string, Partial<Frame>>();
   for (const l of ls) {
     const f = l.frame;

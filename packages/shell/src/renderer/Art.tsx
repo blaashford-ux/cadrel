@@ -152,6 +152,10 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
     setChosen((c) => (on ? [...new Set([...c, ...ids])] : c.filter((x) => !ids.includes(x))));
     last.current = id;
   };
+  /** Each one is saved where the person says, the newest version of it. */
+  const exportPicked = async () => {
+    for (const a of s.assets.filter((x) => picked.includes(x.id))) await art.exportVersion(a.fileId, a.latestVersion);
+  };
   /** Puts deleted assets and their files back. */
   const restore = async (gone: { id: string; fileId: string }[]) => {
     for (const a of gone) await art.call('restore', a.id);
@@ -201,6 +205,7 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
             <div className="row">
               <label className="small"><input type="checkbox" aria-label="Select all assets" checked={picked.length === s.assets.length} onChange={(e) => setPicked(e.target.checked ? s.assets.map((a) => a.id) : [])} /> Select all</label>
               {picked.length > 0 && <button type="button" onClick={() => void remove()}>Delete {plural(picked.length, 'asset')}</button>}
+              {picked.length > 0 && <button type="button" onClick={() => void exportPicked()}>Export {plural(picked.length, 'asset')}…</button>}
             </div>
           )}
           <ul className="plain work-list">
@@ -224,6 +229,16 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
             ))}
           </ul>
         </section>
+      )}
+      {s.retired.length > 0 && (
+        <details className="card">
+          <summary>Retired ({s.retired.length})</summary>
+          <ul className="plain">
+            {s.retired.map((r) => (
+              <li key={r.id}>{r.name}{' '}{s.may.manage && <button type="button" onClick={() => void act(() => art.call('unretire', r.id))}>Use again</button>}</li>
+            ))}
+          </ul>
+        </details>
       )}
       {s.deleted.length > 0 && (
         <details className="card">

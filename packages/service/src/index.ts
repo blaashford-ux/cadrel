@@ -13,7 +13,7 @@ import {
   loadAccess, moveBook, renameTeam, resetRole, revokeAssignment, setAssignmentExpiry, setCatalogueArchived, deleteBook, setPenNamePeople, setPersonActive, setTeamMember, updateBook, updateEdition,
   updatePerson, updateRole, defaultRoles, projectVisibility, ancestorsOf, subtreeIds, getProject,
   addFeedback, addUse, approveVersion, approvedAssets, approvalsOf, assetOfFile, assetWhereUsed, chooseConcept, conceptsOf, createAsset, decideConcept, decideReplacement, feedbackOf, getAsset, getConcept, getReplacement,
-  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, listWords, addWord, removeWord, type StudioWord, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
+  listAssets, proposeReplacement, replacementsOf, resolveFeedback, retireAsset, unretireAsset, listWords, addWord, removeWord, type StudioWord, deletedAssets, setAssetDeleted, type DeletedAsset, revokeApproval, setUseState, submitConcept, submitForReview, updateAsset, usesOf, withdrawReplacement, approvedVersions,
   getRun, latestRun, listRuns, recordRun, waiveResult,
   addReader, applyDateProposal, followReleaseDate, approvePlan, arcSent, archiveTemplate, assignItem, cancelPlan, cancelRequest, closeCampaign, countsOf, createCampaign, createCompSet, createPlan, createRequest, createTemplate,
   dateProposalsOf, decisionWindow, deliverRequest, ensureDefaultTemplates, eraseReader, finishReview, getCampaign, getDateProposal, getPlan, getRequest, getReview, getTemplate, goLive, itemsOf, linkItemRequest,
@@ -723,6 +723,11 @@ export class StudioAs {
       const a = await this.assetToRead(id);
       await this.needWork('asset.write', a.projectId);
       return submitForReview(this.o.db, this.ctx(), id);
+    },
+    unretire: async (id: string): Promise<Asset> => {
+      const a = await this.assetToRead(id);
+      await this.needWork('asset.manage', a.projectId);
+      return unretireAsset(this.o.db, this.ctx(), id);
     },
     /** Deleting needs the permission retiring does. */
     delete: async (id: string): Promise<void> => {

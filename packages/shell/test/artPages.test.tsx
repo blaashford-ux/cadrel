@@ -60,7 +60,7 @@ const T = '2026-11-19T10:00:00.000Z';
 const licence = (o: object = {}) => ({ kind: '', licensor: '', ref: '', expires: null, territory: '', creditLine: '', fileId: null, ...o });
 const asset = (o: object = {}) => ({ id: 'a1', projectId: 'b4', fileId: 'cov', kind: 'cover', name: 'Cover', channel: '', state: 'approved', licence: licence(), createdAt: T, createdBy: 'art', updatedAt: T, projectName: 'Book Four', path: 'Book Four/Art/cover.psd', latestVersion: 3, approved: [{ version: 2, hash: 'h2', at: T, byName: 'Ada' }], approvedNow: 2, licenceDaysLeft: null, licenceExpired: false, needUpdate: 0, uses: 1, openFeedback: 0, newerThanApproved: true, ...o });
 const may = (o: object = {}) => ({ read: true, write: true, comment: true, approve: true, manage: true, brief: true, ...o });
-const state = (o: object = {}): ArtState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: may(), assets: [asset()], briefs: [], candidates: [], licencesDue: [], deleted: [], ...o }) as never;
+const state = (o: object = {}): ArtState => ({ available: true, me: 'ann', project: { id: 's', name: 'Dragon Rider' }, may: may(), assets: [asset()], briefs: [], candidates: [], licencesDue: [], deleted: [], retired: [], ...o }) as never;
 const drawArt = async (s: ArtState) => {
   bridge.art.state.mockResolvedValue(s);
   await act(async () => root.render(<ArtPage studio={null} />));

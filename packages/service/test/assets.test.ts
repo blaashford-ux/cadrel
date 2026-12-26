@@ -130,3 +130,14 @@ describe('the Studio dictionary', () => {
     expect(await ana.words.list()).toEqual([]);
   });
 });
+
+describe('assets: retiring', () => {
+  it('can be taken back, to approved when an approval stands', async () => {
+    const { person } = await studio();
+    const ada = await person('Ada Art', 'role_art_director', 'series');
+    const a = await ada.assets.create({ projectId: 'b4', fileId: 'cov', kind: 'cover' });
+    await ada.assets.approve(a.id, 2);
+    await ada.assets.retire(a.id, 'old');
+    expect((await ada.assets.unretire(a.id)).state).toBe('approved');
+  });
+});

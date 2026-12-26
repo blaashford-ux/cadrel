@@ -266,6 +266,19 @@ export async function retireAsset(db: Db, c: Ctx, id: string, reason: string): P
   return (await getAsset(db, c, id))!;
 }
 
+/** Takes back a retirement: the asset is approved again where an approval still stands, otherwise a draft. */
+export async function unretireAsset(db: Db, c: Ctx, id: string): Promise<Asset> {
+  const a = await getAsset(db, c, id);
+  if (!a) return fail('not-found', 'That asset is not there.');
+  if (a.state !== 'retired') return a;
+  const state = approvedVersions(await approvalsOf(db, c, id)).length ? 'approved' : 'draft';
+  await db.batch([
+    { sql: 'UPDATE asset SET state = ?, updated_at = ? WHERE id = ? AND studio_id = ?', params: [state, c.now, id, c.studioId] },
+    audit(c, 'asset.unretire', id, {})
+  ]);
+  return (await getAsset(db, c, id))!;
+}
+
 // ---- approval --------------------------------------------------------------------------------------------------------------------
 
 export interface AssetApproval {
