@@ -28,7 +28,7 @@ import { BookToolsProvider } from './bookTools';
 import { ExportOutcome } from './ExportDialog';
 import { FontControls, KINDS, More, OutputsForm, TextForm } from './exportForms';
 import { fontService } from './fontService';
-import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
+import { applyEditions, DesignSetBar, INGRAM_NOTE, EditionList, OWN_FIELDS, EditionPicker, FormatAs, NO_SESSION, useDesignSets, type FormatAsSession } from './DesignEditions';
 import type { Edition } from '../shared/export/editions';
 import { Field, Select, Toggle } from './formParts';
 import { setChapterOverride } from '../shared/export/printFixes';
@@ -781,7 +781,7 @@ function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manu
 /** "About the author is overridden for Kindle": every page an edition says differently from the Book. */
 export function overrideNotes(editions: Edition[]): string[] {
   const groups = MATTER_KINDS.flatMap((k) => PAGE_GROUPS[k].map((g) => ({ ...g, paths: pagePaths(k, g.prefix) })));
-  return editions.flatMap((e) => groups.filter((g) => g.paths.some((p) => p in e.overrides)).map((g) => `${g.label} is overridden for ${e.name}`));
+  return editions.flatMap((e) => [...OWN_FIELDS.filter(([p]) => p in e.overrides).map(([, label]) => `${label} is overridden for ${e.name}`), ...groups.filter((g) => g.paths.some((p) => p in e.overrides)).map((g) => `${g.label} is overridden for ${e.name}`)]);
 }
 
 const MATTER_FIELDS = new Set([...MATTER_PATHS.front, ...MATTER_PATHS.back]);

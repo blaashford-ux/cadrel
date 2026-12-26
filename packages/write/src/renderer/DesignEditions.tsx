@@ -192,6 +192,9 @@ export const INGRAM_NOTE = 'Cadrel doesn’t make IngramSpark print files (they 
 
 export { applyEditions } from '../shared/export/applyEditions';
 
+/** What one edition may say differently from the book, besides its matter. */
+export const OWN_FIELDS: [path: string, label: string][] = [['title', 'Title'], ['author', 'Author or pen name'], ['export.epub.description', 'Description']];
+
 export function EditionList({ editions, onChange, locked }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean }) {
   const [template, setTemplate] = useState(EDITION_TEMPLATES[0].id);
   const patch = (id: string, change: Partial<Edition>) => onChange(editions.map((e) => (e.id === id ? { ...e, ...change } : e)));
@@ -223,6 +226,18 @@ export function EditionList({ editions, onChange, locked }: { editions: Edition[
           {e.kind === 'ebook' && e.channel === 'kdp' && <p className="muted small">Made for Kindle: a plain-border stylesheet, no links to other stores.</p>}
           {e.kind === 'hardcover' && <p className="muted small">KDP case-laminate hardcover: 75 to 550 pages, in KDP’s hardcover sizes.</p>}
           {e.kind === 'largePrint' && <p className="muted small">Large print: 16 pt type, looser lines, and “Large Print Edition” on the title and copyright pages.</p>}
+          <details>
+            <summary>This edition’s own title, author or description{OWN_FIELDS.some(([p]) => p in e.overrides) ? ' (overridden)' : ''}</summary>
+            <p className="muted small">Leave a box empty to use the book’s, from Book details.</p>
+            {OWN_FIELDS.map(([p, label]) => (
+              <Field
+                key={p}
+                label={label}
+                value={String(e.overrides[p] ?? '')}
+                onChange={(v) => patch(e.id, { overrides: v ? { ...e.overrides, [p]: v } : Object.fromEntries(Object.entries(e.overrides).filter(([k]) => k !== p)) })}
+              />
+            ))}
+          </details>
         </div>
       ))}
       <div className="inline">
