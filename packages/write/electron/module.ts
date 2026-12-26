@@ -655,7 +655,10 @@ function registerIpc(): void {
     const loadDetails = async (file: string) => {
       const details = await base.loadDetails(file);
       const series = await host.series?.(file).catch(() => null);
-      return series ? { ...details, series } : details;
+      // approving a cover in Art uses it: a Book that has chosen none gets the approved one
+      const cover = details.export.epub.coverImage ? undefined : (await art?.covers(file).catch(() => []))?.find((c) => c.approved && c.kind === 'cover');
+      const chosen = cover ? { ...details, export: { ...details.export, epub: { ...details.export.epub, coverImage: `art:${cover.assetId}` } } } : details;
+      return series ? { ...chosen, series } : chosen;
     };
     return { ...base, loadDetails, ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
   };

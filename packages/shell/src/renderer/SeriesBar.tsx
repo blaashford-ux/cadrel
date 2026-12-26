@@ -42,7 +42,7 @@ export function SeriesBar({ scope, onGo, overlay }: { scope: ScopeView; onGo: (p
           </button>
         )}
         {scope.books.map((id) => (
-          <button key={id} type="button" role="tab" aria-selected={scope.book === id} className={`${scope.book === id ? 'on' : ''}${closed.has(id) ? ' closed' : ''}`} disabled={scope.bookImplied} onClick={() => pick(id)} title={closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id)}>
+          <button key={id} type="button" role="tab" aria-selected={scope.book === id} className={`${scope.book === id ? 'on' : ''}${closed.has(id) ? ' closed' : ''}`} disabled={scope.bookImplied} onClick={() => (scope.book === id ? onGo('overview') : pick(id))} title={closed.has(id) ? `${name(id)} (published or closed: read-only)` : name(id)}>
             {name(id)}{closed.has(id) && <span aria-label=" (closed)"> ✓</span>}
           </button>
         ))}

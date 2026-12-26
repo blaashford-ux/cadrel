@@ -90,7 +90,12 @@ export class CoverDesign {
     const pictures = mine.filter((f) => PICTURE.test(f.path) && !f.path.endsWith('.cadrel-cover.png')).map((f) => ({ fileId: f.fileId, path: f.path, version: f.version })).sort((a, b) => a.path.localeCompare(b.path));
     // a book's title is its project's name, its series the project above it
     const parent = project.parentId ? tree.projects.find((p) => p.id === project.parentId) : null;
-    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, fields: { title: parent ? project.name : '', series: parent ? parent.name : project.name, author: '' } };
+    // the Book's own details, where it has them (title and author as the finished book will say them)
+    const catalogue = this.people.service?.as(this.people.me).catalogue;
+    const link = await catalogue?.projectLinks().then((l) => l.find((x) => x.projectId === project.id), () => undefined);
+    const book = link ? (await catalogue!.books().catch(() => [])).find((b) => b.id === link.bookId) : undefined;
+    const kept = book ? { title: book.title, author: book.penName } : null;
+    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
   }
 
   // ---- reading -----------------------------------------------------------------------------------------------------------------

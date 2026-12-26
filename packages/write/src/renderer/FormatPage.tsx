@@ -453,6 +453,7 @@ function BookStep({ file, rel, details, edit, chapterLevel, manuscriptDirty, sav
               )}
             </div>
             {e.epub.coverImage && <div className="muted small path">{/^art:/i.test(e.epub.coverImage) ? 'From Art' : basename(e.epub.coverImage)}</div>}
+            {!e.epub.coverImage && <ApprovedCover file={file} />}
             <p className="muted small">The ebook cover; it opens the EPUB. Choose a file, or a picture from Art (it need not be exported). The EPUB always gets a JPEG, because Amazon will not take a PNG: a PNG is converted when the files are made. The paperback cover is uploaded to KDP on its own.</p>
           </div>
         </div>
@@ -787,6 +788,19 @@ function FormatFiles({ manuscript, outputs, saveManuscript, refreshKey }: { manu
  * "From Art…" beside the cover's Choose button: the pictures in Art that could be this book's cover, as they stand there (they need not have been
  * exported). Picking one stores `art:<assetId>`, which the preview and the export read from Art: its approved version, else the newest.
  */
+/** What the files get when no cover is chosen here: the one approved in Art, if there is one. */
+function ApprovedCover({ file }: { file: string }) {
+  const [version, setVersion] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrelWrite.artCovers?.(file).then((all) => live && setVersion(all.find((c) => c.approved && c.kind === 'cover')?.version ?? null), () => undefined);
+    return () => {
+      live = false;
+    };
+  }, [file]);
+  return version === null ? null : <div className="muted small">Using the cover approved in Art, version {version}.</div>;
+}
+
 function ArtCoverPicker({ file, current, onPick }: { file: string; current: string; onPick(src: string): void }) {
   const [open, setOpen] = useState(false);
   const [choices, setChoices] = useState<ArtCoverChoice[] | null>(null);
