@@ -1,8 +1,8 @@
 import { askName } from '@cadrel/ui';
-import type { EditionSpec } from '@cadrel/kernel';
+import { spineInches, type EditionSpec } from '@cadrel/kernel';
 import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CoverPicture } from '../../shared/api';
+import type { CoverPicture, CoverOwnBook } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
 import { addLayer, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
 import { PAIRINGS } from '../../shared/cover/fonts';
@@ -12,6 +12,7 @@ import { renderSvg } from '../../shared/cover/render';
 import { linesFor, nearestScale, SAFE_MARGIN, SCALES, snapAll, snapResize, SNAP_AT, type Handle, type SnapLine } from '../../shared/cover/snap';
 import { centreIn, CLIP_KEY, copyText, paste, styleOf, stylePatch } from '../../shared/cover/clipboard';
 import { wrapParts } from '../../shared/cover/snap';
+import { templateDisagrees, wrapGuides } from '../../shared/cover/wrapGuides';
 import { LayerMenu, type MenuEntry } from './LayerMenu';
 import { fitTextFrames, type Measure } from '../../shared/cover/text';
 import { canRedo, canUndo, commit, redo, settle, startHistory, undo, type History } from '../../shared/cover/history';
@@ -43,6 +44,8 @@ export interface DesignerProps {
   pictures: CoverPicture[];
   /** The print editions Write has published: a paperback wrap can be sized from one. */
   editions?: EditionSpec[];
+  /** This Book's own manuscripts and their print editions, laid out or not. */
+  own?: CoverOwnBook[];
   may: { write: boolean };
   /** Called when the person leaves; `saved` says whether anything was saved, so the page can reload. */
   onClose: (saved: boolean) => void;
@@ -135,7 +138,28 @@ export function CoverDesigner(props: DesignerProps) {
   const workRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const verdict = useMemo(() => coverVerdict(design, props.editions ?? []), [design, props.editions]);
+  // an open cover learns of a new page count without being reopened (docs/UX-PLAN.md step 22)
+  const [latest, setLatest] = useState<{ editions: EditionSpec[]; own: CoverOwnBook[] } | null>(null);
+  const editions = latest?.editions ?? props.editions ?? [];
+  const own = latest?.own ?? props.own ?? [];
+  const refresh = useCallback(async () => {
+    const c = await window.cadrel?.cover?.context?.(props.projectId)?.catch(() => null);
+    if (!c?.available) return null;
+    const next = { editions: c.editions, own: c.own ?? [] };
+    setLatest(next);
+    return next;
+  }, [props.projectId]);
+  useEffect(() => {
+    if (kind !== 'paperback') return;
+    const again = () => void refresh();
+    const timer = setInterval(again, 15000);
+    window.addEventListener('focus', again);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', again);
+    };
+  }, [kind, refresh]);
+  const verdict = useMemo(() => coverVerdict(design, editions), [design, editions]);
   const useEdition = (e: EditionSpec) => {
     const next = applyEditionSpec(designRef.current, e);
     if (!next) {
@@ -145,6 +169,50 @@ export function CoverDesigner(props: DesignerProps) {
     edit(() => next);
     setStatus(`The wrap is now ${(next.canvas.w / WRAP_DPI).toFixed(2)} × ${(next.canvas.h / WRAP_DPI).toFixed(2)} in, with the spine marked by two guides.`);
   };
+  /** The edition's size, laying it out first where it never has been or the book has changed since. */
+  const [laying, setLaying] = useState<string | null>(null);
+  const sizeFrom = async (book: CoverOwnBook, editionId: string, name: string) => {
+    const find = (list: EditionSpec[]) => list.find((s) => s.bookKey === book.bookKey && s.editionId === editionId);
+    const have = find(editions);
+    if (have?.pages && have.madeAt >= book.changedAt) return useEdition(have);
+    setError(null);
+    setLaying(`Laying out ${name} to count its pages…`);
+    try {
+      const r = await window.cadrel.cover.layOut(book.bookKey, editionId);
+      if (!r.ok) return setError(r.reason === 'Cancelled.' ? null : r.reason);
+      const made = find((await refresh())?.editions ?? []);
+      if (made) useEdition(made);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setLaying(null);
+    }
+  };
+  const ownKeys = new Set(own.map((b) => b.bookKey));
+  const others = editions.filter((e) => e.pages && !ownKeys.has(e.bookKey));
+  const editionRow = (e: EditionSpec) => (
+    <li key={`${e.bookKey}|${e.editionId}`}>
+      <span>{e.title || e.bookKey} · {e.name || e.kind} · {e.pages} pages, {e.trim}, {e.paper}</span>{' '}
+      <button type="button" aria-label={`Size the wrap for ${e.title || e.bookKey}, ${e.name || e.kind}`} onClick={() => useEdition(e)}>Use this size</button>
+    </li>
+  );
+  const sizedFrom = design.edition ? editions.find((s) => s.bookKey === design.edition!.bookKey && s.editionId === design.edition!.editionId) : undefined;
+  const [bookGuides, setBookGuides] = useState<{ show: boolean; strength: number }>(() => {
+    try {
+      return { show: true, strength: 0.7, ...(JSON.parse(localStorage.getItem('cadrel.cover.guides') ?? '{}') as object) };
+    } catch {
+      return { show: true, strength: 0.7 };
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('cadrel.cover.guides', JSON.stringify(bookGuides));
+    } catch {
+      // not kept: they show as usual next time
+    }
+  }, [bookGuides]);
+  const drawn = wrapGuides(design);
+  const disagrees = templateDisagrees(design);
   // a new wrap for a book with one laid-out print edition starts at that edition's size; an existing cover never resizes by itself
   useEffect(() => {
     if (kind !== 'paperback' || openPath || restored) return;
@@ -814,26 +882,45 @@ export function CoverDesigner(props: DesignerProps) {
                     <div className="banner warn" role="alert" aria-label="This cover no longer fits the book">
                       <strong>This cover no longer fits the book.</strong>
                       <ul>{verdict.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
-                      <button type="button" onClick={() => useEdition(verdict.edition)}>Size the wrap for {verdict.edition.pages} pages</button>
-                      <p className="muted small">Your layers keep their places as fractions of the wrap, so they stretch with it: look over the spine and the edges after.</p>
+                      <p>The book is now {verdict.edition.pages} pages{spineInches(verdict.edition.pages ?? 0, verdict.edition.paper) !== null ? `, spine ${spineInches(verdict.edition.pages ?? 0, verdict.edition.paper)!.toFixed(3)} in` : ''}.</p>
+                      <button type="button" onClick={() => useEdition(verdict.edition)}>Update the wrap</button>
+                      <p className="muted small">The back, spine and front move as three parts, so nothing on them is stretched.</p>
                     </div>
                   )}
-                  {(props.editions ?? []).length === 0 ? (
-                    <p className="muted small">Choose a paperback or hardcover edition on the Format page and let its print preview finish (or export it): its pages, trim and paper appear here, so the wrap and spine are the real ones. Until then, import the KDP template below.</p>
-                  ) : (
-                    <>
-                      <p className="muted small">The size comes from the book as Write last laid it out.</p>
-                      <ul className="cv-editions">
-                        {(props.editions ?? []).filter((e) => e.pages).sort((a, b) => Number(b.title === fields.title) - Number(a.title === fields.title)).map((e) => (
-                          <li key={`${e.bookKey}|${e.editionId}`}>
-                            <span>{e.title || e.bookKey} · {e.name || e.kind} · {e.pages} pages, {e.trim}, {e.paper}</span>{' '}
-                            <button type="button" aria-label={`Size the wrap for ${e.title || e.bookKey}, ${e.name || e.kind}`} onClick={() => useEdition(e)}>Use this size</button>
+                  {disagrees && <div className="banner warn" role="alert">{disagrees}</div>}
+                  {laying && (
+                    <div className="banner info" role="status">
+                      {laying} <progress aria-label="Laying out" /> <button type="button" onClick={() => void window.cadrel.cover.cancelLayOut()}>Cancel</button>
+                    </div>
+                  )}
+                  {own.some((b) => b.editions.length) ? (
+                    <ul className="cv-editions">
+                      {own.flatMap((b) => b.editions.map((ed) => {
+                        const have = editions.find((s) => s.bookKey === b.bookKey && s.editionId === ed.editionId);
+                        const current = !!have?.pages && have.madeAt >= b.changedAt;
+                        return (
+                          <li key={`${b.bookKey}|${ed.editionId}`}>
+                            <span>{b.title} · {ed.name || ed.kind} · {have?.pages ? `${have.pages} pages${current ? '' : ' before its last change'}` : 'not laid out yet'}, {ed.trim}, {ed.paper}</span>{' '}
+                            <button type="button" disabled={!!laying} aria-label={`Size the wrap for ${b.title}, ${ed.name || ed.kind}`} onClick={() => void sizeFrom(b, ed.editionId, ed.name || ed.kind)}>Use this size</button>
                           </li>
-                        ))}
-                      </ul>
+                        );
+                      }))}
+                    </ul>
+                  ) : editions.length === 0 ? (
+                    <p className="muted small">This book has no print editions yet: add one on the Format page. Or import the KDP template below.</p>
+                  ) : (
+                    <ul className="cv-editions">{[...others].sort((a, b) => Number(b.title === fields.title) - Number(a.title === fields.title)).map(editionRow)}</ul>
+                  )}
+                  {own.some((b) => b.editions.length) && others.length > 0 && (
+                    <details><summary>View all ({others.length})</summary><ul className="cv-editions">{others.map(editionRow)}</ul></details>
+                  )}
+                  {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.{sizedFrom?.madeAt ? ` From the book as laid out ${new Date(sizedFrom.madeAt).toLocaleDateString()}.` : ''}</p>}
+                  {drawn && (
+                    <>
+                      <label className="cv-check"><input type="checkbox" checked={bookGuides.show} onChange={(e) => setBookGuides({ ...bookGuides, show: e.target.checked })} /> Trim, safe margins and barcode space</label>
+                      <label className="cv-field"><span>Guide strength</span><input type="range" aria-label="Guide strength" min={0.1} max={1} step={0.05} value={bookGuides.strength} onChange={(e) => setBookGuides({ ...bookGuides, strength: Number(e.target.value) })} /><output>{Math.round(bookGuides.strength * 100)}%</output></label>
                     </>
                   )}
-                  {design.edition && !verdict?.stale && <p className="muted small">Sized for {design.edition.name || 'the edition'}: {design.edition.pages} pages, {design.edition.trim}, {design.edition.paper}.</p>}
                 </section>
               )}
               {design.kind === 'paperback' && (
@@ -892,6 +979,20 @@ export function CoverDesigner(props: DesignerProps) {
             <div className="cv-art" data-testid="cover-art" dangerouslySetInnerHTML={{ __html: svg }} />
             <svg className="cv-over" viewBox={`0 0 ${design.canvas.w} ${design.canvas.h}`} aria-hidden="true">
               {safe && <rect className="cv-safe" x={SAFE_MARGIN * design.canvas.w} y={SAFE_MARGIN * design.canvas.h} width={(1 - 2 * SAFE_MARGIN) * design.canvas.w} height={(1 - 2 * SAFE_MARGIN) * design.canvas.h} />}
+              {drawn && bookGuides.show && (
+                <g className="cv-book" style={{ opacity: bookGuides.strength }} fontSize={Math.round(design.canvas.h * 0.018)}>
+                  <rect className="cv-trim" x={drawn.trim.x * design.canvas.w} y={drawn.trim.y * design.canvas.h} width={drawn.trim.w * design.canvas.w} height={drawn.trim.h * design.canvas.h} />
+                  {drawn.parts.map((p) => (
+                    <g key={p.name}>
+                      <rect className="cv-part-safe" x={p.safe.x * design.canvas.w} y={p.safe.y * design.canvas.h} width={p.safe.w * design.canvas.w} height={p.safe.h * design.canvas.h} />
+                      {[p.x0, p.x1].map((v) => <line key={v} x1={v * design.canvas.w} x2={v * design.canvas.w} y1={drawn.trim.y * design.canvas.h} y2={(drawn.trim.y + drawn.trim.h) * design.canvas.h} />)}
+                      <text x={((p.x0 + p.x1) / 2) * design.canvas.w} y={(drawn.trim.y + 0.03) * design.canvas.h} textAnchor="middle">{p.name === 'back' ? 'Back' : p.name === 'spine' ? 'Spine' : 'Front'}</text>
+                    </g>
+                  ))}
+                  <rect className="cv-barcode" x={drawn.barcode.x * design.canvas.w} y={drawn.barcode.y * design.canvas.h} width={drawn.barcode.w * design.canvas.w} height={drawn.barcode.h * design.canvas.h} />
+                  <text x={(drawn.barcode.x + drawn.barcode.w / 2) * design.canvas.w} y={(drawn.barcode.y + drawn.barcode.h / 2) * design.canvas.h} textAnchor="middle">Barcode</text>
+                </g>
+              )}
               {t && !t.hidden && t.back !== null && t.front !== null && (
                 <g className={marking ? 'cv-regions on' : 'cv-regions'}>
                   <rect x={t.back * design.canvas.w} y={0} width={(t.front - t.back) * design.canvas.w} height={design.canvas.h} className="cv-spine" />

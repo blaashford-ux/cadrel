@@ -34,7 +34,30 @@ export function applyEditionSpec(d: Design, s: EditionSpec): Design | null {
   const old = d.edition ? (() => { const o = spineFractions({ kind: d.edition!.binding ?? 'paperback', trim: d.edition!.trim, paper: d.edition!.paper, pages: d.edition!.pages }); return o ? [o.back, o.front] : []; })() : [];
   const guides = d.guides.filter((g) => !(g.axis === 'x' && old.some((o) => near(g.at, o))));
   guides.push({ axis: 'x', at: clamp(f.back, 0, 1) }, { axis: 'x', at: clamp(f.front, 0, 1) });
-  return { ...d, canvas: { w: Math.round(w.width * WRAP_DPI), h: Math.round(w.height * WRAP_DPI) }, guides, edition: refOf(s) };
+  const canvas = { w: Math.round(w.width * WRAP_DPI), h: Math.round(w.height * WRAP_DPI) };
+  return { ...d, canvas, guides, edition: refOf(s), layers: movedWithParts(d, canvas, f) };
+}
+
+/**
+ * A wrap sized again for a new page count moves its back, spine and front as three parts (docs/UX-PLAN.md step 22): what sits on one keeps its size
+ * and its place on it. What crosses the spine onto both covers (a picture filling the wrap) stays in proportion. A first sizing, or a new trim, keeps
+ * everything as fractions of the canvas.
+ */
+function movedWithParts(d: Design, canvas: { w: number; h: number }, to: { back: number; front: number }): Design['layers'] {
+  const e = d.edition;
+  const from = e && spineFractions({ kind: e.binding ?? 'paperback', trim: e.trim, paper: e.paper, pages: e.pages });
+  if (!from || canvas.h !== d.canvas.h) return d.layers;
+  return d.layers.map((l) => {
+    const { x, w } = l.frame;
+    if (x < from.back - 0.02 && x + w > from.front + 0.02) return l;
+    const centre = x + w / 2;
+    const px = x * d.canvas.w;
+    const moved =
+      centre < from.back ? px
+      : centre > from.front ? px + (to.front * canvas.w - from.front * d.canvas.w)
+      : px + ((to.back + to.front) * canvas.w - (from.back + from.front) * d.canvas.w) / 2;
+    return { ...l, frame: { ...l.frame, x: round(moved / canvas.w), w: round((w * d.canvas.w) / canvas.w) } };
+  });
 }
 
 /** Whether this design's wrap still fits the edition as it now lays out (null when it was not sized from an edition). */

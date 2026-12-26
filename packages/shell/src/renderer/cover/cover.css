@@ -52,6 +52,10 @@
 .cv-marquee { fill: rgba(46, 134, 255, 0.12); stroke: #2e86ff; stroke-dasharray: 8 6; stroke-width: 2; }
 .cv-hit { stroke: #ff3df0; stroke-width: 3; stroke-dasharray: 18 10; }
 .cv-hit.centre { stroke: #ff3df0; stroke-dasharray: none; }
+.cv-book line, .cv-book rect { fill: none; stroke: #e2b13c; stroke-width: 3; }
+.cv-book .cv-part-safe { stroke-dasharray: 10 10; }
+.cv-book .cv-barcode { fill: rgba(255, 255, 255, 0.35); }
+.cv-book text { fill: #e2b13c; paint-order: stroke; stroke: rgba(0, 0, 0, 0.6); stroke-width: 4; }
 .cv-regions line { stroke: #19b5a5; stroke-width: 4; stroke-dasharray: 16 10; }
 .cv-regions.on line { stroke-width: 8; stroke-dasharray: none; }
 .cv-spine { fill: rgba(25, 181, 165, 0.1); }

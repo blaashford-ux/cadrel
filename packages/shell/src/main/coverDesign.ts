@@ -11,7 +11,7 @@ import { promises as fsp } from 'node:fs';
 import path from 'node:path';
 import { encodePng, imageInfo, psdComposite, subtreeIds } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
-import type { AssetCopied, CoverContext, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
+import type { AssetCopied, CoverContext, CoverOwnBook, CoverFontData, CoverImageData, CoverImportInput, CoverOpened, CoverSaved, CoverSaveInput } from '../shared/api';
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
 import { coverVerdict } from '../shared/cover/editionSize';
 import { readPrintEditions } from './editionSpecs';
@@ -42,7 +42,9 @@ export class CoverDesign {
     /** The vault's working folder: files are written here and then put in the vault. */
     private readonly dir: string,
     /** The app's assets folder, where the starter fonts are. */
-    private readonly assetsDir: string
+    private readonly assetsDir: string,
+    /** This computer's manuscripts for a project, with their print editions. */
+    private readonly own?: (projectId: string) => Promise<CoverOwnBook[]>
   ) {}
 
   private as() {
@@ -95,7 +97,7 @@ export class CoverDesign {
     const link = await catalogue?.projectLinks().then((l) => l.find((x) => x.projectId === project.id), () => undefined);
     const book = link ? (await catalogue!.books().catch(() => [])).find((b) => b.id === link.bookId) : undefined;
     const kept = book ? { title: book.title, author: book.penName } : null;
-    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
+    return { available: true, project: { id: project.id, name: project.name }, may: { write }, pictures, designs, editions, own: this.own ? await this.own(project.id).catch(() => []) : [], fields: { title: kept?.title ?? (parent ? project.name : ''), series: parent ? parent.name : project.name, author: kept?.author ?? '' } };
   }
 
   // ---- reading -----------------------------------------------------------------------------------------------------------------

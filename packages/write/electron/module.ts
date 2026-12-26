@@ -682,6 +682,22 @@ function registerIpc(): void {
     };
     return { ...base, loadDetails, ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
   };
+  printSizing = {
+    async editions(file) {
+      const deps = exportDeps();
+      const changed = await Promise.all([file, await existingSidecar(file)].map((p) => (p ? fsp.stat(p).then((s) => s.mtimeMs, () => 0) : 0)));
+      const all = (await deps.loadEditions?.(file).catch(() => undefined)) ?? [];
+      return { changedAt: new Date(Math.max(...changed)).toISOString(), editions: all.filter((x) => x.kind !== 'ebook' && x.kind !== 'word').map((x) => ({ editionId: x.id, name: x.name, kind: x.kind, trim: x.trim, paper: x.paper })) };
+    },
+    async layOut(file, editionId, signal) {
+      const deps = exportDeps();
+      const r = await printPreviewExport(file, deps, await deps.loadDetails(file), [1], () => undefined, editionId, 'proof', signal);
+      if (signal.aborted) return { ok: false, reason: 'Cancelled.' };
+      if (!r.laidOut?.pages) return { ok: false, reason: r.errors[0] ?? 'That edition could not be laid out.' };
+      if ((await tellHostPrintEditions(file, [r.laidOut])) === false) return { ok: false, reason: 'It was laid out, but its size could not be saved in the Studio.' };
+      return { ok: true, pages: r.laidOut.pages };
+    }
+  };
   handle('community:list', () => communities.list());
   handle('text:replace', (e, word: unknown) => void e.sender.replaceMisspelling(String(word)));
   handle('text:learn', (e, word: unknown) => {
@@ -1219,6 +1235,10 @@ export interface WriteModule {
   setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
   /** The matter pages a manuscript has: filled in (by the book, its sets or the app) or written as a chapter. */
   matterPages(file: string): Promise<string[]>;
+  /** The print editions a manuscript has, laid out or not, and when its text or format last changed (docs/UX-PLAN.md step 22). */
+  printEditions(file: string): Promise<{ changedAt: string; editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[] }>;
+  /** Lays one print edition out, as its preview does, and hands the host its pages. Cancelled by `signal`. */
+  layOutEdition(file: string, editionId: string, signal: AbortSignal): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
   /** A manuscript's language, as its export settings have it (step 5: set once in Book details). */
   bookLanguage(file: string): Promise<string>;
   setBookLanguage(file: string, language: string): Promise<void>;
@@ -1265,6 +1285,9 @@ export interface WriteModule {
   flush(): Promise<void>;
   stop(): void;
 }
+
+/** Set once Write's handlers are registered, since it uses what they export with. */
+let printSizing: { editions: WriteModule['printEditions']; layOut: WriteModule['layOutEdition'] };
 
 /** Closing with unsaved tabs asks the renderer to resolve them first. */
 function requestClose(): Promise<boolean> {
@@ -1327,6 +1350,8 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
       const { details } = await loadDetails(full, await defaultsFor(full));
       return presentMatter(details, await fsp.readFile(full, 'utf8').catch(() => ''));
     },
+    printEditions: (file) => printSizing.editions(path.resolve(file)),
+    layOutEdition: (file, editionId, signal) => printSizing.layOut(path.resolve(file), editionId, signal),
     async bookLanguage(file) {
       const full = path.resolve(file);
       return (await loadDetails(full, await defaultsFor(full))).details.export.epub.language;

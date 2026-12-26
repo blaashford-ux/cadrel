@@ -532,7 +532,7 @@ describe('sizing a paperback wrap from the book (F7)', () => {
 
   it('says why it has no size to offer until Write has exported a print edition, and what to do meanwhile', async () => {
     await open(opened(null), []);
-    expect(section().textContent).toContain('let its print preview finish');
+    expect(section().textContent).toContain('no print editions yet');
     expect(section().textContent).toContain('import the KDP template');
   });
   it('lists the published editions, and sizes the canvas to the wrap with a guide on each edge of the spine', async () => {
@@ -544,13 +544,25 @@ describe('sizing a paperback wrap from the book (F7)', () => {
     expect(host.textContent).toContain('3909 × 2775 px');
     expect(host.textContent).toContain('13.03 × 9.25 in');
   });
+  it('lays out an edition that never was, then sizes the wrap from it (step 22)', async () => {
+    const own = [{ bookKey: 'Saga/One.md', title: 'One', changedAt: '2026-12-01T00:00:00Z', editions: [{ editionId: 'pb', name: 'Paperback', kind: 'paperback', trim: '6x9', paper: 'cream' }] }];
+    const layOut = vi.fn(async () => ({ ok: true as const, pages: 312 }));
+    Object.assign(window.cadrel.cover, { layOut, cancelLayOut: vi.fn(), context: vi.fn(async () => ({ available: true, editions: [spec()], own })) });
+    cover.open.mockResolvedValue({ text: opened(null), path: 'Art/Book Four/Wrap.cadrel-cover.json', fileId: 'f', version: 1, assetId: 'a1', pictures: [] });
+    await mount({ kind: 'paperback', openPath: 'Art/Book Four/Wrap.cadrel-cover.json', editions: [], own });
+    await click([...host.querySelectorAll('[role=tab], button')].find((x) => x.textContent === 'Wrap'));
+    expect(section().textContent).toContain('not laid out yet');
+    await click(button('Size the wrap for One, Paperback'));
+    expect(layOut).toHaveBeenCalledWith('Saga/One.md', 'pb');
+    expect(section().textContent).toContain('Sized for Paperback: 312 pages');
+  });
   it('flags a wrap made for another size, with the reason, and sizes it again with one click', async () => {
     const was = { bookKey: 'Saga/One.md', editionId: 'pb', name: 'Paperback', pages: 312, trim: '5.5x8.5', paper: 'cream', bleed: true };
     await open(opened(was), [spec()]);
     const banner = byLabel('This cover no longer fits the book')!;
     expect(banner).toBeTruthy();
     expect(banner.textContent).toMatch(/5\.5x8\.5.*6x9/);
-    await click(button('Size the wrap for 312 pages'));
+    await click(button('Update the wrap'));
     expect(byLabel('This cover no longer fits the book')).toBeNull();
     expect(section().textContent).toContain('Sized for Paperback: 312 pages, 6x9, cream.');
   });

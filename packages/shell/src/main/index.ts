@@ -1395,7 +1395,29 @@ function registerShellIpc(): void {
   });
   manageLike('art:preview', async (fileId: string, version: number) => art().preview(String(fileId), Number(version)));
   /** The Cover Designer: opened and saved through this Studio's vault, so the cover is a governed asset from its first save. */
-  const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'));
+  /** The manuscripts of a project's Write folder, as the Cover Designer sizes wraps from them. */
+  const ownBooks = async (projectId: string) => {
+    const folder = linksOf(await studio.tree(), projectId, 'write')[0]?.ref;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) return [];
+    const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+    return Promise.all(listed.map(async (m) => {
+      const file = path.join(found.path, m);
+      const [{ changedAt, editions }, identity] = await Promise.all([write.printEditions(file), write.bookIdentity(file)]);
+      return { bookKey: `${folder}/${m.split(path.sep).join('/')}`, title: identity.title || m.replace(/\.[^.]+$/, ''), changedAt, editions };
+    }));
+  };
+  const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'), ownBooks);
+  let layingOut: AbortController | null = null;
+  manageLike('cover:layOut', async (bookKey: string, editionId: string) => {
+    const root = write.projectsRoot();
+    const file = path.resolve(root, String(bookKey));
+    if (!file.startsWith(path.resolve(root) + path.sep)) return { ok: false as const, reason: 'That book is not in the projects folder.' };
+    layingOut?.abort();
+    layingOut = new AbortController();
+    return write.layOutEdition(file, String(editionId), layingOut.signal);
+  });
+  manageLike('cover:cancelLayOut', async () => void layingOut?.abort());
   manageLike('cover:context', async (project?: string) => cover().context(project ? String(project) : undefined));
   manageLike('cover:open', async (p: string) => cover().open(String(p)));
   manageLike('cover:image', async (p: string) => cover().image(String(p)));

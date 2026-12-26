@@ -1522,6 +1522,13 @@ export interface CoverDesignRow {
   /** Why the wrap no longer fits the book it was sized for (empty when it fits, or was not sized from an edition). */
   stale?: string[];
 }
+export interface CoverOwnBook {
+  bookKey: string;
+  title: string;
+  /** When its text or format last changed: a count made before this is out of date. */
+  changedAt: string;
+  editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[];
+}
 export type CoverContext =
   | { available: false; reason: string }
   | {
@@ -1533,6 +1540,8 @@ export type CoverContext =
       designs: CoverDesignRow[];
       /** The print editions Write has published for this Studio (their final pages, trim and paper), to size a wrap from. */
       editions: EditionSpec[];
+      /** This Book's own manuscripts and their print editions, laid out or not (step 22). */
+      own?: CoverOwnBook[];
       /** What a title block is filled from, where it can be read. */
       fields: { title: string; series: string; author: string };
     };
@@ -1605,6 +1614,9 @@ export interface CoverApi {
   duplicateAsset(assetId: string, name: string): Promise<AssetCopied>;
   /** The starter fonts, as data the page can use inside the picture. */
   fonts(families: string[]): Promise<CoverFontData[]>;
+  /** Lays a print edition out in the background to count its pages (docs/UX-PLAN.md step 22). */
+  layOut(bookKey: string, editionId: string): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
+  cancelLayOut(): Promise<void>;
 }
 
 export interface PreflightFileRow {
