@@ -1,3 +1,4 @@
+import { bookRecord, linkBookRecord, saveBookRecord, seriesOf, type RecordDeps } from './bookRecord';
 /**
  * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
  * Market each live in their own view with their own preload, styles and bridge, so neither knows the other exists.
@@ -1461,6 +1462,25 @@ function registerShellIpc(): void {
   manageLike('editing:createBrief', async (input: never) => editorial().createBrief(input));
   manageLike('editing:reviseBrief', async (id: string, input: never) => editorial().reviseBrief(String(id), input));
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
+  const recordDeps = async (): Promise<RecordDeps> => {
+    const svc = peopleHost.service?.as(peopleHost.me);
+    return {
+      tree: await studio.tree(),
+      catalogue: svc?.catalogue ?? null,
+      penNames: async () => (await svc?.people.penNameNames()) ?? [],
+      manuscripts: async (folder) => {
+        const found = (await write.listProjects()).projects.find((x) => x.name === folder);
+        if (!found) return [];
+        const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+        return listed.map((m) => path.join(found.path, m));
+      },
+      read: (file) => write.bookIdentity(file),
+      write: (file, patch) => write.setBookIdentity(file, patch)
+    };
+  };
+  manageLike('bookRecord:get', async (id: string) => bookRecord(await recordDeps(), String(id)));
+  manageLike('bookRecord:save', async (id: string, patch: Record<string, string>) => saveBookRecord(await recordDeps(), String(id), patch ?? {}));
+  manageLike('bookRecord:link', async (id: string, bookId: string) => linkBookRecord(await recordDeps(), String(id), String(bookId)));
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
   const projectDocs = new ProjectDocs(projectsFolder, tracked);
@@ -1704,13 +1724,36 @@ function registerShellIpc(): void {
     const r = await importMdeditProject({ source: String(source), projectsDir: projectsFolder(), asNewCopy: o?.asNewCopy === true });
     return { id: await manager.adopt(r.name, o?.parentId ?? null), name: r.name };
   });
+  // My Books follows the project tree: a new Book has its catalogue entry, and archiving the Book archives it. A role that may not is not stopped
+  // from making the project.
+  const ensureEntry = async (id: string | undefined): Promise<void> => {
+    if (!id || !(await studio.tree()).projects.some((p) => p.id === id && p.parentId && p.kind === 'Book')) return;
+    await saveBookRecord(await recordDeps(), id, {}).catch((e) => market?.log.warn('book entry not made', String((e as Error).message)));
+  };
+  const archiveEntry = async (id: string, archived: boolean): Promise<void> => {
+    const svc = peopleHost.service?.as(peopleHost.me);
+    const link = await svc?.catalogue.projectLinks().then((l) => l.find((x) => x.projectId === id), () => undefined);
+    if (link) await svc!.catalogue.archive('book', link.bookId, archived).catch(() => undefined);
+  };
   manageOp('templates', async () => admin.templates().map((t) => ({ id: t.id, name: t.name, description: t.description })));
-  manageOp('create', (o: Parameters<ProjectManager['create']>[0]) => manager.create(o));
+  manageOp('create', async (o: Parameters<ProjectManager['create']>[0]) => {
+    const made = await manager.create(o);
+    await ensureEntry(made.id);
+    return made;
+  });
   manageOp('addManuscript', (id: string, template: string) => manager.addManuscript(id, template));
   manageOp('giveSeriesFolder', (id: string) => manager.giveSeriesFolder(String(id)));
-  manageOp('addFirstBook', (id: string, name?: string) => manager.addFirstBook(String(id), typeof name === 'string' ? name : undefined));
+  manageOp('addFirstBook', async (id: string, name?: string) => {
+    const made = await manager.addFirstBook(String(id), typeof name === 'string' ? name : undefined);
+    await ensureEntry((made as { id?: string }).id);
+    return made;
+  });
   manageOp('rename', (id: string, name: string) => manager.rename(id, name));
-  manageOp('archive', (id: string, archived: boolean) => manager.archive(id, archived === true));
+  manageOp('archive', async (id: string, archived: boolean) => {
+    const done = await manager.archive(id, archived === true);
+    await archiveEntry(String(id), archived === true);
+    return done;
+  });
   manageOp('remove', (id: string) => manager.remove(id));
   manageOp('duplicate', (id: string) => manager.duplicate(id));
   manageOp('manuscript', (id: string) => manager.manuscript(id));
@@ -2097,6 +2140,18 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
 
     write = await createWriteModule({
       tracked,
+      series: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const tree = await studio.tree();
+        const link = tree.links.find((l) => l.module === 'write' && l.ref === folder);
+        return link ? seriesOf(tree, link.projectId) : null;
+      },
+      keepsIdentity: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === folder);
+        const links = link ? await peopleHost.service?.as(peopleHost.me).catalogue.projectLinks() : undefined;
+        return !!links?.some((l) => l.projectId === link!.projectId);
+      },
       // a closed Book is read-only here too, whatever the page believes
       writable: async (file) => {
         const folder = path.relative(projectsFolder(), file).split(path.sep)[0];

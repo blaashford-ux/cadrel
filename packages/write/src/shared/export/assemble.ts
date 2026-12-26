@@ -43,6 +43,7 @@ export interface TocEntry {
 
 export interface BookBuild {
   meta: {
+    series?: { name: string; number: number | null };
     id: string;
     title: string;
     subtitle: string;
@@ -155,6 +156,7 @@ export function assembleBook(
       meta: {
         id: `urn:uuid:${(env.uuid ?? (() => globalThis.crypto.randomUUID()))()}`,
         title: details.title,
+        ...(details.series ? { series: details.series } : {}),
         subtitle: details.subtitle,
         author: details.author,
         language: s.epub.language,

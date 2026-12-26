@@ -272,6 +272,11 @@ const api: CadrelApi = {
     findMdedit: () => studioCall('shell:backup:findMdedit'),
     importMdedit: (source, o) => studioCall('shell:backup:importMdedit', source, o)
   },
+  bookRecord: {
+    get: (id) => studioCall('shell:bookRecord:get', id),
+    save: (id, patch) => studioCall('shell:bookRecord:save', id, patch),
+    link: (id, bookId) => studioCall('shell:bookRecord:link', id, bookId)
+  },
   manage: {
     templates: () => studioCall('shell:manage:templates'),
     create: (o) => studioCall('shell:manage:create', o),

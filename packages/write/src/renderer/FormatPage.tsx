@@ -310,7 +310,7 @@ function BookFormat({
                     <MatterSetBar book={{ file, matter: link }} books={books} kind={step} sets={sets} linked={ed.linked[step]} current={view} saveFirst={saveAll} locked={locked} onChanged={onChanged} />
                     {step === 'front' ? (
                       <>
-                        <TitleCopyrightForm details={view} set={ed.set} />
+                        <TitleCopyrightForm details={view} set={ed.set} kept={loaded?.kept} />
                         <FrontMatterForm details={view} set={ed.set} />
                       </>
                     ) : (

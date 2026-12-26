@@ -36,6 +36,8 @@ export interface BookFormProps {
   set(patch: Partial<BookDetails>): void;
   /** Editing the defaults for new books: no title / subtitle, and the year may be left blank (= the current year). */
   template?: boolean;
+  /** The title, subtitle and author are the Book's own, kept on its Overview: shown here, changed there. */
+  kept?: boolean;
 }
 
 function helpers({ details, set }: BookFormProps) {
@@ -46,7 +48,7 @@ function helpers({ details, set }: BookFormProps) {
 }
 
 export function TitleCopyrightForm(props: BookFormProps) {
-  const { details, set, template } = props;
+  const { details, set, template, kept } = props;
   const { setCopyright, c } = helpers(props);
   const preview = useMemo(() => (details ? buildFrontMatter(details).find((p) => p.id === 'copyright') : undefined), [details]);
   return (
@@ -56,14 +58,14 @@ export function TitleCopyrightForm(props: BookFormProps) {
                 {template ? (
                   <p className="muted small">New books start with this author name. The title is taken from each file’s name until you change it.</p>
                 ) : (
-                  <p className="muted small">Entered exactly as you type them — nothing is split, re-cased or guessed.</p>
+                  <p className="muted small">{kept ? 'The title, subtitle and author are the Book’s details: change them on the Book’s Overview.' : 'Entered exactly as you type them — nothing is split, re-cased or guessed.'}</p>
                 )}
-                {!template && <Field label="Title" required value={details.title} onChange={(v) => set({ title: v })} />}
+                {!template && <Field label="Title" required readOnly={kept} value={details.title} onChange={(v) => set({ title: v })} />}
                 {!template && (
-                  <Field label="Subtitle" value={details.subtitle} onChange={(v) => set({ subtitle: v })} hint="Optional. Shown in italics under the title." />
+                  <Field label="Subtitle" readOnly={kept} value={details.subtitle} onChange={(v) => set({ subtitle: v })} hint="Optional. Shown in italics under the title." />
                 )}
-                <Field label="Author / pen name" required={!template} value={details.author} path="author" onChange={(v) => set({ author: v })} />
-                <PenNamePicker author={details.author} onPick={(name) => set({ author: name })} />
+                <Field label="Author / pen name" readOnly={kept} required={!template} value={details.author} path="author" onChange={(v) => set({ author: v })} />
+                {!kept && <PenNamePicker author={details.author} onPick={(name) => set({ author: name })} />}
               </section>
               <section>
                 <h4>Copyright page</h4>

@@ -101,7 +101,7 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
           </p>
           <BookToolsProvider>
           <LayerProvider value={layer}>
-            {tab === 'title' && <TitleCopyrightForm details={details} set={set} />}
+            {tab === 'title' && <TitleCopyrightForm details={details} set={set} kept={loaded?.kept} />}
 
             {tab === 'front' && <FrontMatterForm details={details} set={set} />}
 

@@ -14,6 +14,8 @@ export function Field(props: {
   width?: number;
   /** The BookDetails field this edits, so a layered form can show where its value comes from. */
   path?: string;
+  /** Shown, not typed here: the value is kept somewhere else. */
+  readOnly?: boolean;
 }) {
   const missing = props.required && props.value.trim() === '';
   return (
@@ -26,6 +28,7 @@ export function Field(props: {
       <input
         type={props.type ?? 'text'}
         value={props.value}
+        readOnly={props.readOnly}
         placeholder={props.placeholder}
         aria-invalid={missing || undefined}
         onChange={(e) => props.onChange(e.target.value)}

@@ -179,6 +179,8 @@ export interface ExportSettings {
 }
 
 export interface BookDetails {
+  /** The series this Book is in and its place in it, from the host's records at export time; never saved with the book's settings. */
+  series?: { name: string; number: number | null };
   version: 1;
   marked: boolean;
   title: string;

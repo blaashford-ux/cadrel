@@ -131,6 +131,10 @@ export interface WriteHost {
   tracked?: { rename(from: string, to: string): Promise<boolean>; remove(path: string, discard: (path: string) => Promise<void>): Promise<boolean> };
   /** When set, the host says whether a file may be saved now (a closed Book may not), and a save it refuses is not made. */
   writable?: (file: string) => Promise<boolean>;
+  /** The series a manuscript's Book is in, and its number, from the host's records. */
+  series?: (file: string) => Promise<{ name: string; number: number | null } | null>;
+  /** True when the host keeps this Book's title, subtitle and author, so Write only shows them. */
+  keepsIdentity?: (file: string) => Promise<boolean>;
   /** When set, the host decides where projects are kept, whatever Write's own Root Folder setting says (Cadrel's Projects folder). */
   projectsFolder?: () => string;
   /** When set, the project templates are the host's (Cadrel's Admin page governs them); Write's own are ignored and not editable. */
@@ -608,7 +612,11 @@ function registerIpc(): void {
     if (!isMarkdown(full)) throw new Error('Only Markdown files can be exported');
     return full;
   };
-  handle('export:getDetails', async (_e, p: string) => loadDetails(mdPath(p), await defaultsFor(mdPath(p)), await projectFieldsFor(mdPath(p))));
+  handle('export:getDetails', async (_e, p: string) => {
+    const file = mdPath(p);
+    const loaded = await loadDetails(file, await defaultsFor(file), await projectFieldsFor(file));
+    return (await host.keepsIdentity?.(file).catch(() => false)) ? { ...loaded, kept: true } : loaded;
+  });
   handle('export:saveDetails', async (_e, p: string, details: unknown, overrides?: unknown) =>
     saveDetails(
       mdPath(p),
@@ -642,7 +650,14 @@ function registerIpc(): void {
   };
   const exportDeps = (): ExportDeps => {
     const art = host.art;
-    return { ...makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks), ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
+    const base = makeExportDeps(undefined, (file) => defaultsFor(file), authorLinks);
+    // the series and number come from the host's records, so the finished book names them without a second copy to keep up to date
+    const loadDetails = async (file: string) => {
+      const details = await base.loadDetails(file);
+      const series = await host.series?.(file).catch(() => null);
+      return series ? { ...details, series } : details;
+    };
+    return { ...base, loadDetails, ...(art ? { artImage: (file: string, id: string) => art.image(file, id) } : {}) };
   };
   handle('community:list', () => communities.list());
   handle('community:save', (_e, links: unknown) => communities.save(links));
@@ -1133,6 +1148,9 @@ export interface WriteModule {
   hasUnsaved(): boolean;
   /** The projects in the Root Folder (for a host's overview). */
   listProjects(): ReturnType<typeof projects.listProjects>;
+  /** A manuscript's title, subtitle and author as its export settings have them, for a host that keeps the Book's details. */
+  bookIdentity(file: string): Promise<{ saved: boolean; title: string; subtitle: string; author: string }>;
+  setBookIdentity(file: string, patch: Partial<{ title: string; subtitle: string; author: string }>): Promise<void>;
   /** The folder the projects live in (the person's choice, else the host's default). */
   projectsRoot(): string;
   ensureRoot(): Promise<void>;
@@ -1226,6 +1244,17 @@ export async function createWriteModule(h: WriteHost): Promise<WriteModule> {
     },
     hasUnsaved: () => dirtyFiles.length > 0,
     listProjects: () => projects.listProjects(projectsRoot()),
+    async bookIdentity(file) {
+      const loaded = await loadDetails(path.resolve(file), await defaultsFor(path.resolve(file)));
+      return { saved: loaded.exists, title: loaded.details.title, subtitle: loaded.details.subtitle, author: loaded.details.author };
+    },
+    async setBookIdentity(file, patch) {
+      const full = path.resolve(file);
+      const defaults = await defaultsFor(full);
+      const loaded = await loadDetails(full, defaults);
+      const overrides = patch.author === undefined ? loaded.overrides : [...new Set([...loaded.overrides, 'author'])];
+      await saveDetails(full, { ...loaded.details, ...patch }, overrides, defaults);
+    },
     projectsRoot,
     ensureRoot: async () => void (await fsp.mkdir(projectsRoot(), { recursive: true })),
     templates: templatesList,

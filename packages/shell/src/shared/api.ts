@@ -463,6 +463,27 @@ export interface BackupApi {
 }
 
 /** One published book in the My Books list. `money` is null when the person's role may not see Finance's figures (not zero: absent). */
+export type BookField = 'title' | 'subtitle' | 'author';
+/** A Book's details as its Overview shows them: the master values, and where a manuscript's settings say something else. */
+export interface BookRecordView {
+  available: boolean;
+  /** The Book has its entry in the catalogue (My Books). */
+  linked: boolean;
+  title: string;
+  subtitle: string;
+  author: string;
+  series: { name: string; number: number | null } | null;
+  authors: string[];
+  editions: { format: string; isbn: string | null; asin: string | null; price: number | null; currency: string; publishedOn: string | null }[];
+  conflicts: { field: BookField; values: { from: string; value: string }[] }[];
+  matches: { bookId: string; title: string; author: string }[];
+}
+export interface BookRecordApi {
+  get(projectId: string): Promise<BookRecordView>;
+  save(projectId: string, patch: Partial<Record<BookField, string>>): Promise<BookRecordView>;
+  link(projectId: string, bookId: string): Promise<BookRecordView>;
+}
+
 export interface MyBookRow {
   asin: string;
   title: string;
@@ -1966,6 +1987,7 @@ export interface CadrelApi {
     freePort(): Promise<void>;
   };
   update: UpdateApi;
+  bookRecord: BookRecordApi;
   navigate(page: Page): Promise<void>;
   /** Ctrl+K and F1, pressed anywhere in the window (a module's view too): the shell's own page shows them, over everything. */
   palette: { onOpen(cb: (mode: PaletteMode) => void): () => void; close(): Promise<void> };

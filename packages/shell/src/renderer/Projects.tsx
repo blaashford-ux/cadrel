@@ -1,3 +1,4 @@
+import { BookCard } from './BookCard';
 import { askConfirm, offerUndo } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -366,6 +367,7 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
       </div>
 
       {(level === 'project' || level === 'book') && <ProductionCard key={p.id} projectId={p.id} projectName={p.name} level={level === 'project' ? 'series' : 'book'} onChanged={() => setWorkTick((n) => n + 1)} />}
+      {level !== 'project' && <BookCard projectId={p.id} />}
       {level === 'project' && <BooksCard p={p} studio={studio} act={act} onSelect={onSelect} openDialog={openDialog} />}
       {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
 

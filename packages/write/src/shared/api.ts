@@ -297,6 +297,8 @@ export interface CoreApi {
 export type WriteMode = 'write' | 'read' | 'matter' | 'format';
 
 export interface BookDetailsResult {
+  /** The host keeps the title, subtitle and author (the Book's details): forms show them and do not change them. */
+  kept?: boolean;
   details: BookDetails;
   inherited: BookDetails;
   origins: Record<string, Origin>;

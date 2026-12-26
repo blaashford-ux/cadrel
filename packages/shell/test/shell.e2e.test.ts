@@ -716,9 +716,13 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await waitFor(async () => (await pageLabels()).includes('Contents'), 'the EPUB preview');
     expect(await pageLabels()).toEqual(['Title Page', 'Copyright', 'Contents', 'One', 'ABOUT THE AUTHOR']);
     expect(await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.textContent)).toContain('Ann writes dragons.');
-    // The author is typed on the Front matter step, and the title page in the preview follows before anything is saved.
+    // The author is one of the Book's details: Format shows it and does not change it; saved on the Book, the title page follows.
     await write.getByRole('tab', { name: /Front matter/ }).click();
-    await write.getByLabel('Author / pen name').fill('Ann Rider');
+    expect(await write.getByLabel('Author / pen name').getAttribute('readonly')).not.toBeNull();
+    await call('bookRecord.save', b1.id, { author: 'Ann Rider' });
+    await shell.getByRole('button', { name: 'Matter', exact: true }).click();
+    await shell.getByRole('button', { name: 'Format', exact: true }).click();
+    await write.getByRole('tab', { name: /Front matter/ }).click();
     await waitFor(async () => (await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.querySelector('#page-title')!.textContent)).includes('Ann Rider'), 'the title page to follow');
     // Only the EPUB, then make it from the last step.
     await write.getByRole('tab', { name: /Editions/ }).click();

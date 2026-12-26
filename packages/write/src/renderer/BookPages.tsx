@@ -386,7 +386,7 @@ function MatterEditor({
           <LayerProvider value={layer}>
             {tab === 'front' && (
               <>
-                <TitleCopyrightForm details={ed.view} set={ed.set} />
+                <TitleCopyrightForm details={ed.view} set={ed.set} kept={loaded?.kept} />
                 <FrontMatterForm details={ed.view} set={ed.set} />
               </>
             )}

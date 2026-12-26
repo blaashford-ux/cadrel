@@ -421,3 +421,13 @@ describe('buildEpub — alignment', () => {
     expect(Object.keys(files).some((n) => n.startsWith('OEBPS/fonts/'))).toBe(false);
   });
 });
+
+describe('series and number (B4)', () => {
+  it('are named in the package when the Book is in a series, and absent when it is not', () => {
+    const opf = (edit?: (d: BookDetails) => void) => read(unzip(buildEpub(book(edit))), 'OEBPS/content.opf');
+    expect(opf()).not.toContain('belongs-to-collection');
+    const made = opf((d) => (d.series = { name: 'Dragon & Rider', number: 2 }));
+    expect(made).toContain('<meta property="belongs-to-collection" id="dc-series">Dragon &amp; Rider</meta>');
+    expect(made).toContain('<meta refines="#dc-series" property="group-position">2</meta>');
+  });
+});
