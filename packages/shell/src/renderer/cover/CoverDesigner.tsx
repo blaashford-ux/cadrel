@@ -453,7 +453,7 @@ export function CoverDesigner(props: DesignerProps) {
       if (drag.handle.includes('w')) left = Math.min(left, right - minW); else right = Math.max(right, left + minW);
       if (drag.handle.includes('n')) top = Math.min(top, bottom - minH); else bottom = Math.max(bottom, top + minH);
       const raw: Frame = { ...o, x: left, y: top, w: right - left, h: bottom - top };
-      const lines = e.altKey ? [] : linesFor(d, [drag.id]);
+      const lines = e.altKey ? [] : linesFor(d, [drag.id], undefined, d.layers.find((l) => l.id === drag.id)?.frame);
       if (l.type === 'text' && drag.size !== null) {
         const side = drag.handle === 'e' || drag.handle === 'w';
         if (side) {

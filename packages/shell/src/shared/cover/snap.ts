@@ -2,13 +2,17 @@
  * Smart layout: what a layer snaps to while it is moved or resized, as guide lines, and the short scale type sizes are chosen from.
  * Everything is in fractions of the canvas; nobody types a number. Rotation is ignored (a layer snaps by its unrotated frame).
  */
+import { wrapSize } from '@cadrel/kernel';
 import type { Design, Frame, Layer } from './doc';
+import { spineFractions, WRAP_DPI } from './editionSize';
 
 export type SnapKind = 'edge' | 'centre' | 'third' | 'golden' | 'margin' | 'layer' | 'guide' | 'gap' | 'region';
 export interface SnapLine {
   axis: 'x' | 'y';
   at: number;
   kind: SnapKind;
+  /** The centre of a wrap's part: an item's middle near it goes there rather than to a nearer margin. */
+  pull?: boolean;
 }
 
 /** How close, in fractions of the canvas, counts as "on" a line. */
@@ -18,24 +22,68 @@ export const SAFE_MARGIN = 0.06;
 
 const GOLD = 0.381966;
 
+export interface Part {
+  name: 'back' | 'spine' | 'front';
+  x0: number;
+  x1: number;
+}
+/** A wrap's back, spine and front as they are seen on the printed book (the bleed is cut off), or null for any other design. */
+export function wrapParts(d: Design): { parts: Part[]; y0: number; y1: number } | null {
+  if (d.kind === 'ebook') return null;
+  const marked = d.template && d.template.back !== null && d.template.front !== null ? { back: d.template.back, front: d.template.front } : null;
+  const e = d.edition;
+  const sized = e ? spineFractions({ kind: d.kind, trim: e.trim, paper: e.paper, pages: e.pages }) : null;
+  const spine = marked ?? sized;
+  if (!spine) return null;
+  // KDP's bleed is an eighth of an inch; a case wrap turns more under, which its edition says
+  const inches = (e && wrapSize({ kind: d.kind, trim: e.trim, paper: e.paper, pages: e.pages })?.bleed) || 0.125;
+  const bx = (inches * WRAP_DPI) / d.canvas.w;
+  const by = (inches * WRAP_DPI) / d.canvas.h;
+  return { parts: [{ name: 'back', x0: bx, x1: spine.back }, { name: 'spine', x0: spine.back, x1: spine.front }, { name: 'front', x0: spine.front, x1: 1 - bx }], y0: by, y1: 1 - by };
+}
+
+/** The lines of the part an item is mostly in: its edges, centre, thirds, golden lines and safe margin, both ways. */
+function partLines(d: Design, wrap: NonNullable<ReturnType<typeof wrapParts>>, frame: Frame): SnapLine[] {
+  const centre = frame.x + frame.w / 2;
+  const part = wrap.parts.find((p) => centre < p.x1) ?? wrap.parts[2]!;
+  // inside the trim: a quarter inch on the covers, a sixteenth on the spine
+  const inset = (part.name === 'spine' ? 0.0625 : 0.25) * WRAP_DPI;
+  const out: SnapLine[] = [];
+  const along = (axis: 'x' | 'y', from: number, to: number, margin: number, rich: boolean) => {
+    const at = (f: number) => from + (to - from) * f;
+    out.push({ axis, at: from, kind: 'region' }, { axis, at: to, kind: 'region' }, { axis, at: at(0.5), kind: 'centre', pull: true });
+    if (to - from > 2 * margin) out.push({ axis, at: from + margin, kind: 'margin' }, { axis, at: to - margin, kind: 'margin' });
+    if (rich) for (const [f, kind] of [[1 / 3, 'third'], [2 / 3, 'third'], [GOLD, 'golden'], [1 - GOLD, 'golden']] as const) out.push({ axis, at: at(f), kind });
+  };
+  along('x', part.x0, part.x1, inset / d.canvas.w, part.name !== 'spine');
+  along('y', wrap.y0, wrap.y1, inset / d.canvas.h, true);
+  return out;
+}
+
 /** The lines a layer can snap to: the canvas's edges, centre, thirds, golden lines and margin; the person's own guides; the template's regions; other layers. */
-export function linesFor(d: Design, exclude: readonly string[] = [], margin = SAFE_MARGIN): SnapLine[] {
+export function linesFor(d: Design, exclude: readonly string[] = [], margin = SAFE_MARGIN, frame?: Frame): SnapLine[] {
   const out: SnapLine[] = [];
   const both = (at: number, kind: SnapKind) => out.push({ axis: 'x', at, kind }, { axis: 'y', at, kind });
   both(0, 'edge');
   both(1, 'edge');
-  both(0.5, 'centre');
-  both(1 / 3, 'third');
-  both(2 / 3, 'third');
-  both(GOLD, 'golden');
-  both(1 - GOLD, 'golden');
-  both(margin, 'margin');
-  both(1 - margin, 'margin');
+  const wrap = frame ? wrapParts(d) : null;
+  if (!wrap) {
+    both(0.5, 'centre');
+    both(1 / 3, 'third');
+    both(2 / 3, 'third');
+    both(GOLD, 'golden');
+    both(1 - GOLD, 'golden');
+    both(margin, 'margin');
+    both(1 - margin, 'margin');
+  }
   for (const g of d.guides) out.push({ axis: g.axis, at: g.at, kind: 'guide' });
-  const t = d.template;
-  if (t && !t.hidden) {
-    for (const at of [t.back, t.front]) if (at !== null) out.push({ axis: 'x', at, kind: 'region' });
-    if (t.back !== null && t.front !== null) out.push({ axis: 'x', at: (t.back + t.front) / 2, kind: 'region' });
+  if (wrap) out.push(...partLines(d, wrap, frame!));
+  else {
+    const t = d.template;
+    if (t && !t.hidden) {
+      for (const at of [t.back, t.front]) if (at !== null) out.push({ axis: 'x', at, kind: 'region' });
+      if (t.back !== null && t.front !== null) out.push({ axis: 'x', at: (t.back + t.front) / 2, kind: 'region' });
+    }
   }
   const skip = new Set(exclude);
   for (const l of d.layers) {
@@ -50,12 +98,13 @@ const PRIORITY: Record<SnapKind, number> = { guide: 0, region: 0, centre: 1, mar
 
 function best(candidates: number[], lines: SnapLine[], axis: 'x' | 'y', threshold: number): { shift: number; line: SnapLine } | null {
   let pick: { shift: number; line: SnapLine; d: number } | null = null;
-  for (const c of candidates) {
+  for (const [i, c] of candidates.entries()) {
     for (const ln of lines) {
       if (ln.axis !== axis) continue;
       const diff = ln.at - c;
-      const d = Math.abs(diff);
-      if (d > threshold) continue;
+      if (Math.abs(diff) > threshold) continue;
+      // the second of three candidates is the item's middle
+      const d = Math.abs(diff) * (ln.pull && candidates.length === 3 && i === 1 ? 0.1 : 1);
       // nearest wins; on a tie the more meaningful line does
       if (!pick || d < pick.d - 1e-9 || (Math.abs(d - pick.d) <= 1e-9 && PRIORITY[ln.kind] < PRIORITY[pick.line.kind])) pick = { shift: diff, line: ln, d };
     }
@@ -193,7 +242,7 @@ export function snapGaps(frame: Frame, others: Layer[], threshold = SNAP_AT): Sn
 /** Move with every kind of snap: lines first, then equal gaps for whichever axis found no line. */
 export function snapAll(frame: Frame, d: Design, exclude: readonly string[], opts: { margin?: number; threshold?: number } = {}): Snapped {
   const t = opts.threshold ?? SNAP_AT;
-  const lines = linesFor(d, exclude, opts.margin);
+  const lines = linesFor(d, exclude, opts.margin, frame);
   const first = snapMove(frame, lines, t);
   const onX = first.hits.some((h) => h.axis === 'x');
   const onY = first.hits.some((h) => h.axis === 'y');
