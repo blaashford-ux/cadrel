@@ -600,7 +600,8 @@ export function CoverDesigner(props: DesignerProps) {
     );
     if (only?.type === 'image')
       out.push(
-        { gap: true, label: 'Fit inside', disabled: locked || only.fit === 'contain', onPick: () => edit((dd) => patchLayer(dd, only.id, { fit: 'contain' } as Partial<Layer>)) },
+        { gap: true, label: 'Swap picture…', disabled: locked, onPick: () => (swapTarget.current = only.id, swapInput.current?.click()) },
+        { label: 'Fit inside', disabled: locked || only.fit === 'contain', onPick: () => edit((dd) => patchLayer(dd, only.id, { fit: 'contain' } as Partial<Layer>)) },
         { label: 'Fill and crop', disabled: locked || only.fit === 'cover', onPick: () => edit((dd) => patchLayer(dd, only.id, { fit: 'cover' } as Partial<Layer>)) },
         { label: 'Flip', disabled: locked, onPick: () => edit((dd) => patchLayer(dd, only.id, { flipX: !only.flipX } as Partial<Layer>)) }
       );
@@ -611,6 +612,27 @@ export function CoverDesigner(props: DesignerProps) {
     return out;
   };
 
+  /** A picture copied in another program is brought in as a new layer. */
+  const onPasteOutside = (e: React.ClipboardEvent) => {
+    if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
+    const file = [...e.clipboardData.files].find((f) => /^image\//.test(f.type));
+    if (!file) return;
+    e.preventDefault();
+    void importFile(new File([file], `Pasted ${new Date().toISOString().slice(0, 19).replace(/:/g, '-')}.${file.type.split('/')[1]!.replace('+xml', '')}`, { type: file.type }), 'picture');
+  };
+  const swapInput = useRef<HTMLInputElement | null>(null);
+  const swapTarget = useRef('');
+  /** Another picture in the same place: the frame, fit and effects stay. */
+  const swapPicture = async (file: File) => {
+    setError(null);
+    try {
+      const r = await coverApi().importPicture({ projectId, name: file.name, bytes: await readFileBytes(file), role: 'picture' });
+      setExtra((x) => [...x, { fileId: '', path: r.path, version: 1 }]);
+      await replacePicture(swapTarget.current, r.path);
+    } catch (e) {
+      setError(message(e));
+    }
+  };
   const onKey = (e: React.KeyboardEvent) => {
     const t = e.target as HTMLElement;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
@@ -620,7 +642,8 @@ export function CoverDesigner(props: DesignerProps) {
     if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
     if (mod && e.key.toLowerCase() === 'c' && sel.length) { e.preventDefault(); copy(sel); return; }
     if (mod && e.key.toLowerCase() === 'x' && sel.length) { e.preventDefault(); copy(sel); drop(sel); return; }
-    if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); pasteIn(); return; }
+    // with nothing of the cover's own copied, Ctrl+V is left to the system, so a picture from another program arrives as a paste
+    if (mod && e.key.toLowerCase() === 'v') { if (clip() !== null) { e.preventDefault(); pasteIn(); } return; }
     if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(designRef.current.layers.map((l) => l.id)); return; }
     if (mod && (e.key === ']' || e.key === '[') && sel.length) { e.preventDefault(); order(sel, e.key === ']' ? 1 : -1); return; }
     if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); const r = stageRef.current!.getBoundingClientRect(); openMenu(sel, r.left + 20, r.top + 20); return; }
@@ -728,6 +751,7 @@ export function CoverDesigner(props: DesignerProps) {
               <h4>Shapes</h4>
               <div className="cv-seg">{([['rect', 'Box'], ['ellipse', 'Oval'], ['line', 'Line'], ['ring', 'Ring']] as const).map(([k, n]) => <button key={k} type="button" onClick={() => addShape(k)}>{n}</button>)}</div>
               <h4>Pictures</h4>
+              <input ref={swapInput} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" aria-label="Swap the picture" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void swapPicture(f); }} />
               <label className="cv-file">
                 Add a picture from your computer…
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" aria-label="Add a picture from your computer" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f, 'picture'); }} />
@@ -862,6 +886,7 @@ export function CoverDesigner(props: DesignerProps) {
             tabIndex={0}
             style={{ width: shownW, height: shownH }}
             onKeyDown={onKey}
+            onPaste={onPasteOutside}
             onDoubleClick={() => one?.type === 'text' && textRef.current?.focus()}
           >
             <div className="cv-art" data-testid="cover-art" dangerouslySetInnerHTML={{ __html: svg }} />
