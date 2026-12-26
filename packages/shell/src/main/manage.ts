@@ -264,7 +264,7 @@ export class ProjectManager {
 
   /** Opens the project's folder in Write, and with `file` (a path inside it) that file. */
   async open(projectId: string, file?: string): Promise<void> {
-    const f = (await this.folderOf(projectId)) ?? fail('That project has no manuscript folder yet. Add one on the Projects page.');
+    const f = (await this.folderOf(projectId)) ?? fail('That project has no manuscript folder yet. Add one under Manage series.');
     this.write.openProject(f.dir, file);
   }
 

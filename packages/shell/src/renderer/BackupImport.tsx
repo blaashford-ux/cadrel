@@ -99,7 +99,7 @@ export function BackupImport({ onChanged }: { onChanged?: () => void }) {
                 const r = await api.importMdedit(c.source, { asNewCopy: !!c.alreadyImportedAs });
                 setFound((l) => l && l.filter((x) => x.source !== c.source));
                 onChanged?.();
-                return `Imported “${c.name}” as “${r.name}”. Find it on the Projects page.`;
+                return `Imported “${c.name}” as “${r.name}”. Find it under Manage series.`;
               })}>{c.alreadyImportedAs ? 'Import another copy' : 'Import'}</button>
             </li>
           ))}

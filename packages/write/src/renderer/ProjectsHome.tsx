@@ -158,7 +158,7 @@ export function ProjectsHome(p: Props) {
           <div className="home-empty">
             <h2>{p.scope ? `Nothing is linked to ${p.scope.title} yet` : p.onNew ? 'Start your first project' : 'Nothing to write in yet'}</h2>
             {p.scope ? (
-              <p className="muted">Link a manuscript to it, or add a book, on Cadrel’s Projects page.</p>
+              <p className="muted">Link a manuscript to it, or add a book, on the book’s Overview in Cadrel.</p>
             ) : p.onNew ? (
               <>
                 <p className="muted">A project is a folder with the structure you choose: manuscript, characters, research and exports. Pick a template to begin.</p>
@@ -172,7 +172,7 @@ export function ProjectsHome(p: Props) {
                 </div>
               </>
             ) : (
-              <p className="muted">Projects are created and managed on the Projects page. Create one there and choose Open in Write.</p>
+              <p className="muted">Projects are created and managed under Manage series. Create one there and choose Open in Write.</p>
             )}
           </div>
         )}
@@ -242,7 +242,7 @@ export function ProjectsHome(p: Props) {
         {(p.listing?.folders.length ?? 0) > 0 && (
           <section className="other-folders">
             <h3>Other folders in the Root Folder</h3>
-            <p className="muted small">{p.onConvert ? 'These aren’t projects yet. Converting one only adds a hidden marker; your files aren’t touched.' : 'These aren’t projects yet. Adopt one on the Projects page to manage it there.'}</p>
+            <p className="muted small">{p.onConvert ? 'These aren’t projects yet. Converting one only adds a hidden marker; your files aren’t touched.' : 'These aren’t projects yet. Adopt one under Manage series to manage it there.'}</p>
             {p.listing!.folders.map((f) => (
               <div className="other-folder" key={f.path}>
                 <Icon name="folder" size={15} className="kind-dir" /> <span className="grow-text">{f.name}</span>

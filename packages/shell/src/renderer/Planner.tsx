@@ -437,7 +437,7 @@ function Pipeline({ plan, onProject }: { plan: Ready; onProject: (id: string) =>
   const [wfId, setWfId] = useState(plan.workflows[0]?.id ?? '');
   const [level, setLevel] = useState<'all' | 'top' | 'sub'>('all');
   const wf = plan.workflows.find((w) => w.id === wfId) ?? plan.workflows[0];
-  if (!wf) return <p className="muted pad">No projects yet. Create one on the Projects page and it appears here, in its workflow’s first stage.</p>;
+  if (!wf) return <p className="muted pad">No projects yet. Create one under Manage series and it appears here, in its workflow’s first stage.</p>;
   const mine = plan.projects.filter((p) => p.workflowId === wf.id && (level === 'all' || (level === 'top') === (p.path.length === 0)));
   const noStage = mine.filter((p) => !wf.stages.some((s) => s.key === p.stage));
   return (

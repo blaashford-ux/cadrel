@@ -19,7 +19,7 @@ const MODES: { id: ThemeSource; label: string }[] = [
 
 const FOLDER_ROWS: { key: FolderKey; label: string; hint: string }[] = [
   { key: 'cadrel', label: 'Cadrel folder', hint: 'Holds a folder for each Studio. Moving it moves every Studio’s folder, at the next start.' },
-  { key: 'projects', label: 'Projects', hint: 'A folder for each project, made from a template on the Projects page. Write opens them from here.' },
+  { key: 'projects', label: 'Projects', hint: 'A folder for each project, made from a template under Manage series. Write opens them from here.' },
   { key: 'write', label: 'Write', hint: 'Write’s own folder.' },
   { key: 'market', label: 'Market', hint: 'Market’s library of books and research.' }
 ];

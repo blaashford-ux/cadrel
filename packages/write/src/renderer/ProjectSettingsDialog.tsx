@@ -149,7 +149,7 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
             <section>
               {meta.stage && (
                 <p className="muted small">
-                  Stage: <strong>{meta.stage.name}</strong>. Cadrel sets this from the project’s workflow, on the Projects page.
+                  Stage: <strong>{meta.stage.name}</strong>. Cadrel sets this from the project’s workflow, under Manage series.
                 </p>
               )}
               {/* inside Cadrel a project's notes are its Notes (docs/UX-PLAN.md D4) */}

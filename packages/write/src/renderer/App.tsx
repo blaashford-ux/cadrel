@@ -1587,7 +1587,7 @@ export function App() {
       <main className="content">
         {closedHere && (
           <div className="banner info" role="status">
-            This book is closed, so it is read-only here. Reopen it on Cadrel’s Projects page to edit.
+            This book is closed, so it is read-only here. Reopen it on the book’s Overview in Cadrel to edit.
           </div>
         )}
         {s.error && (

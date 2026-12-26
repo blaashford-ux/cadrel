@@ -81,7 +81,7 @@ export function Admin() {
       <section className="card" aria-labelledby="a-templates">
         <h3 id="a-templates">Project templates</h3>
         <p className="muted small">
-          A template says which folders, starter files and writing defaults a new project gets. They belong to the whole studio: everyone creates projects from these, on the Projects page, and Write does not have its own.
+          A template says which folders, starter files and writing defaults a new project gets. They belong to the whole studio: everyone creates projects from these, under Manage series, and Write does not have its own.
           Changing one never changes projects that already exist. You are {view.role === 'owner' ? 'the studio’s owner' : 'an administrator'}.
         </p>
         <TemplateEditor config={config} draft={draft} setDraft={setDraft} app={APP} projectCount={0} />
