@@ -5,6 +5,9 @@ import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
 import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
+import { moveFiles } from './moveFiles';
+import { LayerMenu, type MenuEntry } from './cover/LayerMenu';
+import './cover/cover.css';
 import { clearDraft, draftsOf } from './cover/draft';
 import type { CoverKind } from '../shared/cover/doc';
 import type { AssetCopied, CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
@@ -165,6 +168,40 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
   const exportPicked = async () => {
     for (const a of s.assets.filter((x) => picked.includes(x.id))) await art.exportVersion(a.fileId, a.latestVersion);
   };
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const menuEntries = (): MenuEntry[] => {
+    const a = s.assets.find((x) => x.id === menu!.id)!;
+    const design = designFor(a.path);
+    const several = picked.length > 1 && picked.includes(a.id);
+    return [
+      { label: 'Open', onPick: () => onOpen(a.id) },
+      ...(canDesign && design ? [{ label: 'Edit design', onPick: () => onEditDesign(design.path) }] : []),
+      { label: 'Export…', onPick: () => void act(() => art.exportVersion(a.fileId, a.latestVersion)) },
+      ...(s.may.manage ? [
+        { gap: true, label: picked.includes(a.id) ? 'Unselect' : 'Select', onPick: () => tick(a.id, !picked.includes(a.id), false) },
+        { label: several ? `Delete ${picked.length} assets` : 'Delete', onPick: () => void remove(several ? picked : [a.id]) }
+      ] : [])
+    ];
+  };
+  /** Moves their files (and a cover's design) to another Book or Series. */
+  const [places, setPlaces] = useState<{ id: string; name: string; folder: string }[]>([]);
+  useEffect(() => void Promise.resolve(window.cadrel.studio?.state?.()).then((st) => {
+    if (!st) return;
+    const folder = new Map(st.tree.links.filter((l) => l.module === 'write').map((l) => [l.projectId, l.ref]));
+    setPlaces(st.tree.projects.filter((p) => p.status !== 'archived' && p.id !== s.project.id && folder.has(p.id)).map((p) => ({ id: p.id, name: p.name, folder: folder.get(p.id)! })));
+  }, () => undefined), [s.project.id]);
+  const movePicked = async (to: string) => {
+    const wanted = s.assets.filter((a) => picked.includes(a.id)).flatMap((a) => [a.path, designFor(a.path)?.path, designFor(a.path)?.imagePath.replace(/\.png$/, '-front.png')]).filter((p): p is string => !!p);
+    // a cover without a front picture has none to move
+    const vault = await window.cadrel.vault.state();
+    const there = new Set(vault.available ? vault.entries.map((e) => e.path) : []);
+    const place = places.find((p) => p.id === to)!;
+    const moved = await moveFiles([...new Set(wanted)].filter((p) => !there.size || there.has(p)), { folder: place.folder, name: place.name }, async (job) => {
+      let value: Awaited<ReturnType<typeof job>> | undefined;
+      return (await act(async () => void (value = await job()))) ? { ok: true, value: value! } : { ok: false };
+    });
+    if (moved) setChosen([]);
+  };
   /** Puts deleted assets and their files back. */
   const restore = async (gone: { id: string; fileId: string }[]) => {
     for (const a of gone) await art.call('restore', a.id);
@@ -172,24 +209,35 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
     const files = vault.available ? vault.removed.filter((f) => gone.some((a) => a.fileId === f.id)).map((f) => f.id) : [];
     if (files.length) await window.cadrel.vault.restore(files);
   };
-  const remove = async () => {
-    const rows = s.assets.filter((a) => picked.includes(a.id));
+  const remove = async (ids: string[] = picked) => {
+    const rows = s.assets.filter((a) => ids.includes(a.id));
     // asked about only when something would be missed
-    const matter = rows.filter((a) => a.state === 'approved' || a.uses > 0 || (designFor(a.path) && designFor(a.path)!.imagePath !== a.path));
-    if (matter.length && !(await askConfirm({ title: `Delete ${plural(rows.length, 'asset')}?`, body: 'Some of these are approved or in use. They can be restored.', items: matter.map((a) => `${a.name}: ${[a.state === 'approved' ? 'approved' : '', a.uses ? `used in ${plural(a.uses, 'place')}` : 'has a design'].filter(Boolean).join(', ')}`), action: 'Delete' }))) return;
+    const matter = rows.filter((a) => a.holds?.length);
+    if (matter.length && !(await askConfirm({ title: `Delete ${plural(rows.length, 'asset')}?`, body: 'Some of these would be missed. They can be restored.', items: matter.map((a) => `${a.name}: ${a.holds!.join(', ')}`), action: 'Delete' }))) return;
+    const gone: typeof rows = [];
+    const left: string[] = [];
     const done = await act(async () => {
       for (const a of rows) {
-        await art.call('delete', a.id);
+        try {
+          await art.call('delete', a.id);
+        } catch (e) {
+          left.push(`${a.name} (${message(e)})`);
+          continue;
+        }
+        gone.push(a);
         const design = designFor(a.path);
-        for (const file of [a.path, design?.path]) if (file) await window.cadrel.vault.remove(file).catch(() => undefined);
+        // a cover goes with its design and the front picture saved beside it
+        const front = design?.imagePath.replace(/\.png$/, '-front.png');
+        for (const file of [a.path, design?.path, front]) if (file) await window.cadrel.vault.remove(file).catch(() => undefined);
       }
+      if (left.length) throw new Error(`Left out: ${left.join('; ')}.`);
     });
-    if (!done) return;
     setChosen([]);
-    offerUndo(rows.length === 1 ? `Deleted ${rows[0]!.name}` : `Deleted ${rows.length} assets`, () => void act(() => restore(rows)));
+    if (gone.length && (done || left.length)) offerUndo(gone.length === 1 ? `Deleted ${gone[0]!.name}` : `Deleted ${gone.length} assets`, () => void act(() => restore(gone)));
   };
   return (
     <>
+      {menu && s.assets.some((x) => x.id === menu.id) && <LayerMenu label="Asset menu" x={menu.x} y={menu.y} entries={menuEntries()} onClose={() => setMenu(null)} />}
       {s.licencesDue.length > 0 && (
         <section className="card" aria-label="Licences to renew">
           <h3>Licences to renew</h3>
@@ -215,11 +263,17 @@ function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFr
               <label className="small"><input type="checkbox" aria-label="Select all assets" checked={picked.length === s.assets.length} onChange={(e) => setPicked(e.target.checked ? s.assets.map((a) => a.id) : [])} /> Select all</label>
               {picked.length > 0 && <button type="button" onClick={() => void remove()}>Delete {plural(picked.length, 'asset')}</button>}
               {picked.length > 0 && <button type="button" onClick={() => void exportPicked()}>Export {plural(picked.length, 'asset')}…</button>}
+              {picked.length > 0 && places.length > 0 && (
+                <select aria-label="Move to" value="" onChange={(e) => e.target.value && void movePicked(e.target.value)}>
+                  <option value="">Move to…</option>
+                  {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
             </div>
           )}
           <ul className="plain work-list">
             {s.assets.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, id: a.id }))}>
                 {s.may.manage && <input type="checkbox" aria-label={`Select ${a.name}`} checked={picked.includes(a.id)} onClick={(e) => tick(a.id, (e.target as HTMLInputElement).checked, e.shiftKey)} readOnly />}{' '}
                 <button type="button" className="link" onClick={() => onOpen(a.id)}>{a.name}</button>{' '}
                 <span className="chip">{KIND_NAME[a.kind]}</span> <span className={`chip ${a.state === 'approved' ? 'ok' : ''}`}>{STATE_NAME[a.state]}</span>

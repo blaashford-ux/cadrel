@@ -1409,6 +1409,8 @@ export interface AssetRow extends Asset {
   openFeedback: number;
   /** A newer version exists than the one approved. */
   newerThanApproved: boolean;
+  /** What would be missed if it were deleted: approved, in use, in another design, a chosen concept, checked out. */
+  holds?: string[];
 }
 export interface ArtCandidate {
   fileId: string;

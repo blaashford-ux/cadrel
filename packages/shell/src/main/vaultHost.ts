@@ -165,6 +165,12 @@ export class VaultHost {
     return this.vault().history(await this.pathOf(fileId));
   }
 
+  async heldBy(path: string): Promise<{ checkedOut: boolean; usedBy: string[] }> {
+    const v = this.vault();
+    const [list, usedBy] = await Promise.all([v.list(), v.whereUsed(path)]);
+    return { checkedOut: !!(list.find((e) => e.path === path) as { lock?: unknown } | undefined)?.lock, usedBy: usedBy.map((u) => u.path) };
+  }
+
   /** One file's versions, what it uses, where it is used and its data card. */
   async detail(path: string): Promise<{ versions: FileVersion[]; uses: FileRef[]; usedBy: FileRef[]; card: DataCard }> {
     const v = this.vault();

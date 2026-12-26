@@ -23,6 +23,8 @@ export interface ArtFiles {
   files(): Promise<{ fileId: string; path: string; version: number; projectId: string | null; size: number | null }[]>;
   bytesOf(fileId: string, version: number): Promise<Uint8Array>;
   versionsOf(fileId: string): Promise<FileVersion[]>;
+  /** Who has a file checked out, and what else is made from it, for the question asked before deleting. */
+  heldBy?(path: string): Promise<{ checkedOut: boolean; usedBy: string[] }>;
 }
 
 /** Files an Art Director would put in the asset register: pictures and design files, not manuscripts or exports. */
@@ -83,11 +85,27 @@ export class Art {
         .map((f) => ({ fileId: f.fileId, path: f.path, version: f.version }))
         .sort((a, b) => a.path.localeCompare(b.path));
       const briefs: ArtBriefRow[] = [];
+      const chosenArt = new Set<string>();
       for (const b of [...covers, ...arts].filter((x) => inside.has(x.projectId))) {
         const concepts = await as.assets.concepts(b.id).catch(() => []);
+        for (const c of concepts) if (c.state === 'chosen' && c.assetId) chosenArt.add(c.assetId);
         briefs.push({ id: b.id, title: b.title, kind: b.kind as 'cover' | 'art', version: b.current.n, concepts: concepts.length, chosen: concepts.some((c) => c.state === 'chosen'), updatedAt: b.current.writtenAt });
       }
       briefs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      // what would be missed if each were deleted (docs/UX-PLAN.md step 19)
+      for (const r of rows) {
+        const held = await this.files?.heldBy?.(r.path).catch(() => undefined);
+        // a cover's own design and pictures are deleted with it, so they are no reason to stop
+        const own = r.path.replace(/(-front)?\.[^./]+$/, '');
+        const others = (held?.usedBy ?? []).filter((p) => !p.startsWith(`${own}.`) && !p.startsWith(`${own}-front.`));
+        r.holds = [
+          r.state === 'approved' ? 'approved' : '',
+          r.uses ? `used in ${r.uses} ${r.uses === 1 ? 'place' : 'places'}` : '',
+          others.length ? `used in another design (${others.map((p) => p.split('/').pop()).join(', ')})` : '',
+          chosenArt.has(r.id) ? 'a chosen concept' : '',
+          held?.checkedOut ? 'checked out' : ''
+        ].filter(Boolean);
+      }
       const licencesDue = rows
         .filter((r) => r.state !== 'retired' && r.licenceDaysLeft !== null && r.licenceDaysLeft <= LICENCE_SOON_DAYS)
         .map((r) => ({ assetId: r.id, name: r.name, days: r.licenceDaysLeft! }))

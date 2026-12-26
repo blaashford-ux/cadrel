@@ -12,7 +12,7 @@ export interface MenuEntry {
 }
 
 /** The cover's right-click menu: arrows move, Enter picks, Escape or a click elsewhere closes, and it stays inside the window. */
-export function LayerMenu({ x, y, entries, onClose }: { x: number; y: number; entries: MenuEntry[]; onClose: () => void }) {
+export function LayerMenu({ x, y, entries, onClose, label = 'Cover menu' }: { x: number; y: number; entries: MenuEntry[]; onClose: () => void; label?: string }) {
   const box = useRef<HTMLUListElement>(null);
   const items = () => [...(box.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])];
   useEffect(() => {
@@ -34,7 +34,7 @@ export function LayerMenu({ x, y, entries, onClose }: { x: number; y: number; en
   };
   return (
     <div className="ctx-backdrop" onPointerDown={(e) => (e.stopPropagation(), e.target === e.currentTarget && onClose())} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation(), onClose())}>
-      <ul ref={box} className="ctx-menu cv-menu" role="menu" aria-label="Cover menu" style={{ left: x, top: y }} onKeyDown={onKey}>
+      <ul ref={box} className="ctx-menu cv-menu" role="menu" aria-label={label} style={{ left: x, top: y }} onKeyDown={onKey}>
         {entries.map((it) => (
           <li key={it.label} role="none" className={it.gap ? 'gap' : ''}>
             <button type="button" role="menuitem" disabled={it.disabled} onClick={() => (onClose(), it.onPick?.())}>
