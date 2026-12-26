@@ -24,42 +24,84 @@ So five rules, for everything:
 
 Status: **Proposed** · **Approved** · **Building** · **Done** (with the release).
 
-| Step | What | Fixes | Needs | Status |
+| Stage | Step | What | Fixes | Status |
 |---|---|---|---|---|
-| 13 | Never lose work | E1-E4 | | Proposed |
-| 1 | Quick faults | B1-B5 | | Proposed |
-| 23 | Right click works on text, and spelling can be corrected | H24-H26 | | Proposed |
-| 25 | One right click menu in the manuscript, with element titles | H29-H32 | 23 | Proposed |
-| 24 | Ground for the full checker | H27, H28 | 23 | Proposed |
-| 26 | Reports always open as reports | H33-H37 | | Proposed |
-| 14 | The frame: rail, header, search | F1-F5 | | Proposed |
-| 15 | One design system | G1-G7 | | Proposed |
-| 2 | Front and back matter | A4, D3 | | Proposed |
-| 3 | Renames, moves and deletes that stick | A1 | | Proposed |
-| 4 | One context | A2, A3 | | Proposed |
-| 5 | Book details | C1-C8, D1, D2 | 2, 4 | Proposed |
-| 6 | One release date, one task list | C5, C10 | 5 | Proposed |
-| 7 | Look outside without saving there | A3 | 4 | Proposed |
-| 8 | Reorganise files and books | A5 | 3, 5, 7 | Proposed |
-| 9 | Editing passes on the Edit page | C9 | | Proposed |
-| 10 | World, outline and comps | C11-C13 | | Proposed |
-| 11 | People and money | C14, C15 | 5 | Proposed |
-| 17 | Cover Designer dragging, duplicating an asset | H11, H12 | | Built in 1.2.0, not released |
-| 21 | Repair: the book's size reaches the cover | H17-H19, H22 | | Proposed |
-| 22 | Cover size straight from Format | H20, H21, H23 | 21 | Proposed |
-| 18 | Centre on the front, back and spine of a wrap | H13, H14 | 22 | Proposed |
-| 20 | Right click menu for the items on a cover | H16 | | Proposed |
-| 19 | Select and delete art assets | H15 | 3 | Proposed |
-| 16 | Page by page | H1-H10 | 15, and each page's own step | Proposed |
-| 12 | Tidy up | A6, D4, D5 | all | Proposed |
+| Built | 17 | Cover Designer dragging, duplicating an asset | H11, H12 | Built in 1.2.0, not released |
+| 1 | 13 | Never lose work | E1-E4 | Proposed |
+| 1 | 15 | One design system | G1-G7 | Proposed |
+| 2 | 3 | Renames, moves and deletes that stick | A1 | Proposed |
+| 3 | 4 | One context | A2, A3 | Proposed |
+| 3 | 14 | The frame: rail, header, search | F1-F5 | Proposed |
+| 4 | 5 | Book details | C1-C8, D1, D2 | Proposed |
+| 4 | 2 | Front and back matter | A4, D3 | Proposed |
+| 4 | 1 | Quick faults | B1-B5 | Proposed |
+| 4 | 6 | One release date, one task list | C5, C10 | Proposed |
+| 4 | 9 | Editing passes on the Edit page | C9 | Proposed |
+| 4 | 10 | World, outline and comps | C11-C13 | Proposed |
+| 5 | 25 | One right click menu in the manuscript, with element titles | H29-H32 | Proposed |
+| 5 | 23 | Right click works on text, and spelling can be corrected | H24-H26 | Proposed |
+| 5 | 24 | Ground for the full checker | H27, H28 | Proposed |
+| 5 | 26 | Reports always open as reports | H33-H37 | Proposed |
+| 6 | 7 | Look outside without saving there | A3 | Proposed |
+| 6 | 8 | Reorganise files and books | A5 | Proposed |
+| 7 | 21 | Repair: the book's size reaches the cover | H17-H19, H22 | Proposed |
+| 7 | 22 | Cover size straight from Format | H20, H21, H23 | Proposed |
+| 7 | 18 | Centre on the front, back and spine of a wrap | H13, H14 | Proposed |
+| 7 | 20 | Right click menu for the items on a cover | H16 | Proposed |
+| 7 | 19 | Select and delete art assets | H15 | Proposed |
+| 8 | 16 | Page by page | H1-H10 | Proposed |
+| 8 | 11 | People and money | C14, C15 | Proposed |
+| 9 | 12 | Tidy up | A6, D4, D5 | Proposed |
 
-The table is in build order. Step 13 is first because it is losing people's writing now.
+### How it is built: one run, nine stages
 
-Each step can be released by itself. A1 loses no work but creates duplicates, so step 3 can be moved to the front if renaming is causing trouble now.
+The steps say **what** to build. The stages say **in what order**, chosen so that nothing is built twice when it is all done in one run. This replaces the earlier order, which was for releasing one step at a time.
+
+What the earlier order would have repeated:
+
+- **Up to ten upgrades of every server Studio.** Steps 3, 5, 6, 8, 9, 10, 11, 19, 21 and 24 may each need the server or its database changed. They become one change, in stage 2.
+- **Nine passes over the same Write screen** (`App.tsx`, 1,880 lines): steps 4, 5, 7, 8, 14, 15, 23, 25 and 26. They become two: take out the old parts in stage 3, then work on the text in stage 5.
+- **Pages restyled and then removed or redrawn.** What is going (the switcher, Write's old home and *Export* window, the separate book pickers) goes before anything is restyled. Each page is then changed once, with the shared parts, in the stage that changes what it holds.
+- **Stopgaps** that were only there so a step could be released alone. They are gone from the steps below.
+
+| Stage | What is done | Ready to go on when |
+|---|---|---|
+| **0. Keep today's results** | With 1.2.0, before any change: export a sample book in every layout and edition; save a filled Studio of each kind (one computer, server); take a picture of every page. Turn the scripts used to find these faults into one test that drives the real app | The app test runs, and two exports from the same book match |
+| **1. Shared parts** | Step 15's sizes, colours and components, with the menu, dialog, picker, *Undo* message and the text box that saves itself. Step 13, using them. Tests that stop pages making their own, listing today's exceptions, a list that may only shrink | Typing into every box and leaving loses nothing |
+| **2. The server, once** | One database step and one server revision holding everything the later stages need: moving and removing files (all of step 3), restoring deleted art, the book's record, linked release dates, sheets and people, saved comps, the dictionary and language, and cover sizes (H17). One list of services for the app and server (step 21) | Step 3's tests pass on two computers, and the saved Studios from stage 0 open with nothing lost |
+| **3. One context, one frame** | Step 4, then 14. The old parts are removed here, including Write's *Export* window (D1) | One test walks every tool on every tab and finds nothing from another book |
+| **4. The book** | Step 5, then 2, 1, 6, 9 and 10. The word goal and the EPUB's series (B1, B4) come from the book's record, so they are not patched first. The checks that close tasks are all corrected together | Every export from stage 0 comes out the same, apart from the corrections this plan lists |
+| **5. The text** | Step 25's menu, built with step 23's spelling in it from the start. Then 24 and 26 | A word can be corrected, an element made and undone, and every report opens drawn |
+| **6. Looking and moving** | Steps 7 and 8, with *Copy here* and *Move here* together | A book moved away and back is as it was |
+| **7. Covers** | Step 21, then 22, 18, 20 and 19 | Each kind of cover is made at the right size from a book that was never exported |
+| **8. The other pages** | The rest of 16: Home, Planner, People, Settings, Market and Finance. The list of exceptions from stage 1 reaches none. Step 11 last, by itself | Every page passes the accessibility and layout checks, and Finance's figures match stage 0's |
+| **9. Finish** | Step 12. The full tests, the app test on the saved Studios, new pictures of every page, version numbers, the change list, and a Windows installer to try | Everything below under *Finished* |
+
+Stage 2 comes before the screens because almost everything after it needs it. Stage 7 needs only stages 1, 2 and 4. If anything has to be left out, step 11 and stage 7 can be, without touching the rest.
+
+**Working rules for the run**
+1. Each stage ends with its tests passing, a commit and a push, and its row here updated, so the work can be picked up from this file at any point.
+2. While building, run the tests of the packages being changed. At the end of a stage, run them all, side by side, and the app test.
+3. A test that fails today is written before the fix for every finding marked as a fault.
+4. Choices the plan leaves open are made by its five rules and written in section 7. The run stops to ask only if someone's work could be lost, a payment figure would change, or two findings cannot both be fixed.
+5. Nothing is released during the run. It ends as one release.
+
+**Needed from the author**
+
+| What | When | Without it |
+|---|---|---|
+| A yes to the decisions marked *Proposed* in section 7 | Before the start | They are taken as written |
+| KDP's own cover templates, one paperback and one hardcover, PDF and PNG | Before stage 7 | Built from KDP's published figures, and marked as not checked against a real template (steps 18 and 21) |
+| An hour with the Windows installer, on a **copy** of a real Studio | After stage 9 | It has only been run on Linux, with made-up books |
+| Accepting the server upgrade the app offers | On release | A server Studio stays as it is, and says so |
+
+The full checker is best started after stage 5, or the two would be changing the same editor at the same time.
+
+**Finished** means every step's *Done when* holds, no finding in section 3 can still be made to happen, and what could not be tested is listed.
 
 **Adding to this plan**
 - A new finding takes the next free ID in its group, with where it is in the code and whether it was run or only read. IDs are never reused or renumbered.
-- It goes into an existing step if one fits, otherwise a new step at the end of the table. The table's order can change; the step numbers do not.
+- It goes into an existing step if one fits, otherwise a new step, placed in the stage that already changes the same thing. The table's order can change; the step numbers do not.
 - When a step ships, set its status and release here. Findings stay, so the reason is not lost.
 - Decisions go in section 7 and every change to the plan in section 9.
 
@@ -355,7 +397,7 @@ What "enterprise level" means here, so each page can be checked against it.
 
 ### Step 1: quick faults
 
-Small, separate, and no change to how anything is stored.
+Done in stage 4 with the book's record, which B1 and B4 read.
 
 1. B1: everything reads the word goal set in Write.
 2. B2, B3: the premise and series arc tasks watch the document you write. A brief is optional, for instructions to someone else.
@@ -416,7 +458,7 @@ Small, separate, and no change to how anything is stored.
 4. An override shows only in the files it is for. Removing it gives the same file as before.
 5. Every existing book exports the same before and after the upgrade.
 
-This does not move files, so it can come before step 3. It needs Matter and Format to follow the tab, which is done here rather than waiting for step 4.
+It is built on step 4, which already makes Matter and Format follow the tab, and on the book's record from step 5.
 
 ### Step 3: renames, moves and deletes that stick
 
@@ -472,7 +514,7 @@ title · subtitle · author (picked from one Studio list) · series and number (
 
 1. One picker component, replacing the separate ones in Art, Cover, Editing, Files, outline and bible, tasks and references.
 2. The read-only view from outside, built from *Check Reference*, able to sit beside the chapter you are writing.
-3. *Copy here* in this phase, *Move here* with step 8.
+3. *Copy here* and *Move here*, the second using step 8.
 4. Ctrl+K.
 
 *Done when* you can write in Book 2 with Book 1's chapter beside it, and no route saves into Book 1.
@@ -513,7 +555,7 @@ Last of the large steps and the most careful, since it affects payments.
 
 ### Step 13: never lose work
 
-Built first. Small, and it affects what people have written.
+Built in stage 1, with the shared parts, because it affects what people have written.
 
 1. One saving component for text: saves as you type, keeps a local copy until it is stored, and finishes saving before a page, book tab or window closes. Used for premise, series arc, blurb, keywords, outline, briefs, notes, matter and Format.
 2. If saving fails, or the file is checked out by someone else, the text stays on screen and in the local copy, and says so.
@@ -525,11 +567,11 @@ Built first. Small, and it affects what people have written.
 ### Step 23: right click works on text, and spelling can be corrected
 
 1. **One menu for all text,** added once for every window and view, so new pages get it by themselves: suggestions first, then *Ignore*, *Add to dictionary*, Cut, Copy, Paste and Select all.
-2. **Write's formatted editor uses the same menu.** *Add comment* and *Suggest a change* stay in it, below the suggestions. Right clicking no longer selects the paragraph; that happens only when one of those two is chosen. Step 25 then folds formatting and book elements into it.
+2. **Write's formatted editor uses the same menu.** *Add comment* and *Suggest a change* stay in it, below the suggestions. Right clicking no longer selects the paragraph; that happens only when one of those two is chosen. It is built as step 25's menu, not made separately first.
 3. **A correction is an ordinary edit:** it can be undone, marks the chapter as changed, and is not offered in a locked chapter. Copy still is.
 4. **It opens from the keyboard** (Shift+F10 or the menu key). *No suggestions* is said, not left blank.
 5. No underlines in fields that are not prose: names of files and projects, links, codes, keys, search boxes.
-6. It is the shared menu of steps 15 and 20. Whichever step comes first builds it.
+6. It is the shared menu of step 15.
 
 *Done when* a misspelled word can be corrected and undone in Write (formatted and Source) and in a Cadrel, Market, Finance and reader text field, tested in the real app with a real dictionary.
 
@@ -609,10 +651,10 @@ What the full checker checks, and how, is its own piece of work and is planned h
 2. **A report is for reading.** *Edit as Markdown* becomes *View as text*, read-only, under *More*. It lasts until you leave the report, and *Back to report* is a clear button at the top. Ctrl+Shift+M does the same and no more.
 3. **If the data really is gone,** say so above the text and offer *Analyse again*, instead of showing the text as if that were the report.
 4. **One way to show every report.** Text analysis, the Edit page's report and Preflight's use the same viewer, with *Save as PDF*, in Write, the Edit page, Develop's *Series files*, *Check Reference* and Files. In *Series files* a report has no *Edit*, *Use as series bible* or notes. The Edit page's report opens on the Edit page to be changed; in Write it is read-only, so nothing typed can be lost.
-5. **Reports are not manuscripts.** They are listed under *Reports* for their book. They have no chapters, no word counts and no editing marks, and they are left out of exports, totals and the full checker (step 24). Existing ones are moved there by step 3's rules, or only shown there until step 3 is built.
+5. **Reports are not manuscripts.** They are listed under *Reports* for their book. They have no chapters, no word counts and no editing marks, and they are left out of exports, totals and the full checker (step 24). Existing ones are moved there by step 3's rules.
 6. **Running it again updates it.** The analysis says when it was made and whether the manuscript has changed since, with *Analyse again*. Earlier ones are kept as versions, not as *Analysis 2* and *Analysis 3*.
 7. The report follows the app's light or dark theme, and its contents list goes to each section.
-8. **The small Markdown reader in Develop and Outline draws tables** and never prints hidden comments, so ordinary series files read properly too. Build this and the *Series files* part of item 4 first.
+8. **The small Markdown reader in Develop and Outline draws tables** and never prints hidden comments, so ordinary series files read properly too.
 
 *Done when* a report opens drawn from every place it can be opened, after switching away and back, after restarting, after a chapter has been added to its file, and with an old report from before this step.
 
@@ -629,14 +671,14 @@ What the full checker checks, and how, is its own piece of work and is planned h
 
 1. In `packages/ui`: tokens (six text sizes, three corner sizes, one spacing scale) and components (Tabs, Dialog, Menu, Table, Field, Button, EmptyState, Message, DateText, Toolbar), with a page showing them all.
 2. Correct the light colours at their source in the theme, so every page is fixed at once. People's own themes are kept, with a warning if text is hard to read.
-3. Replace page by page, the shell first, then Write, Market and Finance. The old styles are deleted as each goes.
+3. Each page changes over once, in the stage that changes what it holds, and the rest in stage 8. The old styles are deleted as each goes.
 4. **Kept that way by tests:** an accessibility check, a layout check at 1280×720 and screenshots of every page in both themes run on each change. New code may not add its own dialog, tabs, date format or system box.
 
 *Done when* the accessibility check finds nothing serious on any page, and there is one implementation of each component.
 
 ### Step 16: page by page
 
-Each page is done after the step that changes what it holds, so no page is redrawn twice.
+Each page is done together with the step that changes what it holds, so no page is redrawn twice: Overview, Matter and Format in stage 4, Edit in 4, Write in 3 and 5, Files in 6, the rest in 8.
 
 | Page | Becomes |
 |---|---|
@@ -702,7 +744,7 @@ Sizes from exports already made on a server Studio were never saved. Lay the boo
 5. **Retire stays, with its own meaning:** the art was used and should not be used again. It gets a filter and can be undone, and its file is no longer offered as new.
 6. Deleting needs the same permission as retiring. Assets you may not delete are left out of the selection, and it says so.
 
-It needs step 3, or the sync would bring the deleted files back. The filter for retired assets does not, and can go first.
+It uses step 3's removal, or the sync would bring the deleted files back.
 
 *Done when* several assets are deleted and restored on two synced computers and come back exactly as they were.
 
@@ -733,7 +775,7 @@ Right click an item on the cover, or its row in *Layers*, and get the same menu.
 3. Shortcuts are shown beside each action and work without the menu: Ctrl+X, C, V, D and A, Ctrl+] and Ctrl+[ for order, F2 to rename, Delete.
 4. Short enough to read: what does not apply is left out, what cannot be done now is grey with the reason, and nothing is *only* in the menu. The menu opens from the keyboard too (Shift+F10 or the menu key), and stays inside the window.
 5. Everything is one step of Undo.
-6. It is the shared menu of step 15, so Files, Write's tree and the Art list open the same kind. If this step comes first, it builds that component.
+6. It is the shared menu of step 15, so Files, Write's tree and the Art list open the same kind.
 
 *Done when* every action works from the cover, the list and the keyboard, on one item and on several, tested with a real mouse.
 
@@ -750,6 +792,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | Working offline | Moves wait for a connection in the first version, and say so |
 | A Book tab feels too bare without the Series' files | The picker's *Series* section and the side-by-side view. Judge it after step 7 |
 | Separating the master from Format's override, or unifying the checks, changes exported books | Compare exports before and after for every existing book layout |
+| One large release hides a fault that small ones would have shown | Stage 0's exports, Studios and pictures are compared at every stage. Each stage is its own commit, so a fault can be traced and a stage taken out. The author tries it on a copy before release |
 | Step 4 breaks habits and tests | It removes the old way in one release instead of leaving both |
 | A wrong match joins two different books in step 5 | Match by existing link first. Anything uncertain is confirmed by you |
 
@@ -760,13 +803,13 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 1 | A Book tab hides the Series' own files; they are one click or one picker section away | Proposed |
 | 2 | The sidebar's Matter page is the master, switched by the tab at the top. Format shows it and can only override it | **The author, 25 Dec 2026** |
 | 3 | Deleted files stay restorable. There is no permanent delete in this plan | Proposed |
-| 4 | Step 3 must come before anything that moves files (step 8), but no longer has to be first. Quick faults and matter come before it | Proposed |
+| 4 | Step 3 must come before anything that moves files (step 8). Now in stage 2, with the rest of the server's changes | Proposed |
 | 5 | The Book details card is on the Overview, and the tree is master for series and order | Proposed |
 | 6 | Finance's splits, not the Studio's share records, are the master for royalties | Proposed |
 | 7 | One plan, kept in this file and added to | **The author, 25 Dec 2026** |
 | 8 | The app must be clean and professional, at the level of enterprise software | **The author, 25 Dec 2026** |
 | 9 | Text saves by itself. *Save* stays only where saving publishes something or affects others | Proposed |
-| 10 | Step 13 goes first, and the design system (15) before pages are redrawn (16) | Proposed |
+| 10 | Step 13 and the shared parts of the design system (15) go first, before any page is redrawn (16) | Proposed |
 | 11 | On a wrap, the front and the back are measured from the spine to the trim edge, not to the bleed | Proposed |
 | 12 | Deleting an asset keeps the pictures it was made from | Proposed |
 | 13 | Format is the master for a print cover's size. An export is not needed to use it | **The author, 25 Dec 2026** |
@@ -778,6 +821,8 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 19 | Element titles are set for each kind, and can be changed on each element from the right click menu | **The author, 25 Dec 2026** |
 | 20 | An element follows its kind's title rather than taking a copy, so changing it once changes them all | Proposed |
 | 21 | Reports are read, not edited. What an editor writes goes in on the Edit page | Agreed, 25 Dec 2026 |
+| 22 | The whole plan is built in one run, in nine stages, and released once | **The author, 26 Dec 2026** (one run); one release is proposed |
+| 23 | The server and its database change once for all of it | Proposed |
 
 ## 8. Not yet looked at
 
@@ -802,3 +847,4 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 25 Dec 2026 | Added H32, titles in step 25, and decisions 19 and 20, asked for by the author. Corrected step 25: bold does print in a stat sheet's values |
 | 25 Dec 2026 | Added H33 to H36, step 26 and decision 21, reported by the author: text analysis showing as raw Markdown. No change in the code explains it; four ways it happens were found, three of them by running the app |
 | 25 Dec 2026 | Added H37 and extended step 26: the author's report was in the series folders, and *Series files* in Develop shows any report as plain text. Decision 21 agreed |
+| 26 Dec 2026 | Reordered into nine stages for one run, asked for by the author. One server change instead of up to ten, removals before restyling, stopgaps taken out of the steps. Added decisions 22 and 23. No finding or step was dropped |
