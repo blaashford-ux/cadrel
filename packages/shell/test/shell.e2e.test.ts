@@ -59,6 +59,19 @@ async function waitFor<T>(fn: () => Promise<T | undefined | null | false> | T | 
     await new Promise((r) => setTimeout(r, 150));
   }
 }
+/**
+ * Write once it has stopped changing what it shows. In a Studio an earlier test left on a book, it shows its Projects page for a moment and then
+ * opens that book's manuscript, so waiting for the page itself is a matter of luck.
+ */
+async function writeSettled(write: Page): Promise<void> {
+  let last = '';
+  let since = Date.now();
+  await waitFor(async () => {
+    const now = await write.evaluate(() => (document.querySelector('.frame > .app') ? 'manuscript' : document.querySelector('main.home') ? 'projects' : ''));
+    if (now !== last) [last, since] = [now, Date.now()];
+    return now !== '' && Date.now() - since > 1000;
+  }, 'Write to settle on a page');
+}
 const get = (port: number) =>
   new Promise<number>((resolve, reject) => {
     const req = http.get({ host: '127.0.0.1', port, path: '/' }, (res) => {
@@ -929,7 +942,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await writeSettled(write);
     await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
@@ -1573,7 +1586,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await writeSettled(write);
     // Write's own page answers the question (it really has nothing unsaved, so it says yes). To observe the moment
     // between the question and the close, the test holds the final close from the main process.
     await app.evaluate(({ BrowserWindow }) => {
