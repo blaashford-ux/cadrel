@@ -25,6 +25,14 @@ const f = (v: number): string => String(Math.round(v * 100) / 100);
 function frameBox(l: Layer, d: Design) {
   return { x: l.frame.x * d.canvas.w, y: l.frame.y * d.canvas.h, w: l.frame.w * d.canvas.w, h: l.frame.h * d.canvas.h };
 }
+/** The upright box round a layer as it is drawn, turned or not. The effects filter is set outside the turn, so its area has to hold the turned layer. */
+function drawnBox(l: Layer, b: { x: number; y: number; w: number; h: number }) {
+  if (!l.frame.rot) return b;
+  const a = (l.frame.rot * Math.PI) / 180;
+  const w = Math.abs(b.w * Math.cos(a)) + Math.abs(b.h * Math.sin(a));
+  const h = Math.abs(b.w * Math.sin(a)) + Math.abs(b.h * Math.cos(a));
+  return { x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h };
+}
 const rotate = (l: Layer, b: { x: number; y: number; w: number; h: number }): string => (l.frame.rot ? ` transform="rotate(${f(l.frame.rot)} ${f(b.x + b.w / 2)} ${f(b.y + b.h / 2)})"` : '');
 
 function gradeFilter(id: string, l: ImageLayer): string {
@@ -118,7 +126,7 @@ function scrimXml(l: ScrimLayer, d: Design, defs: string[]): string {
 export function layerXml(l: Layer, d: Design, o: RenderOptions, defs: string[]): string {
   const b = frameBox(l, d);
   const content = l.type === 'image' ? imageXml(l, d, o, defs) : l.type === 'text' ? textXml(l, d, o, defs) : l.type === 'shape' ? shapeXml(l, d, defs) : scrimXml(l, d, defs);
-  const filt = filterFor(l.id, l.fx, d.canvas, b);
+  const filt = filterFor(l.id, l.fx, d.canvas, drawnBox(l, b));
   if (filt) defs.push(filt);
   const attrs = [
     `id="layer-${esc(l.id)}"`,

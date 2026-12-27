@@ -43,7 +43,7 @@ afterAll(async () => void (await browser?.close()));
 
 // the fonts are read in Node and handed to the page, as the app's main process hands them over
 const fontData = () => ({
-  Cinzel: [{ family: 'Cinzel', weight: 700, dataUrl: `data:font/woff2;base64,${b64('cinzel/latin-700-normal.woff2')}` }, { family: 'Cinzel', weight: 400, dataUrl: `data:font/woff2;base64,${b64('cinzel/latin-400-normal.woff2')}` }]
+  Cinzel: [{ family: 'Cinzel', weight: 700, style: 'normal', dataUrl: `data:font/woff2;base64,${b64('cinzel/latin-700-normal.woff2')}` }, { family: 'Cinzel', weight: 400, style: 'normal', dataUrl: `data:font/woff2;base64,${b64('cinzel/latin-400-normal.woff2')}` }]
 });
 
 const run = <T>(fn: (a: { fonts: ReturnType<typeof fontData> }) => Promise<T>) => page.evaluate(fn as never, { fonts: fontData() }) as Promise<T>;
@@ -76,6 +76,29 @@ describe('drawn in a real browser', () => {
     expect(r.litPlain).toBeGreaterThan(800); // the title's letters are drawn
     expect(r.redBand).toBeGreaterThan(r.redPlain + 8); // the red band is on the cover, behind the words
     expect(r.pngMagic).toEqual([137, 80, 78, 71]);
+  }, 120_000);
+
+  it('draws a turned layer whole when it has an effect: nothing is cut off at the unturned frame', async (ctx) => {
+    if (!ready) return ctx.skip();
+    const r = await run(async ({ fonts }) => {
+      const c = (window as any).cover;
+      (window as any).cadrel = { cover: { fonts: async (f: string[]) => f.flatMap((x) => (fonts as any)[x] ?? []) } };
+      const book = new c.FontBook();
+      await book.ensure(['Cinzel']);
+      const pics = new c.Pictures(async () => { throw new Error('none'); });
+      const lit = async (rot: number, fx: object) => {
+        const t = c.newText('BLAKE ASHFORD', { font: 'Cinzel', weight: 700, size: 0.06, fill: { type: 'solid', color: '#ffffff' }, fx, frame: { x: 0.1, y: 0.45, w: 0.8, h: 0.08, rot } });
+        const cv = await c.drawDesign(c.addLayer({ ...c.newDesign('ebook', { w: 800, h: 800 }), background: { type: 'solid', color: '#000000' } }, t), pics, book, c.makeMeasure(), 1);
+        const a = cv.getContext('2d')!.getImageData(0, 0, 800, 800).data;
+        let n = 0;
+        for (let i = 0; i < a.length; i += 4) if (a[i]! > 200 && a[i + 2]! > 200) n++;
+        return n;
+      };
+      const glow = { glow: { color: '#00ff00', size: 0.004, strength: 0.6 } };
+      return { flat: await lit(0, glow), turned: [await lit(55, glow), await lit(90, glow), await lit(-30, glow)] };
+    });
+    expect(r.flat).toBeGreaterThan(500);
+    for (const n of r.turned) expect(n / r.flat).toBeGreaterThan(0.9);
   }, 120_000);
 
   it('uses the embedded font, not a stand-in: the same words in Cinzel and in a missing font are different pictures', async (ctx) => {

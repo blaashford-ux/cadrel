@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CoverDesign, CoverError, safeName } from '../src/main/coverDesign';
 import { VaultHost } from '../src/main/vaultHost';
 import { addLayer, newDesign, newImage, newText, parse, serialize } from '../src/shared/cover/doc';
-import { STARTER_FONTS } from '../src/shared/cover/fonts';
+import { BODY_FONTS, facesOf, STARTER_FONTS } from '../src/shared/cover/fonts';
 import { fixture, type Fixture } from './artFixture';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -177,10 +177,17 @@ describe('fonts', () => {
     expect(fonts.every((x) => x.dataUrl.startsWith('data:font/woff2;base64,'))).toBe(true);
   });
 
-  it('every starter font is a file that exists beside its licence, and the licence is the SIL Open Font License 1.1', async () => {
+  it('gives a body text font with its italics, and a variable one with its range of weights', async () => {
+    // the build puts Write's fonts beside the starter ones; here they are still in Write's folder
+    const withWrite = new CoverDesign(f.studio, f.host, vault, work, path.resolve(__dirname, '../../write/assets'));
+    const fonts = await withWrite.fonts(['EB Garamond', 'Lora']);
+    expect(fonts.map((x) => `${x.family} ${x.weight} ${x.style}`)).toEqual(['EB Garamond 400 normal', 'EB Garamond 400 italic', 'EB Garamond 700 normal', 'EB Garamond 700 italic', 'Lora 300 900 normal', 'Lora 300 900 italic']);
+  });
+
+  it('every bundled font is a file that exists beside its licence, and the licence is the SIL Open Font License 1.1', async () => {
     const roots = [path.resolve(__dirname, '../assets'), path.resolve(__dirname, '../../write/assets')];
-    for (const f of STARTER_FONTS) {
-      for (const rel of Object.values(f.files)) {
+    for (const f of [...STARTER_FONTS, ...BODY_FONTS]) {
+      for (const { file: rel } of facesOf(f.family)) {
         const abs = [path.resolve(roots[0]!, rel), path.resolve(roots[1]!, rel)].find((p) => require('node:fs').existsSync(p));
         expect(abs, `${f.family}: ${rel}`).toBeTruthy();
         const licence = await fsp.readFile(path.join(path.dirname(abs!), 'OFL.txt'), 'utf8');

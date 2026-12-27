@@ -1,10 +1,10 @@
 import type { EditionSpec } from '@cadrel/kernel';
-import { applyEditionSpec, coverVerdict, WRAP_DPI } from '../../shared/cover/editionSize';
+import { applyEditionSpec, coverVerdict, frontStart, WRAP_DPI } from '../../shared/cover/editionSize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CoverPicture } from '../../shared/api';
 import { align, centreOnSpine, distribute, LAYOUTS, matchSize, stack, titleBlock, type AlignHow, type BlockLayout } from '../../shared/cover/arrange';
 import { addLayer, clamp, DesignError, duplicate, EBOOK_SIZE, fontsUsed, layerOf, MAX_SIDE, newDesign, newImage, newShape, newText, parse, patchLayer, removeLayers, reorder, round, serialize, setFrame, type CoverKind, type Design, type Frame, type ImageLayer, type Layer, type Paint, type ShapeKind } from '../../shared/cover/doc';
-import { PAIRINGS } from '../../shared/cover/fonts';
+import { BLURB_FONT, PAIRINGS } from '../../shared/cover/fonts';
 import { handleAt, HANDLES, hitTest, inRect, snapAngle, toLocal, unionFrame } from '../../shared/cover/hit';
 import { GROUP_NAME, libraryItem, LIBRARY, type LibraryGroup } from '../../shared/cover/library';
 import { renderSvg } from '../../shared/cover/render';
@@ -269,6 +269,12 @@ export function CoverDesigner(props: DesignerProps) {
   const addAndSelect = (l: Layer) => { edit((d) => addLayer(d, l)); setSel([l.id]); };
   const addText = (title: boolean) =>
     addAndSelect(title ? newText('Title', { name: 'Title', size: 0.09, frame: { x: 0.1, y: 0.4, w: 0.8, h: 0.1, rot: 0 } }) : newText('Your words here', { name: 'Text', size: 0.035, font: 'Montserrat', weight: 400, tracking: 0.12, upper: true, frame: { x: 0.1, y: 0.55, w: 0.8, h: 0.05, rot: 0 } }));
+  /** A block of running text to write the blurb in: on the back cover of a paperback, inside its margins. */
+  const addBlurb = () => {
+    const back = design.kind === 'paperback' ? (frontStart(design) ?? 0.5) : 1;
+    const w = round(back * 0.76);
+    addAndSelect(newText('Write your blurb here.\n\nLeave an empty line between paragraphs.', { name: 'Blurb', font: BLURB_FONT, weight: 400, size: 0.02, tracking: 0, leading: 1.3, align: 'left', frame: { x: round((back - w) / 2), y: 0.2, w, h: 0.1, rot: 0 } }));
+  };
   const addShape = (shape: ShapeKind) => {
     const s = newShape(shape);
     addAndSelect(shape === 'line' ? s : { ...s, frame: { ...s.frame, h: round((s.frame.w * design.canvas.w) / design.canvas.h) } });
@@ -556,7 +562,7 @@ export function CoverDesigner(props: DesignerProps) {
           {tab === 'add' && (
             <div className="cv-panel">
               <h4>Words</h4>
-              <div className="cv-seg"><button type="button" onClick={() => addText(true)}>Add a title</button><button type="button" onClick={() => addText(false)}>Add text</button></div>
+              <div className="cv-seg"><button type="button" onClick={() => addText(true)}>Add a title</button><button type="button" onClick={() => addText(false)}>Add text</button><button type="button" onClick={addBlurb}>Add a blurb</button></div>
               <h4>Shapes</h4>
               <div className="cv-seg">{([['rect', 'Box'], ['ellipse', 'Oval'], ['line', 'Line'], ['ring', 'Ring']] as const).map(([k, n]) => <button key={k} type="button" onClick={() => addShape(k)}>{n}</button>)}</div>
               <h4>Pictures</h4>

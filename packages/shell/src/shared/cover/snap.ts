@@ -208,6 +208,7 @@ export function snapAll(frame: Frame, d: Design, exclude: readonly string[], opt
 /** Sizes of type as fractions of the cover's height. People choose from these; they do not type a number. */
 export const SCALES = [
   { id: 'xs', name: 'Tiny', size: 0.016 },
+  { id: 'blurb', name: 'Blurb', size: 0.02 },
   { id: 's', name: 'Small', size: 0.026 },
   { id: 'm', name: 'Medium', size: 0.04 },
   { id: 'l', name: 'Large', size: 0.06 },

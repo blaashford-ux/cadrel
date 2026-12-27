@@ -15,7 +15,7 @@ import type { CoverContext, CoverFontData, CoverImageData, CoverImportInput, Cov
 import { DESIGN_SUFFIX, DesignError, parse, serialize, type Design } from '../shared/cover/doc';
 import { coverVerdict } from '../shared/cover/editionSize';
 import { readPrintEditions } from './editionSpecs';
-import { STARTER_FONTS, starterOf } from '../shared/cover/fonts';
+import { facesOf, STARTER_FONTS } from '../shared/cover/fonts';
 import type { PeopleHost } from './people';
 import type { StudioService } from './studio';
 import type { VaultHost } from './vaultHost';
@@ -255,14 +255,10 @@ export class CoverDesign {
   async fonts(families: string[]): Promise<CoverFontData[]> {
     const out: CoverFontData[] = [];
     for (const family of [...new Set(families.map(String))]) {
-      const f = starterOf(family);
-      if (!f) continue;
-      for (const w of [400, 700] as const) {
-        const rel = f.files[w];
-        if (!rel) continue;
+      for (const { weight, style, file: rel } of facesOf(family)) {
         const bytes = await fsp.readFile(path.join(this.assetsDir, ...rel.split('/'))).catch(() => null);
         if (!bytes) continue;
-        out.push({ family, weight: w, dataUrl: `data:${rel.endsWith('.woff2') ? 'font/woff2' : 'font/ttf'};base64,${bytes.toString('base64')}` });
+        out.push({ family, weight, style, dataUrl: `data:${rel.endsWith('.woff2') ? 'font/woff2' : 'font/ttf'};base64,${bytes.toString('base64')}` });
       }
     }
     return out;

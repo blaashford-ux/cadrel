@@ -454,8 +454,15 @@ describe('the library and the fonts', () => {
     await mount();
     await click(button('Add a title'));
     const groups = [...host.querySelectorAll('select[aria-label="Font"] optgroup')].map((g) => g.getAttribute('label'));
-    expect(groups).toEqual(['Starter fonts', 'On this computer']);
+    expect(groups).toEqual(['Starter fonts', 'Body text fonts', 'On this computer']);
     expect([...host.querySelectorAll('select[aria-label="Font"] option')].map((o) => o.textContent)).toContain('Georgia');
+  });
+  it('adds a blurb in a body text font, set left at reading size with its paragraphs', async () => {
+    await mount();
+    await click(button('Add a blurb'));
+    expect((byLabel('Font') as HTMLSelectElement).value).toBe('EB Garamond');
+    expect((host.querySelector('select[aria-label="Size"]') as HTMLSelectElement).value).toBe('blurb');
+    expect((byLabel('Words') as HTMLTextAreaElement).value).toContain('\n\n');
   });
 });
 

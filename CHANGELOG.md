@@ -2,6 +2,12 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## Unreleased
+
+- **Cover Designer: turned text with a glow, shadow, texture or blur is drawn whole.** The effect was drawn only inside the box as it was before turning, so the lettering was cut off, on screen and in the saved picture. The same goes for turned shapes and pictures.
+- **Cover Designer: body text fonts.** The font list now has Write’s fonts for a book’s own text (EB Garamond, Crimson Pro, Lora, Inter and the rest), with their real italics and bolds.
+- **Cover Designer: “Add a blurb”.** Puts in a left-aligned block of small body text, on the back cover of a paperback. There is a new “Blurb” size between Tiny and Small.
+
 ## 1.1.14 (Saving book covers from the series page; your own text messages on the right)
 
 - **Text messages from “You” or “Me” are always on the right**, also when the box holds only your own message. Before, the first speaker in each box was put on the left. On Kindle they are right-aligned with the bar on the right.

@@ -1526,7 +1526,9 @@ export interface CoverImportInput {
 }
 export interface CoverFontData {
   family: string;
-  weight: 400 | 700;
+  /** A number, or a range for a variable font. */
+  weight: number | string;
+  style: 'normal' | 'italic';
   dataUrl: string;
 }
 export interface CoverApi {
@@ -1539,7 +1541,7 @@ export interface CoverApi {
   importPicture(input: CoverImportInput): Promise<{ path: string; width: number; height: number; hash: string }>;
   /** Saves the design and its picture as new versions; the first save makes the cover an asset. */
   save(input: CoverSaveInput): Promise<CoverSaved>;
-  /** The starter fonts, as data the page can use inside the picture. */
+  /** The fonts that come with the app (starter and body text), as data the page can use inside the picture. */
   fonts(families: string[]): Promise<CoverFontData[]>;
 }
 
