@@ -77,7 +77,7 @@ describe('manuscripts and their versions, for editorial passes', () => {
     expect(await v.textOf(ms[0]!.fileId, 2)).toBe('two — with “quotes”');
     expect((await v.versionsOf(ms[0]!.fileId)).map((x) => [x.n, x.comment])).toEqual([[2, 'second'], [1, 'first']]);
     await expect(v.textOf(ms[0]!.fileId, 9)).rejects.toThrow(/no such version/);
-    await expect(v.textOf('nope', 1)).rejects.toThrow(/not in the vault/);
+    await expect(v.textOf('nope', 1)).rejects.toThrow(/not among the Studio’s files/);
   });
 
   it('says which project each manuscript belongs to, by the project its data card names', async () => {
@@ -151,5 +151,31 @@ describe('manuscripts: a setting each project keeps, read by the Files page and 
     expect((await plain.manuscripts()).map((m) => m.path)).toContain('Saga/Notes/Ideas.md');
     expect(folderOf('Saga/a.md')).toBe('Saga');
     expect(folderOf('a.md')).toBe('');
+  });
+});
+
+describe('moving files to another project', () => {
+  it('takes them, with their export settings and history, and moves nothing when a name is taken', async () => {
+    const root = path.join(dir, 'Vault');
+    const put = async (f: string, text: string) => {
+      await fsp.mkdir(path.dirname(path.join(root, f)), { recursive: true });
+      await fsp.writeFile(path.join(root, f), text);
+    };
+    await put('One/Manuscript/a.md', '# A');
+    await put('One/Manuscript/a.export.json', '{}');
+    await put('Two/Manuscript/b.md', '# B');
+    for (const f of ['One/Manuscript/a.md', 'One/Manuscript/a.export.json', 'Two/Manuscript/b.md']) await v.call('add', [f]);
+    expect(await v.call('move', [['One/Manuscript/a.md'], 'Two'])).toEqual([
+      { from: 'One/Manuscript/a.md', to: 'Two/Manuscript/a.md' },
+      { from: 'One/Manuscript/a.export.json', to: 'Two/Manuscript/a.export.json' }
+    ]);
+    expect(await fsp.readFile(path.join(root, 'Two/Manuscript/a.md'), 'utf8')).toBe('# A');
+    expect((await v.history('Two/Manuscript/a.md')).length).toBeGreaterThan(0);
+    await put('One/Manuscript/b.md', '# Other');
+    await v.call('add', ['One/Manuscript/b.md']);
+    await expect(v.call('move', [['One/Manuscript/b.md'], 'Two'])).rejects.toThrow(/already/);
+    expect(await fsp.readFile(path.join(root, 'One/Manuscript/b.md'), 'utf8')).toBe('# Other');
+    expect(await v.call('move', [['One/Manuscript/b.md'], 'Two', true])).toEqual([{ from: 'One/Manuscript/b.md', to: 'Two/Manuscript/b (2).md' }]);
+    expect(await fsp.readFile(path.join(root, 'Two/Manuscript/b.md'), 'utf8')).toBe('# B');
   });
 });

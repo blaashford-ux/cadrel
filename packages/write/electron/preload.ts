@@ -104,7 +104,10 @@ const api: WriteApi = {
   formatCaps: () => ipcRenderer.invoke('format:caps'),
   saveEditions: (file, editions) => ipcRenderer.invoke('editions:save', file, editions),
   matterBooks: (project) => ipcRenderer.invoke('matter:books', project),
+  matterDraft: (project) => ipcRenderer.invoke('matter:draft', project),
   linkMatter: (file, kind, id, copy) => ipcRenderer.invoke('matter:link', file, kind, id, copy === true),
+  moveToReports: (file) => ipcRenderer.invoke('fs:toReports', file),
+  addArtCover: (file, source) => ipcRenderer.invoke('art:addCover', file, source),
   listCommunities: () => ipcRenderer.invoke('community:list'),
   saveCommunities: (links) => ipcRenderer.invoke('community:save', links),
   authorKit: () => ipcRenderer.invoke('author:kit'),
@@ -203,6 +206,18 @@ const api: WriteApi = {
   getMenu: () => ipcRenderer.invoke('menu:describe'),
   clickMenu: (id) => ipcRenderer.send('menu:click', id),
   windowInfo: () => ipcRenderer.invoke('window:info'),
+  onSpelling: (cb: (s: { word: string; suggestions: string[] }) => void) => {
+    const handler = (_e: unknown, s: { word: string; suggestions: string[] }) => cb(s);
+    ipcRenderer.on('text:spelling', handler);
+    return () => ipcRenderer.removeListener('text:spelling', handler);
+  },
+  replaceMisspelling: (word: string) => ipcRenderer.invoke('text:replace', word),
+  addToDictionary: (word: string) => ipcRenderer.invoke('text:learn', word),
+  ignoreWord: (word: string) => ipcRenderer.invoke('text:ignore', word),
+  dictionaryWords: () => ipcRenderer.invoke('text:words'),
+  setSpellLanguage: (language: string) => ipcRenderer.invoke('text:language', language),
+  spellingSource: (language: string) => ipcRenderer.invoke('text:bundled', language),
+  checkSpelling: (language: string, words: string[]) => ipcRenderer.invoke('text:check', language, words),
   onWindowState: (cb) => {
     const handler = (_e: unknown, info: WindowInfo) => cb(info);
     ipcRenderer.on('window:state', handler);

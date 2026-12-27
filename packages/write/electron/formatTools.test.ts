@@ -259,9 +259,11 @@ describe('print through the app’s layout', () => {
 });
 
 describe('starter matter', () => {
-  it('a profile links the shipped front and back sets, and the Reader pages set switches on community pages', async () => {
+  it('a profile only suggests its front and back sets; naming one applies it, and Reader pages switches on community pages', async () => {
     const r = await tools.apply('The Lost King', { profile: 'LitRPG' });
-    expect(JSON.stringify(r)).toContain('Reader pages');
+    expect(r.suggested_matter).toContain('back: Reader pages');
+    expect(JSON.stringify(r.changed)).not.toContain('back:');
+    expect(JSON.stringify(await tools.apply('The Lost King', { back: 'Reader pages' }))).toContain('back: ');
     const sets = await tools.matter.list();
     expect(sets.map((s) => s.name)).toEqual(expect.arrayContaining(['Standard front matter', 'Reader pages']));
     expect(sets.find((s) => s.id === 'starter-back-readers')!.overrides['back.community.enabled']).toBe(true);

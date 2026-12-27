@@ -87,6 +87,11 @@ export function exportJobs(d: BookDetails, editions?: readonly Edition[]): Expor
   return KINDS.filter((k) => d.export.outputs[k]).map((kind) => ({ kind, fileName: outputFileName(kind, d.title) }));
 }
 
+/** What a print layout is, for the cover's size: the same for an export and for Format's full preview. */
+function printSpec(jd: BookDetails, book: BookBuild, edition: Edition | undefined): NonNullable<ExportOutput['spec']> {
+  return { title: jd.title, kind: edition && edition.kind !== 'ebook' && edition.kind !== 'word' ? edition.kind : 'paperback', channel: edition?.channel ?? 'kdp', trim: book.settings.pdf.trim, paper: edition?.paper ?? 'white', bleed: book.settings.pdf.bleed, isbn: jd.copyright.isbn.trim() };
+}
+
 /** Where an export would write. `unsaved` (the dialog's current edits) is used instead of the saved details if given. */
 export async function planExport(file: string, deps: Pick<ExportDeps, 'loadDetails' | 'exists' | 'loadEditions'>, unsaved?: BookDetails, unsavedEditions?: Edition[]): Promise<ExportPlan> {
   const d = unsaved ?? (await deps.loadDetails(file));
@@ -196,6 +201,8 @@ export interface PrintPreviewResult {
   problems: PrintProblem[];
   staleTweaks: PrintTweak[];
   errors: string[];
+  /** A full layout of a saved print edition: what the Studio keeps so a cover can be sized from the book. */
+  laidOut?: ExportOutput;
 }
 
 /**
@@ -204,7 +211,7 @@ export interface PrintPreviewResult {
  */
 export async function printPreviewExport(
   file: string,
-  deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview'>,
+  deps: Pick<ExportDeps, 'readText' | 'readBytes' | 'chapterLevel' | 'author' | 'now' | 'libraryFonts' | 'buildPreview' | 'loadEditions'>,
   details: BookDetails,
   pages: number[],
   onImage: (page: number, png: Uint8Array, blocks: PageBlock[]) => void,
@@ -214,14 +221,21 @@ export async function printPreviewExport(
 ): Promise<PrintPreviewResult> {
   setLibraryFonts((await deps.libraryFonts?.().catch(() => [])) ?? []);
   if (!deps.buildPreview) return { pages: 0, problems: [], staleTweaks: [], errors: ['The print preview needs the Cadrel app.'] };
-  const shown = { ...details, title: details.title.trim() || 'Untitled', author: details.author.trim() || 'Author' };
+  // the edition's own settings (and large print's type) apply here exactly as they do to its export, or the pages counted are not the book's
+  const chosen = edition ? (await deps.loadEditions?.(file).catch(() => undefined))?.find((e) => e.id === edition) : undefined;
+  const merged = chosen ? detailsForEdition(details, chosen) : details;
+  const shown = { ...merged, title: merged.title.trim() || 'Untitled', author: merged.author.trim() || 'Author' };
   const text = await deps.readText(file);
   const cache = previewCaches.get(file) ?? (previewCaches.set(file, new Map()), previewCaches.get(file)!);
   const images = await picturesFor(file, text, deps, shown, cache);
   const assembled = assembleBook(text, shown, { edition, now: deps.now?.(), uuid: () => 'preview', chapterLevel: await deps.chapterLevel?.(file), author: await deps.author?.().catch(() => null), cache, images });
   if (!assembled.build) return { pages: 0, problems: [], staleTweaks: [], errors: assembled.errors };
   const r = await deps.buildPreview(assembled.build, pages, onImage, mode, signal);
-  return { pages: r.pages, where: r.where ?? {}, problems: r.problems, staleTweaks: r.staleTweaks, errors: [], mode, outline: outline(assembled.build.chapters) };
+  // a full layout of a print edition is as good a count as an export's, so the cover can be sized from it
+  const laidOut = mode === 'proof' && chosen && chosen.kind !== 'ebook' && chosen.kind !== 'word' && r.pages > 0 && !signal?.aborted
+    ? ({ kind: 'pdf', path: '', bytes: 0, warnings: [], edition: chosen.name, editionId: chosen.id, pages: r.pages, spec: printSpec(merged, assembled.build, chosen) } satisfies ExportOutput)
+    : undefined;
+  return { pages: r.pages, where: r.where ?? {}, problems: r.problems, staleTweaks: r.staleTweaks, errors: [], mode, outline: outline(assembled.build.chapters), ...(laidOut ? { laidOut } : {}) };
 }
 
 // ---- validation: EPUBCheck, the store's rules, accessibility and the print preflight (F7) ------------------------------------------------
@@ -428,7 +442,7 @@ export async function runExport(
         bytes = r.bytes;
         out.pages = r.pages;
         out.gutter = r.gutter;
-        out.spec = { title: jd.title, kind: edition && edition.kind !== 'ebook' && edition.kind !== 'word' ? edition.kind : 'paperback', channel: edition?.channel ?? 'kdp', trim: book.settings.pdf.trim, paper: edition?.paper ?? 'white', bleed: book.settings.pdf.bleed, isbn: jd.copyright.isbn.trim() };
+        out.spec = printSpec(jd, book, edition);
         out.warnings.push(...r.warnings);
         out.validation = jd.export.validate ? validatePrint(book, { pages: r.pages, gutter: r.gutter, pdf: r.bytes }, label) : SWITCHED_OFF;
         if (cancelled()) throw new Error('cancelled');

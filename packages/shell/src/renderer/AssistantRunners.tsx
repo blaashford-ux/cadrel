@@ -1,3 +1,4 @@
+import { formatDate, formatDateTime, Field, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { RUNNER_NAMES } from '@cadrel/kernel';
 import type { AssistantPageState } from '../shared/api';
@@ -46,8 +47,8 @@ export function AssistantRunners() {
   if (!s) return null;
   return (
     <>
-      {note && <div className="banner info" role="status">{note}</div>}
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {note && <Message tone="info" role="status">{note}</Message>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
 
       <section className="card" aria-labelledby="ar-team">
         <h3 id="ar-team">The assistant on your team</h3>
@@ -94,14 +95,14 @@ export function AssistantRunners() {
                   <button type="submit" disabled={!label.trim()}>Make a token</button>
                 </form>
                 {made && (
-                  <div className="banner" role="status">
+                  <Message role="status">
                     Copy this token now; it is not shown again. <code>{made}</code> <button type="button" onClick={() => copy(made, 'The token')}>Copy</button> <button type="button" className="link" onClick={() => setMade(null)}>Done</button>
-                  </div>
+                  </Message>
                 )}
                 <ul className="plain" aria-label="Tokens">
                   {s.tokens.filter((t) => !t.revokedAt).map((t) => (
                     <li key={t.id} className="small">
-                      {t.label} <span className="muted">· made {new Date(t.createdAt).toLocaleDateString()}{t.lastUsedAt ? ` · last used ${new Date(t.lastUsedAt).toLocaleString()}` : ' · not used yet'}</span>{' '}
+                      {t.label} <span className="muted">· made {formatDate(t.createdAt)}{t.lastUsedAt ? ` · last used ${formatDateTime(t.lastUsedAt)}` : ' · not used yet'}</span>{' '}
                       <button type="button" className="link" onClick={() => void run(() => api.revokeToken(t.id), 'Revoked.')}>Revoke</button>
                     </li>
                   ))}
@@ -122,11 +123,11 @@ export function AssistantRunners() {
               <input type="checkbox" checked={s.settings.autoRun} disabled={!s.canRunHere} onChange={(e) => void run(() => api.setSettings({ autoRun: e.target.checked }))} /> Run it here on its own when nobody has picked it up after{' '}
               <input type="number" min={0} max={1440} aria-label="Minutes before running here" style={{ width: '4em' }} defaultValue={s.settings.unclaimedMinutes} key={s.settings.unclaimedMinutes} onBlur={(e) => Number(e.target.value) !== s.settings.unclaimedMinutes && void run(() => api.setSettings({ unclaimedMinutes: Number(e.target.value) }))} /> minutes
             </label>
-            <label className="field">
+            <Field>
               <span className="field-label">Model</span>
               <input aria-label="Model" placeholder="The default" defaultValue={s.settings.model} key={s.settings.model} onBlur={(e) => e.target.value.trim() !== s.settings.model && void run(() => api.setSettings({ model: e.target.value.trim() }))} />
               <span className="field-hint">Leave empty for the Agent SDK’s default.</span>
-            </label>
+            </Field>
           </section>
 
           <section className="card" aria-labelledby="ar-conf">

@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { chapterKeys, splitChapters } from '../shared/chapters';
 import { useEscape } from './useEscape';
@@ -31,7 +32,7 @@ export function BetaReadDialog({ file, fileName, level, onClose }: Props) {
       try {
         if (!lock?.betaRead) throw new Error('Beta reading needs the Studio.');
         const [{ text }, state] = await Promise.all([window.cadrelWrite.readFile(file), lock.betaRead(file)]);
-        if (!state) throw new Error('This file is not in the Studio’s vault yet, so it cannot be shared. Check it in first.');
+        if (!state) throw new Error('The Studio does not have this file yet, so it cannot be shared. Check it in first.');
         const list = chapterKeys(splitChapters(text, level));
         if (!live) return;
         const keys = new Set(list.map((c) => c.key));
@@ -78,8 +79,7 @@ export function BetaReadDialog({ file, fileName, level, onClose }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal share-dialog" role="dialog" aria-modal="true" aria-label="Manage Beta Read">
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && onClose() }} className="modal share-dialog" aria-label="Manage Beta Read">
         <h3>Beta read “{fileName}”</h3>
         <p className="modal-hint">
           Beta Readers are invited to the Studio like anyone else and see nothing until they are given this project. They then read this manuscript in the chapters switched on here and leave notes; they cannot change the text. A chapter that is off, or that you add later, is never sent to them.
@@ -110,7 +110,6 @@ export function BetaReadDialog({ file, fileName, level, onClose }: Props) {
           <button type="button" onClick={onClose}>{dirty ? 'Cancel' : 'Close'}</button>
           <button type="button" className="primary" disabled={busy || !dirty} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

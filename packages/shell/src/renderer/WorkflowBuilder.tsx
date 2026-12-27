@@ -1,5 +1,6 @@
+import { askName, askConfirm, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, PROJECT_LEVELS, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
+import { CONDITION_KINDS, GATE_PASS_KINDS, STAGE_CATEGORIES, newStageKey, type Condition, type ConditionKind, type WorkflowDraft, type WorkflowRecord } from '@cadrel/kernel';
 import type { WorkflowState } from '../shared/api';
 
 const api = window.cadrel.workflow;
@@ -56,8 +57,8 @@ export function WorkflowBuilder() {
         A workflow is the list of stages a project moves through. Each move from one stage to another can have a gate: who may make it, and what must be true of the project first. Projects and subprojects each have their own default workflow, so a series can use a different one from its books. Whoever creates a project picks its workflow then; it can’t be changed afterwards.
         {!s.may && ' You can see the workflows here; building them needs the workflow design permission.'}
       </p>
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
-      {note && <div className="banner info" role="status">{note}</div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
+      {note && <Message tone="info" role="status">{note}</Message>}
       <div className="pr-cols">
         <div>
           <ul className="plain pr-list" aria-label="Workflows">
@@ -168,7 +169,7 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
       </div>
 
       <h5>Stages</h5>
-      <table className="table wf-stages">
+      <Table className="table wf-stages">
         <thead><tr><th>Colour</th><th>Name</th><th>Kind</th><th /></tr></thead>
         <tbody>
           {d.stages.map((x, i) => (
@@ -184,10 +185,10 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {editable && <button type="button" onClick={addStage}>Add a stage</button>}
       {removed.filter((x) => (s.usage[w.id]?.byStage[x.key] ?? 0) > 0).length > 0 && (
-        <div className="banner" role="status">
+        <Message role="status">
           {removed.filter((x) => (s.usage[w.id]?.byStage[x.key] ?? 0) > 0).map((x) => (
             <div key={x.key} className="row">
               <span>{s.usage[w.id]!.byStage[x.key]} project{s.usage[w.id]!.byStage[x.key] === 1 ? '' : 's'} in “{x.name}” go to</span>
@@ -196,11 +197,11 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
               </select>
             </div>
           ))}
-        </div>
+        </Message>
       )}
 
       <h5>Moves and gates</h5>
-      <p className="muted small">Tick where each stage can go. A move with a gate lists who may make it and what the project needs first; with no gate, anyone who can move projects can make it.</p>
+      <p className="muted small">Tick where each stage can go. A move with a gate lists who may make it and what the book needs first; with no gate, anyone who can move projects can make it.</p>
       {editable && (
         <div className="row">
           <button type="button" onClick={everyMove}>Every stage can go to every other</button>
@@ -233,8 +234,8 @@ function Editor({ w, s, act, onPick }: { w: WorkflowRecord; s: Ready; act: Act; 
           {!w.defaultFor.includes('subproject') && (
             <button type="button" disabled={dirty} title={dirty ? 'Save first' : undefined} onClick={() => void act(() => api.setDefault(w.id, ['subproject']), `“${w.name}” is now the default for new books.`)}>Default for new books</button>
           )}
-          <button type="button" onClick={() => { const n = window.prompt('Name for the copy', `${w.name} (copy)`); if (n) void act(() => api.create({ name: n, copyFrom: w.id })).then((r) => r && onPick(r.id)); }}>Copy…</button>
-          <button type="button" className="link" disabled={w.defaultFor.length > 0 || (s.usage[w.id]?.projects ?? 0) > 0} title={w.defaultFor.length ? 'Make another workflow the default first' : (s.usage[w.id]?.projects ?? 0) ? 'Projects still use this workflow' : undefined} onClick={() => { if (window.confirm(`Delete “${w.name}”?`)) void act(() => api.delete(w.id)).then(() => onPick(null)); }}>Delete</button>
+          <button type="button" onClick={() => void askName({ title: `Copy ${w.name}`, value: `${w.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.create({ name: n, copyFrom: w.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
+          <button type="button" className="link" disabled={w.defaultFor.length > 0 || (s.usage[w.id]?.projects ?? 0) > 0} title={w.defaultFor.length ? 'Make another workflow the default first' : (s.usage[w.id]?.projects ?? 0) ? 'Projects still use this workflow' : undefined} onClick={async () => { if ((await askConfirm({ title: 'Delete workflow', body: `Delete “${w.name}”?`, action: 'Delete' }))) void act(() => api.delete(w.id)).then(() => onPick(null)); }}>Delete</button>
         </div>
       )}
       {w.defaultFor.length > 0 && <p className="muted small">This is the default for new books. Stages belong to books: a project (a series) has none. {w.templateKey === 'mdedit' ? 'It is the one Cadrel ships, with the stages from MDEdit; edit it, or build another and make that the default.' : ''}</p>}
@@ -255,7 +256,7 @@ function Gate({ m, s, editable, onChange }: { m: DraftMove; s: Ready; editable: 
         ))}
       </div>
       <p className="muted small">{m.roleIds.length ? 'Only people holding one of these roles (an Owner always may).' : 'No role chosen: anyone who may move projects.'}</p>
-      <div><strong className="small">The project needs</strong></div>
+      <div><strong className="small">The book needs</strong></div>
       {(Object.keys(CONDITION_KINDS) as ConditionKind[]).filter((k) => k !== 'approved' && k !== 'pass_closed').map((kind) => {
         const c = has(kind);
         return (

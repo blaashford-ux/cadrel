@@ -43,6 +43,8 @@ async function launch(over: { userData?: string; home?: string; env?: Record<str
   running.push(app);
   const shell = await app.firstWindow();
   await shell.waitForSelector('nav.rail', { timeout: 90_000 });
+  // the Overview's folded parts are opened, so the tests can reach what is in them
+  await shell.evaluate(() => localStorage.setItem('cadrel.folds', 'open'));
   return { app, shell };
 }
 
@@ -56,6 +58,19 @@ async function waitFor<T>(fn: () => Promise<T | undefined | null | false> | T | 
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 150));
   }
+}
+/**
+ * Write once it has stopped changing what it shows. In a Studio an earlier test left on a book, it shows its Projects page for a moment and then
+ * opens that book's manuscript, so waiting for the page itself is a matter of luck.
+ */
+async function writeSettled(write: Page): Promise<void> {
+  let last = '';
+  let since = Date.now();
+  await waitFor(async () => {
+    const now = await write.evaluate(() => (document.querySelector('.frame > .app') ? 'manuscript' : document.querySelector('main.home') ? 'projects' : ''));
+    if (now !== last) [last, since] = [now, Date.now()];
+    return now !== '' && Date.now() - since > 1000;
+  }, 'Write to settle on a page');
 }
 const get = (port: number) =>
   new Promise<number>((resolve, reject) => {
@@ -89,11 +104,11 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('opens on Home with the rail, real data from both modules, and the capture server already listening', async () => {
     const { app, shell } = await launch();
     expect(await shell.title()).toBe('Cadrel');
-    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Inbox', 'Profile', 'Settings']);
+    expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Templates', 'Inbox', 'Profile', 'Settings']);
     await shell.getByRole('heading', { level: 2 }).waitFor();
     // No series yet; Market's server is up even though its page was never opened.
     await shell.getByText('Start your first series').waitFor();
-    await shell.getByText(`Listening for captures on port ${PORT}`).waitFor();
+    await shell.getByText('Ready to capture from your browser').waitFor();
     expect(await get(PORT)).toBeGreaterThan(0);
     // Neither module's view exists until it is first opened.
     expect(await views(app)).toEqual([]);
@@ -148,12 +163,13 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await scopeNow()).toMatchObject({ projectName: 'Dragon Rider', book: null, bookName: null, books: [b1.id, b2.id], bookImplied: false });
     expect(await shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).toEqual(['Overview', 'Planner', 'Develop', 'Outline', 'Write', 'Edit', 'Beta', 'Cover & Art', 'Matter', 'Format', 'Publish', 'Launch', 'Files', 'Notes', 'Market', 'Inbox', 'Profile', 'Settings']);
 
-    // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write sits below the Series header; Market and Finance (Studio pages) do not.
+    // Every module view has the scope bridge (it reads the scope; only Market may save research to the Series) and hears about a change. Write and Market sit below the Series header, which stays as the way back; Finance is a Studio page.
     const seen: Record<string, Page> = {};
     for (const [label, id] of [['Write', 'write'], ['Market', 'market'], ['Finance', 'finance']] as const) {
+      if (id === 'finance') await shell.locator('.series-back').click(); // the Studio's pages are reached from the Studio
       await shell.getByRole('button', { name: label, exact: true }).click();
       seen[id] = await waitFor(() => app.windows().find((w) => w.url().includes(`/modules/${id}/`)), `the ${label} view`);
-      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['get', 'onChange', 'save']);
+      expect(await seen[id]!.evaluate(() => Object.keys((window as any).cadrelScope).sort())).toEqual(['coverFor', 'get', 'moveHere', 'movePreview', 'onChange', 'openCover', 'openFiles', 'openFolder', 'openMatter', 'save']);
       // only Market may keep research with the Series; the shell refuses anyone else
       if (id !== 'market') expect(await seen[id]!.evaluate(() => (window as any).cadrelScope.save('market', 'x').then(() => 'saved', (e: Error) => e.message))).toMatch(/not allowed/);
       expect(await seen[id]!.evaluate(async () => (await (window as any).cadrelScope.get()).projectName)).toBe('Dragon Rider');
@@ -162,7 +178,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
         (window as any).cadrelScope.onChange((s: { bookName: string | null }) => (window as any).heard.push(s.bookName));
       });
       const top = await waitFor(async () => (await views(app)).find((v) => v.visible && v.x > 0), `the ${label} view to show`);
-      expect(top.y).toBe(id === 'write' ? 44 : 0);
+      expect(top.y).toBe(id === 'finance' ? 0 : 44);
     }
     // Back into the Series from the Studio, and a Book tab changes the Book for every view.
     await shell.getByRole('button', { name: 'Series', exact: true }).click();
@@ -204,7 +220,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await shell.locator('.project-list li', { hasText: 'The Lost King' }).getByRole('button', { name: 'The Lost King' }).click();
     await waitFor(async () => (await shell.locator('.series-name').count()) === 1 && (await shell.locator('.series-name').innerText()) === 'The Lost King', 'The Lost King to open');
     expect(await scopeNow()).toMatchObject({ projectName: 'The Lost King', book: lostBook.id, bookImplied: true });
-    expect(await tabs()).toEqual(['The Lost King']); // one Book: nothing to choose
+    expect(await tabs()).toEqual([]); // a standalone book: no tabs
     await app.close();
 
     // Remembered for the Studio across a restart, page and all.
@@ -231,7 +247,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // The Project page: Books, not a stage, for the Project; a stage for the Book.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('heading', { level: 3, name: 'Books' }).waitFor();
+    await shell.locator('#pd-books').waitFor();
     expect(await shell.getByRole('heading', { level: 3, name: 'Stage of this book' }).count()).toBe(0);
     expect(await shell.locator('.book-list li').allInnerTexts()).toEqual([expect.stringContaining('Book 1'), expect.stringContaining('Book 2')]);
 
@@ -307,29 +323,20 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     for (const [id, ref] of [[series.id, 'Dragon Bible'], [b1.id, 'Ember'], [b2.id, 'Ash'], [lost.id, 'Lost King']] as const) await call('studio.link', id, 'write', ref);
     await call('scope.set', { project: series.id, book: null });
 
-    const cards = () => write.locator('.project-card .card-name').allInnerTexts().then((t) => t.sort());
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible', 'Ember']), 'Write to list only Dragon Rider’s manuscripts');
-    expect(await write.getByRole('heading', { level: 1 }).innerText()).toBe('Dragon Rider');
-    expect(await write.locator('.project-card', { hasText: 'Dragon Bible' }).locator('.chip').first().innerText()).toBe('Series');
-    expect(await write.locator('.project-card', { hasText: 'Ember' }).locator('.chip').first().innerText()).toBe('Book 1');
-    expect(await write.getByText(/1 more belong to other projects/).count()).toBe(1);
-
-    // Naming a Book leaves the series and that Book (not the other Book).
+    // A tab opens its own manuscript: the Series' own on the Series tab, the Book's on a Book's, another Project's when that is in view.
+    const open = (name: string) => waitFor(async () => (await write.locator('.switcher-name').allInnerTexts())[0] === name, `Write to open ${name}`);
+    await open('Dragon Bible');
     await call('scope.set', { book: b2.id });
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible']), 'Write to follow the Book');
-
-    // Another Project shows its own.
+    await open('Ash');
     await call('scope.set', { project: lost.id });
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Lost King']), 'Write to follow the Project');
+    await open('Lost King');
 
-    // Closed Books are hidden; shown, they are marked and read-only.
+    // A closed Book is hidden; shown and chosen, it is read-only.
     await call('scope.set', { project: series.id, book: null });
+    await open('Dragon Bible');
     await call('stages.close', b1.id);
-    await waitFor(async () => JSON.stringify(await cards()) === JSON.stringify(['Ash', 'Dragon Bible']), 'the closed Book to leave Write');
-    await call('scope.set', { showClosed: true });
-    await waitFor(async () => (await cards()).includes('Ember'), 'the closed Book to come back');
-    expect(await write.locator('.project-card', { hasText: 'Ember' }).innerText()).toContain('closed');
-    await write.locator('.project-card', { hasText: 'Ember' }).click();
+    await call('scope.set', { showClosed: true, book: b1.id });
+    await open('Ember');
     await write.getByText(/This book is closed/).waitFor();
     await write.locator('[role=treeitem]', { hasText: 'Manuscript' }).first().click();
     await write.locator('[role=treeitem]', { hasText: 'Draft.md' }).first().click();
@@ -337,11 +344,10 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     expect(await write.locator('.ProseMirror').first().getAttribute('contenteditable')).toBe('false'); // a closed Book can be read, not changed
     expect(await write.getByRole('button', { name: 'New file' }).count()).toBe(0);
 
-    // Leaving the scope while it is open sends Write back to the list.
+    // Leaving the scope closes it and opens what the new tab is about.
     await call('scope.set', { project: lost.id });
-    await write.getByRole('heading', { level: 1 }).filter({ hasText: 'The Lost King' }).waitFor();
+    await open('Lost King');
     expect(await write.getByText(/This book is closed/).count()).toBe(0);
-    expect(await cards()).toEqual(['Lost King']);
     await app.close();
   }, 150_000);
 
@@ -401,12 +407,12 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('work.createTask', { projectId: lostBook.id, title: 'Crown timeline', due });
     await call('scope.set', { project: dragon.id, book: ash.id });
 
-    // Notes: the Book's, and the series' own; not the other Book's, nor another Series'. Inside a Series there is no way to everything.
+    // Notes: the Book's only; not the series' own (those are on the Series tab), the other Book's, nor another Series'. Inside a Series there is no way to everything.
     await shell.evaluate(() => (window as any).cadrel.navigate('notes'));
     const notes = () => shell.locator('.cn-note').allInnerTexts().then((t) => t.join(' | '));
     await waitFor(async () => (await notes()).includes('Chapter 4 drags'), 'Notes to load');
     let text = await notes();
-    expect(text).toContain('Dragons never speak');
+    expect(text).not.toContain('Dragons never speak');
     expect(text).not.toContain('Ember note');
     expect(text).not.toContain('crown timeline');
     expect(await shell.getByRole('group', { name: 'What to show' }).count()).toBe(0);
@@ -691,27 +697,28 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await call('scope.set', { project: series.id, book: null });
     await shell.evaluate(() => (window as any).cadrel.navigate('overview'));
 
-    // Matter is Write's view in its matter mode: both Books are listed, each on its own pages.
+    // Matter is Write's view in its matter mode. On the Series tab the Books are chosen by the tabs, not from a table.
     await shell.getByRole('button', { name: 'Matter', exact: true }).click();
     await write.getByRole('heading', { name: 'Front & back matter' }).waitFor();
     expect(await write.evaluate(() => (window as any).cadrelWrite.getMode())).toBe('matter');
-    expect(await write.locator('.matter-table tbody tr td:first-child').allInnerTexts()).toEqual(['Book 1', 'Book 2']);
+    expect(await write.locator('.matter-table').count()).toBe(0);
     // Book 1's back matter becomes a set, and Book 2 takes it.
+    await call('scope.set', { book: b1.id });
     await write.getByRole('tab', { name: 'Back matter' }).click();
+    await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
+    await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
     await write.getByRole('button', { name: 'Save as a set…' }).click();
     await write.getByLabel('Set name').fill('Standard back');
     await write.getByRole('button', { name: 'Save set' }).click();
-    await write.getByText('Editing the set “Standard back” · used by 1 book here').waitFor();
+    await write.getByText('Starts from the set “Standard back” · used by 1 book here', { exact: false }).waitFor();
+    await call('scope.set', { book: b2.id });
+    await write.getByRole('tab', { name: 'Back matter' }).click();
     await write.getByLabel('Back matter for Ash.md').first().selectOption({ label: 'Standard back' });
     await write.getByRole('button', { name: 'Use the set' }).click();
-    await write.getByText('used by 2 books here').waitFor();
-    // Editing the set reaches both Books' exports.
-    await write.locator('.matter-forms section', { has: write.getByRole('heading', { name: 'About the author' }) }).getByLabel('Include this page').check();
-    await write.getByRole('textbox', { name: 'Bio' }).fill('Ann writes dragons.');
-    await write.locator('.page-actions').getByRole('button', { name: 'Save' }).click();
     const bio = (file: string) => write.evaluate(async (f) => (await (window as any).cadrelWrite.getBookDetails(f)).details.back.about.text, file);
     await waitFor(async () => (await bio(path.join(root, 'Ash', 'Ash.md'))) === 'Ann writes dragons.', 'the set to reach Book 2');
     expect(await bio(path.join(root, 'Ember', 'Ember.md'))).toBe('Ann writes dragons.');
+    await call('scope.set', { book: b1.id });
     expect(JSON.parse(fs.readFileSync(path.join(root, 'Ash', 'Ash.export.json'), 'utf8')).matter.back).toBeTruthy();
 
     // Format is Write's view in its format mode: the steps on the left, the EPUB as it will be on the right, Contents and all.
@@ -722,9 +729,13 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await waitFor(async () => (await pageLabels()).includes('Contents'), 'the EPUB preview');
     expect(await pageLabels()).toEqual(['Title Page', 'Copyright', 'Contents', 'One', 'ABOUT THE AUTHOR']);
     expect(await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.textContent)).toContain('Ann writes dragons.');
-    // The author is typed on the Front matter step, and the title page in the preview follows before anything is saved.
+    // The author is one of the Book's details: Format shows it and does not change it; saved on the Book, the title page follows.
     await write.getByRole('tab', { name: /Front matter/ }).click();
-    await write.getByLabel('Author / pen name').fill('Ann Rider');
+    expect(await write.getByLabel('Author / pen name').getAttribute('readonly')).not.toBeNull();
+    await call('bookRecord.save', b1.id, { author: 'Ann Rider' });
+    await shell.getByRole('button', { name: 'Matter', exact: true }).click();
+    await shell.getByRole('button', { name: 'Format', exact: true }).click();
+    await write.getByRole('tab', { name: /Front matter/ }).click();
     await waitFor(async () => (await write.locator('.preview-pages').evaluate((el) => el.shadowRoot!.querySelector('#page-title')!.textContent)).includes('Ann Rider'), 'the title page to follow');
     // Only the EPUB, then make it from the last step.
     await write.getByRole('tab', { name: /Editions/ }).click();
@@ -862,8 +873,8 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     });
 
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByText('Start with a project').waitFor();
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByText('Start with a series').waitFor();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Dragon Rider');
     await shell.getByRole('dialog').getByPlaceholder(/Series, Book/).fill('Series');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -905,7 +916,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Projects are for the people assigned to them; the Owner sees every one, and the People page says so.
     await shell.evaluate(() => (window as any).cadrel.navigate('people'));
-    await shell.getByText('Every project: the Owner and an Admin see all of them.').waitFor();
+    await shell.getByText('Everything: the Owner and an Admin see all of them.').waitFor();
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
     await shell.locator('.tree-row', { hasText: 'Book 1' }).click();
 
@@ -931,7 +942,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await writeSettled(write);
     await shell.evaluate(() => (window as any).cadrel.navigate('market'));
     const market = await waitFor(() => moduleView(app, 'market'), 'the Market view');
     await market.getByRole('tab', { name: 'Queue' }).waitFor();
@@ -1125,7 +1136,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     // Projects are made on the Projects page; Write only opens them.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Export Test');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -1253,7 +1264,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('Projects manages the project folders: create from a template, rename, archive, delete; Write only opens them', async () => {
     const { app, shell } = await launch({ userData: path.join(tmp, 'manage-userdata'), home: path.join(tmp, 'manage-home') });
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Managed Book');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption('novel');
     await shell.getByRole('button', { name: 'Create' }).click();
@@ -1272,12 +1283,12 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Write lists it, offers no way to create, rename or delete it, and opens it.
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('button', { name: /Open Renamed Book/ }).waitFor();
+    await waitFor(async () => (await write.locator('.switcher-name').allInnerTexts())[0] === 'Renamed Book', 'Write to open it');
     expect(await write.getByRole('button', { name: /New Project/ }).count()).toBe(0);
-    await write.getByRole('button', { name: /Actions for Renamed Book/ }).click();
+    await write.locator('.switcher-btn').click();
     const menu = write.getByRole('menu');
-    await menu.getByRole('menuitem', { name: 'Open' }).waitFor();
-    for (const gone of ['Rename…', 'Delete…', 'Duplicate…', 'Archive']) expect(await menu.getByRole('menuitem', { name: gone }).count()).toBe(0);
+    await menu.waitFor();
+    for (const gone of ['All projects…', 'New project…', 'Open folder…']) expect(await menu.getByRole('menuitem', { name: gone }).count()).toBe(0);
     await write.keyboard.press('Escape');
 
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
@@ -1290,7 +1301,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
   it('Admin: templates are central. Edited on the Admin page, used by Projects, not editable in Write', async () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('admin'));
-    await shell.getByRole('heading', { name: 'Governed by administrators' }).waitFor();
+    await shell.locator('#a-templates').waitFor();
     // Make a new template with a name of its own and save it.
     await shell.getByRole('button', { name: 'New', exact: true }).click();
     await shell.getByLabel('Template name').fill('Serial Fiction');
@@ -1299,7 +1310,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
 
     // Projects offers it, and the folder it makes is in the Projects folder.
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-    await shell.getByRole('button', { name: 'New project' }).click();
+    await shell.getByRole('button', { name: 'New series' }).click();
     await shell.getByRole('dialog').getByLabel('Name').fill('Serial One');
     await shell.getByRole('dialog').getByLabel('Manuscript folder').selectOption({ label: /Serial Fiction/ as never }).catch(async () => {
       const value = await shell.getByRole('dialog').getByLabel('Manuscript folder').locator('option', { hasText: 'Serial Fiction' }).getAttribute('value');
@@ -1312,7 +1323,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     // Write has no templates of its own: no Projects/Templates tab in its settings.
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await write.locator('.switcher-name').first().waitFor();
     expect(await write.evaluate(() => (window as any).cadrelWrite.getProjectsConfig().then((c: any) => c.templates.some((t: any) => t.name === 'Serial Fiction')))).toBe(true);
     await write.keyboard.press('Control+,');
     await write.getByRole('dialog', { name: /Settings/ }).waitFor().catch(() => undefined);
@@ -1325,7 +1336,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     fs.writeFileSync(path.join(ud, 'shell.json'), JSON.stringify({ page: 'admin' }));
     fs.writeFileSync(path.join(ud, 'studios.json'), JSON.stringify({ activeId: 'sinvited', studios: [{ id: 'sinvited', name: 'Their Studio', role: 'member', status: 'ready', memberRole: 'author', url: 'http://127.0.0.1:1/w/x', fingerprint: '0123-4567-89AB-CDEF' }] }));
     const m = await launch({ userData: ud });
-    expect(await m.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Admin');
+    expect(await m.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Templates');
     expect(await m.shell.evaluate(() => (window as any).cadrel.admin.save({ templates: [], defaultTemplateId: '' }).then(() => 'saved', (e: Error) => e.message))).toMatch(/Only an administrator/);
     await m.app.close();
   }, 120_000);
@@ -1542,7 +1553,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       await b.shell.getByLabel('Studio', { exact: true }).waitFor();
       expect(await b.shell.getByLabel('Studio', { exact: true }).inputValue()).toBe(fs.readdirSync(path.join(udB, 'studios')).find((d) => d !== 'local'));
       await b.shell.getByText('Member', { exact: true }).waitFor();
-      expect(await b.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Admin');
+      expect(await b.shell.locator('.rail-btn').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')))).not.toContain('Templates');
       for (const d of ['Projects', 'Write', 'Market']) expect(fs.existsSync(path.join(hB, 'Cadrel', 'Acme Books', d))).toBe(true);
       await b.app.close();
 
@@ -1560,7 +1571,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
       await app.waitForEvent('close');
       ({ app, shell } = await launch({ userData: udA, home: hA, env }));
       await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
-      await shell.getByText('Start with a project').waitFor();
+      await shell.getByText('Start with a series').waitFor();
       expect(await shell.getByText('Secret Series').count()).toBe(0);
       expect(fs.existsSync(path.join(hA, 'Cadrel', 'Acme Books', 'Projects'))).toBe(true);
       expect(JSON.parse(fs.readFileSync(path.join(udA, 'studios', 'local', 'studio.json'), 'utf8')).tree.projects.map((p: any) => p.name)).toEqual(['Secret Series']);
@@ -1575,7 +1586,7 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     const { app, shell } = await launch();
     await shell.evaluate(() => (window as any).cadrel.navigate('write'));
     const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
-    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await writeSettled(write);
     // Write's own page answers the question (it really has nothing unsaved, so it says yes). To observe the moment
     // between the question and the close, the test holds the final close from the main process.
     await app.evaluate(({ BrowserWindow }) => {
@@ -1603,4 +1614,61 @@ describe.skipIf(!have)('Cadrel shell in Electron', () => {
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
     await closed;
   }, 90_000);
+  it('the frame: Ctrl+K goes anywhere, F1 lists the shortcuts, and at 1280×720 Settings is in reach inside a Series', async () => {
+    const { app, shell } = await launch();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 720));
+    const series = (await shell.evaluate(() => (window as any).cadrel.manage.create({ name: 'Frame Saga', kind: 'Series', template: null }))) as { id: string };
+    expect(series.id).toBeTruthy();
+    // the keys are taken by the main process (a module's view may have the keyboard), so they are sent the way the window receives them
+    const press = (keyCode: string, modifiers: ('control')[] = []) => app.evaluate(({ BrowserWindow }, k) => BrowserWindow.getAllWindows()[0]!.webContents.sendInputEvent({ type: 'keyDown', keyCode: k.keyCode, modifiers: k.modifiers }), { keyCode, modifiers });
+    await press('k', ['control']);
+    await shell.getByRole('combobox', { name: 'Go to' }).fill('frame');
+    await shell.getByRole('option', { name: /Frame Saga/ }).waitFor();
+    await shell.keyboard.press('Enter');
+    await shell.locator('.series-bar').waitFor();
+    for (const name of ['Inbox', 'Profile', 'Settings']) {
+      const box = (await shell.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect(box.y + box.height, name).toBeLessThanOrEqual(720);
+    }
+    await press('F1');
+    await shell.getByRole('dialog', { name: 'Keyboard shortcuts' }).waitFor();
+    await shell.keyboard.press('Escape');
+    await app.close();
+  }, 120_000);
+
+
+  it('Write: one right-click menu makes an element from the words selected and turns it back', async () => {
+    // a Studio of its own, so it starts on an empty Projects page whatever ran before
+    const { app, shell } = await launch({ userData: path.join(tmp, 'menu-data'), home: fs.mkdtempSync(path.join(tmp, 'menu-home-')) });
+    await shell.evaluate(() => (window as any).cadrel.navigate('write'));
+    const write = await waitFor(() => moduleView(app, 'write'), 'the Write view');
+    write.setDefaultTimeout(20_000);
+    await write.getByRole('main', { name: 'Projects' }).waitFor();
+    await write.evaluate(async () => {
+      const api = (window as any).cadrelWrite;
+      const cfg = await api.getProjectsConfig();
+      await api.createProject('Menu test', cfg.templates[0].id);
+    });
+    await write.reload();
+    await write.getByText('Menu test').first().click();
+    await write.locator('[role=treeitem]', { hasText: 'Manuscript' }).first().click();
+    await write.locator('[role=treeitem] >> text=.md').first().click();
+    const editor = write.locator('.ProseMirror').first();
+    await editor.waitFor();
+    await editor.click();
+    await write.keyboard.press('Control+End');
+    await write.keyboard.press('Enter');
+    await write.keyboard.type('Mara: are you there');
+    await editor.getByText('Mara: are you there').click({ button: 'right' });
+    await write.getByRole('menuitem', { name: 'Make this' }).click();
+    await write.getByRole('menuitem', { name: 'Text messages' }).click();
+    const box = editor.locator('[data-fence=texts]');
+    await box.waitFor();
+    expect(await box.innerText()).toContain('Mara: are you there');
+    await box.click({ button: 'right' });
+    await write.getByRole('menuitem', { name: 'Turn back into ordinary text' }).click();
+    await box.waitFor({ state: 'detached' });
+    await editor.getByText('Mara: are you there').waitFor();
+    await app.evaluate(({ app: a }) => a.exit(0)).catch(() => undefined); // closing would ask about the unsaved words
+  }, 150_000);
 });

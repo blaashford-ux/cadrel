@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { OwnBookRow } from '../../shared/api.js';
 import { DataTable, type Column } from './DataTable.js';
@@ -45,7 +46,7 @@ function BooksTab({ version, onOpen }: { version: number; onOpen: (asin: string)
       render: (b) => (
         <>
           <button onClick={() => void guard(() => api.openBook(b.asin))} title="Open this book's page in your browser, then send it with the extension">Open on Amazon</button>{' '}
-          <button className="link" onClick={() => { if (window.confirm('Remove this book from My Books? Captured pages and imported sales stay; a later report import adds it back.')) void guard(() => api.setOwnBook(b.asin, false)); }}>Remove</button>
+          <button className="link" onClick={async () => { if ((await askConfirm({ title: 'Remove from My Books', body: 'Remove this book from My Books? Captured pages and imported sales stay; a later report import adds it back.', action: 'Remove' }))) void guard(() => api.setOwnBook(b.asin, false)); }}>Remove</button>
         </>
       ),
     },

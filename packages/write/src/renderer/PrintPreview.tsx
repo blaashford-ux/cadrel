@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Toolbar } from '@cadrel/ui';
 import type { Edition } from '../shared/export/editions';
 import { isPrint } from '../shared/export/editions';
 import { applyEditions } from '../shared/export/applyEditions';
@@ -133,7 +134,7 @@ export function PrintPreview({ file, details, editions, edit, edition, onEdition
   const make = (p: PrintProblem['fixes'][number]) => edit((d) => void applyProblemFix(d, p, chosen.id, () => crypto.randomUUID().slice(0, 8)));
   return (
     <section className="format-preview print-preview" aria-label="Print preview">
-      <div className="preview-bar">
+      <Toolbar className="preview-bar">
         <strong>Print preview</strong>
         {printEditions.length > 1 && (
           <select aria-label="Print edition" value={chosen.id} onChange={(e) => onEdition(e.target.value)}>
@@ -162,7 +163,7 @@ export function PrintPreview({ file, details, editions, edit, edition, onEdition
         <button type="button" disabled={pages > 0 && spread >= last} onClick={() => setSpread(spread + 1)} aria-label="Next spread">
           →
         </button>
-      </div>
+      </Toolbar>
       {error && <div className="preview-notes"><div className="bad small">{error}</div></div>}
       {shownMode === 'draft' && pages > 0 && <div className="preview-notes"><div className="small">Draft: page breaks and the checks are not final yet. The proof follows when you stop changing things.</div></div>}
       <BlockBar file={file} picked={sel} onClear={() => setSel(null)} />

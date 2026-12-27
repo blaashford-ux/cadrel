@@ -427,6 +427,11 @@ ${ncxPoints}
     meta.push('<meta refines="#dc-subtitle" property="title-type">subtitle</meta>');
     meta.push('<meta refines="#dc-subtitle" property="display-seq">2</meta>');
   }
+  if (m.series?.name.trim()) {
+    meta.push(`<meta property="belongs-to-collection" id="dc-series">${esc(m.series.name)}</meta>`);
+    meta.push('<meta refines="#dc-series" property="collection-type">series</meta>');
+    if (m.series.number !== null) meta.push(`<meta refines="#dc-series" property="group-position">${m.series.number}</meta>`);
+  }
   meta.push(`<dc:creator id="dc-creator">${esc(m.author)}</dc:creator>`);
   meta.push('<meta refines="#dc-creator" property="role" scheme="marc:relators">aut</meta>');
   meta.push(`<dc:language>${esc(m.language)}</dc:language>`);

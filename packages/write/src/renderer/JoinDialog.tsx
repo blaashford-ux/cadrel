@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useState } from 'react';
 import type { SharedProject } from '../shared/review/sharedProject';
 import { appName } from './appName';
@@ -42,8 +43,7 @@ export function JoinDialog({ initialLink = '', onJoined, onClose }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal join-dialog" role="dialog" aria-modal="true" aria-label="Open an invitation">
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && onClose() }} className="modal join-dialog" aria-label="Open an invitation">
         <h3>Open an invitation</h3>
         <p className="modal-hint">
           Paste the invitation you were sent (or the whole message). {app} joins the author’s Studio with a key made on this computer, and shows you the chapters the author has opened to you. It never sees anything else.
@@ -64,7 +64,6 @@ export function JoinDialog({ initialLink = '', onJoined, onClose }: Props) {
             {busy ? 'Opening…' : 'Continue'}
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

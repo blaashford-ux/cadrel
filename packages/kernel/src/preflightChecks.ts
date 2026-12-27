@@ -7,6 +7,7 @@
  * pure). A manual check always raises one result, which someone clears by waiving it with a reason ("Done"); a waiver carries onto later runs of the same
  * file, the way every waiver does. Results are rule ids `custom.<key>`, graded like the rest, so an error here also keeps "Preflight clear" from being met.
  */
+import { matterHeadings, type HeadingWords } from './matterPages';
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
@@ -82,8 +83,8 @@ export function cleanCheckRule(r: unknown): CheckRule {
 
 export const DEFAULT_CHECKS: { key: string; name: string; description: string; rule: CheckRule; grade: Grade }[] = [
   { key: 'community_links', name: 'Community links', description: 'The back matter links to your community (Discord, Patreon, a reader group or your newsletter).', rule: { type: 'link_host', hosts: ['discord', 'patreon.com', 'facebook.com/groups', 'reddit.com/r/', 'substack.com', 'mailchi.mp', 'kit.com', 'convertkit', 'mailerlite', 'bookfunnel'] }, grade: 'warning' },
-  { key: 'also_by', name: 'Also by page', description: 'The book has an “Also by” page, so readers can find your other books.', rule: { type: 'heading', texts: ['also by', 'other books', 'more books by', 'books by'] }, grade: 'suggestion' },
-  { key: 'about_author', name: 'About the author page', description: 'The book has an “About the author” page.', rule: { type: 'heading', texts: ['about the author', 'about the writer', 'about me'] }, grade: 'suggestion' },
+  { key: 'also_by', name: 'Also by page', description: 'The book has an “Also by” page, so readers can find your other books.', rule: { type: 'heading', texts: matterHeadings('alsoBy') }, grade: 'suggestion' },
+  { key: 'about_author', name: 'About the author page', description: 'The book has an “About the author” page.', rule: { type: 'heading', texts: matterHeadings('about') }, grade: 'suggestion' },
   { key: 'preorder_posts', name: 'Preorder posts are scheduled', description: 'The preorder announcement posts are scheduled on social media. Mark this done when they are.', rule: { type: 'manual' }, grade: 'suggestion' },
   { key: 'newsletter_scheduled', name: 'Launch newsletter is scheduled', description: 'The launch newsletter (and any swaps) is scheduled. Mark this done when it is.', rule: { type: 'manual' }, grade: 'suggestion' }
 ];
@@ -185,13 +186,14 @@ const MANUAL_MEASURED = 'not confirmed yet';
 const has = (hay: string, needles: string[]) => needles.some((n) => hay.toLowerCase().includes(n));
 
 /** What each enabled check finds in this book. A check that passes raises nothing; a manual check always raises one result until it is cleared. */
-export function evaluateChecks(checks: PreflightCheck[], facts: { epub: EpubFacts; book: BookFacts }): Finding[] {
+export function evaluateChecks(checks: PreflightCheck[], facts: { epub: EpubFacts; book: BookFacts; headingWords?: HeadingWords }): Finding[] {
   const out: Finding[] = [];
   for (const k of checks) {
     if (!k.enabled || k.archived) continue;
     const base = { ruleId: `custom.${k.key}`, grade: k.grade, location: '' } as const;
     const what = k.description || k.name;
-    const r = k.rule;
+    const added = k.key === 'also_by' ? facts.headingWords?.alsoBy : k.key === 'about_author' ? facts.headingWords?.about : undefined;
+    const r = k.rule.type === 'heading' && added?.length ? { ...k.rule, texts: [...k.rule.texts, ...added] } : k.rule;
     switch (r.type) {
       case 'manual':
         out.push({ ...base, what: `${k.name}. ${k.description}`.trim(), measured: MANUAL_MEASURED, expected: 'someone marks it done' });

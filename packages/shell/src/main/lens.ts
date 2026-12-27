@@ -81,7 +81,7 @@ export function buildLens(lenses: readonly ('director' | 'editor' | 'author' | '
   if (lenses.includes('director')) {
     const byBook = new Map<string, { name: string; deadlines: LensDue[] }>();
     for (const t of openTasks) {
-      if (t.kind !== 'deadline' || t.due! >= i.today) continue; // a book is late when a deadline of it has passed and is still open
+      if (t.due! >= i.today) continue; // late means the same here as in the count above it and in the Planner: open and past its date
       const b = byBook.get(t.projectId) ?? { name: t.projectName, deadlines: [] };
       b.deadlines.push(due(t, i.today));
       byBook.set(t.projectId, b);

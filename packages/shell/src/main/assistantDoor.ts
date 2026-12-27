@@ -79,7 +79,7 @@ export class AssistantDoor {
       const args = Array.isArray(request.args) ? request.args : [];
       if (url.pathname === '/vault') {
         const name = typeof request.method === 'string' ? request.method : '';
-        if (!(DOOR_VAULT_METHODS as readonly string[]).includes(name)) return fail(400, 'That is not something the assistant may do in the vault.');
+        if (!(DOOR_VAULT_METHODS as readonly string[]).includes(name)) return fail(400, 'That is not something the assistant may do with files.');
         return send(200, encodeValue({ result: await client.vault(name, args[0]) }));
       }
       const names = Array.isArray(request.path) && request.path.every((x) => typeof x === 'string') ? (request.path as string[]) : null;

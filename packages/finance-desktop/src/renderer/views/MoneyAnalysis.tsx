@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AnalysisReport } from './types.js';
 import { ChartCard, HBars, Legend, SERIES, StackedBars } from '@cadrel/market-desktop/src/renderer/charts.js';
@@ -16,9 +17,9 @@ export const SERIES_KEYS = [{ label: SOURCE_NAME.ebook, color: SERIES[0]! }, { l
 export function MoneyNotes({ r }: { r: AnalysisReport }) {
   return (
     <>
-      {r.totals.pending > 0 && <div className="banner">Kindle+ pages read this month are worth about <b>{usd(r.totals.pending)}</b>, but KDP has not priced them yet. They are left out of the totals and of what is owed until the month is over.</div>}
-      {r.totals.estimated > 0 && <div className="banner"><b>{usd(r.totals.estimated)}</b> of these totals is Kindle+ money at an estimated rate. KDP fixes a month's rate around the 15th of the next month; import a fresh KDP report after that and it becomes exact.</div>}
-      {r.missingRoyalty.length > 0 && <div className="banner">No royalty report has been imported for {r.missingRoyalty.map(shortMonth).join(', ')}. If you made sales then, import a KDP report that covers those months.</div>}
+      {r.totals.pending > 0 && <Message>Kindle+ pages read this month are worth about <b>{usd(r.totals.pending)}</b>, but KDP has not priced them yet. They are left out of the totals and of what is owed until the month is over.</Message>}
+      {r.totals.estimated > 0 && <Message><b>{usd(r.totals.estimated)}</b> of these totals is Kindle+ money at an estimated rate. KDP fixes a month's rate around the 15th of the next month; import a fresh KDP report after that and it becomes exact.</Message>}
+      {r.missingRoyalty.length > 0 && <Message>No royalty report has been imported for {r.missingRoyalty.map(shortMonth).join(', ')}. If you made sales then, import a KDP report that covers those months.</Message>}
     </>
   );
 }

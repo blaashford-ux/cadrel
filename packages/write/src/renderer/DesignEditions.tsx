@@ -1,3 +1,4 @@
+import { askName, askConfirm, Message } from '@cadrel/ui';
 /**
  * The Design bar (saved whole-book looks) and the Editions step of Format (FORMAT-PLAN.md, F1). A design set works like a matter set: named,
  * Studio-wide, linked by a Book and laid under the Book's own choices. Editions are the outputs one Book makes: Kindle, Wide, paperback…
@@ -153,7 +154,7 @@ export function DesignSetBar({
         </form>
       )}
       {confirmDelete && linked && (
-        <div className="banner warn" role="alert">
+        <Message tone="warn" role="alert">
           Delete “{linked.name}”? {users.length > 0 ? `The ${users.length} book${users.length === 1 ? '' : 's'} using it keep${users.length === 1 ? 's' : ''} its look as ${users.length === 1 ? 'its' : 'their'} own.` : 'No book here uses it.'} Books in other Series that use it go back to their own look.
           <div className="inline">
             <button type="button" onClick={() => setConfirmDelete(false)}>
@@ -175,9 +176,9 @@ export function DesignSetBar({
               Delete set
             </button>
           </div>
-        </div>
+        </Message>
       )}
-      {error && <div className="banner error">{error}</div>}
+      {error && <Message tone="error">{error}</Message>}
     </>
   );
 }
@@ -191,7 +192,23 @@ export const INGRAM_NOTE = 'Cadrel doesn’t make IngramSpark print files (they 
 
 export { applyEditions } from '../shared/export/applyEditions';
 
-export function EditionList({ editions, onChange, locked }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean }) {
+/** What one edition may say differently from the book, besides its matter. */
+export const OWN_FIELDS: [path: string, label: string][] = [['title', 'Title'], ['author', 'Author or pen name'], ['export.epub.description', 'Description']];
+
+/** Makes or opens the edition's cover in Art (docs/UX-PLAN.md step 22). Only inside Cadrel, where Art is. */
+function CoverButton({ file, editionId }: { file: string; editionId: string }) {
+  const host = (window as unknown as { cadrelScope?: { coverFor?(file: string, editionId: string): Promise<boolean>; openCover?(file: string, editionId: string): Promise<void> } }).cadrelScope;
+  const [has, setHas] = useState(false);
+  useEffect(() => void host?.coverFor?.(file, editionId).then(setHas, () => undefined), [host, file, editionId]);
+  if (!host?.openCover) return null;
+  return (
+    <button type="button" onClick={() => void host.openCover!(file, editionId)}>
+      {has ? 'Open cover' : 'Create cover'}
+    </button>
+  );
+}
+
+export function EditionList({ editions, onChange, locked, file }: { editions: Edition[]; onChange(next: Edition[]): void; locked: boolean; file?: string }) {
   const [template, setTemplate] = useState(EDITION_TEMPLATES[0].id);
   const patch = (id: string, change: Partial<Edition>) => onChange(editions.map((e) => (e.id === id ? { ...e, ...change } : e)));
   const add = (t = EDITION_TEMPLATES.find((x) => x.id === template)!) => onChange([...editions, editionFromTemplate(t, editions)]);
@@ -199,7 +216,7 @@ export function EditionList({ editions, onChange, locked }: { editions: Edition[
     <section>
       <h4>Editions</h4>
       <p className="muted small">One Book, many editions: each has its own ISBN and, for print, trim and paper. Export makes every edition listed here.</p>
-      {editions.length === 0 && <div className="banner warn">No editions: nothing will be made. Add one below.</div>}
+      {editions.length === 0 && <Message tone="warn">No editions: nothing will be made. Add one below.</Message>}
       {editions.map((e) => (
         <div className="output-block edition" key={e.id} aria-label={`Edition ${e.name}`}>
           <div className="inline">
@@ -219,9 +236,22 @@ export function EditionList({ editions, onChange, locked }: { editions: Edition[
             {isPrint(e.kind) && <Select label="Paper" value={e.paper} options={PAPERS.map((p) => ({ value: p, label: PAPER_LABEL[p] }))} onChange={(v) => patch(e.id, { paper: v })} />}
           </div>
           {isPrint(e.kind) && <Toggle label="Images run to the page edge (bleed)" checked={e.bleed} onChange={(v) => patch(e.id, { bleed: v })} />}
+          {isPrint(e.kind) && file && <CoverButton file={file} editionId={e.id} />}
           {e.kind === 'ebook' && e.channel === 'kdp' && <p className="muted small">Made for Kindle: a plain-border stylesheet, no links to other stores.</p>}
           {e.kind === 'hardcover' && <p className="muted small">KDP case-laminate hardcover: 75 to 550 pages, in KDP’s hardcover sizes.</p>}
           {e.kind === 'largePrint' && <p className="muted small">Large print: 16 pt type, looser lines, and “Large Print Edition” on the title and copyright pages.</p>}
+          <details>
+            <summary>This edition’s own title, author or description{OWN_FIELDS.some(([p]) => p in e.overrides) ? ' (overridden)' : ''}</summary>
+            <p className="muted small">Leave a box empty to use the book’s, from Book details.</p>
+            {OWN_FIELDS.map(([p, label]) => (
+              <Field
+                key={p}
+                label={label}
+                value={String(e.overrides[p] ?? '')}
+                onChange={(v) => patch(e.id, { overrides: v ? { ...e.overrides, [p]: v } : Object.fromEntries(Object.entries(e.overrides).filter(([k]) => k !== p)) })}
+              />
+            ))}
+          </details>
         </div>
       ))}
       <div className="inline">
@@ -408,10 +438,9 @@ export function FormatAs({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => {
-                      const name = window.prompt('Rename the profile', profile.name)?.trim();
+                    onClick={() => void askName({ title: 'Rename the profile', value: profile.name, action: 'Rename' }).then((name) => {
                       if (name && name !== profile.name) void run(async () => reload((await api.saveFormatProfile!({ id: profile.id, name })).id));
-                    }}
+                    })}
                   >
                     Rename
                   </button>
@@ -419,7 +448,7 @@ export function FormatAs({
                     type="button"
                     disabled={busy}
                     title="Books that used it keep the sets it linked"
-                    onClick={() => window.confirm(`Delete the profile “${profile.name}”? Books already formatted with it keep their settings.`) && void run(async () => (await api.deleteFormatProfile!(profile.id), await reload()))}
+                    onClick={async () => (await askConfirm({ title: 'Delete profile', body: `Delete the profile “${profile.name}”? Books already formatted with it keep their settings.`, action: 'Delete' })) && void run(async () => (await api.deleteFormatProfile!(profile.id), await reload()))}
                   >
                     Delete
                   </button>
@@ -519,7 +548,7 @@ export function FormatAs({
             </p>
           )}
           {others?.message && <p role="status">{others.message}</p>}
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
         </section>
       )}
     </>

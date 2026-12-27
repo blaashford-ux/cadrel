@@ -1,3 +1,4 @@
+import { formatDateTime } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { NotificationRecord } from '@cadrel/kernel';
 import type { MineState } from '../shared/api';
@@ -85,7 +86,7 @@ export function Inbox({ onUnread }: { onUnread?: (n: number) => void }) {
               ) : (
                 <button type="button" className="link" onClick={() => open(n)}><strong>{n.actor === ASSISTANT_ACTOR ? 'Assistant' : people[n.actor] ?? 'Someone'}</strong> {n.text}</button>
               )}{' '}
-              <span className="muted small">{new Date(n.createdAt).toLocaleString()}</span>
+              <span className="muted small">{formatDateTime(n.createdAt)}</span>
               {!n.readAt && <button type="button" className="link small" aria-label="Mark read" onClick={() => void read([n.id])}>✓</button>}
             </li>
           ))}

@@ -115,7 +115,7 @@ describe('the Art page: briefs and concepts', () => {
 
   it('only the page’s own calls are reachable', async () => {
     await expect(go('constructor', [])).rejects.toBeInstanceOf(ArtError);
-    await expect(go('delete', [])).rejects.toBeInstanceOf(ArtError);
+    await expect(go('erase', [])).rejects.toBeInstanceOf(ArtError);
   });
 });
 

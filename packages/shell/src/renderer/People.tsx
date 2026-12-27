@@ -1,3 +1,4 @@
+import { formatDate, Tabs, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { defaultRole, STUDIO_SCHEMA_VERSION, STUDIO_WORKER_REVISION } from '@cadrel/kernel';
 import type { StudioEntry, StudioPeople } from '../shared/api';
@@ -72,9 +73,7 @@ export function People() {
   const tabs = PEOPLE_TABS.filter((t) => t !== 'audit' || mayAudit);
   return (
     <div className="settings people-page">
-      <div className="subtabs people-tabs" role="tablist" aria-label="People and access">
-        {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>)}
-      </div>
+      <Tabs className="subtabs people-tabs" label="People and access" items={tabs.map((t) => ({ id: t, label: TAB_NAMES[t] }))} value={tab} onChange={setTab} />
       {tab === 'members' && <PeopleRoles statuses={statuses} tab="people" />}
       {tab === 'invitations' && (owns && behind ? <NeedsUpgrade /> : owns ? <Invite studio={studio} people={people} emails={emails} reload={reload} /> : <NoInvites studio={studio} />)}
       {tab === 'access' && <PeopleRoles tab="access" />}
@@ -219,9 +218,9 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
         <button type="submit" disabled={busy || !name.trim() || (!!seriesId && !roleId)}>{serverMail && sendNow && looksLikeEmail(email) ? 'Create and email invitation' : 'Create invitation'}</button>
       </form>
       {serverMail && <label className="check small"><input type="checkbox" checked={sendNow} onChange={(e) => setSendNow(e.target.checked)} /> Email it as soon as it is made (from {studio.mailFrom}), to the address above</label>}
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
       {made && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <p>Invitation for <strong>{made.who}</strong>. It works once, for 7 days, and is not shown again.</p>
           <div className="row">
             <input readOnly aria-label="Invitation link" className="grow" value={made.link} onFocus={(e) => e.currentTarget.select()} />
@@ -230,7 +229,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
             {looksLikeEmail(made.to) && <button type="button" disabled={busy} onClick={() => void mail(made.to, made.link)}>Open in my mail app</button>}
             <button type="button" className="link" onClick={() => setMade(null)}>Done</button>
           </div>
-        </div>
+        </Message>
       )}
       {note && <p className="muted small" role="status">{note}</p>}
       {people && !people.reachable && <p className="muted small" role="status">Could not reach the Studio to list its people: {people.error}</p>}
@@ -239,7 +238,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
           {pending.map((i) => (
             <li key={i.id}>
               <span className="grow-text">
-                <strong>{label(i.personId, i.label)}</strong> <span className="muted small">invited · waiting until {new Date(i.expiresAt).toLocaleDateString()}{i.role !== '_none' ? ` · as ${heldRole(i.role)}` : ''}</span>
+                <strong>{label(i.personId, i.label)}</strong> <span className="muted small">invited · waiting until {formatDate(i.expiresAt)}{i.role !== '_none' ? ` · as ${heldRole(i.role)}` : ''}</span>
               </span>
               {i.personId && <button type="button" disabled={busy} aria-label={`Make a new link for ${label(i.personId, i.label)}`} onClick={() => void renew(i.id, i.personId as string, label(i.personId, i.label))}>New link</button>}
               <button type="button" disabled={busy} aria-label={`Cancel the invitation for ${label(i.personId, i.label)}`} onClick={() => void run(async () => (await api.revokeInvite(studio.id, i.id), reload()))}>Cancel</button>
@@ -251,7 +250,7 @@ function Invite({ studio, people, emails, reload }: { studio: StudioEntry; peopl
         <ul className="studio-list" aria-label="People who have joined">
           {joined.map((m) => (
             <li key={m.id}>
-              <span className="grow-text"><strong>{m.name}</strong> <span className="muted small">joined {new Date(m.joinedAt).toLocaleDateString()} · {heldRole(m.role)}</span></span>
+              <span className="grow-text"><strong>{m.name}</strong> <span className="muted small">joined {formatDate(m.joinedAt)} · {heldRole(m.role)}</span></span>
               <button type="button" disabled={busy} aria-label={`Remove ${m.name} from the Studio`} onClick={() => void run(async () => (await api.removeMember(studio.id, m.id), reload()))}>Remove</button>
             </li>
           ))}

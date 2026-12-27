@@ -1,3 +1,6 @@
+import { Message } from '@cadrel/ui';
+import { extractAnalysis } from '@cadrel/write/src/shared/analysis/embed';
+import { ReportFrame } from '@cadrel/write/src/renderer/ReportFrame';
 /**
  * The Series' own files: its bible, characters, locations, magic systems and the rest of what the series has agreed (docs/OVERHAUL-PLAN.md,
  * Develop). A folder tree of the Series' Write folder with new files made from a kind, formatted reading and editing in place, rename and
@@ -8,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { DocEditor, useDocs } from './PhaseTools';
 import { PRODUCTION_CHANGED } from './plannerModel';
 import type { ScopeView } from '../shared/api';
+import type { DocRole } from '../shared/api';
 
 const api = window.cadrel;
 const message = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -16,6 +20,28 @@ const HIDDEN_FOLDER = /^(manuscripts?|exports?)$/i;
 // ---- the series folder -----------------------------------------------------------------------------------------------------------
 
 /** A Series with Books but no folder of its own: makes one and moves the series material into it from the Book that holds it. */
+const ROLE_NAMES: Record<DocRole, string> = { bible: 'series bible', outline: 'outline', blurb: 'blurb', keywords: 'keywords', premise: 'premise', arc: 'series arc' };
+
+/** The style sheet shows the words the checkers accept: one list, kept in Settings. */
+function SheetWords() {
+  const [words, setWords] = useState<string[]>([]);
+  useEffect(() => void window.cadrel.dictionary.list().then((w) => setWords([...new Set(w.map((x) => x.word))].sort((a, b) => a.localeCompare(b))), () => undefined), []);
+  return words.length ? <p className="muted small" aria-label="Dictionary words">Spelt as in the dictionary (Settings): {words.join(', ')}</p> : null;
+}
+
+/** A report is drawn and is only for reading: no editor, no notes. Any other file gets what is passed. */
+function ReportOr({ projectId, file, children }: { projectId: string; file: string; children: React.ReactNode }) {
+  const [text, setText] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void window.cadrel.docs.read(projectId, file).then((r) => live && setText(r?.text ?? ''), () => live && setText(''));
+    return () => void (live = false);
+  }, [projectId, file]);
+  if (text === null) return null;
+  if (extractAnalysis(text)) return <ReportFrame text={text} />;
+  return <>{children}{/style[ -]?sheet/i.test(file) && <SheetWords />}</>;
+}
+
 export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMade: () => void }) {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,7 +81,7 @@ export function SeriesFolderSetup({ seriesId, onMade }: { seriesId: string; onMa
       ) : (
         <button type="button" onClick={() => setSure(true)}>Set up the series folder…</button>
       )}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </section>
   );
 }
@@ -83,7 +109,7 @@ export function ChosenDoc({ projectId, role, sources, onChanged }: { projectId: 
     return () => void (live = false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, list]);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return null;
   const chosen = list.designated?.[role];
@@ -123,7 +149,7 @@ export function ChosenDoc({ projectId, role, sources, onChanged }: { projectId: 
       </div>
       {!chosen && <p className="muted small">Already have the {label} in a file somewhere in this series? Choose it and it is used here, wherever it is kept; nothing is moved.</p>}
       {(!chosen || changing) && (options.length ? picker : <p className="muted small">There are no text files in the series or its books to choose from yet.</p>)}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
       {chosen && !changing && <DocEditor key={`${chosen.projectId}|${chosen.file}`} projectId={chosen.projectId} file={chosen.file} label={chosen.file.replace(/\.[^.]+$/, '')} rows={20} notes />}
     </section>
   );
@@ -181,9 +207,20 @@ function Branch({ node, base, open, on, mark }: { node: TreeNode; base: string; 
 }
 
 /** The Series' folder as a tree, with the editor beside it. */
-export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; scope: ScopeView; onFolder?: () => void }) {
+/** A character or location sheet gets its entry in the series bible (docs/UX-PLAN.md step 10), so it counts where entries are counted. */
+async function addToBible(seriesId: string, file: string): Promise<string> {
+  const name = file.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+  const state = await window.cadrel.canon.state(seriesId);
+  if (!state.available) return state.reason;
+  if (state.entries.some((e) => [e.name, ...e.aliases].some((n) => n.toLowerCase() === name.toLowerCase()))) return `${name} is already in the series bible.`;
+  const change = { change: 'add_entry', kind: /(^|\/)characters\//i.test(file) ? 'character' : 'place', name, aliases: [], summary: `The full description is in ${file}.` };
+  await window.cadrel.canon.call(state.may.approve ? 'apply' : 'propose', state.current.id, change);
+  return state.may.approve ? `${name} is in the series bible.` : `${name} was proposed for the series bible.`;
+}
+
+export function SeriesFiles({ seriesId, scope, onFolder, initial = null }: { seriesId: string; scope: ScopeView; onFolder?: () => void; initial?: string | null }) {
   const { list, error, reload } = useDocs(seriesId);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(initial);
   const [kind, setKind] = useState(KINDS[0]!.id);
   const [name, setName] = useState('');
   const [rename, setRename] = useState<string | null>(null);
@@ -208,11 +245,11 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
       return false;
     }
   }, [reload]);
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return <p className="muted">Loading…</p>;
   if (!list.folder) {
     return hasBooks ? <SeriesFolderSetup seriesId={seriesId} onMade={() => (reload(), onFolder?.())} /> : (
-      <section className="card"><p className="muted">This series has no folder yet. Add a book, or give the series a folder from Projects.</p></section>
+      <section className="card"><p className="muted">This series has no folder yet. Add a book, or give the series a folder from Manage series.</p></section>
     );
   }
   const files = list.files.map((f) => f.file).filter((f) => !HIDDEN_FOLDER.test(f.split('/')[0]!));
@@ -246,8 +283,8 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
           <input aria-label="Name of the new file" placeholder={`${def.name} name`} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} />
           <button type="button" className="primary" disabled={!safeName(name)} onClick={() => void create()}>New</button>
         </div>
-        {err && <div className="banner error" role="alert">{err}</div>}
-        {note && <div className="banner info" role="status">{note}</div>}
+        {err && <Message tone="error" role="alert">{err}</Message>}
+        {note && <Message tone="info" role="status">{note}</Message>}
         {files.length === 0 ? (
           <p className="muted small">Nothing here yet. Make a character or a location above, or ask the series developer to start the series.</p>
         ) : (
@@ -258,7 +295,13 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                 <>
                   <div className="row">
                     <button type="button" onClick={() => setRename(shown)}>Rename or move</button>
-                    <button type="button" onClick={() => void act(() => api.docs.designate(seriesId, 'bible', { projectId: seriesId, file: shown })).then((ok) => ok && setNote(`${shown} is now the series bible.`))}>Use as series bible</button>
+                    <select aria-label="Use this file as" value="" onChange={(e) => { const role = e.target.value as DocRole; if (role) void act(() => api.docs.designate(seriesId, role, { projectId: seriesId, file: shown })).then((ok) => ok && setNote(`${shown} is now the ${ROLE_NAMES[role]}.`)); }}>
+                      <option value="">Use this file as…</option>
+                      {(Object.keys(ROLE_NAMES) as DocRole[]).map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
+                    </select>
+                    {/^(characters|locations)\//i.test(shown) && (
+                      <button type="button" onClick={() => void act(async () => setNote(await addToBible(seriesId, shown)))}>Add to the series bible</button>
+                    )}
                     {confirmDelete ? (
                       <>
                         <button type="button" className="danger" onClick={() => void act(() => api.docs.remove(seriesId, shown)).then(() => (setOpen(null), setConfirmDelete(false)))}>Delete it</button>
@@ -267,7 +310,9 @@ export function SeriesFiles({ seriesId, scope, onFolder }: { seriesId: string; s
                     ) : <button type="button" onClick={() => setConfirmDelete(true)}>Delete</button>}
                   </div>
                   {rename === shown && <RenameRow from={shown} onDone={async (to) => { if (to && (await act(() => api.docs.rename(seriesId, shown, to)))) setOpen(to); setRename(null); }} />}
-                  <DocEditor key={shown} projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} notes />
+                  <ReportOr key={shown} projectId={seriesId} file={shown}>
+                    <DocEditor projectId={seriesId} file={shown} label={shown.replace(/\.[^.]+$/, '')} rows={22} notes />
+                  </ReportOr>
                 </>
               ) : <p className="muted small">Choose a file to read or edit it.</p>}
             </div>

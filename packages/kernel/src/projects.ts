@@ -143,7 +143,7 @@ export function outline(t: ProjectTree, o: { archived?: boolean } = {}): Outline
 
 /** The label to show for a project's kind. */
 export function kindLabel(t: ProjectTree, p: Project): string {
-  return p.kind || (p.parentId ? 'Subproject' : 'Project');
+  return p.kind || (!p.parentId ? 'Series' : t.projects.find((x) => x.id === p.parentId)?.parentId ? 'Part' : 'Book');
 }
 
 /** `id` and everything below it: the set a "this project, including its books" query means. */

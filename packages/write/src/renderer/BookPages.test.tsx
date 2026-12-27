@@ -206,29 +206,47 @@ const typeIn = async (el: Element | null, value: string) => {
 const tab = (name: string) => [...host.querySelectorAll('[role="tab"]')].find((t) => t.textContent === name || t.querySelector('.step-label')?.textContent === name);
 
 describe('Matter page', () => {
-  it('lists every Book in the Series with the sets each uses, and asks before a set replaces a Book’s own pages', async () => {
+  it('asks before a set replaces a Book’s own pages', async () => {
+    books[ONE].matter.back = null;
     await draw(<MatterPage scope={scope} />);
-    const rows = [...host.querySelectorAll('.matter-table tbody tr')].map((r) => r.querySelector('td')!.textContent);
-    expect(rows).toEqual(['Book 1', 'Book 2']);
-    expect((host.querySelector('select[aria-label="Back matter for One.md"]') as HTMLSelectElement).value).toBe('back1');
-    await choose('Back matter for Two.md', 'back1');
+    expect(host.querySelector('.matter-table')).toBeNull();
+    await click(tab('Back matter'));
+    await choose('Back matter for One.md', 'back1');
     expect(host.textContent).toContain('Use “Standard back” for this book’s back matter?');
     expect(bridge.linkMatter).not.toHaveBeenCalled();
     await click(button('Use the set'));
-    expect(bridge.linkMatter).toHaveBeenCalledWith(TWO, 'back', 'back1', false);
-    expect(books[TWO].matter.back).toBe('back1');
+    expect(bridge.linkMatter).toHaveBeenCalledWith(ONE, 'back', 'back1', false);
   });
 
-  it('edits a linked set for every Book that uses it, and the Book’s own fields for the Book alone', async () => {
+  it('says page by page whether a Book takes the Series’ or has its own, and keeps what is typed for the Book', async () => {
+    sets[0].name = 'Series: Saga';
     await draw(<MatterPage scope={scope} />);
     await click(tab('Back matter'));
-    expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
-    const bio = host.querySelector('textarea[aria-label="Bio"]') ?? [...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio');
-    expect((bio as HTMLTextAreaElement).value).toBe('Set bio');
-    await typeIn(bio!, 'New bio');
+    const about = () => [...host.querySelectorAll('.series-pages li')].find((l) => l.textContent!.includes('About the author'))!.textContent;
+    expect(about()).toContain('From the Series');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => t.value === 'Set bio')!, 'My bio');
+    expect(about()).toContain('This book’s own');
     await click(button('Save'));
-    expect(bridge.saveMatterSet).toHaveBeenCalledWith({ id: 'back1', overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) });
-    expect(bridge.saveBookDetails).not.toHaveBeenCalled();
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
+  });
+
+  it('gives the Series its own pages on the Series tab, which a Book takes or gives back', async () => {
+    await draw(<MatterPage scope={{ ...scope, book: null, bookName: null }} />);
+    await click(tab('Back matter'));
+    await click(button('Write the Series’ back matter'));
+    expect(bridge.saveMatterSet).toHaveBeenCalledWith(expect.objectContaining({ kind: 'back', name: `Series: ${scope.projectName}` }));
+  });
+
+  it('keeps what is typed for the Book, and changes the set only by its own action, which names the books', async () => {
+    await draw(<MatterPage scope={scope} />);
+    await click(tab('Back matter'));
+    expect(host.textContent).toContain('Starts from the set “Standard back” · used by 1 book here');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => t.value === 'Set bio')!, 'New bio');
+    await click(button('Save'));
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
+    await click(button('Update the set from these pages…'));
+    expect(host.querySelector('[aria-label="Update the set"]')!.textContent).toContain('changes it for');
+    await click(button('Update the set'));
     expect(sets[0].overrides['back.about.text']).toBe('New bio');
   });
 
@@ -288,18 +306,26 @@ describe('Format page', () => {
     expect(bridge.saveBookDetails).toHaveBeenCalledWith(ONE, expect.anything(), expect.arrayContaining(['export.excludedChapters']));
   });
 
-  it('edits the front and back matter in place, a linked set for every Book that uses it, with the steps saying what each adds', async () => {
+  it('shows the Book’s front and back matter read-only, and overrides it for one edition without touching the Book or a set', async () => {
     await draw(<FormatPage scope={scope} chapterLevel={1} dirtyFiles={new Set()} saveFile={async () => true} />);
     const steps = [...host.querySelectorAll('.format-steps [role="tab"]')].map((t) => t.querySelector('.step-label')!.textContent);
     expect(steps).toEqual(['Manuscript & cover', 'Front matter', 'Back matter', 'Design', 'Editions', 'Export']);
-    expect(host.querySelector('.format-steps')!.textContent).toContain('Title page · Copyright page · Dedication');
     await click([...host.querySelectorAll('.format-steps [role="tab"]')].find((t) => t.textContent?.includes('Back matter')));
-    expect(host.textContent).toContain('Editing the set “Standard back” · used by 1 book here');
+    const locked = () => (host.querySelector('fieldset.format-matter') as HTMLFieldSetElement).disabled;
+    expect(locked()).toBe(true);
+    const target = host.querySelector('select[aria-label="Override for"]') as HTMLSelectElement;
+    await choose('Override for', (target.options[1] as HTMLOptionElement).value);
+    expect(locked()).toBe(false);
     const bio = [...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio')!;
     await typeIn(bio, 'New bio');
-    await waitFor(() => !!shadow()?.textContent?.includes('New bio'), 'the preview to show the new bio');
+    expect(host.textContent).toContain('Overridden for');
+    await click(button('Remove override'));
+    while (button('Remove override')) await click(button('Remove override'));
+    expect(host.textContent).not.toContain('Overridden for');
+    await typeIn([...host.querySelectorAll('textarea')].find((t) => (t as HTMLTextAreaElement).value === 'Set bio')!, 'New bio');
     await click(button('Save'));
-    expect(bridge.saveMatterSet).toHaveBeenCalledWith({ id: 'back1', overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) });
+    expect(bridge.saveMatterSet).not.toHaveBeenCalled();
+    expect(bridge.saveEditions).toHaveBeenCalledWith(ONE, expect.arrayContaining([expect.objectContaining({ overrides: expect.objectContaining({ 'back.about.text': 'New bio' }) })]));
   });
 
   it('exports from the last step once the title and author are confirmed, and shows what it made', async () => {
@@ -476,8 +502,8 @@ describe('Format page', () => {
     await click(button('Save this Book’s setup as a profile'));
     expect(bridge.saveFormatProfile).toHaveBeenCalledWith(expect.objectContaining({ name: 'My setup', editions: expect.any(Array) }));
     await waitFor(() => !!button('Delete'), 'Delete, now that your own profile is chosen');
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     await click(button('Delete'));
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.cd-dialog button')].at(-1)!.click(); await new Promise((r) => setTimeout(r, 10)); });
     expect(bridge.deleteFormatProfile).toHaveBeenCalledWith('mine1');
     await waitFor(() => !!button('Duplicate'), 'a shipped profile is chosen again');
     await click(button('Duplicate'));
@@ -489,5 +515,13 @@ describe('Format page', () => {
     d.back.links.enabled = false;
     d.back.custom = { enabled: true, heading: '', text: 'x' };
     expect(matterSummary('back', d)).toContain('Custom page');
+  });
+});
+
+describe('the Series tab', () => {
+  it('lists the Books and asks for one to be chosen in the header, rather than taking the first', async () => {
+    await draw(<MatterPage scope={{ ...scope, book: null, bookName: null }} />);
+    expect(host.textContent).toContain('Choose a book in the tabs above to edit its pages.');
+    expect(host.querySelector('[aria-label^="Matter of"]')).toBeNull();
   });
 });

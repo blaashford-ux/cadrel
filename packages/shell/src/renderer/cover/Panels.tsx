@@ -1,7 +1,7 @@
 /** The Cover Designer's property panels: small controls with a clear name each, and the panel for whatever layer is selected. */
 import { addScrim, BLENDS, detachScrim, patchFx, patchLayer, solid, type Blend, type Design, type Effects, type ImageLayer, type Layer, type Paint, type ScrimLayer, type ShapeLayer, type TextLayer } from '../../shared/cover/doc';
 import { TEXTURES } from '../../shared/cover/fx';
-import { STARTER_FONTS } from '../../shared/cover/fonts';
+import { BODY_FONTS, hasBold, isBundled, STARTER_FONTS } from '../../shared/cover/fonts';
 import { nearestScale, SCALES, stepScale } from '../../shared/cover/snap';
 
 export type Edit = (fn: (d: Design) => Design, key?: string | null) => void;
@@ -204,24 +204,24 @@ function DarkenSection({ l, env, noun }: { l: Layer; env: PanelEnv; noun: string
 function TextPanel({ l, env }: { l: TextLayer; env: PanelEnv }) {
   const { edit } = env;
   const set = (patch: Partial<TextLayer>, key?: string) => edit((d) => patchLayer<TextLayer>(d, l.id, patch), key ?? null);
-  const starter = STARTER_FONTS.find((f) => f.family === l.font);
   const scale = nearestScale(l.size);
   return (
     <>
       <label className="cv-field cv-block">
         <span>Words</span>
-        <textarea ref={env.textRef as React.RefObject<HTMLTextAreaElement>} aria-label="Words" rows={3} value={l.text} onChange={(e) => set({ text: e.target.value, name: e.target.value.split('\n')[0]!.slice(0, 28) || 'Text' }, `text-${l.id}`)} />
+        <textarea ref={env.textRef as React.RefObject<HTMLTextAreaElement>} aria-label="Words" rows={Math.min(12, Math.max(3, Math.ceil(l.text.length / 32)))} value={l.text} onChange={(e) => set({ text: e.target.value, name: e.target.value.split('\n')[0]!.slice(0, 28) || 'Text' }, `text-${l.id}`)} />
       </label>
       <label className="cv-field">
         <span>Font</span>
-        <select aria-label="Font" value={l.font} onChange={(e) => set({ font: e.target.value, ...(STARTER_FONTS.find((f) => f.family === e.target.value)?.files[700] ? {} : { weight: 400 as const }) })}>
+        <select aria-label="Font" value={l.font} onChange={(e) => set({ font: e.target.value, ...(hasBold(e.target.value) ? {} : { weight: 400 as const }) })}>
           <optgroup label="Starter fonts">{STARTER_FONTS.map((f) => <option key={f.family} value={f.family}>{f.family} · {f.feel.split(':')[0]}</option>)}</optgroup>
+          <optgroup label="Body text fonts">{BODY_FONTS.map((f) => <option key={f.family} value={f.family}>{f.family}</option>)}</optgroup>
           {env.system.length > 0 && <optgroup label="On this computer">{env.system.map((f) => <option key={f} value={f}>{f}</option>)}</optgroup>}
-          {!STARTER_FONTS.some((f) => f.family === l.font) && !env.system.includes(l.font) && <option value={l.font}>{l.font} (not on this computer)</option>}
+          {!isBundled(l.font) && !env.system.includes(l.font) && <option value={l.font}>{l.font} (not on this computer)</option>}
         </select>
       </label>
       <div className="cv-seg" role="group" aria-label="Style">
-        <button type="button" aria-pressed={l.weight === 700} className={l.weight === 700 ? 'on' : ''} disabled={!!starter && !starter.files[700]} onClick={() => set({ weight: l.weight === 700 ? 400 : 700 })} title="Bold"><b>B</b></button>
+        <button type="button" aria-pressed={l.weight === 700} className={l.weight === 700 ? 'on' : ''} disabled={isBundled(l.font) && !hasBold(l.font)} onClick={() => set({ weight: l.weight === 700 ? 400 : 700 })} title="Bold"><b>B</b></button>
         <button type="button" aria-pressed={l.italic} className={l.italic ? 'on' : ''} onClick={() => set({ italic: !l.italic })} title="Italic"><i>I</i></button>
         <button type="button" aria-pressed={l.upper} className={l.upper ? 'on' : ''} onClick={() => set({ upper: !l.upper })} title="All capitals">AA</button>
         {(['left', 'center', 'right'] as const).map((a) => <button key={a} type="button" aria-pressed={l.align === a} className={l.align === a ? 'on' : ''} onClick={() => set({ align: a })} title={`Align ${a}`}>{a === 'left' ? '⇤' : a === 'right' ? '⇥' : '↔'}</button>)}
@@ -251,6 +251,7 @@ function ShapePanel({ l, env }: { l: ShapeLayer; env: PanelEnv }) {
       <PaintEditor label="Fill" paint={l.fill} palette={env.palette} onChange={(p, k) => set({ fill: p }, `${l.id}-${k}`)} />
       {l.shape === 'rect' && <Slider label="Rounded corners" value={l.radius} min={0} max={0.5} step={0.01} show={pct} onChange={(v) => set({ radius: v }, `r-${l.id}`)} />}
       {l.shape === 'ring' && <Slider label="Ring thickness" value={l.thick} min={0.01} max={0.5} step={0.01} show={pct} onChange={(v) => set({ thick: v }, `t-${l.id}`)} />}
+      {l.shape === 'line' && <Slider label="Line thickness" value={l.frame.h} min={0.005} max={0.05} step={0.001} show={(v) => `${(v * 100).toFixed(1)}%`} onChange={(v) => set({ frame: { ...l.frame, y: l.frame.y + (l.frame.h - v) / 2, h: v } }, `h-${l.id}`)} />}
       <DarkenSection l={l} env={env} noun="shape" />
     </>
   );

@@ -49,7 +49,8 @@ const deps = () => ({
   thumb: vi.fn(async () => 'data:image/png;base64,AAAA'),
   palette: vi.fn(async () => ['#aa3322', '#223388']),
   system: () => ['Georgia'],
-  pdf: vi.fn(async () => ({ png: Uint8Array.from([137, 80, 78, 71]), width: 3000, height: 2000, pages: 2 }))
+  pdf: vi.fn(async () => ({ png: Uint8Array.from([137, 80, 78, 71]), width: 3000, height: 2000, pages: 2 })),
+  pixels: vi.fn(async () => null)
 });
 const mount = async (props: Partial<React.ComponentProps<typeof Designer>> = {}) => {
   const d = deps();
@@ -92,12 +93,12 @@ describe('the Create asset menu', () => {
     await act(async () => root.render(<Menu onCreate={make} />));
     expect(q('[role=menu]')).toBeNull();
     await click(button(/^Create asset/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸']);
-    expect(button(/^Cover/)!.getAttribute('aria-expanded')).toBe('false');
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover▸']);
     await click(button(/^Cover/));
-    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['Cover ▸', 'eBook', 'Paperback']);
-    await click(button('Paperback'));
-    expect(make).toHaveBeenCalledWith('paperback');
+    expect([...host.querySelectorAll('[role=menuitem]')].map((e) => e.textContent!.trim())).toEqual(['‹ Back', 'eBook', 'Paperback▸']);
+    await click(button(/^Paperback/));
+    await click(button('From this book'));
+    expect(make).toHaveBeenCalledWith('paperback', 'first');
     expect(q('[role=menu]')).toBeNull(); // it closes once chosen
     await click(button(/^Create asset/));
     await click(button(/^Cover/));
@@ -107,10 +108,10 @@ describe('the Create asset menu', () => {
   it('closes on Escape and when something else is clicked, and can be turned off', async () => {
     await act(async () => root.render(<Menu onCreate={() => undefined} />));
     await click(button(/^Create asset/));
-    await act(async () => void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    await act(async () => void q('[role=menu]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(q('[role=menu]')).toBeNull();
     await click(button(/^Create asset/));
-    await act(async () => void document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+    await act(async () => void document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
     expect(q('[role=menu]')).toBeNull();
     await act(async () => root.render(<Menu onCreate={() => undefined} disabled />));
     expect(button(/^Create asset/)!.disabled).toBe(true);
@@ -238,6 +239,52 @@ describe('layers', () => {
     await click(pick('Rectangle'));
     await key('Delete');
     expect(layers()).toEqual(['Title']);
+  });
+});
+
+describe('the right-click menu on a cover', () => {
+  const item = (name: string) => [...host.querySelectorAll('.cv-menu [role=menuitem]')].find((b) => b.querySelector('span')!.textContent === name) as HTMLButtonElement | undefined;
+  const rightClick = async (el: Element, x = 0, y = 0) => act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y })); });
+
+  it('acts on the item clicked, from the cover and from its row, and copies and pastes', async () => {
+    localStorage.clear();
+    await mount();
+    await click(button('Add a title'));
+    await click(button('Box'));
+    await rightClick(pick('Title')!.closest('li')!);
+    expect(item('Paste')!.disabled).toBe(true);
+    await click(item('Copy'));
+    expect(q('.cv-menu')).toBeNull();
+    await rightClick(pick('Title')!.closest('li')!);
+    await click(item('Paste'));
+    expect(layers()).toEqual(['Title', 'Rectangle', 'Title']);
+    const { w, h } = stageBox();
+    await rightClick(q('.cv-stage')!, w * 0.5, h * 0.42);
+    await click(item('Delete'));
+    expect(layers()).toHaveLength(2);
+    await rightClick(q('.cv-stage')!, 2, 2);
+    expect(item('Select all')).toBeTruthy();
+    expect(item('Delete')).toBeUndefined();
+  });
+});
+
+describe('the right-click menu on words and shapes (step 20)', () => {
+  const item = (name: string) => [...host.querySelectorAll('.cv-menu [role=menuitem]')].find((b) => b.querySelector('span')!.textContent === name) as HTMLButtonElement | undefined;
+  const rightClick = async (el: Element) => act(async () => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); });
+  it('edits and darkens words, fills the cover, and says why an entry is grey', async () => {
+    localStorage.clear();
+    await mount();
+    await click(button('Add a title'));
+    const row = () => [...host.querySelectorAll('.cv-layers li')].find((li) => li.textContent!.includes('Title') && !li.textContent!.includes('Darken'))!;
+    await rightClick(row());
+    expect(item('Edit words')).toBeTruthy();
+    expect(item('Paste')!.textContent).toContain('Nothing copied');
+    await click(item('Darken behind this text'));
+    expect(host.querySelector('.cv-layers')!.textContent).toContain('Darken behind');
+    await rightClick(row());
+    await click(item('Fill the cover'));
+    await rightClick(row());
+    expect(item('Change colour…')).toBeUndefined();
   });
 });
 
@@ -454,8 +501,15 @@ describe('the library and the fonts', () => {
     await mount();
     await click(button('Add a title'));
     const groups = [...host.querySelectorAll('select[aria-label="Font"] optgroup')].map((g) => g.getAttribute('label'));
-    expect(groups).toEqual(['Starter fonts', 'On this computer']);
+    expect(groups).toEqual(['Starter fonts', 'Body text fonts', 'On this computer']);
     expect([...host.querySelectorAll('select[aria-label="Font"] option')].map((o) => o.textContent)).toContain('Georgia');
+  });
+  it('adds a blurb in a body text font, set left at reading size with its paragraphs', async () => {
+    await mount();
+    await click(button('Add a blurb'));
+    expect((byLabel('Font') as HTMLSelectElement).value).toBe('EB Garamond');
+    expect((host.querySelector('select[aria-label="Size"]') as HTMLSelectElement).value).toBe('blurb');
+    expect((byLabel('Words') as HTMLTextAreaElement).value).toContain('\n\n');
   });
 });
 
@@ -506,7 +560,7 @@ describe('sizing a paperback wrap from the book (F7)', () => {
 
   it('says why it has no size to offer until Write has exported a print edition, and what to do meanwhile', async () => {
     await open(opened(null), []);
-    expect(section().textContent).toContain('Export a paperback or hardcover from Write');
+    expect(section().textContent).toContain('no print editions yet');
     expect(section().textContent).toContain('import the KDP template');
   });
   it('lists the published editions, and sizes the canvas to the wrap with a guide on each edge of the spine', async () => {
@@ -518,13 +572,25 @@ describe('sizing a paperback wrap from the book (F7)', () => {
     expect(host.textContent).toContain('3909 × 2775 px');
     expect(host.textContent).toContain('13.03 × 9.25 in');
   });
+  it('lays out an edition that never was, then sizes the wrap from it (step 22)', async () => {
+    const own = [{ bookKey: 'Saga/One.md', title: 'One', changedAt: '2026-12-01T00:00:00Z', editions: [{ editionId: 'pb', name: 'Paperback', kind: 'paperback', trim: '6x9', paper: 'cream' }] }];
+    const layOut = vi.fn(async () => ({ ok: true as const, pages: 312 }));
+    Object.assign(window.cadrel.cover, { layOut, cancelLayOut: vi.fn(), context: vi.fn(async () => ({ available: true, editions: [spec()], own })) });
+    cover.open.mockResolvedValue({ text: opened(null), path: 'Art/Book Four/Wrap.cadrel-cover.json', fileId: 'f', version: 1, assetId: 'a1', pictures: [] });
+    await mount({ kind: 'paperback', openPath: 'Art/Book Four/Wrap.cadrel-cover.json', editions: [], own });
+    await click([...host.querySelectorAll('[role=tab], button')].find((x) => x.textContent === 'Wrap'));
+    expect(section().textContent).toContain('not laid out yet');
+    await click(button('Size the wrap for One, Paperback'));
+    expect(layOut).toHaveBeenCalledWith('Saga/One.md', 'pb');
+    expect(section().textContent).toContain('Sized for Paperback: 312 pages');
+  });
   it('flags a wrap made for another size, with the reason, and sizes it again with one click', async () => {
     const was = { bookKey: 'Saga/One.md', editionId: 'pb', name: 'Paperback', pages: 312, trim: '5.5x8.5', paper: 'cream', bleed: true };
     await open(opened(was), [spec()]);
     const banner = byLabel('This cover no longer fits the book')!;
     expect(banner).toBeTruthy();
     expect(banner.textContent).toMatch(/5\.5x8\.5.*6x9/);
-    await click(button('Size the wrap for 312 pages'));
+    await click(button('Update the wrap'));
     expect(byLabel('This cover no longer fits the book')).toBeNull();
     expect(section().textContent).toContain('Sized for Paperback: 312 pages, 6x9, cream.');
   });

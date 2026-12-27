@@ -76,6 +76,15 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** The mix of `bg` towards `ink` that is at least `from` strong and reads at 4.5:1 on `surface` (or `ink` itself when nothing less does). */
+function readable(bg: string, ink: string, from: number, surface: string): string {
+  for (let t = from; t < 1; t += 0.02) {
+    const c = mix(bg, ink, t);
+    if (contrast(c, surface) >= 4.5) return c;
+  }
+  return ink;
+}
+
 /** Black or white text, whichever reads better on `hex`. */
 const inkOn = (hex: string) => (contrast(hex, '#ffffff') >= contrast(hex, '#0d1117') ? '#ffffff' : '#0d1117');
 
@@ -84,6 +93,9 @@ const inkOn = (hex: string) => (contrast(hex, '#ffffff') >= contrast(hex, '#0d11
 /** Every CSS variable the theme sets, worked out from the five base colours. */
 export function themeVars(c: ThemeColors, scheme: Scheme): Record<string, string> {
   const dark = scheme === 'dark';
+  // the hardest surfaces small text sits on: inputs and buttons, and the window behind the cards
+  const raised = mix(c.bg, c.fg, 0.09);
+  const hardest = contrast(c.fg, raised) <= contrast(c.fg, c.shell) ? raised : c.shell;
   return {
     '--shell': c.shell,
     '--bg': c.bg,
@@ -92,12 +104,13 @@ export function themeVars(c: ThemeColors, scheme: Scheme): Record<string, string
     '--hover': mix(c.bg, c.fg, 0.14),
     '--selected': rgba(c.accent, dark ? 0.17 : 0.13),
     '--fg': c.fg,
-    '--muted': mix(c.bg, c.fg, 0.64),
-    '--faint': mix(c.bg, c.fg, 0.4),
+    '--muted': readable(c.bg, c.fg, dark ? 0.64 : 0.78, hardest),
+    // placeholders and hints: quieter than the rest where that can still be read
+    '--faint': readable(c.bg, c.fg, 0.4, raised),
     '--accent': c.accent,
     '--accent-ink': inkOn(c.accent),
     '--accent-soft': rgba(c.accent, dark ? 0.14 : 0.12),
-    '--gold': c.gold,
+    '--gold': readable(c.gold, c.fg, 0, raised),
     '--gold-soft': rgba(c.gold, dark ? 0.15 : 0.14),
     '--focus': c.accent,
     '--warn-bg': rgba(c.gold, 0.14),

@@ -10,7 +10,7 @@ import type { ArtFacts } from './workflow';
 export async function artFacts(db: Db, c: Pick<Ctx, 'studioId'>, projectIds: string[]): Promise<ArtFacts> {
   if (!projectIds.length) return { approvedCovers: 0, checked: 0, openErrors: 0 };
   const marks = projectIds.map(() => '?').join(',');
-  const covers = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM asset WHERE studio_id = ? AND kind = 'cover' AND state = 'approved' AND project_id IN (${marks})`, [c.studioId, ...projectIds]);
+  const covers = await db.first<{ n: number }>(`SELECT COUNT(*) AS n FROM asset WHERE studio_id = ? AND kind = 'cover' AND state = 'approved' AND deleted_at IS NULL AND project_id IN (${marks})`, [c.studioId, ...projectIds]);
   const runs = await db.all<{ fileId: string; errors: number }>(
     `SELECT file_id AS fileId, errors FROM preflight_run WHERE studio_id = ? AND project_id IN (${marks}) ORDER BY at, rowid`,
     [c.studioId, ...projectIds]

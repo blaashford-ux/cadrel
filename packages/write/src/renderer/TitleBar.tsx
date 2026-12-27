@@ -8,12 +8,14 @@ interface Props {
   /** What is open, e.g. "Chapter 3 — book.md". */
   title: string;
   dirty: boolean;
+  /** Inside Cadrel, whose header names the app and holds the window buttons: only the menus and what is open. */
+  embedded?: boolean;
 }
 
 const control = (action: 'minimize' | 'maximize' | 'close') => window.cadrelWrite.windowControl(action);
 
 /** The window's own title bar: logo, menus, the open document, and (off Windows) the window buttons. */
-export function TitleBar({ title, dirty }: Props) {
+export function TitleBar({ title, dirty, embedded }: Props) {
   const [info, setInfo] = useState<WindowInfo | null>(null);
   useEffect(() => {
     void window.cadrelWrite.windowInfo().then(setInfo);
@@ -21,17 +23,17 @@ export function TitleBar({ title, dirty }: Props) {
   }, []);
 
   return (
-    <header className="titlebar" onDoubleClick={(e) => e.target === e.currentTarget && control('maximize')}>
+    <header className={`titlebar${embedded ? ' embedded' : ''}`} onDoubleClick={(e) => e.target === e.currentTarget && control('maximize')}>
       <div className="tb-left">
-        <img className="tb-logo" src={logo} alt="" width={20} height={20} />
-        <span className="wordmark">{appName()}</span>
+        {!embedded && <img className="tb-logo" src={logo} alt="" width={20} height={20} />}
+        {!embedded && <span className="wordmark">{appName()}</span>}
         <MenuBar />
       </div>
       <div className="tb-title" title={title} onDoubleClick={() => control('maximize')}>
         <span className="tb-title-text">{title}</span>
         {dirty && <span className="dirty" aria-label="unsaved changes"> ●</span>}
       </div>
-      {info && !info.overlay && (
+      {info && !info.overlay && !embedded && (
         <div className="tb-controls" role="group" aria-label="Window controls">
           <button type="button" className="tb-btn" aria-label="Minimize" title="Minimize" onClick={() => control('minimize')}>
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden><path d="M2 6h8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" /></svg>

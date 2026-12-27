@@ -39,7 +39,7 @@ const toRef = (r: RefRow): FileRef => ({ ...r, stale: r.version !== null && r.ve
 export async function addReference(db: Db, a: { fileId: string; refersToId: string; version?: number | null; note?: string; actor: string; now: string }): Promise<void> {
   if (a.fileId === a.refersToId) fail('invalid', 'A file cannot refer to itself.');
   const to = await db.first<{ current_version: number }>('SELECT current_version FROM vault_file WHERE id = ?', [a.refersToId]);
-  if (!to || !(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) return fail('not-found', 'That file is not in the vault.');
+  if (!to || !(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) return fail('not-found', 'That file is not among the Studio’s files.');
   const version = a.version ?? null;
   if (version !== null && (!Number.isInteger(version) || version < 1 || version > to.current_version)) fail('invalid', 'That version does not exist.');
   const note = (a.note ?? '').trim();
@@ -58,7 +58,7 @@ export async function addReference(db: Db, a: { fileId: string; refersToId: stri
 /** Points an existing reference at another version (or the latest with null). The only way a reference changes. */
 export async function setReferenceVersion(db: Db, a: { fileId: string; refersToId: string; version: number | null; actor: string; now: string }): Promise<void> {
   const to = await db.first<{ current_version: number }>('SELECT current_version FROM vault_file WHERE id = ?', [a.refersToId]);
-  if (!to) return fail('not-found', 'That file is not in the vault.');
+  if (!to) return fail('not-found', 'That file is not among the Studio’s files.');
   if (a.version !== null && (!Number.isInteger(a.version) || a.version < 1 || a.version > to.current_version)) fail('invalid', 'That version does not exist.');
   const r = await db.batch([
     { sql: 'UPDATE file_reference SET version = ? WHERE file_id = ? AND refers_to_id = ?', params: [a.version, a.fileId, a.refersToId] },
@@ -109,7 +109,7 @@ export async function getCard(db: Db, fileId: string): Promise<DataCard> {
 }
 
 export async function setCard(db: Db, a: { fileId: string; fields: unknown; projectId?: string | null; actor: string; now: string }): Promise<DataCard> {
-  if (!(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) fail('not-found', 'That file is not in the vault.');
+  if (!(await db.first('SELECT 1 AS x FROM vault_file WHERE id = ?', [a.fileId]))) fail('not-found', 'That file is not among the Studio’s files.');
   const fields = cleanFields(a.fields);
   await db.batch([
     { sql: 'INSERT INTO file_card (file_id, project_id, fields, updated_at, updated_by) VALUES (?,?,?,?,?) ON CONFLICT(file_id) DO UPDATE SET project_id = excluded.project_id, fields = excluded.fields, updated_at = excluded.updated_at, updated_by = excluded.updated_by', params: [a.fileId, a.projectId ?? null, JSON.stringify(fields), a.now, a.actor] },

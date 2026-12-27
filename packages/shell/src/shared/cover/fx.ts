@@ -81,7 +81,7 @@ function textureBlock(t: NonNullable<Effects['texture']>, scale: number): { svg:
 
 /**
  * The filter for one layer, or '' when it needs none. `scale` is canvas pixels per unit (1: the canvas is drawn at its own size);
- * `box` is the layer's frame in canvas pixels, and the filter reaches past it by what its effects need.
+ * `box` is the upright box round the layer as drawn (turned, if it is), in canvas pixels, and the filter reaches past it by what its effects need.
  */
 export function filterFor(id: string, fx: Effects, canvas: { w: number; h: number }, box: { x: number; y: number; w: number; h: number }): string {
   if (!needsFilter(fx)) return '';

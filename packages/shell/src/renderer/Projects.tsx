@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Modal, EmptyState, Field, Message } from '@cadrel/ui';
+import { BookCard } from './BookCard';
+import { accessOn } from './projectAccess';
+import { askConfirm, offerUndo } from '@cadrel/ui';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   KIND_SUGGESTIONS, ancestorsOf, childrenOf, getProject, kindLabel, linksOf, outline, queryNotes, subtreeIds, viewBooks, viewLevel, type Project, type ProjectTree
 } from '@cadrel/kernel';
 import type { NotesApi } from '@cadrel/ui';
+import { Fold, Standing } from './Standing';
 import { type ManuscriptMeta, type ManuscriptTemplate, type ModuleId, type Overview, type ProjectStageView, type StageMoveOption, type StudioState, type WorkflowState } from '../shared/api';
 import type { WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
-import { NotesPanel } from '@cadrel/ui';
+import { NotesPanel, useKeptText } from '@cadrel/ui';
 import { ago, formatWords, percent } from './format';
 import { factsFor } from './projectFacts';
 import { BriefCard } from './BriefCard';
@@ -23,6 +28,18 @@ const stagesApi = window.cadrel.stages;
 const workflowApi = window.cadrel.workflow;
 
 /** The shared Notes panel's view of the studio, for notes written on one project. */
+/** Who gains or loses access when something moves under `to`: roles given on the Series reach its Books. */
+async function accessLines(tree: ProjectTree, id: string, to: string | null): Promise<string[]> {
+  const people = await window.cadrel.people?.state().catch(() => null);
+  if (!people?.available) return [];
+  const names = (moved: ProjectTree) => new Set(accessOn(moved, people.assignments, id, people.studioId).map((h) => (h.assignment.subject.kind === 'team' ? people.teams.find((t) => t.id === h.assignment.subject.id)?.name : people.people.find((x) => x.id === h.assignment.subject.id)?.name) ?? 'Someone'));
+  const before = names(tree);
+  const after = names({ ...tree, projects: tree.projects.map((x) => (x.id === id ? { ...x, parentId: to } : x)) });
+  const gain = [...after].filter((n) => !before.has(n));
+  const lose = [...before].filter((n) => !after.has(n));
+  return [...(gain.length ? [`Gains access: ${gain.join(', ')}`] : []), ...(lose.length ? [`Loses access: ${lose.join(', ')}`] : [])];
+}
+
 export const projectNotes = (projectId: string | null): NotesApi => ({
   add: (o) => api.addNote({ projectId, ...o }),
   setStatus: api.setNoteStatus,
@@ -62,39 +79,38 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
   // A new Book, or a new Series, can be planned from the production template as it is made (docs/OVERHAUL-PLAN.md section 5).
   const plannable = askKind && (forBook || /^series$/i.test(kind.trim()));
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <form className="modal" role="dialog" aria-modal="true" aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
+    <Modal as="form" backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} aria-label={title} onSubmit={(e) => (e.preventDefault(), onSubmit(name, kind, template || null, workflow || null, plannable && plan ? { target: forBook ? target || null : null, ...(forBook && assistant ? { assistant: true } : {}) } : null))}>
         <h3>{title}</h3>
-        <label className="field">
+        <Field>
           <span className="field-label">Name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={120} />
-        </label>
+        </Field>
         {askKind && (
-          <label className="field">
+          <Field>
             <span className="field-label">Kind (optional)</span>
             <input list="project-kinds" value={kind} onChange={(e) => setKind(e.target.value)} maxLength={30} placeholder="Series, Book, Campaign…" />
             <datalist id="project-kinds">{KIND_SUGGESTIONS.map((k) => <option key={k} value={k} />)}</datalist>
             <span className="field-hint">{kind.trim().toLowerCase() === 'standalone' ? 'A standalone novel is a project with one book: the book is made for you, with the folder and the stage.' : 'A label for you. A series holds its books; a project can hold subprojects whatever it is called.'}</span>
-          </label>
+          </Field>
         )}
         {forBook && workflows && workflows.length > 0 && (
-          <label className="field">
+          <Field>
             <span className="field-label">Workflow</span>
             <select value={workflow} onChange={(e) => setWorkflow(e.target.value)} aria-label="Workflow">
               {workflows.map((w) => <option key={w.id} value={w.id}>{w.name}{w.defaultFor.includes('subproject') ? ' (default)' : ''}</option>)}
             </select>
             <span className="field-hint">The stages this book moves through. Chosen now, and it can’t be changed afterwards.</span>
-          </label>
+          </Field>
         )}
         {plannable && (
           <fieldset className="plan-new">
             <label className="inline"><input type="checkbox" checked={plan} onChange={(e) => setPlan(e.target.checked)} /> {forBook ? 'Plan its tasks from the production template' : 'Plan the series tasks from the production template'}</label>
             {forBook && plan && (
-              <label className="field">
+              <Field>
                 <span className="field-label">Target release date</span>
                 <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
                 <span className="field-hint">Every task’s due date works back from this. Leave it empty for “no date yet”.</span>
-              </label>
+              </Field>
             )}
             {forBook && plan && (
               <label className="inline"><input type="checkbox" checked={assistant} onChange={(e) => setAssistant(e.target.checked)} aria-label="Give the assistant the tasks it can do" /> Give the assistant the tasks it can do (blurb, keywords, first edit pass)</label>
@@ -102,21 +118,20 @@ function NameDialog({ title, initialName, initialKind, askKind, templates, defau
           </fieldset>
         )}
         {templates && (
-          <label className="field">
+          <Field>
             <span className="field-label">Manuscript folder</span>
             <select value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Manuscript folder">
               <option value="">None yet (just the project)</option>
               {templates.map((t) => <option key={t.id} value={t.id}>{t.name}: {t.description}</option>)}
             </select>
             <span className="field-hint">A folder in your Projects folder, set up from this template (the templates are set by your studio’s administrators). Write opens it from here.</span>
-          </label>
+          </Field>
         )}
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="submit" className="primary" disabled={!name.trim()}>{action}</button>
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }
 
@@ -129,7 +144,7 @@ function moveTargets(tree: ProjectTree, id: string): { id: string | null; label:
 /** What the project's manuscript folder is: its notes, and the way into Write (which only opens it and lets you write). */
 function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: Props['act'] }) {
   const [m, setM] = useState<{ folder: string; meta: ManuscriptMeta & { templateId: string } } | null | undefined>(undefined);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useKeptText(`project-notes:${p.id}`, m?.meta.notes ?? '');
   const [templates, setTemplates] = useState<ManuscriptTemplate[]>([]);
   const [template, setTemplate] = useState('novel');
   const [added, setAdded] = useState('');
@@ -137,7 +152,7 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
     let live = true;
     setM(undefined);
     setAdded('');
-    void manage.manuscript(p.id).then((x) => live && (setM(x), setNotes(x?.meta.notes ?? '')), () => live && setM(null));
+    void manage.manuscript(p.id).then((x) => live && setM(x), () => live && setM(null));
     return () => {
       live = false;
     };
@@ -145,13 +160,24 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
   useEffect(() => {
     void manage.templates().then(setTemplates, () => undefined);
   }, []);
+  // What the old notes box held becomes a pinned note (docs/UX-PLAN.md D4). The box is only cleared once the note is saved.
+  const moved = useRef('');
+  useEffect(() => {
+    const text = m?.meta.notes.trim();
+    if (!text || moved.current === p.id) return;
+    moved.current = p.id;
+    void api.addNote({ projectId: p.id, body: text, pinned: true }).then(
+      () => manage.setManuscript(p.id, { notes: '' }).then(() => manage.manuscript(p.id).then(setM)),
+      () => undefined
+    );
+  }, [m?.meta.notes, p.id]);
 
   if (m === undefined) return null;
   if (!m) {
     return (
       <section className="card" aria-labelledby="pd-ms">
         <h3 id="pd-ms">Manuscript folder</h3>
-        <p className="muted">This project has no folder to write in yet. Add one and Write can open it.</p>
+        <p className="muted">There is no folder to write in yet. Add one and Write can open it.</p>
         <div className="row">
           <select value={template} onChange={(e) => setTemplate(e.target.value)} aria-label="Template for the manuscript folder">
             {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -174,10 +200,13 @@ function ManuscriptCard({ p, linked, act }: { p: Project; linked: boolean; act: 
         <button type="button" title="Create any folders from the template that this project is missing" onClick={() => void act(() => manage.addMissingParts(p.id).then((a) => setAdded(a.length ? `Added ${a.join(', ')}.` : 'Nothing was missing.')))}>Add missing folders</button>
         {added && <span role="status" className="muted small">{added}</span>}
       </div>
-      <label className="field">
-        <span className="field-label">Notes about the project</span>
-        <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} placeholder="Where it stands, what comes next…" />
-      </label>
+      {m.meta.notes.trim() !== '' && (
+        // only when it could not be turned into a note (it is too long for one): it stays here, so nothing is lost
+        <Field>
+          <span className="field-label">Notes</span>
+          <textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== m.meta.notes && save({ notes })} />
+        </Field>
+      )}
     </section>
   );
 }
@@ -202,15 +231,15 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
         {info.current ? <span className="stage-chip" style={{ borderColor: info.current.color, color: info.current.color }}>{info.current.name}</span> : <span className="muted">no stage</span>}
         <span className="muted small">in the “{info.workflowName}” workflow, fixed when the book was made{info.current?.category === 'done' ? ' · closed' : ''}</span>
       </p>
-      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Admin → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
+      {info.followsPhases && <p className="muted small">This book has a production plan, so its stage follows its phases: it moves on by itself as the required tasks of each phase are done. Which stage goes with which phase is set in Templates → Production template. Here it can only be put on hold, closed, or taken out of either.</p>}
       {info.current?.category !== 'done' && info.options.some((o) => o.category === 'done') && (
-        <p><button type="button" onClick={() => void act(() => stagesApi.close(p.id))} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
+        <p><button type="button" onClick={() => void closing(p.id, p.name, info.current?.key, () => stagesApi.close(p.id), act)} title="Move it to its closing stage and hide it from the scope">Close book</button></p>
       )}
       {info.options.length === 0 ? (info.followsPhases ? null : <p className="muted small">No moves are set up from here.</p>) : (
         <ul className="plain stage-moves" aria-label="Move to">
           {info.options.map((o) => (
             <li key={o.key}>
-              <button type="button" disabled={!o.allowed} onClick={() => void act(() => stagesApi.move(p.id, o.key))}>Move to {o.name}</button>
+              <button type="button" disabled={!o.allowed} onClick={() => void (o.category === 'done' ? closing(p.id, p.name, info.current?.key, () => stagesApi.move(p.id, o.key), act, o.name) : act(() => stagesApi.move(p.id, o.key)))}>Move to {o.name}</button>
               {!o.allowed && o.reasons.length > 0 && <span className="muted small"> {o.reasons.join(' · ')}</span>}
             </li>
           ))}
@@ -218,6 +247,15 @@ function StageCard({ p, studio, act }: { p: Project; studio: StudioState; act: P
       )}
     </section>
   );
+}
+
+/** Closing a book takes it off the tabs: what is still open is listed first, and it can be taken back. */
+async function closing(id: string, name: string, from: string | undefined, move: () => Promise<unknown>, act: Props['act'], to?: string) {
+  const open = await window.cadrel.work.state(id).then((s) => (s.available ? s.tasks.filter((t) => t.state === 'open').map((t) => t.title) : []), () => [] as string[]);
+  const action = to ? `Move to ${to}` : 'Close book';
+  if (open.length && !(await askConfirm({ title: `${action}: ${name}`, body: `${open.length === 1 ? 'One task is' : `${open.length} tasks are`} still open on this book.`, items: open, action }))) return;
+  await act(move);
+  if (from) offerUndo(`${name} is closed`, () => act(() => stagesApi.reopen(id, from)));
 }
 
 /** A Project's Books: each with its stage, closing and reopening, and the way to add the first one. A Project has no stage of its own. */
@@ -247,7 +285,7 @@ function BooksCard({ p, studio, act, onSelect, openDialog }: { p: Project; studi
     <section className="card" aria-labelledby="pd-books">
       <div className="card-head">
         <h3 id="pd-books">Books</h3>
-        <span className="muted small">A project has no stage; each of its books does.</span>
+        <span className="muted small">A series has no stage; each of its books does.</span>
         {(closedIds.size > 0 || showClosed) && (
           <label className="inline small muted"><input type="checkbox" checked={showClosed} onChange={(e) => void window.cadrel.scope.set({ project: p.id, showClosed: e.target.checked })} /> Show closed books</label>
         )}
@@ -274,7 +312,7 @@ function BooksCard({ p, studio, act, onSelect, openDialog }: { p: Project; studi
                 {closed ? <span className="chip">closed</span> : null}
                 {b.status === 'archived' ? null : closed
                   ? <button type="button" onClick={() => void reopen(b.id)}>Reopen…</button>
-                  : <button type="button" onClick={() => void act(() => stagesApi.close(b.id))} title="Move it to its closing stage and hide it from the scope">Close book</button>}
+                  : <button type="button" onClick={() => void closing(b.id, b.name, st?.key, () => stagesApi.close(b.id), act)} title="Move it to its closing stage and hide it from the scope">Close book</button>}
               </li>
             );
           })}
@@ -344,26 +382,65 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
             aria-label="Move to"
             onChange={(e) => {
               const v = e.target.value;
-              if (v !== '') void act(() => api.moveProject(p.id, v === '__top' ? null : v));
+              if (v === '') return;
+              const to = v === '__top' ? null : v;
+              const toName = moveTargets(tree, p.id).find((t) => t.id === to)?.label ?? 'the top level';
+              const from = p.parentId ?? null;
+              // what moves is said first, and Undo puts it back (docs/UX-PLAN.md step 8)
+              void accessLines(tree, p.id, to).then((items) => askConfirm({ title: `Move “${p.name}” to ${toName.trim()}?`, body: 'Its files, notes, tasks, stage and Write folder stay with it. It joins the end of the books there. Who can see it follows its new place.', items, action: 'Move' })).then((yes) => {
+                if (yes) void act(() => api.moveProject(p.id, to)).then(() => offerUndo(`Moved “${p.name}”`, () => act(() => api.moveProject(p.id, from))));
+              });
             }}
           >
             <option value="">Choose…</option>
             {moveTargets(tree, p.id).filter((t) => t.id !== p.parentId).map((t) => <option key={t.id ?? 'top'} value={t.id ?? '__top'}>{t.label}</option>)}
           </select>
         </label>}
-        <button type="button" onClick={() => void act(() => manage.archive(p.id, p.status !== 'archived'))}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
+        {!focused && level === 'project' && childrenOf(tree, p.id).length > 0 && <label className="inline">
+          <span className="muted small">Merge into</span>
+          <select
+            value=""
+            aria-label="Merge into"
+            onChange={(e) => {
+              const into = tree.projects.find((x) => x.id === e.target.value);
+              if (!into) return;
+              const books = childrenOf(tree, p.id);
+              void accessLines(tree, books[0]!.id, into.id).then((access) => askConfirm({ title: `Merge “${p.name}” into “${into.name}”?`, body: `Its books move to the end of “${into.name}”, each with its files, notes, tasks and stage. The series’ own material stays in “${p.name}”, which is left empty.`, items: [...books.map((b) => b.name), ...access], action: 'Merge' })).then((yes) => {
+                if (!yes) return;
+                void act(async () => {
+                  for (const b of books) await api.moveProject(b.id, into.id);
+                }).then(() => offerUndo(`Merged “${p.name}” into “${into.name}”`, () => act(async () => {
+                  for (const [i, b] of books.entries()) await api.moveProject(b.id, p.id, i);
+                })));
+              });
+            }}
+          >
+            <option value="">Choose…</option>
+            {childrenOf(tree, null).filter((s) => s.id !== p.id && s.status !== 'archived').map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </label>}
+        <button type="button" onClick={() => { const archiving = p.status !== 'archived'; void act(() => manage.archive(p.id, archiving)).then(() => archiving && offerUndo(`Archived “${p.name}”`, () => act(() => manage.archive(p.id, false)))); }}>{p.status === 'archived' ? 'Restore' : 'Archive'}</button>
         <button type="button" className="quiet" onClick={() => openDialog({ kind: 'delete', id: p.id })}>Delete…</button>
       </div>
 
+      {level === 'book' && <Standing projectId={p.id} words={formatWords(facts.words)} goal={pct} openNotes={studio.openByProject[p.id] ?? 0} onPlanner={() => onGo('planner' as ModuleId)} />}
       {(level === 'project' || level === 'book') && <ProductionCard key={p.id} projectId={p.id} projectName={p.name} level={level === 'project' ? 'series' : 'book'} onChanged={() => setWorkTick((n) => n + 1)} />}
       {level === 'project' && <BooksCard p={p} studio={studio} act={act} onSelect={onSelect} openDialog={openDialog} />}
-      {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
 
       <WorkCard projectId={p.id} projectName={p.name} act={act} onChanged={() => setWorkTick((n) => n + 1)} />
-      <BriefCard projectId={p.id} projectName={p.name} />
 
-      <ManuscriptCard p={p} linked={mine.some((l) => l.module === 'write')} act={act} />
+      {level !== 'project' && (
+        <Fold id="details" title="Book details">
+          <BookCard projectId={p.id} />
+          {level === 'book' && <StageCard key={workTick} p={p} studio={studio} act={act} />}
+        </Fold>
+      )}
+      <Fold id="brief" title="Brief and manuscript folder">
+        <BriefCard projectId={p.id} projectName={p.name} />
+        <ManuscriptCard p={p} linked={mine.some((l) => l.module === 'write')} act={act} />
+      </Fold>
 
+      <Fold id="summary" title="At a glance">
       <section className="card" aria-labelledby="pd-sum">
         <h3 id="pd-sum">At a glance</h3>
         <p className="stats">
@@ -390,15 +467,20 @@ function Detail({ p, studio, overview, act, onGo, onSelect, openDialog, focused 
           </ul>
         )}
       </section>
+      </Fold>
 
+      <Fold id="people" title="People and links">
       <ProjectPeople p={p} tree={tree} />
 
       <Associations p={p} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} />
+      </Fold>
 
+      <Fold id="notes" title="Notes">
       <section className="card" aria-labelledby="pd-notes">
-        <h3 id="pd-notes">Notes{subs.length ? ' (this project and its subprojects)' : ''}</h3>
+        <h3 id="pd-notes">Notes{subs.length ? ' (this series and its books)' : ''}</h3>
         <NotesPanel notes={notes} api={projectNotes(p.id)} addTo={{ label: p.name }} projectName={nameOf} act={act} onOpenModule={(m) => onGo(m as ModuleId)} />
       </section>
+      </Fold>
     </div>
   );
 }
@@ -472,14 +554,14 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
     <div className={`projects${series ? ' focused' : ''}`}>
       {!series && <aside className="tree-pane" aria-label="Projects">
         <div className="tree-head">
-          <button type="button" className="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>New project</button>
+          <button type="button" className="primary" onClick={() => setDialog({ kind: 'new', parentId: null })}>New series</button>
           <label className="inline small muted"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Archived</label>
         </div>
         {rows.length === 0 ? (
-          <div className="empty">
-            <p><strong>Start with a project.</strong></p>
-            <p className="muted">A project is whatever you are building: usually a series, with each book as a subproject. Manuscripts, market research and notes all hang from it.</p>
-          </div>
+          <EmptyState>
+            <p><strong>Start with a series.</strong></p>
+            <p className="muted">A series is whatever you are building, with each of its books in it. Manuscripts, market research and notes all hang from it.</p>
+          </EmptyState>
         ) : (
           <ul className="tree" role="tree">
             {rows.map(({ project: p, depth }) => (
@@ -496,7 +578,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
         {(unfiled.projects.length > 0 || unfiled.folders.length > 0) && (
           <div className="unfiled" aria-label="Folders in your Projects folder that are not projects yet">
             <h4>In your Projects folder</h4>
-            <p className="muted small">Not part of a project yet.</p>
+            <p className="muted small">Not part of a series yet.</p>
             <ul>
               {[...unfiled.projects, ...unfiled.folders].map((f) => (
                 <li key={f.name}>
@@ -510,9 +592,9 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
       </aside>}
       <section className="detail-pane">
         {error && (
-          <div className="banner error" role="alert">
+          <Message tone="error" role="alert">
             {error} <button type="button" onClick={clearError}>Dismiss</button>
-          </div>
+          </Message>
         )}
         {series && !current ? <p className="muted pad">This series is no longer here.</p> : active ? <Detail p={active} studio={studio} overview={overview} act={act} onGo={onGo} onSelect={onSelect} openDialog={setDialog} focused={!!series} /> : <p className="muted pad">Create a project to begin.</p>}
       </section>
@@ -520,7 +602,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
       {dialog && dialog.kind !== 'delete' && (
         <NameDialog
           key={dialog.kind + (dialog.kind === 'rename' ? dialog.id : (dialog.parentId ?? ''))}
-          title={dialog.kind === 'rename' ? 'Rename project' : dialog.parentId ? `New ${viewLevel(studio.tree, dialog.parentId) === 'project' ? 'book' : 'subproject'} of ${getProject(studio.tree, dialog.parentId)?.name}` : 'New project'}
+          title={dialog.kind === 'rename' ? 'Rename' : dialog.parentId ? `New ${viewLevel(studio.tree, dialog.parentId) === 'project' ? 'book' : 'subproject'} of ${getProject(studio.tree, dialog.parentId)?.name}` : 'New project'}
           initialName={dialog.kind === 'rename' ? getProject(studio.tree, dialog.id)?.name ?? '' : ''}
           initialKind={dialog.kind === 'new' && dialog.parentId && viewLevel(studio.tree, dialog.parentId) === 'project' ? 'Book' : ''}
           askKind={dialog.kind === 'new'}
@@ -538,7 +620,7 @@ export function Projects({ studio, overview, error, clearError, act, onGo, selec
           <div className="modal" role="alertdialog" aria-modal="true" aria-label="Delete project">
             <h3>Delete “{del.name}”?</h3>
             <p>
-              {delKids > 0 ? `This also deletes its ${delKids} subproject${delKids === 1 ? '' : 's'}, ` : 'This '}and every note written on {delKids > 0 ? 'them' : 'it'}. Their manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
+              {delKids > 0 ? `Its ${delKids} book${delKids === 1 ? '' : 's'} and every note written on them are deleted too.` : 'Every note written on it is deleted.'} Manuscript folders go to the recycle bin, so nothing is lost for good. Market research is not touched; it just stops belonging to a project.
             </p>
             <p className="muted small">Archive instead if you may want it back.</p>
             <div className="modal-actions">

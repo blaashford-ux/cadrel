@@ -9,4 +9,5 @@
 - Changes: [CHANGELOG.md](CHANGELOG.md)
 - How the UI scopes work to a Project and its Books (design, with a clickable mock): [docs/UI-MODEL.md](docs/UI-MODEL.md)
 - The overhaul plan (Series workspace, production pipeline, Planner, People & access): [docs/OVERHAUL-PLAN.md](docs/OVERHAUL-PLAN.md)
+- **The UX plan** (navigation, structure, one master for each fact; findings, steps and progress, kept up to date): [docs/UX-PLAN.md](docs/UX-PLAN.md)
 - Cadrel Reader, the beta readers' app (released apart from Cadrel): [packages/reader/README.md](packages/reader/README.md)

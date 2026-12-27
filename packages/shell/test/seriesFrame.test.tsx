@@ -48,7 +48,7 @@ describe('the rail', () => {
   });
   it('outside a Series lists the Studio’s pages, with Finance and the administrators’ pages', () => {
     act(() => root.render(<Rail page="home" onGo={() => undefined} isAdmin canRead={false} updateAvailable={false} />));
-    expect(labels()).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Admin', 'Inbox', 'Profile', 'Settings']);
+    expect(labels()).toEqual(['Series', 'My Books', 'Market', 'Finance', 'Extensions', 'People & access', 'Templates', 'Inbox', 'Profile', 'Settings']);
   });
   it('Market and Finance are Studio pages, so going to them leaves the Series’ rail', () => {
     act(() => root.render(<Rail page="market" onGo={() => undefined} isAdmin={false} canRead updateAvailable={false} />));
@@ -76,7 +76,12 @@ describe('the Series header', () => {
     expect(go).toHaveBeenCalledWith('home');
     expect(bridge.scope.set).not.toHaveBeenCalledWith(expect.objectContaining({ project: expect.anything() }));
   });
-  it('a standalone novel (one Book, implied) shows just its Book, with nothing to choose', () => {
+  it('a standalone novel (one Book with the series\u2019 own name) has no tabs, and can still be given a second Book', () => {
+    act(() => root.render(<SeriesBar scope={scopeOf({ books: ['b1'], book: 'b1', bookImplied: true, projectName: 'Book One' })} onGo={() => undefined} overlay={false} />));
+    expect(host.querySelectorAll('[role="tab"]')).toHaveLength(0);
+    expect(host.querySelector('.series-add')).toBeTruthy();
+  });
+  it('a series with one Book so far shows that Book, with nothing to choose', () => {
     act(() => root.render(<SeriesBar scope={scopeOf({ books: ['b1'], book: 'b1', bookImplied: true })} onGo={() => undefined} overlay={false} />));
     expect(tabs()).toEqual(['Book One']);
     expect((host.querySelector('.series-tabs [role="tab"]') as HTMLButtonElement).disabled).toBe(true);

@@ -1,3 +1,4 @@
+import { Modal, formatDate, Tabs, Message } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { AppDefaults } from '../shared/appDefaults';
 import { localDate, sanitizeGoal, withBaseline } from '../shared/progress';
@@ -54,15 +55,13 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
 
   if (!meta || !app) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Project settings">
+      <Modal className="modal wide" aria-label="Project settings">
           <h3>Project settings</h3>
-          {error ? <div className="banner error">{error}</div> : <p className="muted">Loading…</p>}
+          {error ? <Message tone="error">{error}</Message> : <p className="muted">Loading…</p>}
           <div className="modal-actions">
             <button onClick={onClose}>Close</button>
           </div>
-        </div>
-      </div>
+        </Modal>
     );
   }
 
@@ -116,46 +115,28 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
   };
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Project settings"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Project settings" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>Project settings — {meta.name}</h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['general', 'General'],
-              ['goal', 'Goal'],
-              ['defaults', 'Export defaults']
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Project settings" items={([['general', 'General'], ['goal', 'Goal'], ['defaults', 'Export defaults']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
         <div className="dialog-body">
-          {error && <div className="banner error">{error}</div>}
-          {info && <div className="banner info">{info}</div>}
+          {error && <Message tone="error">{error}</Message>}
+          {info && <Message tone="info">{info}</Message>}
 
           {tab === 'general' && (
             <section>
               {meta.stage && (
                 <p className="muted small">
-                  Stage: <strong>{meta.stage.name}</strong>. Cadrel sets this from the project’s workflow, on the Projects page.
+                  Stage: <strong>{meta.stage.name}</strong>. Cadrel sets this from the project’s workflow, under Manage series.
                 </p>
               )}
-              <TextArea label="Notes" value={meta.notes} onChange={(v) => patch({ notes: v })} rows={4} placeholder="Anything worth remembering about this project" />
+              {/* inside Cadrel a project's notes are its Notes (docs/UX-PLAN.md D4) */}
+              {!window.cadrelScope && <TextArea label="Notes" value={meta.notes} onChange={(v) => patch({ notes: v })} rows={4} placeholder="Anything worth remembering about this project" />}
               <Toggle label="Archived" checked={meta.archived} onChange={(v) => patch({ archived: v })} hint="Archived projects are tucked away on the Projects home." />
               <p className="muted small">
-                Made from the “{meta.templateName}” template on {new Date(meta.createdAt).toLocaleDateString()}.
+                Made from the “{meta.templateName}” template on {formatDate(meta.createdAt)}.
               </p>
               <div className="row-actions">
                 <button type="button" onClick={() => void addMissing()} disabled={!template} title={template ? '' : 'The template this project was made from no longer exists'}>
@@ -226,7 +207,6 @@ export function ProjectSettingsDialog({ path, config, onClose, onChanged }: Prop
             </>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

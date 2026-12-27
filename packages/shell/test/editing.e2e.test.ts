@@ -59,6 +59,8 @@ it.skipIf(!have)('briefs on a book, planning a pass, raising an item from select
   try {
     const shell = await app.firstWindow();
     await shell.waitForSelector('nav.rail', { timeout: 90_000 });
+    // the Overview's folded parts are opened, so what is in them can be reached
+    await shell.evaluate(() => localStorage.setItem('cadrel.folds', 'open'));
 
     // ---- the book's briefs: write an edit brief, then revise it (the first version stays)
     await shell.evaluate(() => (window as any).cadrel.navigate('projects'));
@@ -84,7 +86,7 @@ it.skipIf(!have)('briefs on a book, planning a pass, raising an item from select
 
     // ---- plan a pass over the manuscript, under that brief
     await shell.evaluate(() => (window as any).cadrel.navigate('editing'));
-    await shell.getByRole('tab', { name: 'Earlier passes' }).click(); // the new Editing desk opens first; the editorial passes are on their own tab
+    await shell.getByRole('tab', { name: 'Pass history' }).click(); // the new Editing desk opens first; the editorial passes are on their own tab
     await shell.getByRole('button', { name: 'Plan a pass…' }).click();
     const form = shell.getByRole('region', { name: 'Plan a pass' });
     await form.getByLabel('Manuscript').selectOption({ label: 'Lead Me/book.md (version 2)' });

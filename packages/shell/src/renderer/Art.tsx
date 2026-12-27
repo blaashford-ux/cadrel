@@ -1,11 +1,16 @@
+import { askConfirm, offerUndo, useKeptText, formatDateTime, Tabs, Message } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
 import { CoverDesigner } from './cover/CoverDesigner';
 import { CreateAssetMenu } from './cover/CreateAssetMenu';
+import { moveFiles } from './moveFiles';
+import { LayerMenu, type MenuEntry } from './cover/LayerMenu';
+import './cover/cover.css';
 import { clearDraft, draftsOf } from './cover/draft';
 import type { CoverKind } from '../shared/cover/doc';
-import type { CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
+import type { AssetCopied, CoverContext, CoverDesignRow, ArtBriefRow, ArtCandidate, AssetRow, AssetView, BriefView, ConceptRow, FeedbackRow, PreviewView, ArtState, StudioState } from '../shared/api';
 
 const art = window.cadrel.art;
 type Ready = Extract<ArtState, { available: true }>;
@@ -40,7 +45,7 @@ export function ArtPage({ studio }: Props) {
   /** What the Cover Designer is offered for this project, and the designer itself when it is open. */
   const [cover, setCover] = useState<CoverContext | null>(null);
   /** The open designer keeps the context it was opened with, so a reload of this page (the Studio refreshing, a moment offline) can never close it or restart it empty. */
-  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; startPicture?: string; ctx: Extract<CoverContext, { available: true }> } | null>(null);
+  const [designer, setDesigner] = useState<{ kind: CoverKind; openPath: string | null; startPicture?: string; fromBook?: 'first' | 'blank' | { bookKey: string; editionId: string }; ctx: Extract<CoverContext, { available: true }> } | null>(null);
   const [, setDrafts] = useState(0); // redraws the list of kept drafts after one is discarded
   const reload = useCallback(() => {
     // a context that cannot be read this time leaves the last one in place
@@ -55,6 +60,12 @@ export function ArtPage({ studio }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
+  // a cover asked for from Format opens as soon as the page knows what it may offer
+  useEffect(() => {
+    if (!cover?.available) return;
+    void Promise.resolve(window.cadrel.cover?.pending?.()).then((p) => p && setDesigner({ kind: 'paperback', openPath: p.path, ctx: cover, ...(p.path ? {} : { fromBook: { bookKey: p.bookKey, editionId: p.editionId } }) }), () => undefined);
+  }, [cover]);
+
   // an open designer is never replaced by the page's own loading or error states
   if (designer) {
     return (
@@ -63,16 +74,19 @@ export function ArtPage({ studio }: Props) {
         projectName={designer.ctx.project.name}
         kind={designer.kind}
         openPath={designer.openPath}
+        fromBook={designer.fromBook}
         startPicture={designer.startPicture ?? null}
         fields={designer.ctx.fields}
         pictures={designer.ctx.pictures}
         editions={designer.ctx.editions}
+        own={designer.ctx.own}
+        editionsError={designer.ctx.editionsError}
         may={designer.ctx.may}
         onClose={(saved) => { setDesigner(null); if (saved) void reload(); }}
       />
     );
   }
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   /** Runs a change, then shows the Studio as it is now. A refusal is shown in the Studio's own words. */
@@ -87,6 +101,15 @@ export function ArtPage({ studio }: Props) {
       return false;
     }
   };
+  /** Makes a separate asset from this one and opens it, so it is plain which of the two is being worked on. */
+  const duplicate = async (id: string, name: string) => {
+    let made: AssetCopied | null = null;
+    if (!(await act(async () => { made = await window.cadrel.cover.duplicateAsset(id, name); })) || !made) return false;
+    const { assetId, licenceCopied } = made as AssetCopied;
+    setOpen({ kind: 'asset', id: assetId });
+    if (!licenceCopied) setError('The copy was made without the licence: your role may not record one. Ask someone who manages art to add it.');
+    return true;
+  };
   const designFor = (assetPath: string): CoverDesignRow | undefined => (cover?.available ? cover.designs.find((d) => d.imagePath === assetPath) : undefined);
   const canStart = (p: string) => !!cover?.available && cover.pictures.some((x) => x.path === p);
   const startFrom = (p: string) => cover?.available && setDesigner({ kind: 'ebook', openPath: null, startPicture: p, ctx: cover });
@@ -97,28 +120,24 @@ export function ArtPage({ studio }: Props) {
         <span className="chip" title="The project in view">{state.project.name}</span>
         {state.licencesDue.length > 0 && <span className="chip warn" title="Licences that have run out or will within 60 days">{plural(state.licencesDue.length, 'licence')} to renew</span>}
       </div>
-      <p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      <details className="rules"><summary>How this page works</summary><p className="muted small">Covers and other art as the Studio keeps them: which version is approved, under what licence, and where it is used. It follows the project you are in. Approving names one exact version; a new version is not approved until someone approves it.</p></details>
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {!open && <ToolChecklist scope={scope} heading={scope?.book ? 'Cover checklist' : 'Series look checklist'} book={{ tracks: ['cover'] }} series={{ phases: ['look'] }} intro="The cover track starts at the outline: the brief closes when it is written, the eBook cover when a version is approved." />}
       {cover?.available && !open && draftsOf(cover.project.id).map(({ key, draft }) => (
-        <div key={key} className="banner info" role="status">
-          Unsaved cover work from {new Date(draft.at).toLocaleString()}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
+        <Message tone="info" key={key} role="status">
+          Unsaved cover work from {formatDateTime(draft.at)}{draft.name ? ` (“${draft.name}”)` : ''} is kept.{' '}
           <button type="button" onClick={() => setDesigner({ kind: draft.kind, openPath: draft.designPath, ctx: cover })}>Resume</button>
           <button type="button" onClick={() => (clearDraft(key), setDrafts((n) => n + 1))}>Discard</button>
-        </div>
+        </Message>
       ))}
       {open?.kind === 'asset' ? (
-        <AssetDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />
+        <AssetDetail key={open.id} id={open.id} onDuplicate={duplicate} onBack={() => (setOpen(null), void reload())} act={act} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} canStart={canStart} onStartFrom={startFrom} />
       ) : open?.kind === 'brief' ? (
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
         <>
-          <div className="tabs" role="tablist" aria-label="Art">
-            {([['assets', `Assets (${state.assets.length})`], ['briefs', `Briefs and concepts (${state.briefs.length})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-            ))}
-          </div>
-          {tab === 'assets' && <AssetsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
+          <Tabs label="Art" active="on" items={[{ id: 'assets' as const, label: `Assets (${state.assets.length})` }, { id: 'briefs' as const, label: `Briefs and concepts (${state.briefs.length})` }]} value={tab} onChange={setTab} />
+          {tab === 'assets' && <AssetsTab s={state} act={act} onDuplicate={duplicate} onOpen={(id) => setOpen({ kind: 'asset', id })} canDesign={!!cover?.available && cover.may.write} canStart={canStart} onStartFrom={startFrom} onCreate={(kind, from) => cover?.available && setDesigner({ kind, openPath: null, ctx: cover, ...(from ? { fromBook: from } : {}) })} designFor={designFor} onEditDesign={(p) => cover?.available && setDesigner({ kind: 'ebook', openPath: p, ctx: cover })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
         </>
       )}
@@ -128,9 +147,94 @@ export function ArtPage({ studio }: Props) {
 
 // ---- assets ---------------------------------------------------------------------------------------------------------------------
 
-function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind) => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+type Duplicate = (id: string, name: string) => Promise<boolean>;
+
+function AssetsTab({ s, act, onDuplicate, onOpen, canDesign, canStart, onStartFrom, onCreate, designFor, onEditDesign }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void; onDuplicate: Duplicate; canDesign: boolean; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; onCreate: (kind: CoverKind, from?: 'first' | 'blank') => void; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+  const [picked, setChosen] = useState<string[]>([]);
+  const last = useRef<string | null>(null);
+  const setPicked = (ids: string[]) => setChosen(ids);
+  /** Ticks one, or with Shift everything from the one ticked before. */
+  const tick = (id: string, on: boolean, range: boolean) => {
+    const order = s.assets.map((a) => a.id);
+    const from = range && last.current ? order.indexOf(last.current) : -1;
+    const ids = from < 0 ? [id] : order.slice(Math.min(from, order.indexOf(id)), Math.max(from, order.indexOf(id)) + 1);
+    setChosen((c) => (on ? [...new Set([...c, ...ids])] : c.filter((x) => !ids.includes(x))));
+    last.current = id;
+  };
+  /** Each one is saved where the person says, the newest version of it. */
+  const exportPicked = async () => {
+    for (const a of s.assets.filter((x) => picked.includes(x.id))) await art.exportVersion(a.fileId, a.latestVersion);
+  };
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
+  const menuEntries = (): MenuEntry[] => {
+    const a = s.assets.find((x) => x.id === menu!.id)!;
+    const design = designFor(a.path);
+    const several = picked.length > 1 && picked.includes(a.id);
+    return [
+      { label: 'Open', onPick: () => onOpen(a.id) },
+      ...(canDesign && design ? [{ label: 'Edit design', onPick: () => onEditDesign(design.path) }] : []),
+      { label: 'Export…', onPick: () => void act(() => art.exportVersion(a.fileId, a.latestVersion)) },
+      ...(s.may.manage ? [
+        { gap: true, label: picked.includes(a.id) ? 'Unselect' : 'Select', onPick: () => tick(a.id, !picked.includes(a.id), false) },
+        { label: several ? `Delete ${picked.length} assets` : 'Delete', onPick: () => void remove(several ? picked : [a.id]) }
+      ] : [])
+    ];
+  };
+  /** Moves their files (and a cover's design) to another Book or Series. */
+  const [places, setPlaces] = useState<{ id: string; name: string; folder: string }[]>([]);
+  useEffect(() => void Promise.resolve(window.cadrel.studio?.state?.()).then((st) => {
+    if (!st) return;
+    const folder = new Map(st.tree.links.filter((l) => l.module === 'write').map((l) => [l.projectId, l.ref]));
+    setPlaces(st.tree.projects.filter((p) => p.status !== 'archived' && p.id !== s.project.id && folder.has(p.id)).map((p) => ({ id: p.id, name: p.name, folder: folder.get(p.id)! })));
+  }, () => undefined), [s.project.id]);
+  const movePicked = async (to: string) => {
+    const wanted = s.assets.filter((a) => picked.includes(a.id)).flatMap((a) => [a.path, designFor(a.path)?.path, designFor(a.path)?.imagePath.replace(/\.png$/, '-front.png')]).filter((p): p is string => !!p);
+    // a cover without a front picture has none to move
+    const vault = await window.cadrel.vault.state();
+    const there = new Set(vault.available ? vault.entries.map((e) => e.path) : []);
+    const place = places.find((p) => p.id === to)!;
+    const moved = await moveFiles([...new Set(wanted)].filter((p) => !there.size || there.has(p)), { folder: place.folder, name: place.name }, async (job) => {
+      let value: Awaited<ReturnType<typeof job>> | undefined;
+      return (await act(async () => void (value = await job()))) ? { ok: true, value: value! } : { ok: false };
+    });
+    if (moved) setChosen([]);
+  };
+  /** Puts deleted assets and their files back. */
+  const restore = async (gone: { id: string; fileId: string }[]) => {
+    for (const a of gone) await art.call('restore', a.id);
+    const vault = await window.cadrel.vault.state();
+    const files = vault.available ? vault.removed.filter((f) => gone.some((a) => a.fileId === f.id)).map((f) => f.id) : [];
+    if (files.length) await window.cadrel.vault.restore(files);
+  };
+  const remove = async (ids: string[] = picked) => {
+    const rows = s.assets.filter((a) => ids.includes(a.id));
+    // asked about only when something would be missed
+    const matter = rows.filter((a) => a.holds?.length);
+    if (matter.length && !(await askConfirm({ title: `Delete ${plural(rows.length, 'asset')}?`, body: 'Some of these would be missed. They can be restored.', items: matter.map((a) => `${a.name}: ${a.holds!.join(', ')}`), action: 'Delete' }))) return;
+    const gone: typeof rows = [];
+    const left: string[] = [];
+    const done = await act(async () => {
+      for (const a of rows) {
+        try {
+          await art.call('delete', a.id);
+        } catch (e) {
+          left.push(`${a.name} (${message(e)})`);
+          continue;
+        }
+        gone.push(a);
+        const design = designFor(a.path);
+        // a cover goes with its design and the front picture saved beside it
+        const front = design?.imagePath.replace(/\.png$/, '-front.png');
+        for (const file of [a.path, design?.path, front]) if (file) await window.cadrel.vault.remove(file).catch(() => undefined);
+      }
+      if (left.length) throw new Error(`Left out: ${left.join('; ')}.`);
+    });
+    setChosen([]);
+    if (gone.length && (done || left.length)) offerUndo(gone.length === 1 ? `Deleted ${gone[0]!.name}` : `Deleted ${gone.length} assets`, () => void act(() => restore(gone)));
+  };
   return (
     <>
+      {menu && s.assets.some((x) => x.id === menu.id) && <LayerMenu label="Asset menu" x={menu.x} y={menu.y} entries={menuEntries()} onClose={() => setMenu(null)} />}
       {s.licencesDue.length > 0 && (
         <section className="card" aria-label="Licences to renew">
           <h3>Licences to renew</h3>
@@ -151,9 +255,23 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
         <section className="card"><p className="muted">No assets in {s.project.name} yet.{s.may.write && s.candidates.length > 0 ? ' Add one from the files above.' : ''}</p></section>
       ) : (
         <section className="card" aria-label="Assets">
+          {s.may.manage && (
+            <div className="row">
+              <label className="small"><input type="checkbox" aria-label="Select all assets" checked={picked.length === s.assets.length} onChange={(e) => setPicked(e.target.checked ? s.assets.map((a) => a.id) : [])} /> Select all</label>
+              {picked.length > 0 && <button type="button" onClick={() => void remove()}>Delete {plural(picked.length, 'asset')}</button>}
+              {picked.length > 0 && <button type="button" onClick={() => void exportPicked()}>Export {plural(picked.length, 'asset')}…</button>}
+              {picked.length > 0 && places.length > 0 && (
+                <select aria-label="Move to" value="" onChange={(e) => e.target.value && void movePicked(e.target.value)}>
+                  <option value="">Move to…</option>
+                  {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              )}
+            </div>
+          )}
           <ul className="plain work-list">
             {s.assets.map((a) => (
-              <li key={a.id}>
+              <li key={a.id} onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, id: a.id }))}>
+                {s.may.manage && <input type="checkbox" aria-label={`Select ${a.name}`} checked={picked.includes(a.id)} onClick={(e) => tick(a.id, (e.target as HTMLInputElement).checked, e.shiftKey)} readOnly />}{' '}
                 <button type="button" className="link" onClick={() => onOpen(a.id)}>{a.name}</button>{' '}
                 <span className="chip">{KIND_NAME[a.kind]}</span> <span className={`chip ${a.state === 'approved' ? 'ok' : ''}`}>{STATE_NAME[a.state]}</span>
                 {a.approvedNow !== null && <span className="muted small"> version {a.approvedNow} approved</span>}
@@ -162,6 +280,7 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
                 {a.openFeedback > 0 && <span className="chip">{plural(a.openFeedback, 'open comment')}</span>}
                 {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
                 <button type="button" title={`Save version ${a.latestVersion} as a file wherever you choose`} onClick={() => void act(() => art.exportVersion(a.fileId, a.latestVersion))}>Export…</button>
+                {s.may.write && <DuplicateButton name={a.name} onDuplicate={(name) => onDuplicate(a.id, name)} />}
                 {canDesign && designFor(a.path) && <button type="button" onClick={() => onEditDesign(designFor(a.path)!.path)}>Edit design</button>}
                 {designFor(a.path)?.stale?.length ? <span className="chip warn" title={designFor(a.path)!.stale!.join(' ')}>Cover is stale: the book changed</span> : null}
                 {canDesign && !designFor(a.path) && a.kind === 'cover' && canStart(a.path) && <button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button>}
@@ -170,6 +289,27 @@ function AssetsTab({ s, act, onOpen, canDesign, canStart, onStartFrom, onCreate,
             ))}
           </ul>
         </section>
+      )}
+      {s.retired.length > 0 && (
+        <details className="card">
+          <summary>Retired ({s.retired.length})</summary>
+          <ul className="plain">
+            {s.retired.map((r) => (
+              <li key={r.id}>{r.name}{' '}{s.may.manage && <button type="button" onClick={() => void act(() => art.call('unretire', r.id))}>Use again</button>}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {s.deleted.length > 0 && (
+        <details className="card">
+          <summary>Deleted ({s.deleted.length})</summary>
+          <ul className="plain">
+            {s.deleted.map((d) => (
+              <li key={d.id}>{d.name} <span className="muted small">deleted {d.deletedAt.slice(0, 10)}</span>{' '}
+                {s.may.manage && <button type="button" onClick={() => void act(() => restore([d]))}>Restore</button>}</li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );
@@ -184,7 +324,7 @@ function AddAsset({ s, act }: { s: Ready; act: (j: () => Promise<unknown>) => Pr
   return (
     <form className="row" aria-label="Add an asset" onSubmit={(ev) => { ev.preventDefault(); void act(() => window.cadrel.art.call('create', { projectId: s.project.id, fileId: chosen, kind })); }}>
       {s.candidates.length === 1 ? <span className="muted small">{s.candidates[0]!.path}</span> : (
-        <select aria-label="File" value={chosen} onChange={(ev) => setFile(ev.target.value)}><option value="">File…</option>{s.candidates.map((c) => <option key={c.fileId} value={c.fileId}>{c.path}</option>)}</select>
+        <FileSelect aria-label="File" placeholder="File…" value={chosen} onPick={setFile} items={s.candidates.map((c) => ({ value: c.fileId, path: c.path }))} />
       )}
       <select aria-label="Kind" value={kind} onChange={(ev) => setKind(ev.target.value)}>{Object.entries(KIND_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
       <button type="submit" disabled={!chosen}>Add as an asset</button>
@@ -192,7 +332,7 @@ function AddAsset({ s, act }: { s: Ready; act: (j: () => Promise<unknown>) => Pr
   );
 }
 
-function AssetDetail({ id, onBack, act, designFor, onEditDesign, canStart, onStartFrom }: { canStart: (path: string) => boolean; onStartFrom: (path: string) => void; id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
+function AssetDetail({ id, onBack, act, onDuplicate, designFor, onEditDesign, canStart, onStartFrom }: { onDuplicate: Duplicate; canStart: (path: string) => boolean; onStartFrom: (path: string) => void; id: string; onBack: () => void; act: (j: () => Promise<unknown>) => Promise<boolean>; designFor: (assetPath: string) => CoverDesignRow | undefined; onEditDesign: (path: string) => void }) {
   const [v, setV] = useState<AssetView | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [pin, setPin] = useState<Region | null>(null);
@@ -203,10 +343,10 @@ function AssetDetail({ id, onBack, act, designFor, onEditDesign, canStart, onSta
   const run = async (job: () => Promise<unknown>) => {
     if (await act(job)) await reload();
   };
-  return <AssetBody v={v} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} canStart={canStart(v.asset.path)} onStartFrom={onStartFrom} />;
+  return <AssetBody v={v} onDuplicate={onDuplicate} onBack={onBack} run={run} shown={shown} setShown={setShown} pin={pin} setPin={setPin} design={designFor(v.asset.path)} onEditDesign={onEditDesign} canStart={canStart(v.asset.path)} onStartFrom={onStartFrom} />;
 }
 
-function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEditDesign, canStart, onStartFrom }: { canStart: boolean; onStartFrom: (path: string) => void; design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
+function AssetBody({ v, onDuplicate, onBack, run, shown, setShown, pin, setPin, design, onEditDesign, canStart, onStartFrom }: { onDuplicate: Duplicate; canStart: boolean; onStartFrom: (path: string) => void; design?: CoverDesignRow; onEditDesign: (path: string) => void; v: AssetReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void>; shown: number | null; setShown: (n: number) => void; pin: Region | null; setPin: (r: Region | null) => void }) {
   const a = v.asset;
   const version = shown ?? v.versions[0]?.n ?? a.latestVersion;
   const standing = a.approved.map((r) => r.version);
@@ -218,6 +358,7 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
         {licenceText(a) && <span className={`chip ${a.licenceExpired || (a.licenceDaysLeft ?? 999) <= 60 ? 'warn' : ''}`}>{licenceText(a)}</span>}
       </div>
       <p className="muted small">{a.path}</p>
+      {v.may.write && <p><DuplicateButton name={a.name} onDuplicate={(name) => onDuplicate(a.id, name)} /> <span className="muted small">Makes a separate {design ? 'cover with its own design' : 'asset with its own file'}, as a draft. This one is not changed.</span></p>}
       {design && v.may.write && <p><button type="button" onClick={() => onEditDesign(design.path)}>Edit design</button> <span className="muted small">Opens the cover's design. Saving makes a new version of this asset; it is not approved until someone approves it.</span></p>}
       {!design && canStart && v.may.write && a.kind === 'cover' && <p><button type="button" onClick={() => onStartFrom(a.path)}>Design from this picture</button> <span className="muted small">Starts a new cover design with this picture laid on the canvas. Saving makes a separate asset; this one is not changed.</span></p>}
       <div className="grid-2">
@@ -249,6 +390,18 @@ function AssetBody({ v, onBack, run, shown, setShown, pin, setPin, design, onEdi
   );
 }
 
+function DuplicateButton({ name, onDuplicate }: { name: string; onDuplicate: (name: string) => Promise<boolean> }) {
+  const [to, setTo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (to === null) return <button type="button" aria-label={`Duplicate ${name}`} onClick={() => setTo(`${name} copy`)}>Duplicate…</button>;
+  return (
+    <form className="row" style={{ display: 'inline-flex' }} aria-label={`Duplicate ${name}`} onKeyDown={(ev) => { if (ev.key === 'Escape') setTo(null); }} onSubmit={(ev) => { ev.preventDefault(); if (busy || !to.trim()) return; setBusy(true); void onDuplicate(to.trim()).then((ok) => { setBusy(false); if (ok) setTo(null); }); }}>
+      <input autoFocus aria-label="Name of the copy" value={to} onFocus={(ev) => ev.target.select()} onChange={(ev) => setTo(ev.target.value)} />
+      <button type="submit" className="primary" disabled={busy || !to.trim()}>{busy ? 'Duplicating…' : 'Duplicate'}</button>
+      <button type="button" disabled={busy} onClick={() => setTo(null)}>Cancel</button>
+    </form>
+  );
+}
 function RevokeButton({ onRevoke, version }: { onRevoke: (reason: string) => Promise<void>; version: number }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
@@ -404,7 +557,7 @@ function Picture({ fileId, version, marks = [], onPin, pin }: { fileId: string; 
 }
 
 function CommentForm({ target, version, pin, onDone, run }: { target: { targetKind: 'asset' | 'concept'; targetId: string }; version: number; pin: Region | null; onDone: () => void; run: (j: () => Promise<unknown>) => Promise<void> }) {
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`artcomment:${target.targetId}:${version}`);
   return (
     <form className="row" aria-label="Comment" onSubmit={(ev) => { ev.preventDefault(); void run(() => window.cadrel.art.call('comment', { ...target, fileVersion: version, region: pin, body })).then(() => (setBody(''), onDone())); }}>
       <input aria-label="Comment" placeholder={pin ? 'About the marked part' : 'About the whole picture'} value={body} onChange={(ev) => setBody(ev.target.value)} />
@@ -434,8 +587,8 @@ function FeedbackList({ items, canResolve, run }: { items: FeedbackRow[]; canRes
 
 function BriefsTab({ s, act, onOpen }: { s: Ready; act: (j: () => Promise<unknown>) => Promise<boolean>; onOpen: (id: string) => void }) {
   const [kind, setKind] = useState<'cover' | 'art'>('cover');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useKeptText('artbrief:new:title');
+  const [body, setBody] = useKeptText('artbrief:new');
   return (
     <>
       {s.may.brief && (
@@ -480,7 +633,7 @@ function BriefDetail({ id, onBack, act }: { id: string; onBack: () => void; act:
 }
 
 function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run: (j: () => Promise<unknown>) => Promise<void> }) {
-  const [body, setBody] = useState(v.brief.body);
+  const [body, setBody] = useKeptText(`artbrief:${v.brief.id}`, v.brief.body);
   const [note, setNote] = useState('');
   const [file, setFile] = useState('');
   const chosenFile = v.candidates.some((c) => c.fileId === file) ? file : v.candidates.length === 1 ? v.candidates[0]!.fileId : '';
@@ -499,7 +652,7 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
       {v.may.write && v.candidates.length > 0 && (
         <form className="row" aria-label="Offer a concept" onSubmit={(ev) => { ev.preventDefault(); void run(() => window.cadrel.art.call('submitConcept', { briefId: v.brief.id, fileId: chosenFile })); }}>
           {v.candidates.length === 1 ? <span className="muted small">{v.candidates[0]!.path} (version {v.candidates[0]!.version})</span> : (
-            <select aria-label="Concept file" value={chosenFile} onChange={(ev) => setFile(ev.target.value)}><option value="">File…</option>{v.candidates.map((c: ArtCandidate) => <option key={c.fileId} value={c.fileId}>{c.path} (version {c.version})</option>)}</select>
+            <FileSelect aria-label="Concept file" placeholder="File…" value={chosenFile} onPick={setFile} items={v.candidates.map((c: ArtCandidate) => ({ value: c.fileId, path: c.path, label: `${c.path} (version ${c.version})` }))} />
           )}
           <button type="submit" disabled={!chosenFile}>Offer as a concept</button>
         </form>

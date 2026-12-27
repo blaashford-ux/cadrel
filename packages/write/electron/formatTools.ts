@@ -1,3 +1,5 @@
+import { getPath } from '../src/shared/export/layers';
+import { MATTER_PATHS } from '../src/shared/matterSets';
 /**
  * What the AI server does about formatting a Book (FORMAT-PLAN.md, F1.5): look up what exists, read a Book's format, apply a profile or sets,
  * change named settings, make the files and undo. No Electron: the same layers, profiles and export code the Format page uses, so a Book
@@ -21,7 +23,7 @@ import { makeNodeExportDeps } from './export/nodeDeps';
 import { FontLibrary, FONT_LIBRARY_DIR } from './fontLibrary';
 import { EPUBCHECK_NOT_RUN, runExport, runLorem, runOmnibus, planOmnibus, validationMessage, type ExportDeps } from './export/run';
 import { locateEpubCheck, runEpubCheck } from './export/epubcheck';
-import type { ExportValidation } from '../src/shared/api';
+import type { ExportOutput, ExportValidation } from '../src/shared/api';
 import { BOX_CONTENTS, BOX_NUMBERING, defaultOmnibusRecipe, sanitizeOmnibusRecipe, type OmnibusRecipe } from '../src/shared/export/omnibus';
 import { loadDetails, saveDetails, saveEditions, snapshotSettings } from './export/sidecar';
 import { CHANNELS, EDITION_TEMPLATES, editionFromTemplate, isPrint, outputsFromEditions, PAPERS, type Edition, type EditionKind } from '../src/shared/export/editions';
@@ -47,6 +49,8 @@ export interface FormatToolsOptions {
   fontsDir: string;
   /** Makes the print PDF. Absent where Chromium is not available (the AI server on its own). */
   buildPdf?: ExportDeps['buildPdf'];
+  /** Told what an export made, so the Studio learns each print edition's size (docs/UX-PLAN.md step 21). */
+  onExported?: (file: string, projectDir: string, outputs: ExportOutput[]) => Promise<void>;
   /** Store links for a Book's back-matter titles found in Market and Launch records (the Cadrel app has them; Write on its own does not). */
   knownLinks?: (project: string, book: string) => Promise<KnownLink[]>;
   /** Lays the book out and returns images of chosen pages (the app's layout). Absent where the app is not reachable. */
@@ -62,6 +66,7 @@ export interface BookRef {
 }
 
 /** The settings a person may name in `set`, with the Book field each one changes. */
+const matterKindOfField = (p: string): boolean => MATTER_PATHS.front.includes(p) || MATTER_PATHS.back.includes(p);
 const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' | 'choice'; choices?: readonly string[]; note: string }> = {
   title: { path: 'title', kind: 'text', note: 'The book’s title' },
   subtitle: { path: 'subtitle', kind: 'text', note: 'The subtitle' },
@@ -98,6 +103,9 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   print_font_size: { path: 'export.pdf.fontSize', kind: 'number', note: 'The print type size in points (8 to 28; a large print edition starts at 16)' },
   line_height: { path: 'export.pdf.lineHeight', kind: 'number', note: 'Print line spacing as a multiple of the type size (1 to 2.2; 1.25 is the default, large print uses 1.5)' },
   print_footnotes: { path: 'export.pdf.footnotes', kind: 'choice', choices: ['page', 'endnotes'], note: 'Print footnotes at the foot of the page, or as endnotes at the end of each chapter' },
+  ...Object.fromEntries(
+    (['stats', 'system', 'notice', 'texts', 'letter', 'handwritten'] as const).map((k) => [`usual_title_${k}`, { path: `export.design.elements.titles.${k}`, kind: 'text' as const, note: `The title a “${k}” block prints when it has none of its own (empty: none)` }])
+  ),
   output_folder: { path: 'export.outputDir', kind: 'text', note: 'Where the files go, relative to the manuscript’s folder' }
 };
 const EDITION_SETTABLE = ['name', 'isbn', 'trim', 'paper', 'bleed', 'store'] as const;
@@ -271,13 +279,15 @@ export class FormatTools {
       updated: ''
     };
     try {
-      const r = await applyProfile(this.sources, b.file, profile, { replaceOwn: req.replace_own === true });
+      const r = await applyProfile(this.sources, b.file, profile, { replaceOwn: req.replace_own === true, matter: [...(req.front ? ['front' as const] : []), ...(req.back ? ['back' as const] : [])] });
       return {
         book: b.title,
         applied: profile.name,
         changed: r.plan.links.map((l) => `${l.kind}: ${l.from ?? 'own'} → ${l.to}`).concat(r.plan.addedEditions.map((e) => `added edition ${e.name}`)),
         nothing_to_change: r.undo === null,
         replaced_own_fields: r.plan.replacedFields,
+        // a profile's matter sets are only offered: apply one by naming it in front or back
+        suggested_matter: (['front', 'back'] as const).flatMap((k) => (profile[k] && !(k === 'front' ? req.front : req.back) ? matter.filter((m) => m.id === profile[k]).map((m) => `${k}: ${m.name}`) : [])),
         skipped: r.plan.missing,
         undo: r.undo ?? undefined
       };
@@ -354,6 +364,44 @@ export class FormatTools {
       }
       await saveDetails(b.file, details as never, [...own], defaults);
     }
+    return { book: b.title, changed, undo };
+  }
+
+  // ---- format_override ---------------------------------------------------------------------------
+
+  /**
+   * Gives one edition (or every one) its own words on a front or back matter page. The Book's pages are not touched: format_set changes
+   * those. With `remove`, the editions go back to the Book's pages.
+   */
+  async override(ref: string, fields: Record<string, unknown>, edition?: string, remove?: boolean) {
+    await this.ready();
+    const b = await this.locate(ref);
+    const defaults = await this.sources.defaultsFor(b.file);
+    const loaded = await loadDetails(b.file, defaults);
+    const names = Object.keys(SETTABLE).filter((k) => matterKindOfField(SETTABLE[k]!.path));
+    const unknown = Object.keys(fields).filter((k) => !names.includes(k));
+    if (unknown.length) fail(`Only front and back matter can be overridden, not “${unknown.join('”, “')}”. Valid: ${names.join(', ')}.`);
+    if (!remove && Object.keys(fields).length === 0) fail('Nothing to set.');
+    const eds = loaded.editions.map((e) => ({ ...e }));
+    const chosen = edition ? [eds.find((x) => x.id === findByName(eds.map((e) => ({ id: e.id, name: e.name })), edition, 'edition').id)!] : eds;
+    const undo = await snapshotSettings(b.file);
+    const changed: string[] = [];
+    for (const e of chosen) {
+      if (remove) {
+        const gone = Object.keys(fields).length ? Object.keys(fields).map((k) => SETTABLE[k]!.path) : names.map((k) => SETTABLE[k]!.path);
+        e.overrides = Object.fromEntries(Object.entries(e.overrides).filter(([p]) => !gone.includes(p)));
+        changed.push(`${e.name}: the Book’s pages again`);
+        continue;
+      }
+      for (const [k, v] of Object.entries(fields)) {
+        const s = SETTABLE[k]!;
+        const value = s.kind === 'bool' ? v === true : String(v);
+        e.overrides = { ...e.overrides, [s.path]: value };
+        e.base = { ...e.base, [s.path]: getPath(loaded.details, s.path) };
+        changed.push(`${e.name}: ${k} = ${String(value)}`);
+      }
+    }
+    await saveEditions(b.file, eds, defaults);
     return { book: b.title, changed, undo };
   }
 
@@ -576,7 +624,7 @@ export class FormatTools {
     const out = await this.o.previewPages!(book, [1]);
     const markdown = await fsp.readFile(b.file, 'utf8');
     const level = await this.level(b.file);
-    const r = reviewFormat({ file: b.rel, markdown, level, problems: out.problems ?? [], details: loaded.details, editions: loaded.editions, editionName: chosen.name });
+    const r = reviewFormat({ file: b.rel, markdown, level, problems: out.problems ?? [], details: loaded.details, editions: loaded.editions, editionName: chosen.name, headingWords: (await this.sources.defaultsFor(b.file)).headingWords });
     return { book: b.title, edition: chosen.name, pages: out.pages, problems: (out.problems ?? []).length, notes: r.notes, unplaced: r.unplaced, missing: r.missing, summary: r.summary };
   }
 
@@ -625,7 +673,14 @@ export class FormatTools {
     const known = [...((await this.o.knownLinks?.(b.project, b.title).catch(() => [])) ?? []), ...(await this.siblingLinks(b))];
     const facts = storeCopyFacts(loaded.details, loaded.editions, known);
     const read = (name: string) => fsp.readFile(path.join(this.o.root, b.project, name), 'utf8').catch(() => null);
-    const [blurb, keywords] = await Promise.all([read('Marketing/Blurb.md'), read('Marketing/Keywords.md')]);
+    // a file chosen as the blurb or the keywords (Files → Use this file as…) wins over the usual one
+    const chosen: Record<string, { folder?: string; file?: string }> = await read('.cadrel/designated-docs.json').then((t) => (t ? JSON.parse(t) : {})).catch(() => ({}));
+    const doc = async (role: 'blurb' | 'keywords', usual: string) => {
+      const r = chosen[role];
+      const inside = !!r?.folder && !!r.file && !`${r.folder}/${r.file}`.split(/[\\/]/).includes('..');
+      return (inside ? await fsp.readFile(path.join(this.o.root, r!.folder!, r!.file!), 'utf8').catch(() => null) : null) ?? (await read(usual));
+    };
+    const [blurb, keywords] = await Promise.all([doc('blurb', 'Marketing/Blurb.md'), doc('keywords', 'Marketing/Keywords.md')]);
     return {
       book: b.title,
       ...facts,
@@ -690,6 +745,7 @@ export class FormatTools {
       buildPdf: this.o.buildPdf ?? (async () => fail('no PDF'))
     };
     const r = await runExport(b.file, deps);
+    await this.o.onExported?.(b.file, path.join(this.o.root, b.project), r.outputs).catch(() => undefined);
     for (const e of runnable) {
       const out = r.outputs.find((o) => o.editionId === e.id);
       if (!out) results.push({ edition: e.name, kind: e.kind, status: 'not made', reason: r.errors.filter((m) => m.startsWith(`${e.name}:`)).join(' ') || r.errors.join(' ') || 'The file was not made.', fix: 'Check format_status for problems.' });

@@ -99,7 +99,7 @@ describe('the Projects folder and the vault are one thing, and a file is changed
     expect(await writable('Dragon Rider/ch1.md')).toBe(false);
   });
 
-  it('brings in a newer version saved elsewhere, and fetches a file this computer lacks', async () => {
+  it('brings in a newer version saved elsewhere, and leaves a file deleted outside Cadrel to be restored or removed', async () => {
     await put('Dragon Rider/ch1.md', 'one');
     await put('Dragon Rider/ch2.md', 'two');
     const s = sync();
@@ -113,8 +113,11 @@ describe('the Projects folder and the vault are one thing, and a file is changed
     await pc.checkIn('Dragon Rider/ch1.md', 'elsewhere');
     await fsp.rm(path.join(projects, 'Dragon Rider', 'ch2.md'));
     const r = await s.sync();
-    expect(r.summary?.received).toBeGreaterThanOrEqual(2);
+    expect(r.summary?.received).toBeGreaterThanOrEqual(1);
     expect(await read('Dragon Rider/ch1.md')).toBe('one, edited elsewhere');
+    // it is not quietly fetched back; asked for by name, it is
+    expect((await vault().status('Dragon Rider/ch2.md')).status).toBe('missing');
+    await vault().getLatest(['Dragon Rider/ch2.md']);
     expect(await read('Dragon Rider/ch2.md')).toBe('two');
   });
 

@@ -2,6 +2,7 @@
  * The production template on the pages (docs/OVERHAUL-PLAN.md section 5): the Overview's card (the phase a Series or Book is in, its next action,
  * how far it has slipped), planning a project from the template with a preview, the re-plan proposal, and the template's editor in Admin.
  */
+import { Modal, formatDate, Field, Message, Table } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { PlanLevel, PlannedTask, ProductionBody, ProductionTask, ProductionTemplate, ReplanProposal, Rule, Stage, TaskTrack, WorkflowRecord } from '@cadrel/kernel';
 import { DEFAULT_ASSISTANT_KEYS } from '@cadrel/kernel';
@@ -12,9 +13,17 @@ import { WorkflowBuilder } from './WorkflowBuilder';
 
 const api = window.cadrel;
 const TRACK_NAMES: Record<string, string> = { manuscript: 'Manuscript', cover: 'Cover', beta: 'Beta', marketing: 'Marketing' };
-const day = (d: string | null | undefined) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—');
+export const day = (d: string | null | undefined) => (d ? formatDate(d) : '—');
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const changed = () => window.dispatchEvent(new Event(PRODUCTION_CHANGED));
+
+const today = () => new Date().toLocaleDateString('sv');
+const addTo = (d: string, days: number) => new Date(Date.parse(`${d}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+/** The first release date on which no task of this plan would start in the past. */
+const laterRelease = (target: string, tasks: PlannedTask[]) => {
+  const first = tasks.map((t) => t.start ?? t.due).filter((d): d is string => !!d).sort()[0];
+  return first && first < today() ? addTo(target, Math.round((Date.parse(today()) - Date.parse(first)) / 86_400_000)) : target;
+};
 
 /** Where a Series or Book stands: phases, the next action, and the plan's date. */
 export function ProductionCard({ projectId, projectName, level, onChanged }: { projectId: string; projectName: string; level: PlanLevel; onChanged?: () => void }) {
@@ -77,9 +86,9 @@ export function ProductionCard({ projectId, projectName, level, onChanged }: { p
           )}
           {s.view.complete && <p className="muted">Every required task is done.</p>}
           {s.slipDays > 0 && s.plan?.targetDate && (
-            <p className="banner warn small" role="status">
+            <Message as="p" tone="warn" className="small" role="status">
               The work is {plural(s.slipDays, 'day')} behind its dates. <button type="button" onClick={() => setDialog('replan')}>Re-plan…</button>
-            </p>
+            </Message>
           )}
           {s.closed.length > 0 && <p className="muted small" role="status">Ticked by the work: {s.closed.map((c) => `${c.title} (${c.reason})`).join('; ')}</p>}
           {!s.plan && (
@@ -106,6 +115,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
   const [cover, setCover] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [fit, setFit] = useState(false);
   const [phaseNames, setPhaseNames] = useState<Record<string, string>>({});
   // the tasks the assistant can do (blurb, keywords, first edit pass) go to it from the start, where it may work on this Book
   const [giveAssistant, setGiveAssistant] = useState(false);
@@ -127,17 +137,17 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
   useEffect(() => {
     let live = true;
     setError(null);
-    api.work.previewPlan({ projectId, level, target: target || null }).then((x) => live && setPreview(x), (e) => live && setError((e as Error).message));
+    api.work.previewPlan({ projectId, level, target: target || null, ...(fit ? { fit } : {}) }).then((x) => live && setPreview(x), (e) => live && setError((e as Error).message));
     return () => {
       live = false;
     };
-  }, [projectId, level, target]);
+  }, [projectId, level, target, fit]);
   const phases = useMemo(() => [...new Set((preview ?? []).map((t) => t.phase))], [preview]);
   const go = async () => {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.work.planProject({ projectId, level, target: target || null, assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}), ...(giveAssistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
+      const r = await api.work.planProject({ projectId, level, target: target || null, ...(fit ? { fit } : {}), assignee: assignee || null, ...(level === 'book' ? { assignees: { cover: cover || null } } : {}), ...(giveAssistant ? { assistantKeys: DEFAULT_ASSISTANT_KEYS } : {}) });
       onDone(r.created);
     } catch (e) {
       setError((e as Error).message);
@@ -145,32 +155,31 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
     }
   };
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label={`Plan ${projectName}`}>
+    <Modal backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} className="modal wide" aria-label={`Plan ${projectName}`}>
         <h3>Plan “{projectName}”</h3>
         {level === 'book' && (
-          <label className="field">
+          <Field>
             <span className="field-label">Target release date</span>
             <input type="date" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Target release date" />
             <span className="field-hint">Every task’s date works back from this. Leave it empty for “no date yet”; the tasks are made without dates.</span>
-          </label>
+          </Field>
         )}
         <div className="row gap">
-          <label className="field">
+          <Field>
             <span className="field-label">Give the tasks to</span>
             <select value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Give the tasks to">
               <option value="">Nobody yet</option>
               {people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.name}</option>)}
             </select>
-          </label>
+          </Field>
           {level === 'book' && (
-            <label className="field">
+            <Field>
               <span className="field-label">Cover tasks to</span>
               <select value={cover} onChange={(e) => setCover(e.target.value)} aria-label="Cover tasks to">
                 <option value="">Nobody yet</option>
                 {people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.name}</option>)}
               </select>
-            </label>
+            </Field>
           )}
         </div>
         {level === 'book' && (
@@ -184,6 +193,16 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
         {preview && preview.length === 0 && <p className="muted">Every phase already has tasks; there is nothing to add.</p>}
         {preview && preview.length > 0 && (
           <div className="plan-preview" aria-label="What planning makes">
+            {level === 'book' && !fit && preview.some((t) => t.due && t.due < today()) && (
+              <Message tone="warn" className="small" role="alert">
+                With this release date, {plural(preview.filter((t) => t.due && t.due < today()).length, 'task')} would already be past on the day the plan is made.
+                <div className="row gap">
+                  <button type="button" onClick={() => setFit(true)}>Fit the time left</button>
+                  <button type="button" onClick={() => setTarget(laterRelease(target, preview))}>Move the release to {day(laterRelease(target, preview))}</button>
+                </div>
+              </Message>
+            )}
+            {fit && <p className="muted small">The dates are squeezed into the time left. <button type="button" className="link" onClick={() => setFit(false)}>Use the usual lengths</button></p>}
             <p className="muted small">{plural(preview.length, 'task')} in {plural(phases.length, 'phase')}. Those marked ✱ tick themselves when the work is there.</p>
             {phases.map((ph) => (
               <div key={ph}>
@@ -204,8 +223,7 @@ export function PlanDialog({ projectId, projectName, level, initialTarget = '', 
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="button" className="primary" disabled={busy || !preview?.length} onClick={() => void go()}>{busy ? 'Planning…' : 'Make these tasks'}</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -239,28 +257,26 @@ export function ReplanDialog({ projectId, target, slip, onDone, onCancel }: { pr
     }
   };
   return (
-    <div className="modal-backdrop" onKeyDown={(e) => e.key === 'Escape' && onCancel()}>
-      <div className="modal wide" role="dialog" aria-modal="true" aria-label="Re-plan">
+    <Modal backdrop={{ onKeyDown: (e) => e.key === 'Escape' && onCancel() }} className="modal wide" aria-label="Re-plan">
         <h3>Re-plan</h3>
         <p className="muted small">{slip > 0 ? `The work has slipped ${plural(slip, 'day')}, so the release moves by that much unless you choose another date.` : 'Choose the new release date.'} Done tasks keep their dates.</p>
-        <label className="field">
+        <Field>
           <span className="field-label">Release date (now {day(target)})</span>
           <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="New release date" />
-        </label>
+        </Field>
         {error && <p className="error small" role="alert">{error}</p>}
         {p && p.shiftDays === 0 && <p className="muted">Nothing moves.</p>}
         {p && p.changes.length > 0 && (
-          <table className="replan" aria-label="What moves">
+          <Table className="replan" aria-label="What moves">
             <thead><tr><th>Task</th><th>Due now</th><th>Due after</th></tr></thead>
             <tbody>{p.changes.map((c) => <tr key={c.taskId}><td>{c.title}</td><td>{day(c.from.due)}</td><td>{day(c.to.due)}</td></tr>)}</tbody>
-          </table>
+          </Table>
         )}
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>Cancel</button>
           <button type="button" className="primary" disabled={busy || !p || p.shiftDays === 0} onClick={() => void apply()}>Move {p ? plural(p.changes.length, 'task') : 'tasks'} and the date</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -319,7 +335,7 @@ export function ProductionTemplateEditor() {
       <div className="seg" role="group" aria-label="Level">
         {(['book', 'series'] as const).map((l) => <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)}>{l === 'book' ? 'Book' : 'Series'}</button>)}
       </div>
-      <table className="prod-table">
+      <Table className="prod-table">
         <thead><tr><th>Task</th><th>Phase</th><th>Track</th>{level === 'book' && <th title="Days from release; negative is before">Due (days)</th>}<th>Takes (days)</th><th>Required</th><th>Done when</th><th /></tr></thead>
         <tbody>
           {draft.tasks.filter((x) => x.level === level).map((x) => (
@@ -335,7 +351,7 @@ export function ProductionTemplateEditor() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       {error && <p className="error small" role="alert">{error}</p>}
       {note && <p className="muted small" role="status">{note}</p>}
       {level === 'book' && <PhaseStages draft={draft} workflows={workflows} onChange={setDraft} />}
@@ -379,7 +395,7 @@ function PhaseStages({ draft, workflows, onChange }: { draft: ProductionBody; wo
     <div className="phase-stages">
       <h4>Stage of a Book in each phase</h4>
       <p className="muted small">A planned Book’s stage follows its phase: when the last required task of a phase is done it moves to the next phase’s stage, with no gate to pass. On hold and closing stay moves made by hand.{forBooks ? ` Stages of “${forBooks.name}”, the workflow new Books start in.` : ''}</p>
-      <table className="phase-stage-table">
+      <Table className="phase-stage-table">
         <thead><tr><th>Phase</th><th>Stage</th></tr></thead>
         <tbody>
           {draft.bookPhases.map((p) => (
@@ -393,7 +409,7 @@ function PhaseStages({ draft, workflows, onChange }: { draft: ProductionBody; wo
             <td><select value={done} onChange={(e) => setDone(e.target.value)} aria-label="Stage when every phase is done">{options(done)}</select></td>
           </tr>
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

@@ -2,6 +2,7 @@
  * What the Planner's views do with the tasks they are given (docs/OVERHAUL-PLAN.md section 7.2): filter, group into columns and swimlanes, sort.
  * Pure, so the Board and the List agree and both can be tested without a window.
  */
+import { formatMonth } from '@cadrel/ui';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, type TaskPriority, type TaskRecord, type TaskStatus } from '@cadrel/kernel';
 
 export type PlannerTask = TaskRecord & { projectName: string };
@@ -135,7 +136,7 @@ export function timelineModel(tasks: PlannerTask[], today: string, releases: Rec
   const months: TimelineModel['months'] = [];
   for (let d = new Date(lo * DAY); d.getTime() / DAY <= hi; d = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1))) {
     const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / DAY;
-    if (first >= lo) months.push({ left: ((first - lo) / span) * 100, label: new Date(first * DAY).toLocaleDateString(undefined, { month: 'short', year: 'numeric', timeZone: 'UTC' }) });
+    if (first >= lo) months.push({ left: ((first - lo) / span) * 100, label: formatMonth(first * DAY, true) });
   }
   const byBook = new Map<string, PlannerTask[]>();
   for (const t of dated) byBook.set(t.projectId, [...(byBook.get(t.projectId) ?? []), t]);

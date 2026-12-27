@@ -43,4 +43,18 @@ describe('Check Reference', () => {
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Close reference"]')!.click());
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('looks into another book, read only, and copies a file here without touching the other', async () => {
+    const scanFolder = vi.fn(async () => ({ kind: 'dir' as const, name: 'q', path: '/q', children: [{ kind: 'file' as const, name: 'one.md', path: '/q/one.md' }] }));
+    (window as unknown as { cadrelWrite: unknown }).cadrelWrite = { readFile, scanFolder };
+    const onCopy = vi.fn(async () => undefined);
+    await act(async () => createRoot(host).render(createElement(ReferenceWindow, { root, base: '/p', onClose: vi.fn(), others: [{ name: 'Book One', path: '/q' }], onCopy })));
+    const click = async (label: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent!.includes(label))!.click());
+    await click('View all');
+    await click('Book One');
+    await click('one.md');
+    expect(host.textContent).toContain('From Book One, read only');
+    await click('Copy here');
+    expect(onCopy).toHaveBeenCalledWith('one.md', 'text of /q/one.md');
+  });
 });

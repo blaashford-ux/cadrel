@@ -60,6 +60,8 @@ describe('the format tools', () => {
   it('makes an EPUB in one call that also applies a profile, says the print PDF needs the app, refuses IngramSpark, and undoes', async () => {
     const { call } = await connect();
     expect((await call('format_set', { book: 'The Lost King', fields: { title: 'The Lost King', author: 'A. Writer' } })).isError).toBe(false);
+    // an override is for an edition's files: the Book's own pages are not touched, and only matter can be overridden
+    expect((await call('format_override', { book: 'The Lost King', fields: { title: 'No' } })).isError).toBe(true);
     const r = (await call('format_export', { book: 'The Lost King', profile: 'litrpg', editions: ['kindle', 'pb-6x9', 'ingramspark'] })).json();
     const by = (k: string) => r.results.find((x: { kind: string }) => x.kind === k);
     expect(by('ebook').status).toMatch(/^made/);

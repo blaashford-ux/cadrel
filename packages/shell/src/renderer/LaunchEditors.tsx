@@ -1,3 +1,4 @@
+import { useKeptText, askConfirm, Message } from '@cadrel/ui';
 import { useState } from 'react';
 import { mergeItems, type ParsedChecklist, type Requirement, type TemplateItem } from '@cadrel/kernel';
 import type { LaunchItemRow, LaunchPlanView, LaunchState } from '../shared/api';
@@ -95,7 +96,7 @@ function ItemRows({ items, onChange }: { items: TemplateItem[]; onChange: (items
 
 /** Pasting a checklist: read into items the person looks over, with what was guessed, before anything is added. */
 function PasteChecklist({ onRead, action }: { onRead: (r: ParsedChecklist) => void; action: string }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useKeptText('checklist:paste');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const read = async () => {
@@ -115,7 +116,7 @@ function PasteChecklist({ onRead, action }: { onRead: (r: ParsedChecklist) => vo
     <div>
       <textarea aria-label="Pasted checklist" rows={7} style={{ width: '100%' }} placeholder={'One item a line. Say when: "2 weeks before launch", "launch day", "3 days after".\nAdd community links to the back matter - 5 weeks before\nSchedule preorder posts on social media - 3 weeks before'} value={text} onChange={(ev) => setText(ev.target.value)} />
       <button type="button" disabled={!text.trim() || busy} onClick={() => void read()}>{action}</button>
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </div>
   );
 }
@@ -143,7 +144,7 @@ export function TemplatesTab({ s, act }: { s: Ready; act: Run }) {
             <strong>{t.name}</strong> <span className="chip">version {t.version}</span> <span className="muted small">{plural(t.items, 'item')}{t.key ? ' · shipped with Cadrel' : ''}</span>
             {s.may.manage && <>
               {' '}<button type="button" aria-label={`Edit ${t.name}`} onClick={() => setDraft({ id: t.id, name: t.name, version: t.version, items: t.list, notes: [], skipped: [] })}>Edit</button>
-              <button type="button" aria-label={`Archive ${t.name}`} onClick={() => { if (window.confirm(`Archive “${t.name}”? Plans already made from it are not changed.`)) void act(() => api.call('archiveTemplate', t.id)); }}>Archive</button>
+              <button type="button" aria-label={`Archive ${t.name}`} onClick={async () => { if ((await askConfirm({ title: 'Archive template', body: `Archive “${t.name}”? Plans already made from it are not changed.`, action: 'Archive' }))) void act(() => api.call('archiveTemplate', t.id)); }}>Archive</button>
             </>}
           </li>
         ))}
@@ -221,7 +222,7 @@ export function ItemEdit({ r, v, run }: { r: LaunchItemRow; v: PlanReady; run: R
     return (
       <>
         <button type="button" aria-label={`Edit ${task.title}`} onClick={() => setEditing(true)}>Edit</button>
-        <button type="button" aria-label={`Remove ${task.title}`} onClick={() => { if (window.confirm(`Take “${task.title}” out of this plan?`)) void run(() => api.call('removeItem', v.plan.id, item.key)); }}>Remove</button>
+        <button type="button" aria-label={`Remove ${task.title}`} onClick={async () => { if ((await askConfirm({ title: 'Remove task', body: `Take “${task.title}” out of this plan?`, action: 'Remove' }))) void run(() => api.call('removeItem', v.plan.id, item.key)); }}>Remove</button>
       </>
     );
   }

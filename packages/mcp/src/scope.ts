@@ -119,12 +119,12 @@ export function makeProjectResolver(o: ResolverOptions): { resolve(ref: ProjectR
     } else if (open.length === 0 && folderOf(t, node.id)) {
       return folderOf(t, node.id)!; // a project that has no Books yet is one level: its folder is the manuscript's
     } else if (open.length === 0) {
-      throw new AgentError(`${node.name} has no manuscript folder and no open books yet. Add one on Cadrel's Projects page.`);
+      throw new AgentError(`${node.name} has no manuscript folder and no open books yet. Add one on the book's Overview in Cadrel.`);
     } else {
       throw new AgentError(`${node.name} has ${open.length} open books (${open.map((b) => b.name).join('; ')}). Say which one with book${ref.level === 'either' ? ', or, for series-level material, add a folder to the series first' : ''}.`);
     }
     const folder = folderOf(t, target.id);
-    if (!folder) throw new AgentError(`${target.name} has no manuscript folder yet. Add one on Cadrel's Projects page, then try again.`);
+    if (!folder) throw new AgentError(`${target.name} has no manuscript folder yet. Add one on the book's Overview in Cadrel, then try again.`);
     const book = bookOf(t, target);
     if (ref.write && book && closed.has(book.id)) throw new AgentError(`${book.name} is closed, so it is read-only. Reopen it in Cadrel to change it; you can still read it.`);
     return folder;

@@ -5,6 +5,8 @@
  * goes in the summary). Pure: the layout's problems and the Book's details come in as data.
  */
 import { flattenMarkdownBlocks } from '../agent/flatten';
+import { headingsIn, isMatterHeading, type HeadingWords } from '@cadrel/kernel';
+import { isChapter } from '../matterPresent';
 import { splitChapters } from '../chapters';
 import { segmentFences } from '../fences';
 import { isPrint, type Edition } from './editions';
@@ -72,6 +74,7 @@ export function reviewFormat(input: {
   file: string;
   markdown: string;
   level?: number;
+  headingWords?: HeadingWords;
   problems: readonly PrintProblem[];
   details: BookDetails;
   editions: readonly Edition[];
@@ -131,7 +134,9 @@ export function reviewFormat(input: {
   if (!d.title.trim()) missing.push({ id: 'title', message: 'The book has no title.', fix: 'format_set with title' });
   if (!d.author.trim()) missing.push({ id: 'author', message: 'The book has no author.', fix: 'format_set with author' });
   if (!d.copyright.year.trim() && !d.copyright.publisher.trim()) missing.push({ id: 'copyright', message: 'The copyright page has no year and no publisher.', fix: 'format_set copyright.year (and copyright.publisher)' });
-  if (!d.back.about.enabled || !d.back.about.text.trim()) missing.push({ id: 'about', message: 'There is no About the author page in the back matter.', fix: 'format_set back.about.enabled and back.about.text' });
+  // written as a chapter of the manuscript, it is there just as much as one filled in on the Matter page
+  const written = headingsIn(input.markdown).some((h) => isMatterHeading('about', h, input.headingWords?.about)) || isChapter(headingsIn(input.markdown), d.back.about.chapter);
+  if (!written && (!d.back.about.enabled || !d.back.about.text.trim())) missing.push({ id: 'about', message: 'There is no About the author page in the back matter.', fix: 'format_set back.about.enabled and back.about.text' });
   const ebooks = input.editions.filter((e) => e.kind === 'ebook');
   if (ebooks.length && !(d.back.links.enabled && d.back.links.items.length) && !(d.back.alsoBy.enabled && d.back.alsoBy.items.length)) missing.push({ id: 'links', message: 'The back matter has no links (to your other books or where to find you), so an ebook reader has nowhere to go next.', fix: 'format_set back.links, or format_store_links' });
   const prints = input.editions.filter((e) => isPrint(e.kind));

@@ -1,3 +1,4 @@
+import { useKeptText, Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { useScope } from './useScope';
 import { ToolChecklist } from './PhaseTools';
@@ -49,7 +50,7 @@ export function LaunchPage({ studio }: Props) {
     if (scope) void reload();
   }, [reload, studio, scope]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const act: Run = async (job) => {
@@ -71,15 +72,15 @@ export function LaunchPage({ studio }: Props) {
         {state.manuscripts.length > 0 && (
           <label className="small">Manuscript{' '}
             <select aria-label="Manuscript" value={state.manuscript ?? ''} onChange={(ev) => { const m = state.manuscripts.find((x) => x.fileId === ev.target.value); setPicked(m ? { fileId: m.fileId, projectId: m.projectId } : null); setOpen(null); }}>
-              <option value="">All plans of the project in view</option>
+              <option value="">All plans of what is in view</option>
               {state.manuscripts.map((m) => <option key={m.fileId} value={m.fileId}>{m.name} ({m.projectName})</option>)}
             </select>
           </label>
         )}
         {state.plans.some((p) => p.late > 0) && <span className="chip warn">{plural(state.plans.reduce((n, p) => n + p.late, 0), 'late item')}</span>}
       </div>
-      <p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; a plan is for one manuscript, so pick the manuscript (any one marked in the project, whichever book it sits in) to see and make its plans.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      <details className="rules"><summary>How this page works</summary><p className="muted small">A release worked backwards from its date. Each item is a task, so it is in the Planner. What is outstanding is worked out from the records (the cover, Preflight, sign-offs, requests, briefs, ARC readers), never typed in. It starts from the project you are in; a plan is for one manuscript, so pick the manuscript (any one marked in the project, whichever book it sits in) to see and make its plans.</p></details>
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {!open && <ToolChecklist scope={scope} heading="Launch checklist" book={{ phases: ['launch'] }} intro="The pre-launch checklist is a release plan: make it below from the Book's release date, and its items carry the ARC, newsletter, ads, social and series-page work." />}
       {open?.kind === 'plan' ? (
         <PlanDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
@@ -87,11 +88,7 @@ export function LaunchPage({ studio }: Props) {
         <BriefDetail id={open.id} onBack={() => (setOpen(null), void reload())} act={act} />
       ) : (
         <>
-          <div className="tabs" role="tablist" aria-label="Launch">
-            {([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market'], ['templates', `Templates (${state.templates.length})`]] as const).map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-            ))}
-          </div>
+          <Tabs label="Launch" active="on" items={([['plans', `Plans (${state.plans.length})`], ['briefs', `Briefs (${state.briefs.length})`], ['requests', `Art requests (${state.requests.length})`], ['market', 'Market'], ['templates', `Templates (${state.templates.length})`]] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
           {tab === 'plans' && <PlansTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'plan', id })} />}
           {tab === 'briefs' && <BriefsTab s={state} act={act} onOpen={(id) => setOpen({ kind: 'brief', id })} />}
           {tab === 'requests' && <RequestsTab s={state} act={act} />}
@@ -105,9 +102,29 @@ export function LaunchPage({ studio }: Props) {
 
 // ---- plans ---------------------------------------------------------------------------------------------------------------------
 
+/** Steps a book has twice, once from the Planner and once from a launch plan: one click keeps one of them. */
+function Doubled({ projectId, act }: { projectId: string; act: Run }) {
+  const [rows, setRows] = useState<{ planId: string; itemId: string; title: string }[]>([]);
+  const load = useCallback(() => void Promise.resolve(api.call('doubles', projectId)).then((r) => setRows((r as typeof rows) ?? []), () => setRows([])), [projectId]);
+  useEffect(load, [load]);
+  if (!rows.length) return null;
+  return (
+    <section className="card" aria-label="Steps that appear twice">
+      <h3>These steps appear twice</h3>
+      <p className="muted small">The Planner and the launch plan each have their own task for them. Merging keeps one, with the plan’s date.</p>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.itemId}>{r.title} <button type="button" onClick={() => void act(() => api.call('mergeDouble', r.planId, r.itemId)).then(load)}>Merge</button></li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function PlansTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string) => void }) {
   return (
     <>
+      {s.may.manage && <Doubled projectId={s.project.id} act={act} />}
       {s.may.manage && (s.manuscripts.length > 0 && !s.manuscript ? <section className="card"><p className="muted small">Pick a manuscript above to plan its release.</p></section> : <NewPlan s={s} act={act} />)}
       {s.plans.length === 0 ? (
         <section className="card"><p className="muted">No release plan for {s.project.name} yet.{s.may.manage ? ' Make one from a template above.' : ''}</p></section>
@@ -235,8 +252,8 @@ function PlanBody({ v, onBack, run }: { v: PlanReady; onBack: () => void; run: R
           {open.map((x) => (
             <div key={x.id}>
               <p>Move from {x.fromDate} to {x.newDate}{x.reason ? `: ${x.reason}` : ''} <span className="muted small">(proposed by {x.proposerName}; nothing changes until it is applied)</span></p>
-              <table className="small"><thead><tr><th>Item</th><th>Now</th><th>New</th><th /></tr></thead>
-                <tbody>{x.changes.map((c) => <tr key={c.key}><td>{c.title}</td><td>{c.from ?? '—'}</td><td>{c.to}</td><td>{c.past && <span className="chip warn">already past</span>}{c.beforeDependency && <span className="chip warn">before “{c.beforeDependency}”</span>}</td></tr>)}</tbody></table>
+              <Table className="small"><thead><tr><th>Item</th><th>Now</th><th>New</th><th /></tr></thead>
+                <tbody>{x.changes.map((c) => <tr key={c.key}><td>{c.title}</td><td>{c.from ?? '—'}</td><td>{c.to}</td><td>{c.past && <span className="chip warn">already past</span>}{c.beforeDependency && <span className="chip warn">before “{c.beforeDependency}”</span>}</td></tr>)}</tbody></Table>
               <button type="button" onClick={() => void run(() => api.call('applyDate', x.id))}>Apply the new dates</button>
               <button type="button" onClick={() => void run(() => api.call('rejectDate', x.id, 'Keeping the date.'))}>Keep the date</button>
             </div>
@@ -393,17 +410,17 @@ function RequestsTab({ s, act }: { s: Ready; act: Run }) {
 
 function Review({ v, run }: { v: PlanReady; run: Run }) {
   const r = v.review;
-  const [worked, setWorked] = useState(r?.worked ?? '');
-  const [didNot, setDidNot] = useState(r?.didNot ?? '');
-  const [next, setNext] = useState(r?.next ?? '');
+  const [worked, setWorked] = useKeptText(`review:${v.plan.id}:worked`, r?.worked ?? '');
+  const [didNot, setDidNot] = useKeptText(`review:${v.plan.id}:didnot`, r?.didNot ?? '');
+  const [next, setNext] = useKeptText(`review:${v.plan.id}:next`, r?.next ?? '');
   if (!r && !(v.may.manage && (v.plan.state === 'live' || v.plan.state === 'reviewed'))) return null;
   return (
     <section className="card" aria-label="Review">
       <h4>After the launch</h4>
       {!r ? <button type="button" onClick={() => void run(() => api.call('openReview', v.plan.id))}>Open the review</button> : (
         <>
-          <table className="small"><thead><tr><th>Day</th><th>Captured</th><th>Rank</th><th>Price</th><th>Ratings</th></tr></thead>
-            <tbody>{r.measured.map((m) => <tr key={m.day}><td>{m.day} ({m.due})</td><td>{m.figure ? day(m.figure.capturedAt) : <span className="muted">{m.missing}</span>}</td><td>{m.figure?.rank ?? '—'}</td><td>{money(m.figure?.price ?? null)}</td><td>{m.figure?.ratings ?? '—'}</td></tr>)}</tbody></table>
+          <Table className="small"><thead><tr><th>Day</th><th>Captured</th><th>Rank</th><th>Price</th><th>Ratings</th></tr></thead>
+            <tbody>{r.measured.map((m) => <tr key={m.day}><td>{m.day} ({m.due})</td><td>{m.figure ? day(m.figure.capturedAt) : <span className="muted">{m.missing}</span>}</td><td>{m.figure?.rank ?? '—'}</td><td>{money(m.figure?.price ?? null)}</td><td>{m.figure?.ratings ?? '—'}</td></tr>)}</tbody></Table>
           <p className="muted small">Measured: from published captures, with their dates. Planned (kept apart): rank {r.planned.rank ?? '—'}, reviews {r.planned.reviews ?? '—'}, readers {r.planned.readers ?? '—'}.</p>
           {r.state === 'open' && v.may.manage ? (
             <form onSubmit={(ev) => { ev.preventDefault(); void run(() => api.call('writeReview', v.plan.id, { worked, didNot, next })); }}>
@@ -425,8 +442,8 @@ function Review({ v, run }: { v: PlanReady; run: Run }) {
 
 function BriefsTab({ s, act, onOpen }: { s: Ready; act: Run; onOpen: (id: string) => void }) {
   const [kind, setKind] = useState<'launch' | 'campaign'>('launch');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  const [title, setTitle] = useKeptText('mktbrief:new:title');
+  const [body, setBody] = useKeptText('mktbrief:new');
   return (
     <>
       {s.may.manage && (
@@ -464,9 +481,23 @@ function BriefDetail({ id, onBack, act }: { id: string; onBack: () => void; act:
 }
 
 function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run: Run }) {
-  const [body, setBody] = useState(v.brief.body);
+  const [body, setBody] = useKeptText(`mktbrief:${v.brief.id}`, v.brief.body);
   const [note, setNote] = useState('');
   const [asins, setAsins] = useState(v.comps.map((c) => c.asin).join(' '));
+  const typed = asins.split(/[\s,]+/).filter(Boolean);
+  // the saved lists of comparable books (docs/UX-PLAN.md step 10): picked from, so no comp is typed twice
+  const [lists, setLists] = useState<{ id: string; name: string; asins: string[] }[]>([]);
+  const [listName, setListName] = useState('');
+  // the comps saved with the Series or Book itself (their links in the Studio), so none is typed twice
+  const [saved, setSaved] = useState<string[]>([]);
+  useEffect(() => void Promise.resolve(window.cadrel.studio?.state()).then((st) => {
+    if (!st) return;
+    const scope = [v.brief.projectId];
+    for (let p = st.tree.projects.find((x) => x.id === v.brief.projectId); p?.parentId; p = st.tree.projects.find((x) => x.id === p!.parentId)) scope.push(p.parentId);
+    setSaved([...new Set(st.tree.links.filter((l) => l.module === 'comp' && scope.includes(l.projectId)).map((l) => l.ref))]);
+  }, () => undefined), [v.brief.projectId]);
+  const loadLists = useCallback(() => Promise.resolve(api.market(v.brief.projectId)).then((m) => setLists(m?.available ? m.compSets : []), () => undefined), [v.brief.projectId]);
+  useEffect(() => void (v.may.manage && loadLists()), [v.may.manage, loadLists]);
   return (
     <div className="brief">
       <button type="button" className="link" onClick={onBack}>← All briefs</button>
@@ -491,10 +522,27 @@ function BriefBody({ v, onBack, run }: { v: BriefReady; onBack: () => void; run:
           ))}
         </ul>
         {v.may.manage && (
+          <>
+          <div className="row">
+            {saved.some((a) => !typed.includes(a)) && <button type="button" onClick={() => setAsins([...new Set([...typed, ...saved])].join(' '))}>Add the saved comps ({saved.length})</button>}
+            {lists.length > 0 && (
+              <select aria-label="Add a saved list of comps" value="" onChange={(ev) => { const l = lists.find((x) => x.id === ev.target.value); if (l) setAsins([...new Set([...typed, ...l.asins])].join(' ')); }}>
+                <option value="">Add from a saved list…</option>
+                {lists.map((l) => <option key={l.id} value={l.id}>{l.name} ({plural(l.asins.length, 'book')})</option>)}
+              </select>
+            )}
+            {typed.length > 0 && (
+              <>
+                <input aria-label="Name for this list" placeholder="Name this list" value={listName} onChange={(ev) => setListName(ev.target.value)} />
+                <button type="button" disabled={!listName.trim()} onClick={() => void run(() => api.call('createCompSet', { projectId: v.brief.projectId, name: listName.trim(), asins: typed })).then(() => (setListName(''), loadLists()))}>Save as a list</button>
+              </>
+            )}
+          </div>
           <form className="row" aria-label="Pin comps" onSubmit={(ev) => { ev.preventDefault(); void run(() => api.call('pinComps', v.brief.id, v.brief.version, asins.split(/[\s,]+/).filter(Boolean).map((a) => ({ asin: a })))); }}>
             <input aria-label="ASINs" placeholder="ASINs, separated by spaces" value={asins} onChange={(ev) => setAsins(ev.target.value)} style={{ minWidth: 280 }} />
             <button type="submit">{v.newer.length ? 'Pin the newer figures' : 'Pin these comps'}</button>
           </form>
+          </>
         )}
       </section>
       {v.versions.length > 1 && <details><summary>Earlier versions ({v.versions.length - 1})</summary>{v.versions.slice(1).map((x) => <div key={x.n}><p className="muted small">Version {x.n}, {x.writtenByName}, {day(x.writtenAt)}{x.note ? `: ${x.note}` : ''}</p><p style={{ whiteSpace: 'pre-wrap' }}>{x.body}</p></div>)}</details>}
@@ -525,7 +573,7 @@ function MarketTab({ project }: { project: string | undefined }) {
   };
   return (
     <div>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <section className="card" aria-label="Figures">
         <h4>Figures in the Studio</h4>
         <p className="muted small">Compact, dated figures published from a computer's Market library. They are what plans, briefs and reviews quote; the captured pages stay where they were captured.</p>

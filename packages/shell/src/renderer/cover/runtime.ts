@@ -3,9 +3,9 @@
  * component so it can be tested apart. In a place with no canvas (a test) measuring falls back to a fixed width per letter.
  */
 import { frontStart } from '../../shared/cover/editionSize';
-import type { CoverImageData } from '../../shared/api';
-import { type Design, type VaultRef } from '../../shared/cover/doc';
-import { fontStack, STARTER_FONTS, SYSTEM_CANDIDATES } from '../../shared/cover/fonts';
+import type { CoverFontData, CoverImageData } from '../../shared/api';
+import { fontsUsed, type Design, type VaultRef } from '../../shared/cover/doc';
+import { fontStack, isBundled, SYSTEM_CANDIDATES } from '../../shared/cover/fonts';
 import { paletteOf } from '../../shared/cover/hit';
 import { renderSvg } from '../../shared/cover/render';
 import { fixedMeasure, type Measure } from '../../shared/cover/text';
@@ -47,17 +47,17 @@ export function installedFonts(): string[] {
 
 // ---- fonts ---------------------------------------------------------------------------------------------------------------------
 
-/** The starter fonts loaded into the page, and the same as @font-face text for putting inside an exported picture. */
+/** The app's own fonts loaded into the page, and the same as @font-face text for putting inside an exported picture. */
 export class FontBook {
   private have = new Map<string, string>();
   private style: HTMLStyleElement | null = null;
-  constructor(private readonly get: (families: string[]) => Promise<{ family: string; weight: 400 | 700; dataUrl: string }[]> = (f) => coverApi().fonts(f)) {}
+  constructor(private readonly get: (families: string[]) => Promise<CoverFontData[]> = (f) => coverApi().fonts(f)) {}
 
   async ensure(families: string[]): Promise<void> {
-    const wanted = [...new Set(families)].filter((f) => STARTER_FONTS.some((s) => s.family === f) && !this.have.has(`${f}|400`) && !this.have.has(`${f}|700`));
+    const wanted = [...new Set(families)].filter((f) => isBundled(f) && !this.has(f));
     if (wanted.length === 0) return;
     const got = await this.get(wanted);
-    for (const g of got) this.have.set(`${g.family}|${g.weight}`, `@font-face{font-family:'${g.family}';font-weight:${g.weight};font-style:normal;src:url(${g.dataUrl}) format('${g.dataUrl.startsWith('data:font/woff2') ? 'woff2' : 'truetype'}')}`);
+    for (const g of got) this.have.set(`${g.family}|${g.weight}|${g.style}`, `@font-face{font-family:'${g.family}';font-weight:${g.weight};font-style:${g.style};src:url(${g.dataUrl}) format('${g.dataUrl.startsWith('data:font/woff2') ? 'woff2' : 'truetype'}')}`);
     if (typeof document === 'undefined') return;
     if (!this.style) {
       this.style = document.createElement('style');
@@ -65,7 +65,7 @@ export class FontBook {
       document.head.appendChild(this.style);
     }
     this.style.textContent = this.css(undefined);
-    await Promise.all(got.map((g) => document.fonts?.load(`${g.weight} 32px '${g.family}'`).catch(() => [])));
+    await Promise.all(got.map((g) => document.fonts?.load(`${g.style} ${typeof g.weight === 'number' ? g.weight : 400} 32px '${g.family}'`).catch(() => [])));
   }
   /** @font-face rules for these families (all loaded, when none are named). */
   css(families?: string[]): string {
@@ -73,7 +73,7 @@ export class FontBook {
     return [...this.have.entries()].filter(([k]) => !only || only.has(k.split('|')[0]!)).map(([, v]) => v).join('');
   }
   has(family: string): boolean {
-    return this.have.has(`${family}|400`) || this.have.has(`${family}|700`);
+    return [...this.have.keys()].some((k) => k.startsWith(`${family}|`));
   }
   dispose(): void {
     this.style?.remove();
@@ -176,7 +176,7 @@ async function dataHrefs(d: Design, pics: Pictures): Promise<Map<string, string>
 /** Draws a design into a canvas at `scale` of its own size. The SVG is the one the screen shows, with its pictures and fonts inside it. */
 export async function drawDesign(d: Design, pics: Pictures, fonts: FontBook, measure: Measure, scale = 1): Promise<HTMLCanvasElement> {
   const hrefs = await dataHrefs(d, pics);
-  const svg = renderSvg(d, { measure, imageHref: (r) => hrefs.get(r.path) ?? null, fontCss: fonts.css() });
+  const svg = renderSvg(d, { measure, imageHref: (r) => hrefs.get(r.path) ?? null, fontCss: fonts.css(fontsUsed(d)) });
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
   try {
     const img = new Image();
@@ -262,5 +262,26 @@ export async function rasterisePdf(bytes: Uint8Array, max = 6000): Promise<{ png
     return { png: await canvasPng(c), width: c.width, height: c.height, pages: doc.numPages };
   } finally {
     await doc.destroy();
+  }
+}
+
+/** A picture's pixels, scaled to at most `max` wide, for reading a template; null where this page cannot draw it. */
+export async function pixelsOf(url: string, max = 1600): Promise<{ data: Uint8ClampedArray; width: number; height: number } | null> {
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, max / img.naturalWidth);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return { data: ctx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height };
+  } catch {
+    return null;
   }
 }
