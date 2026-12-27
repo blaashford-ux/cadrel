@@ -102,6 +102,8 @@ const SETTABLE: Record<string, { path: string; kind: 'text' | 'bool' | 'number' 
   orphan_lines: { path: 'export.pdf.orphans', kind: 'number', note: 'The fewest lines of a paragraph left at the foot of a print page (1 to 4)' },
   print_font_size: { path: 'export.pdf.fontSize', kind: 'number', note: 'The print type size in points (8 to 28; a large print edition starts at 16)' },
   line_height: { path: 'export.pdf.lineHeight', kind: 'number', note: 'Print line spacing as a multiple of the type size (1 to 2.2; 1.25 is the default, large print uses 1.5)' },
+  extra_inside_margin: { path: 'export.pdf.gutterExtra', kind: 'number', note: 'Print: inches added to KDP’s inside margin when it is automatic (0 to 0.5; 0.0625 is the default). Raise it if KDP says text is outside the margins' },
+  print_links: { path: 'export.pdf.links', kind: 'bool', note: 'Keep web addresses clickable in the print PDF (off by default: KDP removes them as non-printable markup)' },
   print_footnotes: { path: 'export.pdf.footnotes', kind: 'choice', choices: ['page', 'endnotes'], note: 'Print footnotes at the foot of the page, or as endnotes at the end of each chapter' },
   ...Object.fromEntries(
     (['stats', 'system', 'notice', 'texts', 'letter', 'handwritten'] as const).map((k) => [`usual_title_${k}`, { path: `export.design.elements.titles.${k}`, kind: 'text' as const, note: `The title a “${k}” block prints when it has none of its own (empty: none)` }])

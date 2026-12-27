@@ -51,4 +51,17 @@ describe('print composition controls', () => {
     await act(async () => void (field('Avoid a one-word last line').querySelector('input') as HTMLInputElement).click());
     expect(details.export.pdf.balanceLastLines).toBe(true);
   });
+  it('tunes the inside margin and the PDF’s links', async () => {
+    const edit = vi.fn((fn: (d: BookDetails) => void) => fn(details));
+    const draw = () => act(async () => root.render(<OutputsForm details={structuredClone(details)} edit={edit} only={['pdf']} noToggle noCover />));
+    await draw();
+    await setValue(field('Extra inside margin').querySelector('input')!, '0.125');
+    expect(details.export.pdf.gutterExtra).toBe(0.125);
+    await act(async () => void (field('Clickable web links').querySelector('input') as HTMLInputElement).click());
+    expect(details.export.pdf.links).toBe(true);
+    await setValue(field('Inside (gutter) margin').querySelector('select')!, 'manual');
+    await draw();
+    expect(field('Extra inside margin')).toBeUndefined();
+    expect(field('Gutter')).toBeDefined();
+  });
 });

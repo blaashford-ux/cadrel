@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimatePages, gutterForPages, TRIM_SIZES, trimByKey } from './trim';
+import { estimatePages, gutterForPages, marginWarnings, TRIM_SIZES, trimByKey } from './trim';
 
 describe('trim sizes', () => {
   it('starts at 5 × 8 and 5.5 × 8.5 and nothing is smaller', () => {
@@ -30,5 +30,14 @@ describe('estimatePages', () => {
   it('grows with words and shrinks with a bigger trim', () => {
     expect(estimatePages({ ...base, words: 120000 })).toBeGreaterThan(estimatePages({ ...base, words: 80000 }));
     expect(estimatePages({ ...base, words: 80000, trim: trimByKey('6x9') })).toBeLessThan(estimatePages({ ...base, words: 80000 }));
+  });
+});
+
+describe('marginWarnings', () => {
+  it('says when a side margin is under KDP’s minimum for the page count, or right on it, and nothing with room to spare', () => {
+    expect(marginWarnings({ pages: 457, gutter: 0.6875, outer: 0.5 })).toEqual([]);
+    expect(marginWarnings({ pages: 457, gutter: 0.645, outer: 0.27 })).toEqual([]);
+    expect(marginWarnings({ pages: 457, gutter: 0.625, outer: 0.5 })).toEqual([expect.stringMatching(/inside margin \(0\.625 in\) is right on KDP’s minimum for 457 pages/)]);
+    expect(marginWarnings({ pages: 457, gutter: 0.5, outer: 0.25 })).toEqual([expect.stringMatching(/inside .* narrower/), expect.stringMatching(/outside .* right on/)]);
   });
 });

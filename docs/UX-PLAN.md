@@ -52,6 +52,7 @@ Status: **Proposed** · **Approved** · **Building** · **Done** (with the relea
 | 8 | 16 | Page by page | H1-H10 | Built, not released |
 | 8 | 11 | People and money | C14, C15 | Built, not released: names are shared, Finance’s records are not merged (decision 31) |
 | 9 | 12 | Tidy up | A6, D4, D5 | Built, not released |
+| After | 27 | Print PDFs that KDP accepts as they are | H38, H39 | Built in 1.2.1, not released: not yet uploaded to KDP |
 
 ### How it is built: one run, nine stages
 
@@ -341,6 +342,8 @@ The same book exists separately as a project in the tree, a folder in Write, an 
 | H35 | **The Edit page's report has no drawn version in Write** (*run*). *Attach analysis* saves `Editing/… - Editing Report.md`, which Write opens as plain text, though the same report has a proper page for PDF. Text typed into it there is overwritten the next time the Edit page saves (*read*: `writeReport` in `editingDesk.ts`). *Check Reference* shows any report as raw text, hidden data included (*read*: `ReferenceWindow.tsx`) |
 | H36 | **Reports are treated as manuscripts.** An analysis is saved among the manuscripts, its sections are listed as chapters with word counts and "not edited" marks (*run*), and clicking a section does not go to it in the drawn report (*read*) |
 | H37 | **Develop's *Series files* page shows a report as plain text** (*run*; the likeliest cause of what the author saw). It has its own small Markdown reader, separate from Write's, added on 14 December. It draws no tables, so each becomes one run of words and `|` signs, and it prints the report's hidden data at the end. The same file opens drawn from *Open in Write*. Tables in any other series file, such as a character's stats, are flattened too. The page also offers *Edit*, *Use as series bible* and notes on a report (`MarkdownView` in `PhaseTools.tsx`, `parseMarkdown` in `markdownBlocks.ts`, `SeriesFiles.tsx`) |
+| H38 | **KDP refuses a print PDF whose inside margin is exactly KDP's minimum** (*run*, on the author's report). The automatic margin was KDP's own figure for the page count, with nothing to spare. Letters overhang their line a little, italics and round ones most: up to 0.015 in was measured in EB Garamond and Lora, 0.01 in in Literata. So page after page has ink past the line (`gutter.ts`, `trim.ts`). A margin set by hand below the minimum for its page count was not warned about either |
+| H39 | **The print PDF carries links, which KDP reports as "non-printable markup"** (*run*). Chromium makes a link of every footnote number and *Also by* address. The footnote ones led nowhere, since their targets are lost when the chapters are joined (`printChunks.ts`) |
 
 ### Looked at and fine
 
@@ -795,6 +798,15 @@ Right click an item on the cover, or its row in *Layers*, and get the same menu.
 
 One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up to date, tests that hold the old behaviour rewritten. Also: the free text notes box becomes a pinned note (D4), and all templates are reached from one page (D5).
 
+### Step 27: print PDFs that KDP accepts as they are
+
+1. **The automatic inside margin is KDP's minimum plus 1/16 in,** set by *Extra inside margin* in Format's print settings (0 to 0.5). The preview and the export use the same figure. Books already saved get it too, unless their inside margin is set by hand.
+2. **A side margin under KDP's minimum, or right on it, is a warning on the export,** with the figure KDP wants for that page count.
+3. **No links in the print PDF.** The addresses are still printed. *Clickable web links in the PDF* keeps the web ones, for a PDF that is not going to KDP; links inside the book always go.
+4. The assistant can set both (`extra_inside_margin`, `print_links`).
+
+*Done when* no letter crosses KDP's line at the default settings, measured on the printed page, a PDF with footnotes and an *Also by* page has no links in it, and KDP's previewer shows neither message for the author's book.
+
 ## 6. Risks
 
 | Risk | What we do |
@@ -845,6 +857,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 31 | Finance, Profile and books offer the same names. Finance keeps its own records and ids, which are not merged | Decided in the build (stop rule: a payment figure could change) |
 | 32 | A series with one Book so far keeps showing its tabs. Only a standalone book, named as its series is, has none | Decided in the build (rule: nothing lost) |
 | 33 | From a KDP template only the spine is read; the other edges are drawn from the book’s own numbers | Decided in the build |
+| 34 | The automatic inside margin adds 1/16 in to KDP's figure: four times the furthest a letter was measured past its line. A book may gain a few pages, and its cover then needs the new size | Decided in the build |
 
 ## 8. Not yet looked at
 
@@ -877,6 +890,7 @@ One vocabulary, stale instructions, unused code, UI-MODEL and FILES brought up t
 | 26 Dec 2026 | Third run, asked for by the author to complete the plan: steps 7, 8, 11, 22, 25, 2, 5, 10, 16, 18, 19, 20 and 26 extended. Added decisions 26 to 29. Step 12 is not started |
 | 26 Dec 2026 | Fourth run, asked for by the author to build all that was left: every step is built. Added decisions 30 to 33. A full test run found an empty test file and a Market app test that had been out of date since before this build; both are put right |
 | 26 Dec 2026 | The author set the number: everything is 1.2.0, not 1.3.0, and is released from `dev` only, as a pre-release |
+| 27 Dec 2026 | Added H38, H39, step 27 and decision 34, reported by the author from KDP's print previewer, and built them. The faults were reproduced with a made-up book, not the author's own file |
 
 ## 10. Your checklist
 
@@ -1119,3 +1133,13 @@ What to try by hand for each change, so nothing has to be remembered. Each part 
 - [ ] Find the free text notes you kept on a project. **They are now a pinned note, with nothing missing.**
 - [ ] Open *Templates*. **Every kind is there, and it says which one a new book uses.**
 - [ ] Open your oldest and your busiest Series. **Everything you expect is there.**
+
+### After 1.2.0
+
+**Print PDFs that KDP accepts** (step 27)  
+**You asked:** KDP's previewer found text just outside the margin, and non-printable markup.
+
+- [ ] Export *Oathbinder*'s paperback again and upload it to KDP. **The previewer shows no margin errors and no "non-printable markup".**
+- [ ] Look at the page count. **If it changed, the cover says it needs the new size.**
+- [ ] In Format's print settings, open the further settings and change *Extra inside margin*. **The preview's inside margin moves.**
+- [ ] Set the inside margin by hand to 0.5 on a book of over 300 pages and export. **It warns you, and says what KDP wants.**

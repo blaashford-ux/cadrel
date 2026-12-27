@@ -61,6 +61,12 @@ describe('sanitizeBookDetails', () => {
     expect(d.back.links.items).toHaveLength(200);
   });
 
+  it('a book saved before the KDP settings gets their defaults, and the extra margin is kept in range', () => {
+    expect(sanitizeBookDetails({ export: { pdf: { gutter: 'auto' } } }).export.pdf).toMatchObject({ gutterExtra: 0.0625, links: false });
+    expect(sanitizeBookDetails({ export: { pdf: { gutterExtra: 9, links: true } } }).export.pdf).toMatchObject({ gutterExtra: 0.5, links: true });
+    expect(sanitizeBookDetails({ export: { pdf: { gutterExtra: 0 } } }).export.pdf.gutterExtra).toBe(0);
+  });
+
   it('accepts a numeric gutter', () => {
     expect(sanitizeBookDetails({ export: { pdf: { gutter: 0.625 } } }).export.pdf.gutter).toBe(0.625);
   });

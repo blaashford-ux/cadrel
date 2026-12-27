@@ -164,10 +164,12 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                           label="Inside (gutter) margin"
                           value={e.pdf.gutter === 'auto' ? 'auto' : 'manual'}
                           options={[{ value: 'auto', label: 'Automatic (KDP table)' }, { value: 'manual', label: 'Set manually' }]}
-                          path="export.pdf.gutter" onChange={(v) => edit((d) => void (d.export.pdf.gutter = v === 'auto' ? 'auto' : 0.5))}
+                          path="export.pdf.gutter" onChange={(v) => edit((d) => void (d.export.pdf.gutter = v === 'auto' ? 'auto' : 0.7))}
                         />
-                        {e.pdf.gutter !== 'auto' && (
-                          <NumberField label="Gutter" unit="in" min={0.25} max={2} value={e.pdf.gutter} path="export.pdf.gutter" onChange={(v) => edit((d) => void (d.export.pdf.gutter = v))} hint="KDP: 0.375–0.875 by page count" />
+                        {e.pdf.gutter === 'auto' ? (
+                          <NumberField label="Extra inside margin" unit="in" min={0} max={0.5} step={0.0125} value={e.pdf.gutterExtra} path="export.pdf.gutterExtra" onChange={(v) => edit((d) => void (d.export.pdf.gutterExtra = v))} hint="Added to KDP’s minimum, so no letter crosses it. Raise it if KDP says text is outside the margins." />
+                        ) : (
+                          <NumberField label="Gutter" unit="in" min={0.25} max={2} value={e.pdf.gutter} path="export.pdf.gutter" onChange={(v) => edit((d) => void (d.export.pdf.gutter = v))} hint="KDP’s minimum is 0.375–0.875 by page count. Stay at least 0.02 above it." />
                         )}
                         <NumberField label="Outside margin" unit="in" min={0.25} max={2} value={e.pdf.outerMargin} path="export.pdf.outerMargin" onChange={(v) => edit((d) => void (d.export.pdf.outerMargin = v))} />
                       </div>
@@ -242,6 +244,7 @@ export function OutputsForm({ details, edit, template, only, heading, noCover, n
                         onChange={(v) => edit((d) => void (d.export.pdf.footnotes = v))}
                         hint="Use endnotes for a book with long or many footnotes: a note too long for its page would otherwise be cut off."
                       />
+                      <Toggle label="Clickable web links in the PDF" checked={e.pdf.links} path="export.pdf.links" onChange={(v) => edit((d) => void (d.export.pdf.links = v))} hint="Leave off for KDP, which removes links as “non-printable markup”. The addresses are printed either way." />
                       </More>
                     </div>
                   )}

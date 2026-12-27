@@ -36,6 +36,14 @@ describe('layoutWithGutter', () => {
     expect(r.renders).toBeLessThanOrEqual(3);
   });
 
+  it('auto: the extra is added to KDP’s figure, and the page count still picks the band', async () => {
+    const render = fake(() => 320);
+    const r = await layoutWithGutter({ auto: true, manualGutter: 0, extra: 0.0625, estimatedPages: 250, render });
+    expect(render.mock.calls.map((c) => c[0])).toEqual([0.5625, 0.6875]);
+    expect(r).toMatchObject({ gutter: 0.6875, renders: 2 });
+    expect((await layoutWithGutter({ auto: false, manualGutter: 0.9, extra: 0.0625, estimatedPages: 100, render })).gutter).toBe(0.9);
+  });
+
   it('never loops more than three layouts', async () => {
     let n = 0;
     const render = vi.fn(async (g: number) => ({ output: g, pages: [100, 200, 400, 600, 800][n++ % 5] }));

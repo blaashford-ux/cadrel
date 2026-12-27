@@ -68,6 +68,23 @@ export function gutterForPages(pages: number, _binding: Binding = 'paperback'): 
   return 0.875;
 }
 
+/** The smallest outside, top and bottom margin KDP accepts, measured from the trim (inches). */
+export const KDP_MIN_OUTER = 0.25;
+/** How far inside KDP's line text has to be set for no letter to cross it (inches): the furthest measured was 0.015. */
+export const OVERHANG = 0.02;
+
+/** What is wrong with a book's side margins against KDP's limits: too narrow, or so close that overhanging letters cross the line. */
+export function marginWarnings(m: { pages: number; gutter: number; outer: number }): string[] {
+  const out: string[] = [];
+  const check = (side: string, have: number, min: number, why: string) => {
+    if (have < min - 1e-6) out.push(`The ${side} margin (${have} in) is narrower than KDP’s minimum${why} (${min} in), so KDP will refuse the file.`);
+    else if (have < min + OVERHANG - 1e-6) out.push(`The ${side} margin (${have} in) is right on KDP’s minimum${why} (${min} in). Letters that overhang their line can be refused as outside the margins; add at least ${OVERHANG} in.`);
+  };
+  check('inside', m.gutter, gutterForPages(m.pages), ` for ${m.pages} pages`);
+  check('outside', m.outer, KDP_MIN_OUTER, '');
+  return out;
+}
+
 /** Rough page count for choosing a starting gutter before the real layout pass. */
 export function estimatePages(opts: {
   words: number;

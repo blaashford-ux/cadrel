@@ -16,6 +16,8 @@ export interface LayoutResult<T> {
 export async function layoutWithGutter<T>(args: {
   auto: boolean;
   manualGutter: number;
+  /** Inches added to KDP's figure when automatic, so letters that overhang their line stay inside it. */
+  extra?: number;
   estimatedPages: number;
   render: (gutter: number) => Promise<{ output: T; pages: number }>;
 }): Promise<LayoutResult<T>> {
@@ -23,14 +25,15 @@ export async function layoutWithGutter<T>(args: {
     const r = await args.render(args.manualGutter);
     return { ...r, gutter: args.manualGutter, renders: 1 };
   }
-  let gutter = gutterForPages(args.estimatedPages);
+  const gutterFor = (pages: number) => gutterForPages(pages) + (args.extra ?? 0);
+  let gutter = gutterFor(args.estimatedPages);
   let renders = 0;
   const tried = new Map<number, { output: T; pages: number }>();
   for (let attempt = 0; attempt < 3; attempt++) {
     const r = await args.render(gutter);
     renders++;
     tried.set(gutter, r);
-    const needed = gutterForPages(r.pages);
+    const needed = gutterFor(r.pages);
     if (needed === gutter) return { ...r, gutter, renders };
     if (tried.has(needed)) {
       // flip-flopping around a threshold: settle on the larger gutter

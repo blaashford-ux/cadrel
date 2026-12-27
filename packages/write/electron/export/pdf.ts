@@ -13,7 +13,7 @@ import { bundledFont, fontFaceCss, fontFiles, headingFamily, setLibraryFonts, ty
 import { fontCoverage, type Ranges } from '../../src/shared/export/fontCoverage';
 import { layoutWithGutter } from '../../src/shared/export/gutter';
 import type { PrintLayout } from '../../src/shared/export/printHtml';
-import { estimatePages, gutterForPages, HARDCOVER_TRIM_KEYS, pageLimits, trimByKey } from '../../src/shared/export/trim';
+import { estimatePages, gutterForPages, HARDCOVER_TRIM_KEYS, marginWarnings, pageLimits, trimByKey } from '../../src/shared/export/trim';
 
 /** Where the print pipeline finds its bundled files. */
 export interface PdfResources {
@@ -115,6 +115,7 @@ export async function buildPrintPdf(
   const result = await layoutWithGutter({
     auto: s.gutter === 'auto',
     manualGutter: s.gutter === 'auto' ? 0 : s.gutter,
+    extra: s.gutterExtra,
     estimatedPages: estimate,
     render: async (gutter) => {
       pass++;
@@ -133,7 +134,7 @@ export async function buildPrintPdf(
   if (result.pages > limits.max) warnings.push(`The interior is ${result.pages} pages; KDP's maximum for ${noun} is ${limits.max}.`);
   if (hard && !HARDCOVER_TRIM_KEYS.includes(s.trim)) warnings.push(`KDP doesn't offer a ${trim.label} hardcover. Its hardcover sizes are ${HARDCOVER_TRIM_KEYS.map((k) => trimByKey(k).label).join(', ')}.`);
   if (!hard && s.trim === '8.25x11') warnings.push('KDP offers 8.25 × 11 in only as a hardcover.');
-  if (s.gutter !== 'auto' && result.gutter < 0.375) warnings.push('The inside margin is narrower than KDP recommends (0.375 in minimum).');
+  warnings.push(...marginWarnings({ pages: result.pages, gutter: result.gutter, outer: s.outerMargin }));
   const stale = resolveTweaks(book.chapters, s2.printTweaks, book.edition ?? '').stale;
   for (const t of stale) warnings.push(`A print tweak on “${t.chapter}” (“${t.quote.slice(0, 40)}…”) no longer matches its paragraph, so it was not applied.`);
   return { bytes: new Uint8Array(result.output.pdf), pages: result.pages, gutter: result.gutter, warnings, problems: result.output.problems, staleTweaks: stale };
@@ -184,7 +185,8 @@ export async function buildPrintPreview(
   // the same gutter search as the PDF, so the preview has the PDF's page count; a second pass (a book near a gutter threshold) replaces the pictures
   const r = await layoutWithGutter({
     auto: s.gutter === 'auto' && mode === 'proof',
-    manualGutter: s.gutter === 'auto' ? gutterForPages(likely) : s.gutter,
+    manualGutter: s.gutter === 'auto' ? gutterForPages(likely) + s.gutterExtra : s.gutter,
+    extra: s.gutterExtra,
     estimatedPages: likely,
     render: async (gutter) => {
       got = new Map();
