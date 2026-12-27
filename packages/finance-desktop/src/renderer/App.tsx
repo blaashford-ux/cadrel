@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { BookView } from './views/BookView.js';
 import { BooksTab } from './views/BooksTab.js';
@@ -61,11 +62,7 @@ export function App() {
 
   return (
     <>
-      <header className="tabs" role="tablist">
-        {TABS.filter(([id]) => !author || id === 'analysis' || id === 'month').map(([id, label]) => (
-          <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => { setTab(id); setAsin(null); }}>{label}</button>
-        ))}
-      </header>
+      <Tabs as="header" label="Finance" tabClass="tab" items={TABS.filter(([id]) => !author || id === 'analysis' || id === 'month').map(([id, label]) => ({ id, label }))} value={tab} onChange={(id) => { setTab(id); setAsin(null); }} />
       <main>
         {asin && !author && <BookView asin={asin} version={version} onBack={() => setAsin(null)} onSplits={() => { setAsin(null); setTab('royalties'); }} onPayments={() => { setAsin(null); setTab('payments'); }} onPayAuthors={() => { setAsin(null); setTab('payouts'); }} />}
         {!asin && !author && tab === 'books' && <BooksTab version={version} onImported={bump} onOpen={setAsin} />}

@@ -10,6 +10,7 @@ import {
   wrapInBlockquoteCommand,
   wrapInBulletListCommand,
   wrapInHeadingCommand,
+  turnIntoTextCommand,
   wrapInOrderedListCommand
 } from '@milkdown/kit/preset/commonmark';
 import { redoCommand, undoCommand } from '@milkdown/kit/plugin/history';
@@ -22,12 +23,24 @@ import { LineGutter, lineMarksFromBlocks, type LineMark, type PlacedBlock } from
 import { alignPlugins, setAlignCommand } from './alignPlugin';
 import { encodeElements } from '../shared/fences';
 import { fencePlugins, insertElementCommand, INSERTABLE } from './fencePlugin';
+import { changeElement, elementAt, makeElement, removeElement, setElementBody, setLink, unwrapElement } from './elementCommands';
+import { toggleStrikethroughCommand } from '@milkdown/kit/preset/gfm';
 import type { Align } from '../shared/align';
 import { footnotePlugins, insertFootnoteCommand } from './footnotePlugin';
 import { findApiFor, findPlugin } from './findPlugin';
+import { ignoreWord, learnWord, problemAt, problemsPlugin } from './problemsPlugin';
 import { reviewApiFor, reviewPlugin } from './reviewPlugin';
 import { altPlugin } from './altPlugin';
 import type { SceneNav } from './sceneNav';
+
+export interface TextProblem {
+  word: string;
+  kind: string;
+  suggestions: string[];
+  replace(text: string): void;
+  ignore(): void;
+  learn(): void;
+}
 
 interface Props {
   /** The chapter as it is on disk. Read once on mount: remount (via `key`) to load another. */
@@ -49,7 +62,7 @@ interface Props {
    */
   saved: { version: number; markdown: string } | null;
   /** Right-click in the text (the browser's own menu is suppressed when this is given). */
-  onContextMenu?(at: { x: number; y: number }): void;
+  onContextMenu?(at: { x: number; y: number; problem?: TextProblem | null }): void;
   /** Reviewers read the chapter and annotate it, but can't change it. */
   readOnly?: boolean;
   /** Hands the parent a way to jump between scene breaks (null on unmount). */
@@ -103,8 +116,10 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
       features: {
         [CrepeFeature.AI]: false,
         [CrepeFeature.ImageBlock]: false,
+        // one menu, on the right click: selecting only selects (docs/UX-PLAN.md step 25)
+        [CrepeFeature.Toolbar]: false,
         [CrepeFeature.Latex]: false,
-        ...(TOUCH ? { [CrepeFeature.Toolbar]: false, [CrepeFeature.BlockEdit]: false, [CrepeFeature.Cursor]: false } : {})
+        ...(TOUCH ? { [CrepeFeature.BlockEdit]: false, [CrepeFeature.Cursor]: false } : {})
       }
     });
     let disposed = false;
@@ -131,6 +146,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
     crepe.editor.use(alignPlugins); // ::: center fences
     crepe.editor.use(footnotePlugins); // [^1] footnotes, typed or inserted
     crepe.editor.use(fencePlugins); // ::: stats, ::: verse … fences
+    crepe.editor.use($prose(() => problemsPlugin)); // underlines of a plugged-in checker
     crepe.editor.use($prose(() => reviewPlugin)); // highlights for comments and suggestions
     crepe.editor.use($prose(() => altPlugin)); // the picture description field, and a flag on pictures with none
     const getView = () => (crepeRef.current ? crepeRef.current.editor.action((ctx) => ctx.get(editorViewCtx)) : null);
@@ -187,7 +203,41 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
         crepe.editor.action(callCommand(cmd as never, payload as never));
         view.focus(); // keep the keyboard and the selection
       };
+      const onView = (act: (view: NonNullable<ReturnType<typeof getView>>) => void) => {
+        const view = getView();
+        if (!view || !view.editable) return;
+        act(view);
+        view.focus();
+      };
       onNavRef.current?.({
+        elements: {
+          at: (x, y) => {
+            const view = getView();
+            return view ? elementAt(view, x, y) : null;
+          },
+          make: (name) => {
+            let done = false;
+            onView((view) => void (done = crepe.editor.action((ctx) => makeElement(ctx, view, name))));
+            return done;
+          },
+          unwrap: (pos) => onView((view) => crepe.editor.action((ctx) => unwrapElement(ctx, view, pos))),
+          change: (pos, patch) => onView((view) => changeElement(view, pos, patch)),
+          remove: (pos) => onView((view) => removeElement(view, pos)),
+          setBody: (pos, body) => onView((view) => setElementBody(view, pos, body)),
+          link: (href) => onView((view) => setLink(view, href)),
+          strike: () => run(toggleStrikethroughCommand.key),
+          clearFormatting: () => onView((view) => view.dispatch(view.state.tr.removeMark(view.state.selection.from, view.state.selection.to))),
+          active: () => {
+            const view = getView();
+            if (!view) return [];
+            const { from, to, empty, $from } = view.state.selection;
+            const has = (name: string) => {
+              const mark = view.state.schema.marks[name];
+              return !!mark && (empty ? !!mark.isInSet(view.state.storedMarks ?? $from.marks()) : view.state.doc.rangeHasMark(from, to, mark));
+            };
+            return ([['strong', 'bold'], ['emphasis', 'italic'], ['strike_through', 'strike'], ['link', 'link']] as const).filter(([m]) => has(m)).map(([, n]) => n);
+          }
+        },
         format: {
           bold: () => run(toggleStrongCommand.key),
           italic: () => run(toggleEmphasisCommand.key),
@@ -195,6 +245,7 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
           quote: () => run(wrapInBlockquoteCommand.key),
           bullets: () => run(wrapInBulletListCommand.key),
           numbered: () => run(wrapInOrderedListCommand.key),
+          paragraph: () => run(turnIntoTextCommand.key),
           sceneBreak: () => run(insertHrCommand.key),
           undo: () => run(undoCommand.key),
           redo: () => run(redoCommand.key),
@@ -264,11 +315,37 @@ export function Editor({ initial, restore, onChange, saved, onNav, firstLine, re
       <div
         className="editor"
         ref={host}
+        onKeyDown={
+          onContextMenu
+            ? (e) => {
+                if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+                e.preventDefault();
+                // the menu opens at the cursor, as a right click there would
+                const view = crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx));
+                if (!view) return;
+                const at = view.coordsAtPos(view.state.selection.head);
+                e.target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left, clientY: at.bottom }));
+              }
+            : undefined
+        }
         onContextMenu={
           onContextMenu
             ? (e) => {
-                e.preventDefault();
-                onContextMenu({ x: e.clientX, y: e.clientY });
+                // not preventDefault: the app must still hear the click, to say what is misspelt under it
+                (window as unknown as Record<string, number>).__cadrelOwnMenuAt = Date.now();
+                const view = crepeRef.current?.editor.action((ctx) => ctx.get(editorViewCtx));
+                const pos = view?.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+                const found = view && pos !== undefined ? problemAt(view, pos) : null;
+                onContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  problem: view && found && {
+                    ...found,
+                    replace: (text: string) => view.dispatch(view.state.tr.insertText(text, found.start, found.end)),
+                    ignore: () => ignoreWord(found.word),
+                    learn: () => learnWord(found.word)
+                  }
+                });
               }
             : undefined
         }

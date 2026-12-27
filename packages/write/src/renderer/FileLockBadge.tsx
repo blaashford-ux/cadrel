@@ -1,9 +1,10 @@
+import { formatDate } from '@cadrel/ui';
 import { Icon } from './Icon';
 import type { FileLock } from '../shared/api';
 
 const day = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? '' : formatDate(d);
 };
 
 /** What the check-out icon says for a file: null where the file has no check-out (not in a vault), so nothing is drawn. */

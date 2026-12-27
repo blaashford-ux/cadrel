@@ -96,3 +96,11 @@ describe('notes', () => {
     expect(out[1]!.target?.anchor).toEqual({ quote: 'q', prefix: '', suffix: '', start: 0 });
   });
 });
+
+describe('a pinned note (docs/UX-PLAN.md D4)', () => {
+  it('keeps the pin through saving and lists first', () => {
+    let notes = createNote([], { projectId: 'p', body: 'where it stands', author: 'me', pinned: true, now: '2026-01-01T00:00:00Z' }).notes;
+    notes = createNote(notes, { projectId: 'p', body: 'newer', author: 'me', now: '2026-02-01T00:00:00Z' }).notes;
+    expect(queryNotes(sanitizeNotes(JSON.parse(JSON.stringify(notes)))).map((n) => n.body)).toEqual(['where it stands', 'newer']);
+  });
+});

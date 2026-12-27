@@ -1,3 +1,7 @@
+import { createDictionary } from './dictionary';
+import { movePreview } from '../shared/movePreview';
+import { attachTextMenu } from '@cadrel/write/electron/textMenu';
+import { bookRecord, linkBookRecord, saveBookRecord, saveBookEdition, seriesOf, type RecordDeps } from './bookRecord';
 /**
  * The Cadrel shell: one window that hosts the modules. The shell draws the rail and its own pages; Write and
  * Market each live in their own view with their own preload, styles and bridge, so neither knows the other exists.
@@ -6,8 +10,8 @@
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promises as fsp, appendFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, screen, shell } from 'electron';
+import { promises as fsp, appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, Menu, WebContentsView, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, screen, shell, webContents } from 'electron';
 import { createWriteModule, type WriteModule } from '@cadrel/write/electron/module';
 import { chromeColors, drawsOwnChrome, markOwnChrome, onChromeTheme, shellColor, watchWindow, windowInfo } from '@cadrel/write/electron/windowChrome';
 import { fileFromArgv } from '@cadrel/write/electron/launch';
@@ -23,7 +27,7 @@ import { launcherSource, readHandshake } from '@cadrel/market-desktop/src/main/l
 import type { McpBrand } from '@cadrel/market-desktop/src/main/service.js';
 import type { KitBrand } from '@cadrel/write/src/shared/agent/kit';
 import { sanitizeThemeCustom, type ThemeCustom } from '@cadrel/write/src/shared/theme';
-import { isModule, isPage, isSeriesPage, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView } from '../shared/api';
+import { isModule, isPage, inSeriesAfter, type AppFolders, type FolderKey, type ModuleId, type Overview, type Page, type ProjectStageView, type ThemeState, type UserView, type EditionNumbers, type BookPlan } from '../shared/api';
 import { isThemeSource, marketCss, type ThemeSource } from '../shared/theme';
 import { moduleBounds, SERIES_BAR_HEIGHT } from './layout';
 import { CONTROLS_HEIGHT, WINDOW_RADIUS, controlsBounds, controlsUrl } from './controls';
@@ -47,26 +51,28 @@ import { jsonPlacedStore } from './assistantRunner';
 import { agentRunner, fakeRunner } from './agentRunner';
 import { localRunners } from './localRunners';
 import type { LocalSources } from './production';
+import type { DocRole } from './projectDocs';
 import { callWorkflow } from './workflowCalls';
 import { Editorial } from './editorial';
 import { EditingDesk } from './editingDesk';
 import { ProjectWork } from './projectWork';
 import { buildPulse } from './pulse';
+import { createTracked } from './tracked';
 import { VaultHost, type ManuscriptSource } from './vaultHost';
 import { ProjectSync, isNotesFile, vaultIgnores } from './projectSync';
 import { migrateVaultFolder } from './vaultMigration';
 import { createFileControl } from './fileLocks';
 import { bookPage, financeAccess, listBooks, saveBook } from './mybooks';
 import { AuthorFigures, publishFigures, type PublishResult } from './bookFinance';
-import { publishPrintEditions } from './editionSpecs';
+import { SizeOutbox } from './editionSpecs';
 import { ArtCovers } from './artCovers';
 import { buildAuthorKit, plainBlurb } from './authorKit';
 import { addFromMarket, catalogueCall, deleteBookEverywhere, catalogueDetail, catalogueList, type Sources } from './catalogueBooks';
 import { BACKUP_EXTENSION, studioBackupSources, studioRestoreTargets, createBackup, describeBackup, findMdeditProjects, importMdeditProject, previewMdeditImport, restoreBackup, restoreProject } from './backup';
 import { UserStore } from '@cadrel/studio';
-import { AdminError, AdminStore, canAdminister, type Role } from './admin';
+import { AdminStore, type Role } from './admin';
 import { Updater } from './updater';
-import { StudioRegistry, LOCAL_ID, isMailFrom } from './studios';
+import { StudioRegistry, isMailFrom } from './studios';
 import { SLOW_REFRESH_MS, MIN_REFRESH_GAP_MS } from '../shared/refresh';
 import { buildStudio, upgradeStudio, type CloudflareOptions } from './cloudflare';
 import { Secrets } from './secrets';
@@ -469,6 +475,8 @@ function startServerSync(link: NonNullable<typeof serverLink>): void {
  * The vault works in the Projects folder itself: nothing is added by hand and nothing is checked out. What the vault knows about the folder is kept in the
  * Studio's own folder, not in the Projects folder.
  */
+/** Renames and deletes inside the Projects folder go through the vault, when there is a Studio to keep it. */
+const tracked = createTracked({ dir: () => projectsFolder(), vault: () => (peopleHost?.service ? new VaultHost(peopleHost, vaultWhere()).localVault : null) });
 function vaultWhere() {
   return { dir: projectsFolder(), blobsDir: path.join(studioDir, 'vault-blobs'), machine: os.hostname(), stateDir: path.join(studioDir, 'vault-state'), ignore: vaultIgnores, alwaysWritable: isNotesFile };
 }
@@ -758,6 +766,8 @@ function ensureView(id: ModuleId): WebContentsView {
   if (id === 'market' || id === 'finance') view.webContents.on('did-finish-load', () => paintMarketStyled(id));
   void view.webContents.loadFile(path.join(dir, 'renderer', 'index.html'));
   if (id === 'write') write.attach(view.webContents, win!);
+  textMenu(view.webContents);
+  watchKeys(view.webContents);
   views[id] = view;
   win!.contentView.addChildView(view);
   view.setBounds(moduleBounds(win!.getContentBounds(), moduleTop()));
@@ -814,14 +824,66 @@ function publishFiguresSoon(): void {
   figuresTimer.unref();
 }
 
+/** Right click on any text: spelling and the edit commands (docs/UX-PLAN.md step 23). */
+const spellingOff = () => path.join(app.getPath('userData'), 'spelling-off');
+/** Every author and pen name the app knows, from the Studio's people and books and from Finance, so each is typed once (docs/UX-PLAN.md step 11). */
+async function knownNames(): Promise<string[]> {
+  const svc = peopleHost.service?.as(peopleHost.me);
+  const all = await Promise.all([
+    svc?.people.list().then((l) => l.map((p) => p.name)).catch(() => []),
+    svc?.people.penNameNames().catch(() => []),
+    svc?.catalogue.books().then((l) => l.map((b) => b.penName)).catch(() => []),
+    Promise.resolve().then(() => (market.service.status().libraryRoot ? [...market.service.ownBooks().flatMap((b) => b.penNames), ...(market.service.people() as { name: string; penNames: string[] }[]).flatMap((p) => [p.name, ...p.penNames])] : [])).catch(() => [])
+  ]);
+  const seen = new Map<string, string>();
+  for (const n of all.flatMap((x) => x ?? [])) if (n?.trim() && !seen.has(n.trim().toLowerCase())) seen.set(n.trim().toLowerCase(), n.trim());
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** Book sizes waiting to reach the Studio (docs/UX-PLAN.md step 21). */
+const sizesFile = () => path.join(app.getPath('userData'), 'sizes-waiting.json');
+const sizes = new SizeOutbox({ read: () => fsp.readFile(sizesFile(), 'utf8').catch(() => null), write: (text) => fsp.writeFile(sizesFile(), text, 'utf8') }, () => ({ service: peopleHost.service, me: peopleHost.me }));
+const dictionary = createDictionary(() => peopleHost, () => [...new Set(webContents.getAllWebContents().map((c) => c.session))], {
+  names: async () => {
+    const canon = peopleHost.service?.as(peopleHost.me).canon;
+    if (!canon) return [];
+    const top = (await studio.tree()).projects.filter((p) => !p.parentId && p.status !== 'archived');
+    const found = await Promise.all(top.map((p) => canon.listEntries({ projectId: p.id }).catch(() => [])));
+    return found.flat().flatMap((e) => [e.name, ...e.aliases]);
+  },
+  enabled: { get: () => !existsSync(spellingOff()), set: (on) => (on ? rmSync(spellingOff(), { force: true }) : writeFileSync(spellingOff(), '')) }
+});
+const textMenu = (contents: Electron.WebContents): void => {
+  attachTextMenu(contents, (items) => Menu.buildFromTemplate(items).popup({ window: win ?? undefined }), (word) => void dictionary.add(word).catch(() => undefined), (word) => dictionary.ignore(word));
+  contents.on('did-finish-load', () => void dictionary.sync());
+};
+
+/** Ctrl+K, F1 and Ctrl+comma work wherever the keyboard is: in the shell's page or in a module's view. */
+function watchKeys(contents: Electron.WebContents): void {
+  contents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !win || win.isDestroyed()) return;
+    const ctrl = (input.control || input.meta) && !input.alt && !input.shift;
+    const mode = ctrl && input.key.toLowerCase() === 'k' ? 'go' : input.key === 'F1' ? 'keys' : null;
+    // Write has its own settings, on the same key, when it has the keyboard
+    if (ctrl && input.key === ',' && contents !== views.write?.webContents) return (e.preventDefault(), showPage('settings'));
+    if (!mode) return;
+    e.preventDefault();
+    for (const v of Object.values(views)) v?.setVisible(false);
+    win.webContents.focus();
+    win.webContents.send('shell:palette', mode);
+  });
+}
+
 /** Inside a Series the shell's header sits across the top, and a module's view (Write) sits below it. */
-const moduleTop = (): number => (isSeriesPage(page) ? SERIES_BAR_HEIGHT : 0);
+let seriesContext = false;
+const moduleTop = (): number => (seriesContext ? SERIES_BAR_HEIGHT : 0);
 
 function showPage(next: Page): void {
   if ((next === 'admin' || next === 'people') && !admin.isAdmin()) next = 'home'; // only administrators have the Admin and People pages
   if (next === 'read' && !canRead()) next = 'write';
   if (!win || win.isDestroyed()) return;
   page = next;
+  seriesContext = inSeriesAfter(next, seriesContext);
   layout();
   for (const id of ['write', 'market', 'finance'] as const) views[id]?.setVisible(false);
   if (next === 'finance') authorFigures()?.invalidate(); // an Author looking at Finance sees what has been published since they last looked
@@ -917,6 +979,8 @@ function createWindow(): void {
   });
 
   w.webContents.once('did-finish-load', () => showPage(settings.get().page));
+  watchKeys(w.webContents);
+  textMenu(w.webContents);
   void w.loadFile(path.join(here, 'renderer', 'index.html'));
 }
 
@@ -964,6 +1028,8 @@ function registerShellIpc(): void {
     showPage(p);
   }));
   ipcMain.handle('shell:current', guard(() => page));
+  // the module view was hidden so the palette could be seen: put the page back as it was (a choice made in the palette has already moved on)
+  ipcMain.handle('shell:palette:close', guard(() => showPage(page)));
   ipcMain.handle('shell:overview', guard(() => overview()));
   // Projects and notes. A broken rule (a duplicate name, a move into itself) is told to the page as a message, not thrown through IPC.
   const studioOp = <A extends unknown[], R>(channel: string, fn: (...a: A) => Promise<R>) =>
@@ -1291,6 +1357,11 @@ function registerShellIpc(): void {
     }
   };
   const vaultHost = () => new VaultHost(peopleHost, vaultWhere(), manuscriptSource);
+  manageLike('dictionary:enabled', async () => dictionary.enabled());
+  manageLike('dictionary:setEnabled', async (on: boolean) => dictionary.setEnabled(on === true));
+  manageLike('dictionary:list', async () => dictionary.list());
+  manageLike('dictionary:add', async (word: string, scopeId?: string) => dictionary.add(String(word), scopeId ? String(scopeId) : undefined));
+  manageLike('dictionary:remove', async (word: string, scopeId?: string) => dictionary.remove(String(word), scopeId ? String(scopeId) : undefined));
   manageLike('vault:state', async () => {
     const s = await vaultHost().state();
     return s.available ? { ...s, sync: projectSync?.current() ?? null } : s;
@@ -1341,14 +1412,50 @@ function registerShellIpc(): void {
   });
   manageLike('art:preview', async (fileId: string, version: number) => art().preview(String(fileId), Number(version)));
   /** The Cover Designer: opened and saved through this Studio's vault, so the cover is a governed asset from its first save. */
-  const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'));
-  manageLike('cover:context', async (project?: string) => cover().context(project ? String(project) : undefined));
+  /** The manuscripts of a project's Write folder, as the Cover Designer sizes wraps from them. */
+  const ownBooks = async (projectId: string) => {
+    const folder = linksOf(await studio.tree(), projectId, 'write')[0]?.ref;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) return [];
+    const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+    return Promise.all(listed.map(async (m) => {
+      const file = path.join(found.path, m);
+      const [{ changedAt, editions, stores }, identity] = await Promise.all([write.printEditions(file), write.bookIdentity(file)]);
+      return { bookKey: `${folder}/${m.split(path.sep).join('/')}`, title: identity.title || m.replace(/\.[^.]+$/, ''), changedAt, stores, editions };
+    }));
+  };
+  const cover = () => new CoverDesign(studio, peopleHost, peopleHost.service ? vaultHost() : null, vaultWhere().dir, path.join(here, 'assets'), ownBooks);
+  let layingOut: AbortController | null = null;
+  manageLike('cover:layOut', async (bookKey: string, editionId: string) => {
+    const root = write.projectsRoot();
+    const file = path.resolve(root, String(bookKey));
+    if (!file.startsWith(path.resolve(root) + path.sep)) return { ok: false as const, reason: 'That book is not in the projects folder.' };
+    layingOut?.abort();
+    layingOut = new AbortController();
+    return write.layOutEdition(file, String(editionId), layingOut.signal);
+  });
+  manageLike('cover:cancelLayOut', async () => void layingOut?.abort());
+  manageLike('cover:context', async (project?: string) => {
+    await sizes.flush().catch(() => undefined);
+    return cover().context(project ? String(project) : undefined);
+  });
   manageLike('cover:open', async (p: string) => cover().open(String(p)));
   manageLike('cover:image', async (p: string) => cover().image(String(p)));
   manageLike('cover:import', async (input: Parameters<CoverDesign['importPicture']>[0]) => cover().importPicture(input));
   manageLike('cover:save', async (input: Parameters<CoverDesign['save']>[0]) => cover().save(input));
+  manageLike('cover:duplicate', async (id: string, name: string) => cover().duplicateAsset(String(id), String(name ?? '')));
   manageLike('cover:fonts', async (families: string[]) => cover().fonts(Array.isArray(families) ? families.map(String) : []));
-  const preflight = () => new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null);
+  const preflight = () => Object.assign(new Preflight(studio, peopleHost, peopleHost.service ? vaultHost() : null), {
+    headingWords: () => write.headingWords(),
+    chosen: async (ids: string[], role: 'blurb' | 'keywords') => {
+      for (const id of ids) {
+        const folder = await docsFolder(id);
+        const text = folder ? await projectDocs.chosenText(folder, role) : null;
+        if (text) return text;
+      }
+      return null;
+    }
+  });
   manageLike('preflight:state', async (project?: string) => preflight().state(project ? String(project) : undefined));
   manageLike('preflight:run', async (fileId: string, editionId: string | null, packId?: string | null) => preflight().run(String(fileId), editionId ? String(editionId) : null, packId ? String(packId) : null));
   manageLike('preflight:checks', async () => preflight().checks());
@@ -1435,10 +1542,59 @@ function registerShellIpc(): void {
   manageLike('editing:createBrief', async (input: never) => editorial().createBrief(input));
   manageLike('editing:reviseBrief', async (id: string, input: never) => editorial().reviseBrief(String(id), input));
   manageLike('editing:dismiss', async (id: string) => editorial().dismissRefused(String(id)));
+  manageLike('names:known', async () => knownNames());
+  const recordDeps = async (): Promise<RecordDeps> => {
+    const svc = peopleHost.service?.as(peopleHost.me);
+    return {
+      tree: await studio.tree(),
+      catalogue: svc?.catalogue ?? null,
+      penNames: async () => (await svc?.people.penNameNames()) ?? [],
+      manuscripts: async (folder) => {
+        const found = (await write.listProjects()).projects.find((x) => x.name === folder);
+        if (!found) return [];
+        const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+        return listed.map((m) => path.join(found.path, m));
+      },
+      read: (file) => write.bookIdentity(file),
+      write: (file, patch) => write.setBookIdentity(file, patch)
+    };
+  };
+  manageLike('bookRecord:get', async (id: string) => bookRecord(await recordDeps(), String(id)));
+  manageLike('bookRecord:save', async (id: string, patch: Record<string, string>) => saveBookRecord(await recordDeps(), String(id), patch ?? {}));
+  manageLike('bookRecord:link', async (id: string, bookId: string) => linkBookRecord(await recordDeps(), String(id), String(bookId)));
+  manageLike('bookRecord:saveEdition', async (id: string, editionId: string, patch: EditionNumbers) => saveBookEdition(await recordDeps(), String(id), String(editionId), patch ?? {}));
+  const bookPlan = async (id: string): Promise<BookPlan> => {
+    const folder = linksOf(await studio.tree(), id, 'write')[0]?.ref ?? null;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) return { folder: null, targetWords: null, language: '' };
+    const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+    return { folder, targetWords: found.meta.goal?.targetWords ?? null, language: listed[0] ? await write.bookLanguage(path.join(found.path, listed[0])).catch(() => '') : '' };
+  };
+  manageLike('bookRecord:plan', (id: string) => bookPlan(String(id)));
+  manageLike('bookRecord:savePlan', async (id: string, patch: { targetWords?: number | null; language?: string }) => {
+    const folder = linksOf(await studio.tree(), String(id), 'write')[0]?.ref ?? null;
+    const found = folder ? (await write.listProjects()).projects.find((x) => x.name === folder) : undefined;
+    if (!found) throw new Error('This book has no Write folder yet.');
+    if (patch.targetWords !== undefined) {
+      const words = patch.targetWords === null ? 0 : Math.round(Number(patch.targetWords));
+      if (!Number.isFinite(words) || words < 0) throw new Error('A target length is a number of words.');
+      const today = new Date().toISOString().slice(0, 10);
+      await write.updateProject(found.path, { goal: words ? { ...(found.meta.goal ?? { startDate: today }), targetWords: words } : null });
+    }
+    if (patch.language !== undefined) {
+      const listed = found.meta.manuscripts?.length ? found.meta.manuscripts : found.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+      for (const m of listed) await write.setBookLanguage(path.join(found.path, m), String(patch.language));
+    }
+    return bookPlan(String(id));
+  });
   manageLike('work:mine', async () => new ProjectWork(studio, peopleHost, stages).mine());
   /** What this computer knows for the production rules: Write's word counts and goals, and whether a folder has an outline. */
-  const projectDocs = new ProjectDocs(projectsFolder);
-  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder) };
+  const projectDocs = new ProjectDocs(projectsFolder, tracked);
+  const localSources: LocalSources = { write: async () => summariseWrite(await write.listProjects()).projects, hasOutline: folderHasOutline(projectsFolder), docs: (folder) => projectDocs.facts(folder), sheets: (folder) => projectDocs.sheets(folder), matter: async (folder) => {
+    const found = (await write.listProjects()).projects.find((x) => x.name === folder);
+    const listed = found?.meta.manuscripts?.length ? found.meta.manuscripts : found?.meta.activeManuscript ? [found.meta.activeManuscript] : [];
+    return [...new Set((await Promise.all(listed.map((m) => write.matterPages(path.join(found!.path, m)).catch(() => [] as string[])))).flat())];
+  } };
   /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5): the tools read and save the ones their phase needs. */
   const docsFolder = async (projectId: string) => {
     const tree = await studio.tree();
@@ -1451,8 +1607,8 @@ function registerShellIpc(): void {
     // a chosen file is named by the project whose folder holds it, so the page can read it through that project
     const tree = await studio.tree();
     const owner = (folder: string) => tree.links.find((k) => k.module === 'write' && k.ref === folder)?.projectId ?? null;
-    const designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> = {};
-    for (const [role, ref] of Object.entries(l.designated) as ['bible' | 'outline', { folder: string; file: string }][]) {
+    const designated: Partial<Record<DocRole, { projectId: string; file: string }>> = {};
+    for (const [role, ref] of Object.entries(l.designated) as [DocRole, { folder: string; file: string }][]) {
       const id = owner(ref.folder);
       if (id) designated[role] = { projectId: id, file: ref.file };
     }
@@ -1467,7 +1623,9 @@ function registerShellIpc(): void {
   manageLike('docs:setNote', async (projectId: string, id: string, status: 'open' | 'resolved' | 'deleted') => projectDocs.setNote(await needFolder(projectId), String(id), status));
   manageLike('docs:remove', async (projectId: string, file: string) => projectDocs.remove(await needFolder(projectId), String(file)));
   manageLike('docs:readFrom', async (projectId: string, file: string) => projectDocs.read(await needFolder(projectId), String(file)));
-  manageLike('docs:designate', async (projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null) => {
+  manageLike('communities:list', () => write.communityLinks());
+  manageLike('communities:save', (links: { id?: string; name: string; url: string }[]) => write.saveCommunityLinks(links));
+  manageLike('docs:designate', async (projectId: string, role: DocRole, ref: { projectId: string; file: string } | null) => {
     const own = await needFolder(projectId);
     const tree = await studio.tree();
     // only a file in this project's own folder or in its Books' folders can be chosen
@@ -1678,13 +1836,36 @@ function registerShellIpc(): void {
     const r = await importMdeditProject({ source: String(source), projectsDir: projectsFolder(), asNewCopy: o?.asNewCopy === true });
     return { id: await manager.adopt(r.name, o?.parentId ?? null), name: r.name };
   });
+  // My Books follows the project tree: a new Book has its catalogue entry, and archiving the Book archives it. A role that may not is not stopped
+  // from making the project.
+  const ensureEntry = async (id: string | undefined): Promise<void> => {
+    if (!id || !(await studio.tree()).projects.some((p) => p.id === id && p.parentId && p.kind === 'Book')) return;
+    await saveBookRecord(await recordDeps(), id, {}).catch((e) => market?.log.warn('book entry not made', String((e as Error).message)));
+  };
+  const archiveEntry = async (id: string, archived: boolean): Promise<void> => {
+    const svc = peopleHost.service?.as(peopleHost.me);
+    const link = await svc?.catalogue.projectLinks().then((l) => l.find((x) => x.projectId === id), () => undefined);
+    if (link) await svc!.catalogue.archive('book', link.bookId, archived).catch(() => undefined);
+  };
   manageOp('templates', async () => admin.templates().map((t) => ({ id: t.id, name: t.name, description: t.description })));
-  manageOp('create', (o: Parameters<ProjectManager['create']>[0]) => manager.create(o));
+  manageOp('create', async (o: Parameters<ProjectManager['create']>[0]) => {
+    const made = await manager.create(o);
+    await ensureEntry(made.id);
+    return made;
+  });
   manageOp('addManuscript', (id: string, template: string) => manager.addManuscript(id, template));
   manageOp('giveSeriesFolder', (id: string) => manager.giveSeriesFolder(String(id)));
-  manageOp('addFirstBook', (id: string, name?: string) => manager.addFirstBook(String(id), typeof name === 'string' ? name : undefined));
+  manageOp('addFirstBook', async (id: string, name?: string) => {
+    const made = await manager.addFirstBook(String(id), typeof name === 'string' ? name : undefined);
+    await ensureEntry((made as { id?: string }).id);
+    return made;
+  });
   manageOp('rename', (id: string, name: string) => manager.rename(id, name));
-  manageOp('archive', (id: string, archived: boolean) => manager.archive(id, archived === true));
+  manageOp('archive', async (id: string, archived: boolean) => {
+    const done = await manager.archive(id, archived === true);
+    await archiveEntry(String(id), archived === true);
+    return done;
+  });
   manageOp('remove', (id: string) => manager.remove(id));
   manageOp('duplicate', (id: string) => manager.duplicate(id));
   manageOp('manuscript', (id: string) => manager.manuscript(id));
@@ -1742,6 +1923,63 @@ function registerShellIpc(): void {
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
+  });
+  ipcMain.handle('scope:openMatter', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('matter');
+  });
+  // Format's "Create cover" and "Open cover" (step 22): the manuscript and edition are remembered for the Art page to pick up
+  const coverWanted = async (file: unknown, editionId: unknown) => {
+    const rel = path.relative(write.projectsRoot(), path.resolve(String(file))).split(path.sep);
+    const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === rel[0]);
+    if (rel[0] === '..' || !link) return null;
+    return { projectId: link.projectId, bookKey: rel.join('/'), editionId: String(editionId) };
+  };
+  ipcMain.handle('scope:coverFor', async (e, file: unknown, editionId: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const want = await coverWanted(file, editionId);
+    return !!want && !!(await cover().designFor(want.projectId, want.bookKey, want.editionId).catch(() => null));
+  });
+  let pendingCover: { bookKey: string; editionId: string; path: string | null } | null = null;
+  ipcMain.handle('scope:openCover', async (e, file: unknown, editionId: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const want = await coverWanted(file, editionId);
+    if (!want) throw new Error('This manuscript is not part of a Book here.');
+    pendingCover = { bookKey: want.bookKey, editionId: want.editionId, path: await cover().designFor(want.projectId, want.bookKey, want.editionId).catch(() => null) };
+    const view = viewScopeOf(await studio.tree(), want.projectId);
+    if (view) await scope.set(view);
+    showPage('art');
+  });
+  manageLike('cover:pending', async () => {
+    const p = pendingCover;
+    pendingCover = null;
+    return p;
+  });
+  // Check Reference's ways out of another Book (docs/UX-PLAN.md step 7): go to it, or bring the file here.
+  ipcMain.handle('scope:openFolder', async (e, folder: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const tree = await studio.tree();
+    const link = tree.links.find((l) => l.module === 'write' && l.ref === String(folder));
+    const want = link && viewScopeOf(tree, link.projectId);
+    if (want) await scope.set({ ...want, ...(want.book && (await stages.closedBooks()).has(want.book) ? { showClosed: true } : {}) });
+  });
+  const inProjects = (file: unknown) => {
+    const rel = path.relative(projectsFolder(), String(file)).split(path.sep).join('/');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('That file is not in the Projects folder.');
+    return rel;
+  };
+  ipcMain.handle('scope:moveHere', async (e, file: unknown, folder: unknown, keepBoth: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    await new VaultHost(peopleHost, vaultWhere()).call('move', [[inProjects(file)], path.basename(String(folder)), keepBoth === true]);
+  });
+  ipcMain.handle('scope:movePreview', async (e, file: unknown, folder: unknown) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    const [tree, people, vault] = await Promise.all([studio.tree(), peopleHost.state().catch(() => null), new VaultHost(peopleHost, vaultWhere()).state().catch(() => null)]);
+    return movePreview({ tree, people, vault, paths: [inProjects(file)], toFolder: path.basename(String(folder)) });
+  });
+  ipcMain.handle('scope:openFiles', (e) => {
+    if (!views.write || e.sender !== views.write.webContents) throw new Error('not allowed');
+    showPage('files');
   });
   studioOp('studio:state', () => studio.state());
   studioOp('studio:createProject', async (o: Parameters<StudioService['createProject']>[0]) => ({ id: (await studio.createProject(o)).id }));
@@ -2070,6 +2308,29 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     });
 
     write = await createWriteModule({
+      tracked,
+      series: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const tree = await studio.tree();
+        const link = tree.links.find((l) => l.module === 'write' && l.ref === folder);
+        return link ? seriesOf(tree, link.projectId) : null;
+      },
+      keepsIdentity: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === folder);
+        const links = link ? await peopleHost.service?.as(peopleHost.me).catalogue.projectLinks() : undefined;
+        return !!links?.some((l) => l.projectId === link!.projectId);
+      },
+      // a closed Book is read-only here too, whatever the page believes
+      writable: async (file) => {
+        const folder = path.relative(projectsFolder(), file).split(path.sep)[0];
+        const link = (await studio.tree()).links.find((l) => l.module === 'write' && l.ref === folder);
+        if (!link) return true;
+        const closed = await stages.closedBooks().catch(() => new Set<string>());
+        const tree = await studio.tree();
+        for (let p = tree.projects.find((x) => x.id === link.projectId); p; p = tree.projects.find((x) => x.id === p!.parentId)) if (closed.has(p.id)) return false;
+        return true;
+      },
       getWindow: () => win,
       getContents: () => views.write?.webContents ?? null,
       standalone: false,
@@ -2086,10 +2347,13 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
       // each print edition Write exports is published to the Studio (its final pages, trim, paper and ISBN) for the Cover Designer
       // Art's pictures for a book's cover, read from the vault as they stand (no export from Art needed)
       art: (() => {
-        const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder);
-        return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id) };
+        const covers = () => new ArtCovers(studio, peopleHost, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()) : null), projectFolders, projectsFolder, () => (peopleHost.service ? new VaultHost(peopleHost, vaultWhere()).localVault : null));
+        return { covers: (file: string) => covers().covers(file), image: (file: string, id: string) => covers().image(file, id), add: (file: string, source: string) => covers().add(file, source) };
       })(),
-      onPrintEditions: async (bookKey, made) => void (await publishPrintEditions(peopleHost.service, peopleHost.me, bookKey, made)),
+      words: async () => dictionary.words(),
+      ignoreWord: (word) => dictionary.ignore(word),
+      learnWord: (word) => void dictionary.add(word).catch(() => undefined),
+      onPrintEditions: (bookKey, made) => sizes.publish(bookKey, made),
       theme: { get: themeState, set: setTheme },
       dataDir: writeData(),
       assetsDir: path.join(here, 'assets'),
@@ -2166,6 +2430,7 @@ if (!TEST && !smokeArg && !exportReqArg && !app.requestSingleInstanceLock()) {
     finance = createFinanceModule({
       getWindow: () => win, getContents: () => views.finance?.webContents ?? null, service: market.service,
       author: async () => authorFigures()?.get() ?? null,
+      knownNames: () => knownNames(),
       onFiguresChanged: () => publishFiguresSoon()
     });
     finance.start();
@@ -2251,6 +2516,7 @@ app.on('before-quit', (e) => {
 // Windows are closed and nothing can cancel the quit now (a person still deciding about unsaved edits has not got here): from this point the process is
 // gone within 8 s whatever is still winding down, because a Cadrel that is "closed" but still running is what stops the next install or update.
 app.on('will-quit', () => {
+  dictionary.forget();
   pdfServer?.close();
   void assistantDoor.stop();
   setTimeout(() => app.exit(0), 8000).unref();

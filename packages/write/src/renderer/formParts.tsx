@@ -1,3 +1,4 @@
+import { Field as UiField } from '@cadrel/ui';
 import type { ReactNode } from 'react';
 import type { BlockKind } from '../shared/textBlocks';
 import { BlockTools } from './bookTools';
@@ -14,10 +15,12 @@ export function Field(props: {
   width?: number;
   /** The BookDetails field this edits, so a layered form can show where its value comes from. */
   path?: string;
+  /** Shown, not typed here: the value is kept somewhere else. */
+  readOnly?: boolean;
 }) {
   const missing = props.required && props.value.trim() === '';
   return (
-    <label className="field" style={props.width ? { maxWidth: props.width } : undefined}>
+    <UiField style={props.width ? { maxWidth: props.width } : undefined}>
       <span className="field-label">
         {props.label}
         {props.required && <span className="req"> *</span>}
@@ -26,26 +29,27 @@ export function Field(props: {
       <input
         type={props.type ?? 'text'}
         value={props.value}
+        readOnly={props.readOnly}
         placeholder={props.placeholder}
         aria-invalid={missing || undefined}
         onChange={(e) => props.onChange(e.target.value)}
       />
       {props.hint && <span className="field-hint">{props.hint}</span>}
-    </label>
+    </UiField>
   );
 }
 
 export function TextArea(props: { label: string; value: string; onChange(v: string): void; rows?: number; hint?: ReactNode; placeholder?: string; path?: string; /** Offers the saved text blocks of this part of the book beside the field. */ blocks?: BlockKind }) {
   return (
     <>
-      <label className="field">
+      <UiField>
         <span className="field-label">
           {props.label}
           <LayerTag path={props.path} />
         </span>
         <textarea value={props.value} rows={props.rows ?? 4} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
         {props.hint && <span className="field-hint">{props.hint}</span>}
-      </label>
+      </UiField>
       {props.blocks && <BlockTools kind={props.blocks} value={props.value} onChange={props.onChange} />}
     </>
   );
@@ -73,7 +77,7 @@ export function Select<T extends string | number>(props: {
   path?: string;
 }) {
   return (
-    <label className="field">
+    <UiField>
       <span className="field-label">
         {props.label}
         <LayerTag path={props.path} />
@@ -92,13 +96,13 @@ export function Select<T extends string | number>(props: {
         ))}
       </select>
       {props.hint && <span className="field-hint">{props.hint}</span>}
-    </label>
+    </UiField>
   );
 }
 
 export function NumberField(props: { label: string; value: number; min: number; max: number; step?: number; onChange(v: number): void; unit?: string; hint?: ReactNode; path?: string }) {
   return (
-    <label className="field" style={{ maxWidth: props.path ? undefined : 160 }}>
+    <UiField style={{ maxWidth: props.path ? undefined : 160 }}>
       <span className="field-label">
         {props.label}
         <LayerTag path={props.path} />
@@ -118,7 +122,7 @@ export function NumberField(props: { label: string; value: number; min: number; 
         {props.unit && <span className="unit">{props.unit}</span>}
       </span>
       {props.hint && <span className="field-hint">{props.hint}</span>}
-    </label>
+    </UiField>
   );
 }
 

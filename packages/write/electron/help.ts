@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from 'electron';
+import { BrowserWindow, shell } from 'electron';
 import path from 'node:path';
 import { assetsDir } from './export/deps';
 import { shellColor } from './windowChrome';

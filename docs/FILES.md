@@ -223,7 +223,7 @@ Adoption is **copy-on-read**: Cadrel scans a project folder and builds the catal
 
 ## 11. Decisions made on this design
 
-1. **Folder layout mirrors the project tree.** *(Not built yet: in 0.2.0 each project is a flat folder `<Cadrel>/<Studio>/Projects/<project>`, linked to its place in the project tree by the Projects page. See docs/STUDIOS.md for the Studio folders.)* `<root>/<Series>/<Book>/…`; Cadrel moves a project's folder when the project moves. Write's project list becomes the book-level projects (projects that hold files), and "linking a Write folder" is replaced by projects owning their files.
+1. **Folder layout mirrors the project tree.** *(Each project is a flat folder `<Cadrel>/<Studio>/Projects/<project>`, linked to its place in the tree; moving a project moves its place, not its folder. Files move between folders with **Move to**, which keeps their versions, comments and check-outs. See docs/STUDIOS.md for the Studio folders.)* `<root>/<Series>/<Book>/…`; Write's project list becomes the book-level projects (projects that hold files), and "linking a Write folder" is replaced by projects owning their files.
 2. **A file's kind is stored in the catalog, with folder defaults.** Files stay pure Markdown; front matter is read only as a hint.
 3. **A solo author is a one-person studio on the Cadrel server**; their machines and, later, the phone app sync through it. Google Drive is not used for sync. Until the server exists, a solo author works on the local vault of one machine. The phone app waits for the server.
 4. **Beta readers are Studio members with the Beta Reader role**; the server sends them only the chapters the author switched on and their notes are taken into Notes as each reader's own set.

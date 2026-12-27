@@ -3,6 +3,7 @@
  * Write's (imported from @cadrel/write); this entry gives them the Studio's projects and files in place of Google Drive, the phone's own
  * storage, and no way to make or manage projects. Joining and switching Studios is the Studio dialog (StudioDialog in Write's renderer).
  */
+import { Modal } from '@cadrel/ui';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem } from '@capacitor/filesystem';
@@ -82,13 +83,11 @@ const takePendingInvitation = (): string => {
 /** The first screen, and the one shown over the app when an invitation arrives: join a Studio. */
 function JoinScreen({ initialLink, onCancel }: { initialLink: string; onCancel?: () => void }) {
   return (
-    <div className="modal-backdrop">
-      <div className="modal studio-dialog" role="dialog" aria-modal="true" aria-label="Join a Studio">
+    <Modal className="modal studio-dialog" aria-label="Join a Studio">
         <h3>Cadrel Write</h3>
         <p className="modal-hint">Write in your Cadrel Studio’s projects. Paste the invitation link its owner sent you, and say what the Studio should call you. If you own the Studio, paste the “Link a phone” link from your computer instead and you are signed in as yourself.</p>
         <StudioJoinForm initialLink={initialLink} onJoined={() => undefined} {...(onCancel ? { onCancel } : {})} />
-      </div>
-    </div>
+      </Modal>
   );
 }
 

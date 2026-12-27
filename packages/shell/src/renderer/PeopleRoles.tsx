@@ -1,3 +1,4 @@
+import { askName, askConfirm, Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AREAS, CAPABILITY_INFO, PERSON_KINDS, type AssignmentRecord, type Person, type RoleRecord, type Team } from '@cadrel/kernel';
 import type { PeopleState } from '../shared/api';
@@ -62,15 +63,13 @@ export function PeopleRoles({ statuses, tab: fixed }: { statuses?: Record<string
               : 'Everyone in the Studio. Their Studio role says what they are to the Studio as a whole; what they do in each series is the roles they are given there.'}
       </p>
       {s.review.length > 0 && (
-        <div className="banner info" role="status">
+        <Message tone="info" role="status">
           <strong>New capabilities to review.</strong> A newer version added {s.review.map((c) => CAPABILITY_INFO[c]?.toLowerCase() ?? c).join('; ')}. Until you put {s.review.length === 1 ? 'it' : 'them'} in a role, only the Owner has {s.review.length === 1 ? 'it' : 'them'}.{' '}
           <button type="button" className="link" onClick={() => void act(() => api.acknowledgeCapabilities(s.review))}>Mark as reviewed</button>
-        </div>
+        </Message>
       )}
-      {!fixed && <div className="subtabs" role="tablist" aria-label="People and roles">
-        {(['people', 'teams', 'roles'] as const).map((t) => <button key={t} type="button" role="tab" className="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === 'people' ? 'People' : t === 'teams' ? 'Teams' : 'Roles'}</button>)}
-      </div>}
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {!fixed && <Tabs className="subtabs" label="People and roles" tabClass="tab" value={tab} onChange={setTab} items={(['people', 'teams', 'roles'] as const).map((id) => ({ id, label: id === 'people' ? 'People' : id === 'teams' ? 'Teams' : 'Roles' }))} />}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
       {tab === 'people' && <PeopleTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} statuses={statuses} />}
       {tab === 'teams' && <TeamsTab s={s} act={act} projects={projects} where={where} roleName={roleName} until={until} />}
       {tab === 'roles' && <RolesTab s={s} act={act} where={where} nameOf={nameOf} until={until} />}
@@ -225,7 +224,7 @@ function PersonDetail({ person, s, act, projects, where, roleName, until }: Comm
             </select>
             <button type="button" onClick={() => void api.explainAccess(person.id, explain.cap, explain.scope === 'studio' ? null : explain.scope).then(setVerdict, (e) => setVerdict({ allowed: false, reason: clean(e) }))}>Explain</button>
           </div>
-          {verdict && <div className={`banner ${verdict.allowed ? 'info' : ''}`} role="status"><strong>{verdict.allowed ? 'Allowed' : 'Not allowed'}</strong>: {verdict.reason}</div>}
+          {verdict && <Message tone={verdict.allowed ? 'info' : ''} role="status"><strong>{verdict.allowed ? 'Allowed' : 'Not allowed'}</strong>: {verdict.reason}</Message>}
           <SeesProjects personId={person.id} projects={projects} assignments={s.assignments} />
         </>
       )}
@@ -249,13 +248,13 @@ function SeesProjects({ personId, projects, assignments }: { personId: string; p
   const name = (id: string) => projects.find((p) => p.id === id)?.name ?? id;
   return (
     <>
-      <h5>Projects they can see</h5>
+      <h5>Series and books they can see</h5>
       {problem && <p className="muted small">{problem}</p>}
       {!problem && !seen && <p className="muted small">Loading…</p>}
-      {seen?.all && <p className="muted small">Every project: the Owner and an Admin see all of them.</p>}
+      {seen?.all && <p className="muted small">Everything: the Owner and an Admin see all of them.</p>}
       {seen && !seen.all && seen.assigned.length === 0 && <p className="muted small">None. Projects are hidden from people who are not assigned to them; give a role on a project (on its page, under People) to show it. A role at the whole studio does not.</p>}
       {seen && !seen.all && seen.assigned.length + seen.context.length > 0 && (
-        <ul className="plain" aria-label="Projects they can see">
+        <ul className="plain" aria-label="Series and books they can see">
           {seen.assigned.map((id) => <li key={id}>{name(id)}</li>)}
           {seen.context.map((id) => <li key={id} className="muted">{name(id)} <span className="small">(holds a book they are on)</span></li>)}
         </ul>
@@ -288,7 +287,7 @@ function TeamCard({ team, s, act, projects, where, roleName, until }: Common & {
       <div className="row">
         <input aria-label={`Name of ${team.name}`} value={name} disabled={!s.may.teams} onChange={(e) => setName(e.target.value)} />
         {s.may.teams && <button type="button" disabled={name === team.name} onClick={() => void act(() => api.renameTeam(team.id, name))}>Rename</button>}
-        {s.may.teams && <button type="button" className="link" onClick={() => { if (window.confirm(`Delete the team “${team.name}”? Its members stay; they just lose anything the team gave them.`)) void act(() => api.deleteTeam(team.id)); }}>Delete</button>}
+        {s.may.teams && <button type="button" className="link" onClick={async () => { if ((await askConfirm({ title: 'Delete team', body: `Delete the team “${team.name}”? Its members stay; they just lose anything the team gave them.`, action: 'Delete' }))) void act(() => api.deleteTeam(team.id)); }}>Delete</button>}
       </div>
       <div className="row">{s.people.map((p) => (
         <label key={p.id} className="inline small"><input type="checkbox" disabled={!s.may.teams} checked={team.memberIds.includes(p.id)} onChange={(e) => void act(() => api.setTeamMember(team.id, p.id, e.target.checked))} /> {p.name}</label>
@@ -372,15 +371,15 @@ function RoleEditor({ role, s, act, onPick, where, until, nameOf }: { role: Role
       )}
       {s.may.roles && !owner && (
         <div className="row">
-          <button type="button" onClick={() => { const n = window.prompt('Name for the copy', `${role.name} (copy)`); if (n) void act(() => api.createRole({ name: n, copyFrom: role.id })).then((r) => r && onPick(r.id)); }}>Copy…</button>
-          {role.templateKey && <button type="button" onClick={() => { if (window.confirm(`Put “${role.name}” back to what Cadrel ships?`)) void act(() => api.resetRole(role.id)); }}>Reset to default</button>}
+          <button type="button" onClick={() => void askName({ title: `Copy ${role.name}`, value: `${role.name} (copy)`, action: 'Copy' }).then((n) => { if (n) void act(() => api.createRole({ name: n, copyFrom: role.id })).then((r) => r && onPick(r.id)); })}>Copy…</button>
+          {role.templateKey && <button type="button" onClick={async () => { if ((await askConfirm({ title: 'Reset role', body: `Put “${role.name}” back to what Cadrel ships?`, action: 'Reset' }))) void act(() => api.resetRole(role.id)); }}>Reset to default</button>}
           {role.holders > 0 && (
             <select aria-label="Move its people to" value={replacement} onChange={(e) => setReplacement(e.target.value)}>
               <option value="">Move its people to…</option>
               {others.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           )}
-          <button type="button" className="link" disabled={role.holders > 0 && !replacement} onClick={() => { if (window.confirm(`Delete “${role.name}”?${role.holders ? ` Its ${role.holders} assignment${role.holders === 1 ? '' : 's'} move to the role you chose.` : ''}`)) void act(() => api.deleteRole(role.id, replacement || undefined)).then(() => onPick(others[0]?.id ?? '')); }}>Delete</button>
+          <button type="button" className="link" disabled={role.holders > 0 && !replacement} onClick={async () => { if ((await askConfirm({ title: 'Delete role', body: `Delete “${role.name}”?${role.holders ? ` Its ${role.holders} assignment${role.holders === 1 ? '' : 's'} move to the role you chose.` : ''}`, action: 'Delete' }))) void act(() => api.deleteRole(role.id, replacement || undefined)).then(() => onPick(others[0]?.id ?? '')); }}>Delete</button>
         </div>
       )}
       <h5>Who holds it</h5>
@@ -443,7 +442,7 @@ function AccessTab({ s, act, projects, roleName, until }: Pick<Common, 's' | 'ac
   if (series.length === 0) return <p className="muted">No series yet. Start one from the Series page, then give people roles on it here.</p>;
   return (
     <div className="access-grid-wrap">
-      <table className="access-grid">
+      <Table className="access-grid">
         <thead>
           <tr>
             <th scope="col">Person or team</th>
@@ -482,7 +481,7 @@ function AccessTab({ s, act, projects, roleName, until }: Pick<Common, 's' | 'ac
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Message } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import { CATEGORY_MAX, STANDARD_TOPICS, type Anchor } from '../shared/review/comments';
 import type { Identity, ReviewState, ShownItem } from './useReview';
@@ -163,7 +164,7 @@ export function ReviewPanel({ state, me, role, onRename, onClose, onAi, onGoTo, 
         <button type="button" aria-label="Close notes" onClick={onClose}>×</button>
       </div>
 
-      {notice && <div className="banner warn" role="alert">{notice}</div>}
+      {notice && <Message tone="warn" role="alert">{notice}</Message>}
 
       {draft ? (
         <div className="review-compose">

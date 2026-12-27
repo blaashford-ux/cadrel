@@ -1,9 +1,11 @@
+import { Tabs, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DeskManuscript, DeskNote, DeskText, StudioState } from '../shared/api';
 import { DeskReportView } from './DeskReport';
 import { DeskNotes, ManuscriptPane, type Selected } from './DeskWorkspace';
 import { Passes } from './Editing';
 import { usePageScope } from './PageScope';
+import { PassBar } from './PassBar';
 import { ToolChecklist } from './PhaseTools';
 import { useScope } from './useScope';
 
@@ -51,6 +53,11 @@ export function Editing({ studio, onProject }: Props) {
   useEffect(() => {
     if (list && sel && !list.some((m) => m.project === sel.project && m.file === sel.file)) setSel(null);
   }, [list, sel]);
+
+  // the book's manuscript opens by itself; a choice is only needed when there is more than one and no one book is shown
+  useEffect(() => {
+    if (!sel && list?.length && (list.length === 1 || scope?.book)) setSel({ project: list[0]!.project, file: list[0]!.file });
+  }, [list, sel, scope?.book]);
 
   const key = (m: { project: string; file: string }) => `${m.project}/${m.file}`;
   const chosen = list?.find((m) => sel && m.project === sel.project && m.file === sel.file) ?? null;
@@ -101,7 +108,7 @@ export function Editing({ studio, onProject }: Props) {
             {groupByProject(list ?? []).map(([project, items]) => (
               <optgroup key={project} label={project}>
                 {items.map((m) => (
-                  <option key={key(m)} value={key(m)}>{m.name} · {m.words.toLocaleString()} words{m.open ? ` · ${m.open} open` : ''}</option>
+                  <option key={key(m)} value={key(m)}>{groupByProject(list ?? []).length > 1 ? `${m.name} (${project})` : m.name} · {m.words.toLocaleString()} words{m.open ? ` · ${m.open} open` : ''}</option>
                 ))}
               </optgroup>
             ))}
@@ -111,16 +118,11 @@ export function Editing({ studio, onProject }: Props) {
         <button type="button" onClick={() => void upload()} disabled={busy} title="Bring in a Word document, with its tracked changes and comments as notes">Upload document…</button>
         <button type="button" onClick={() => void exportWord()} disabled={busy || !chosen} title="The manuscript with its open notes as Word comments and tracked changes">Export to Word…</button>
       </div>
-      <div className="seg desk-tabs" role="tablist" aria-label="Editing">
-        <button type="button" role="tab" aria-selected={tab === 'edit'} aria-pressed={tab === 'edit'} onClick={() => setTab('edit')}>Edit</button>
-        <button type="button" role="tab" aria-selected={tab === 'report'} aria-pressed={tab === 'report'} onClick={() => setTab('report')}>Editing Report</button>
-        <button type="button" role="tab" aria-selected={tab === 'passes'} aria-pressed={tab === 'passes'} onClick={() => setTab('passes')}>Earlier passes</button>
-        <button type="button" role="tab" aria-selected={tab === 'checklist'} aria-pressed={tab === 'checklist'} onClick={() => setTab('checklist')}>Checklist</button>
-      </div>
-      {error && <div className="banner error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></div>}
-      {notice && <div className="banner info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></div>}
+      <Tabs className="seg desk-tabs" label="Editing" value={tab} onChange={setTab} items={([['edit', 'Edit'], ['report', 'Editing Report'], ['passes', 'Pass history'], ['checklist', 'Checklist']] as const).map(([id, label]) => ({ id, label}))} />
+      {error && <Message tone="error" role="alert" style={{ whiteSpace: 'pre-wrap' }}>{error} <button type="button" className="quiet" onClick={() => setError(null)}>Dismiss</button></Message>}
+      {notice && <Message tone="info" role="status">{notice} <button type="button" className="quiet" onClick={() => setNotice(null)}>Dismiss</button></Message>}
       {tab === 'checklist' ? (
-        <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed in Earlier passes; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
+        <ToolChecklist scope={scope} heading="Edit checklist" book={{ phases: ['edit'], tracks: ['manuscript'] }} intro="Each pass closes when it is closed on the Edit tab; the continuity check when its findings are settled in Develop. Revisions are ticked by hand." />
       ) : tab === 'passes' ? (
         <Passes studio={studio} onProject={onProject} />
       ) : !chosen ? (
@@ -128,7 +130,10 @@ export function Editing({ studio, onProject }: Props) {
       ) : tab === 'report' ? (
         <DeskReportView key={key(chosen)} project={chosen.project} file={chosen.file} onError={setError} onNotice={setNotice} />
       ) : (
-        <Desk key={key(chosen)} project={chosen.project} file={chosen.file} onChanged={reload} onError={setError} />
+        <>
+          <PassBar key={`pass ${key(chosen)}`} scope={scope} project={chosen.project} file={chosen.file} onError={setError} />
+          <Desk key={key(chosen)} project={chosen.project} file={chosen.file} onChanged={reload} onError={setError} />
+        </>
       )}
     </div>
   );

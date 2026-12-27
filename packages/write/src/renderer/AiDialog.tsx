@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import { aiReviewers, type AiReviewerSummary } from '../shared/agent/config';
 import { useEscape } from './useEscape';
@@ -20,8 +21,7 @@ export function AiDialog({ project, projectName, onClose }: Props) {
   useEffect(load, [project]);
 
   return (
-    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal share-dialog ai-dialog" role="dialog" aria-modal="true" aria-label="AI reviewers">
+    <Modal backdrop={{ onClick: (e) => e.target === e.currentTarget && onClose() }} className="modal share-dialog ai-dialog" aria-label="AI reviewers">
         <h3>AI reviewers</h3>
         <p className="modal-hint">
           An AI app connected to Cadrel can read your chapters and leave comments and suggestions here. It can’t change your text: you accept or reject each note.
@@ -61,7 +61,6 @@ export function AiDialog({ project, projectName, onClose }: Props) {
         <div className="modal-actions">
           <button type="button" onClick={onClose}>Done</button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }

@@ -50,7 +50,7 @@ export class ProjectStages {
     const wfs = this.workflows();
     if (!wfs || !(await this.isBookSlot(parentId))) return { workflowId: null, stage: null };
     const wf = chosen ? (await wfs.list()).find((w) => w.id === chosen) ?? fail('That workflow is not there.') : await wfs.defaultFor('subproject');
-    if (!wf) return fail('There is no default workflow for new books yet. An administrator sets one under Admin → Production template → Advanced: stages and workflows.');
+    if (!wf) return fail('There is no default workflow for new books yet. An administrator sets one under Templates → Production template → Advanced: stages and workflows.');
     return { workflowId: wf.id, stage: initialStage(wf) };
   }
 

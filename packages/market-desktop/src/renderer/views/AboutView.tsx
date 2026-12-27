@@ -1,3 +1,4 @@
+import { formatTime, Table } from '@cadrel/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { AppInfo, TokenStatus, UpdateState } from '../../shared/api.js';
 
@@ -53,7 +54,7 @@ export function AboutView() {
       <h1>About Cadrel Market</h1>
       <div className="card">
         {info && (
-          <table style={{ width: 'auto', border: 'none' }}>
+          <Table style={{ width: 'auto', border: 'none' }}>
             <tbody>
               <tr><th>Version</th><td data-testid="version">{info.version}</td></tr>
               <tr><th>Runs on</th><td>{info.platform}{info.electron ? `, Electron ${info.electron}` : ''}</td></tr>
@@ -61,7 +62,7 @@ export function AboutView() {
               <tr><th>Settings and logs</th><td><code>{info.dataFolder}</code></td></tr>
               <tr><th>Releases</th><td><code>github.com/{info.repo}</code></td></tr>
             </tbody>
-          </table>
+          </Table>
         )}
       </div>
 
@@ -69,7 +70,7 @@ export function AboutView() {
         <h2 style={{ marginTop: 0 }}>Updates</h2>
         <div className="row">
           <button className="primary" onClick={check} disabled={busy}>{u?.phase === 'checking' ? 'Checking…' : 'Check for updates'}</button>
-          {u?.phase === 'current' && i && <span role="status">You have the latest version ({i.current}). Checked {new Date(i.checkedAt).toLocaleTimeString()}.</span>}
+          {u?.phase === 'current' && i && <span role="status">You have the latest version ({i.current}). Checked {formatTime(i.checkedAt)}.</span>}
           {u?.phase === 'available' && i && <span role="status"><b>Version {i.latest} is available</b> (you have {i.current}).</span>}
         </div>
         {u?.phase === 'error' && u.error && <div className="err" role="alert">{u.error}</div>}

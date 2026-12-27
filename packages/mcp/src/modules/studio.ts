@@ -289,13 +289,18 @@ export function registerStudioTools(server: McpServer, o: StudioToolOptions): vo
     'studio_update_project',
     {
       description:
-        'Rename a project, change its kind, move it under another project (`parent`; use "" for the top level) or to a place among its siblings (`position`, counting from 1), or archive or restore it. Archiving also archives its subprojects. This cannot delete a project.',
-      inputSchema: { project: projectRef, name: z.string().optional(), kind: z.string().optional(), parent: z.string().optional(), position: z.number().int().min(1).optional(), archived: z.boolean().optional() }
+        'Rename a project, change its kind, move it under another project (`parent`; use "" for the top level; first call without confirm to see what it would do) or to a place among its siblings (`position`, counting from 1), or archive or restore it. Archiving also archives its subprojects. This cannot delete a project.',
+      inputSchema: { project: projectRef, name: z.string().optional(), kind: z.string().optional(), parent: z.string().optional(), position: z.number().int().min(1).optional(), archived: z.boolean().optional(), confirm: z.boolean().optional().describe('Needed to move under another project: without it you only get what would happen.') }
     },
     (a) =>
       guarded(async () => {
         const t = (await seen()).tree;
         const id = resolve(t, a.project);
+        // moving a Book or Series changes who can see it, so it is shown first
+        if (a.parent !== undefined && a.confirm !== true && (a.parent === '' ? null : resolve(t, a.parent)) !== (getProject(t, id)?.parentId ?? null)) {
+          const to = a.parent === '' ? 'the top level (on its own)' : getProject(t, resolve(t, a.parent))?.name;
+          return { moved: false, would: `Move "${getProject(t, id)?.name}" to ${to}. Its files, notes, tasks and stage stay with it; who can see it follows its new place.`, next: 'Tell the author, and call again with confirm: true if they agree.' };
+        }
         if (a.name !== undefined || a.kind !== undefined) await o.studio.updateProject(id, { name: a.name, kind: a.kind });
         if (a.parent !== undefined || a.position !== undefined) {
           const parent = a.parent === undefined ? getProject(t, id)?.parentId ?? null : a.parent === '' ? null : resolve(t, a.parent);

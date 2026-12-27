@@ -3,6 +3,7 @@
  */
 import { addLayer, clamp, layerOf, newText, round, setFrame, syncScrims, type Design, type Frame, type Layer, type TextLayer } from './doc';
 import { PAIRINGS, type Pairing } from './fonts';
+import { wrapParts } from './snap';
 import { layoutText, type Measure } from './text';
 
 export type AlignHow = 'left' | 'centre' | 'right' | 'top' | 'middle' | 'bottom';
@@ -19,10 +20,10 @@ const apply = (d: Design, patch: Map<string, Partial<Frame>>): Design =>
   syncScrims({ ...d, layers: d.layers.map((l) => (patch.has(l.id) ? { ...l, frame: { ...l.frame, ...Object.fromEntries(Object.entries(patch.get(l.id)!).map(([k, v]) => [k, round(v as number)])) } } : l)) });
 
 /** Aligns layers to the canvas, or (with two or more) to each other. */
-export function align(d: Design, ids: readonly string[], how: AlignHow, to: 'canvas' | 'selection' = 'canvas'): Design {
+export function align(d: Design, ids: readonly string[], how: AlignHow, to: 'canvas' | 'selection' | { x0: number; y0: number; x1: number; y1: number } = 'canvas'): Design {
   const ls = pick(d, ids);
   if (ls.length === 0) return d;
-  const box = to === 'selection' && ls.length > 1 ? bounds(ls) : { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const box = typeof to === 'object' ? to : to === 'selection' && ls.length > 1 ? bounds(ls) : { x0: 0, y0: 0, x1: 1, y1: 1 };
   const patch = new Map<string, Partial<Frame>>();
   for (const l of ls) {
     const f = l.frame;
@@ -110,6 +111,16 @@ function fitSize(layer: TextLayer, canvas: { w: number; h: number }, measure: Me
  * Earlier layers made by a title block (named "Title", "Subtitle", "Series line", "Author") are replaced rather than doubled.
  */
 export function titleBlock(d: Design, layout: BlockLayout, pairingId: string, fields: BlockFields, measure: Measure): { design: Design; ids: string[] } {
+  // on a wrap the block is laid out on the front cover (docs/UX-PLAN.md step 18)
+  const wrap = wrapParts(d);
+  if (wrap) {
+    const front = wrap.parts[2]!;
+    const fw = front.x1 - front.x0, fh = wrap.y1 - wrap.y0;
+    const only = titleBlock({ ...d, kind: 'ebook', canvas: { w: Math.round(fw * d.canvas.w), h: Math.round(fh * d.canvas.h) }, layers: [] }, layout, pairingId, fields, measure);
+    const names = new Set(['Title', 'Subtitle', 'Series line', 'Author']);
+    const moved = only.design.layers.map((l) => ({ ...l, ...(l.type === 'text' ? { size: l.size * fh } : {}), frame: { ...l.frame, x: round(front.x0 + l.frame.x * fw), y: round(wrap.y0 + l.frame.y * fh), w: round(l.frame.w * fw), h: round(l.frame.h * fh) } }));
+    return { design: moved.reduce((out, l) => addLayer(out, l), { ...d, layers: d.layers.filter((l) => !(l.type === 'text' && names.has(l.name))) }), ids: only.ids };
+  }
   const pairing: Pairing = PAIRINGS.find((p) => p.id === pairingId) ?? PAIRINGS[0]!;
   const names = new Set(['Title', 'Subtitle', 'Series line', 'Author']);
   let out: Design = { ...d, layers: d.layers.filter((l) => !(l.type === 'text' && names.has(l.name))) };

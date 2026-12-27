@@ -15,7 +15,7 @@ import { zipSync } from 'fflate';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkgs = path.resolve(root, '..');
@@ -55,6 +55,8 @@ fs.copyFileSync(path.join(root, 'build', 'icon.png'), path.join(dist, 'assets', 
 fs.cpSync(path.join(root, 'assets', 'cover-fonts'), path.join(dist, 'assets', 'cover-fonts'), { recursive: true });
 fs.mkdirSync(path.join(dist, 'assets', 'vendor'), { recursive: true });
 fs.copyFileSync(polyfill, path.join(dist, 'assets', 'vendor', 'paged.polyfill.js'));
+// the spelling dictionaries for the four kinds of English
+(await import(pathToFileURL(path.join(write, 'scripts', 'dictionaries.mjs')).href)).copyDictionaries(path.join(dist, 'assets', 'dictionaries'));
 
 // ---- Write's view ----
 await page(path.join(write, 'src', 'renderer'), path.join(dist, 'modules', 'write', 'renderer'));

@@ -159,7 +159,7 @@ export const COMMUNITY_SYNC_TOOLS: ToolSpec[] = [
   {
     name: 'start_community_sync',
     description:
-      'Start reading the last 7 days of threads and comments from the subreddits linked to a category (Community sources), from the Arctic Shift archive, and add them to the library: the same as pressing "Sync last 7 days" in the app. ' +
+      'Start reading the last 7 days of threads and comments from the subreddits linked to a category (Community sources), from the Arctic Shift archive, and add them to the library: the same as pressing "Sync" under Community sources in the app. ' +
       'Give `category` (all its subreddits) or `category` + `subreddit` (just one); or `all: true` for Sync All, which scans every linked subreddit one after another, categories alphabetically unless `order` lists them (a subreddit linked to several categories is read once). ' +
       'It returns a job_id at once and carries on in the background; a scan takes minutes. Call community_sync_status with that job_id and wait_seconds to find out when it has finished. Only one sync runs at a time. Adds to what is stored and resumes after an earlier stopped scan; nothing is replaced.',
     shape: {

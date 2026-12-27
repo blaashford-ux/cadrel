@@ -1,3 +1,4 @@
+import { askConfirm, formatDate } from '@cadrel/ui';
 import { useState } from 'react';
 import type { FileLock } from '../shared/api';
 
@@ -17,7 +18,7 @@ interface Props {
 
 const when = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString();
+  return Number.isNaN(d.getTime()) ? '' : formatDate(d);
 };
 
 /**
@@ -62,7 +63,7 @@ export function FileLockBar({ lock, name, busy, error, onCheckOut, onCheckIn, on
             setReason('');
           }}
         >
-          <span><strong>{lock.by}</strong> has this file checked out. Releasing it means whatever they have not checked in is not in the vault; it is kept aside on their device, never deleted, and this is recorded.</span>{' '}
+          <span><strong>{lock.by}</strong> has this file checked out. Releasing it means whatever they have not checked in has not been saved as a version; it is kept aside on their device, never deleted, and this is recorded.</span>{' '}
           <input aria-label="Reason" placeholder="Why (for example, the phone was lost)" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />{' '}
           <button type="submit" className="danger" disabled={busy || !reason.trim()}>Release the lock</button>{' '}
           <button type="button" disabled={busy} onClick={() => setReleasing(false)}>Cancel</button>
@@ -72,7 +73,7 @@ export function FileLockBar({ lock, name, busy, error, onCheckOut, onCheckIn, on
         <>
           <span><strong>Checked out by you</strong>{lock.changed ? ' · changed' : ''}. Check it in to make a new version.</span>{' '}
           <button type="button" className="primary" disabled={busy} onClick={() => setAsking(true)}>Check in…</button>{' '}
-          <button type="button" disabled={busy} onClick={() => { if (!lock.changed || window.confirm(`Give up your changes to ${name}? It goes back to version ${lock.version}.`)) onUndo(); }}>Undo check-out</button>
+          <button type="button" disabled={busy} onClick={async () => { if (!lock.changed || (await askConfirm({ title: 'Undo check-out', body: `Give up your changes to ${name}? It goes back to version ${lock.version}.`, action: 'Discard changes' }))) onUndo(); }}>Undo check-out</button>
         </>
       )}
       {lock.kind === 'mine' && asking && (

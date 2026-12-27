@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useEffect, useMemo, useState } from 'react';
 import type { DocxReview, DocxReviewResult, ImportProgress } from '../shared/api';
 import type { ImportItem } from '../shared/importDocx';
@@ -50,8 +51,7 @@ export function ImportReviewDialog({ review, onApply, onCancel }: Props) {
   const set = (file: string, ids: string[], v: boolean | null, defaults: ImportItem[]) =>
     setChoice((c) => ({ ...c, [file]: { ...c[file], ...Object.fromEntries(ids.map((id) => [id, v ?? defaults.find((d) => d.id === id)!.accept])) } }));
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal import-review" role="dialog" aria-label="Check the Word import">
+    <Modal backdrop={{ role: "presentation" }} className="modal import-review" aria-label="Check the Word import">
         <h3>Check the import</h3>
         <p className="import-lead">
           Most of {files.length === 1 ? 'this file' : 'these files'} was clear. Choose what to do with the few things the importer wasn’t sure of. A report of every choice is saved beside the imported file.
@@ -69,8 +69,7 @@ export function ImportReviewDialog({ review, onApply, onCancel }: Props) {
             Import
           </button>
         </div>
-      </div>
-    </div>
+      </Modal>
   );
 }
 
@@ -178,8 +177,7 @@ export function ImportBusy({ verb, progress }: { verb: string; progress: ImportP
   const shown = late || (progress !== null && progress.fraction < 1 && pct !== null);
   if (!shown) return null;
   return (
-    <div className="modal-backdrop" role="presentation">
-      <div className="modal import-busy" role="dialog" aria-label={`${verb} Word document`}>
+    <Modal backdrop={{ role: "presentation" }} className="modal import-busy" aria-label={`${verb} Word document`}>
         <h3>
           {verb} {progress ? progress.name : 'Word document'}
           {progress && progress.total > 1 ? ` (${progress.index} of ${progress.total})` : ''}
@@ -188,7 +186,6 @@ export function ImportBusy({ verb, progress }: { verb: string; progress: ImportP
           <span style={{ width: `${pct ?? 100}%` }} />
         </div>
         <p className="import-lead">{pct === null ? 'Opening the file…' : `${pct}%`}</p>
-      </div>
-    </div>
+      </Modal>
   );
 }

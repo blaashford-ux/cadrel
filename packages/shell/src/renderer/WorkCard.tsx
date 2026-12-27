@@ -1,5 +1,7 @@
+import { offerUndo } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { WorkState } from '../shared/api';
+import { Fold } from './Standing';
 
 const api = window.cadrel.work;
 type Act = <T>(job: () => Promise<T>) => Promise<{ ok: true; value: T } | { ok: false }>;
@@ -7,6 +9,8 @@ type Ready = Extract<WorkState, { available: true }>;
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Tasks and deadlines, sign-offs and the decision ledger for a project and its subprojects. */
+const FIRST = 3;
+
 export function WorkCard({ projectId, projectName, act, onChanged }: { projectId: string; projectName: string; act: Act; onChanged: () => void }) {
   const [s, setS] = useState<WorkState | null>(null);
   const reload = useCallback(() => api.state(projectId).then(setS, () => setS(null)), [projectId]);
@@ -25,8 +29,10 @@ export function WorkCard({ projectId, projectName, act, onChanged }: { projectId
   return (
     <>
       <Tasks s={s} projectId={projectId} projectName={projectName} run={run} />
-      <Signoffs s={s} projectId={projectId} projectName={projectName} run={run} />
-      <Decisions s={s} projectId={projectId} projectName={projectName} run={run} />
+      <Fold id="signoffs" title="Sign-offs and decisions">
+        <Signoffs s={s} projectId={projectId} projectName={projectName} run={run} />
+        <Decisions s={s} projectId={projectId} projectName={projectName} run={run} />
+      </Fold>
     </>
   );
 }
@@ -42,6 +48,8 @@ function Tasks({ s, projectId, projectName, run }: Sub) {
   const [who, setWho] = useState('');
   const [showDone, setShowDone] = useState(false);
   const open = s.tasks.filter((t) => t.state === 'open');
+  /** The Overview is one screen: the next few tasks, the rest a click away (the Planner has them all). */
+  const [all, setAll] = useState(false);
   const shown = showDone ? s.tasks : open;
   const mayChange = (assignee: string | null) => s.may.manage || (s.may.edit && assignee === s.me);
   const titleOf = (id: string) => s.tasks.find((t) => t.id === id)?.title ?? 'a task';
@@ -54,7 +62,7 @@ function Tasks({ s, projectId, projectName, run }: Sub) {
       <h3 id="pd-tasks">Tasks and deadlines</h3>
       {shown.length === 0 && <p className="muted">{s.tasks.length ? 'Nothing open.' : 'No tasks yet.'}</p>}
       <ul className="plain work-list" aria-label="Tasks">
-        {shown.map((t) => {
+        {(all ? shown : [...shown].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999')).slice(0, FIRST)).map((t) => {
           const late = t.state === 'open' && t.due !== null && t.due < today();
           const waiting = t.dependsOn.filter((d) => s.tasks.find((x) => x.id === d)?.state === 'open');
           return (
@@ -68,11 +76,12 @@ function Tasks({ s, projectId, projectName, run }: Sub) {
                 {waiting.length > 0 && <span className="muted small"> · waiting for {waiting.map(titleOf).join(', ')}</span>}
                 {t.state === 'cancelled' && <span className="muted small"> · cancelled</span>}
               </span>
-              {t.state === 'open' && mayChange(t.assigneeId) && <button type="button" className="quiet" onClick={() => void run(() => api.setState(t.id, 'cancelled'))}>Cancel</button>}
+              {t.state === 'open' && mayChange(t.assigneeId) && <button type="button" className="quiet" onClick={() => void run(() => api.setState(t.id, 'cancelled')).then((r) => r.ok && offerUndo(`Cancelled “${t.title}”`, () => run(() => api.setState(t.id, 'open'))))}>Cancel</button>}
             </li>
           );
         })}
       </ul>
+      {shown.length > FIRST && <button type="button" className="link" onClick={() => setAll(!all)}>{all ? `Show the next ${FIRST}` : `Show all ${shown.length} tasks`}</button>}
       {s.tasks.some((t) => t.state !== 'open') && <label className="inline small muted"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show finished</label>}
       {s.may.edit && (
         <form className="row" onSubmit={(e) => (e.preventDefault(), void add())} aria-label={`Add a task to ${projectName}`}>
@@ -142,7 +151,7 @@ function Signoffs({ s, projectId, projectName, run }: Sub) {
             <input aria-label="Note" className="grow-text" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
           <div className="row" role="group" aria-label="Who is asked">
-            {s.assignable.length === 0 && <span className="muted small">Nobody is assigned to this project yet. Give someone a role on it, under People, to ask them.</span>}
+            {s.assignable.length === 0 && <span className="muted small">Nobody is assigned here yet. Give someone a role on it, under People, to ask them.</span>}
             {s.assignable.map((p) => (
               <label key={p.id} className="inline small"><input type="checkbox" checked={picked.includes(p.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, p.id] : picked.filter((x) => x !== p.id))} /> {p.id === s.me ? `${p.name} (me)` : p.name}</label>
             ))}

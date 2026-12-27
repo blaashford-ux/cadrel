@@ -172,7 +172,7 @@ describe('ProjectManager', () => {
     await mgr.open(r.id);
     expect(fake.opened).toEqual(['/w/Book']);
     const plain = await mgr.create({ name: 'Plain', template: null });
-    await expect(mgr.open(plain.id)).rejects.toThrow(/Add one on the Projects page/);
+    await expect(mgr.open(plain.id)).rejects.toThrow(/Add one under Manage series/);
   });
 
   it('brings in folders Write has that the tree does not own: projects as they are, plain folders made projects first', async () => {

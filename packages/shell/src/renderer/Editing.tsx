@@ -1,3 +1,5 @@
+import { useKeptText, Message, Table } from '@cadrel/ui';
+import { FileSelect } from './FileSelect';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useScope } from './useScope';
 import type { EditingCompare, EditingItem, EditingLaterVersion, EditingPassRow, EditingPassState, EditingPlanning, EditingState, EditingText, StudioState } from '../shared/api';
@@ -19,7 +21,7 @@ interface Props {
   onProject: (id: string) => void;
 }
 
-/** Editorial passes: what waits on you, and one pass at a time with its queries, comments and suggestions. Kept as the "Earlier passes" of the Editing page. */
+/** Editorial passes: what waits on you, and one pass at a time with its queries, comments and suggestions. Kept as the "Pass history" of the Editing page. */
 export function Passes({ studio, onProject }: Props) {
   const [state, setState] = useState<EditingState | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export function Passes({ studio, onProject }: Props) {
     void reload();
   }, [reload, studio]);
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   if (open) return <PassView id={open} onBack={() => (setOpen(null), void reload())} onProject={onProject} />;
@@ -40,10 +42,10 @@ export function Passes({ studio, onProject }: Props) {
   const done = state.passes.filter((p) => p.state === 'closed');
   return (
     <div className="editing">
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <Waiting s={state} onDone={reload} onError={setError} />
       {state.may.assign && (planning ? <PlanForm onDone={(id) => (setPlanning(false), void reload(), id && setOpen(id))} onError={setError} /> : <p><button type="button" className="primary" onClick={() => setPlanning(true)}>Plan a pass…</button></p>)}
-      {state.passes.length === 0 && <section className="card"><p className="muted">No editorial passes yet. An editor plans one on a manuscript in the vault; it will show here.</p></section>}
+      {state.passes.length === 0 && <section className="card"><p className="muted">No editorial passes yet. An editor plans one on a manuscript in Files; it will show here.</p></section>}
       <Group title="Waiting for you" rows={waiting} onOpen={setOpen} onProject={onProject} showNext />
       <Group title="Under way" rows={under} onOpen={setOpen} onProject={onProject} />
       <Group title="Done" rows={done} onOpen={setOpen} onProject={onProject} />
@@ -126,7 +128,7 @@ function PassView({ id, onBack, onProject }: { id: string; onBack: () => void; o
   return (
     <div className="editing-pass">
       <p><button type="button" className="link" onClick={onBack}>← All passes</button></p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <section className="card" aria-labelledby="ep-head">
         <h3 id="ep-head">{p.title}</h3>
         <p>
@@ -156,7 +158,7 @@ function PassView({ id, onBack, onProject }: { id: string; onBack: () => void; o
 
 function Item({ item: i, s, run }: { item: EditingItem; s: PassReady; run: (job: () => Promise<unknown>) => Promise<boolean> }) {
   const p = s.pass;
-  const [answer, setAnswer] = useState(i.response ?? '');
+  const [answer, setAnswer] = useKeptText(`answer:${i.id}`, i.response ?? '');
   const [choose, setChoose] = useState<'reject' | 'defer' | null>(null);
   const [reason, setReason] = useState('');
   const [date, setDate] = useState('');
@@ -277,9 +279,7 @@ function PlanForm({ onDone, onError }: { onDone: (newId?: string) => void; onErr
         </label>
         <label>
           Manuscript
-          <select value={fileId} onChange={(e) => (setFileId(e.target.value), setFileVersion(null))}>
-            {plan.files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version})</option>)}
-          </select>
+          <FileSelect value={fileId} onPick={(v) => (setFileId(v), setFileVersion(null))} items={plan.files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})` }))} />
         </label>
         {file && file.version > 1 && (
           <label>
@@ -312,7 +312,7 @@ function PlanForm({ onDone, onError }: { onDone: (newId?: string) => void; onErr
         )}
         <label>Title (optional)<input value={title} maxLength={200} placeholder={KINDS.find((k) => k.value === kind)!.label} onChange={(e) => setTitle(e.target.value)} /></label>
         {file && <p className="muted small">The pass covers version {fileVersion ?? file.version} of {file.path}. Later changes to the manuscript do not move what the editor was shown.</p>}
-        {plan.files.length === 0 && <p className="muted small">There is no manuscript in the vault yet. Add one on the Files page first.</p>}
+        {plan.files.length === 0 && <p className="muted small">There is no manuscript in Files yet. Add one on the Files page first.</p>}
         {plan.editors.length === 0 && projectId && <p className="muted small">Nobody is assigned to this project yet. Give the editor a role on it first (on its page, under People).</p>}
         <button type="submit" className="primary" disabled={!projectId || !fileId || !editorId}>Plan the pass</button>{' '}
         <button type="button" className="quiet" onClick={() => onDone()}>Cancel</button>
@@ -328,7 +328,7 @@ function TextPanel({ pass, canRaise, onRaised, onError }: { pass: EditingPassRow
   const pre = useRef<HTMLPreElement>(null);
   const [picked, setPicked] = useState<{ start: number; end: number; text: string } | null>(null);
   const [kind, setKind] = useState<EditingItem['kind']>('query');
-  const [body, setBody] = useState('');
+  const [body, setBody] = useKeptText(`query:${pass.id}`);
   const [replacement, setReplacement] = useState('');
   const [category, setCategory] = useState('');
   const [whole, setWhole] = useState(false);
@@ -448,7 +448,7 @@ function Compare({ c }: { c: EditingCompare }) {
         {st.changed} changed, {st.added} added, {st.removed} removed · +{st.wordsAdded} words, −{st.wordsRemoved} words
         {st.changed + st.added + st.removed === 0 && ' · the two versions read the same'}
       </p>
-      <table>
+      <Table>
         <thead>
           <tr><th scope="col">Version {c.from}</th><th scope="col">Version {c.to}</th></tr>
         </thead>
@@ -467,7 +467,7 @@ function Compare({ c }: { c: EditingCompare }) {
             )
           )}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

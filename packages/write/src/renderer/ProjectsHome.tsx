@@ -1,3 +1,4 @@
+import { formatDate, Message } from '@cadrel/ui';
 import { useMemo, useState } from 'react';
 import { StageChip } from './StageChip';
 import { goalFor, type ProjectSummary, type ProjectsConfig, type RootListing } from '../shared/projects';
@@ -11,7 +12,7 @@ interface Props {
   config: ProjectsConfig | null;
   listing: RootListing | null;
   /** Inside Cadrel: the Project (and Book) being shown and its manuscript folders. The listing is already narrowed to them. */
-  scope?: { title: string; folders: ScopedFolder[]; hidden: number; /** Showing every manuscript, not only the Project's. */ all: boolean; setAll(all: boolean): void };
+  scope?: { title: string; folders: ScopedFolder[] };
   loading: boolean;
   onOpen(path: string): void;
   /** Absent where Cadrel's Projects page creates and manages projects. */
@@ -43,7 +44,7 @@ export function timeAgo(ms: number | null, now = Date.now()): string {
   const d = Math.round(h / 24);
   if (d < 14) return `${d} day${d === 1 ? '' : 's'} ago`;
   if (d < 90) return `${Math.round(d / 7)} weeks ago`;
-  return new Date(ms).toLocaleDateString();
+  return formatDate(ms);
 }
 
 type Sort = 'recent' | 'name' | 'words';
@@ -68,7 +69,7 @@ export function ProjectsHome(p: Props) {
     const list = all.filter((x) => x.meta.archived === showArchived && (status === 'all' || x.meta.stage?.key === status) && (q === '' || x.name.toLowerCase().includes(q) || x.meta.templateName.toLowerCase().includes(q)));
     const place = (x: ProjectSummary) => p.scope?.folders.findIndex((f) => scopedFolderOf(x.path, [f])) ?? 0;
     return list.sort((a, b) =>
-      p.scope && !p.scope.all && sort === 'recent' ? place(a) - place(b) : sort === 'name' ? a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) : sort === 'words' ? (b.words ?? -1) - (a.words ?? -1) : (b.lastEdited ?? 0) - (a.lastEdited ?? 0)
+      p.scope && sort === 'recent' ? place(a) - place(b) : sort === 'name' ? a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) : sort === 'words' ? (b.words ?? -1) - (a.words ?? -1) : (b.lastEdited ?? 0) - (a.lastEdited ?? 0)
     );
   }, [all, query, sort, showArchived, status]);
 
@@ -89,17 +90,8 @@ export function ProjectsHome(p: Props) {
       <div className="home-inner">
         <header className="home-head">
           <div>
-            <h1>{p.scope && !p.scope.all ? p.scope.title : 'Projects'}</h1>
-            {p.scope && (
-              <p className="home-scope">
-                <span className="seg" role="group" aria-label="Which manuscripts">
-                  <button type="button" aria-pressed={!p.scope.all} onClick={() => p.scope!.setAll(false)} title="Only this project's manuscripts">{p.scope.title}</button>
-                  <button type="button" aria-pressed={p.scope.all} onClick={() => p.scope!.setAll(true)} title="Every manuscript, including ones that belong to no project">All manuscripts</button>
-                </span>
-                {!p.scope.all && p.scope.hidden > 0 && <span className="muted small"> {p.scope.hidden} more belong to other projects or none.</span>}
-              </p>
-            )}
-            <div className="home-root" hidden={!!p.scope && !p.scope.all}>
+            <h1>{p.scope ? p.scope.title : 'Projects'}</h1>
+            <div className="home-root" hidden={!!p.scope}>
               <Icon name="folder" size={14} />
               <code className="path" title="Root Folder">
                 {p.config?.root ?? '…'}
@@ -131,10 +123,10 @@ export function ProjectsHome(p: Props) {
         </header>
 
         {missingRoot && (
-          <div className="banner warn" role="alert">
+          <Message tone="warn" role="alert">
             The Root Folder <code className="path">{p.config?.root}</code> can’t be found (renamed, on a drive that isn’t connected, or not created yet).{' '}
             {p.onChangeRoot && <button onClick={p.onChangeRoot}>Choose Root Folder…</button>} <button onClick={p.onRetry}>Try again</button> {p.onNew && <button onClick={p.onNew}>Create it with a new project</button>}
-          </div>
+          </Message>
         )}
 
         {all.length > 0 && (
@@ -165,9 +157,9 @@ export function ProjectsHome(p: Props) {
 
         {p.listing?.exists && all.length === 0 && (
           <div className="home-empty">
-            <h2>{p.scope && !p.scope.all ? `Nothing is linked to ${p.scope.title} yet` : p.onNew ? 'Start your first project' : 'Nothing to write in yet'}</h2>
-            {p.scope && !p.scope.all ? (
-              <p className="muted">Link a manuscript to it, or add a book, on Cadrel’s Projects page.{p.scope.hidden > 0 ? ` ${p.scope.hidden} manuscript${p.scope.hidden === 1 ? '' : 's'} belong to other projects or none: choose All manuscripts above to see ${p.scope.hidden === 1 ? 'it' : 'them'}.` : ''}</p>
+            <h2>{p.scope ? `Nothing is linked to ${p.scope.title} yet` : p.onNew ? 'Start your first project' : 'Nothing to write in yet'}</h2>
+            {p.scope ? (
+              <p className="muted">Link a manuscript to it, or add a book, on the book’s Overview in Cadrel.</p>
             ) : p.onNew ? (
               <>
                 <p className="muted">A project is a folder with the structure you choose: manuscript, characters, research and exports. Pick a template to begin.</p>
@@ -181,7 +173,7 @@ export function ProjectsHome(p: Props) {
                 </div>
               </>
             ) : (
-              <p className="muted">Projects are created and managed on the Projects page. Create one there and choose Open in Write.</p>
+              <p className="muted">Projects are created and managed under Manage series. Create one there and choose Open in Write.</p>
             )}
           </div>
         )}
@@ -193,7 +185,7 @@ export function ProjectsHome(p: Props) {
             return (
               <div
                 key={x.path}
-                className={'project-card' + (x.meta.archived ? ' archived' : '') + (p.scope && !p.scope.all && scopedFolderOf(x.path, p.scope.folders)?.closed ? ' closed' : '')}
+                className={'project-card' + (x.meta.archived ? ' archived' : '') + (p.scope && scopedFolderOf(x.path, p.scope.folders)?.closed ? ' closed' : '')}
                 role="button"
                 tabIndex={0}
                 aria-label={`Open ${x.name}`}
@@ -222,7 +214,7 @@ export function ProjectsHome(p: Props) {
                 </div>
                 <div className="card-meta">
                   {(() => {
-                    const f = p.scope && !p.scope.all ? scopedFolderOf(x.path, p.scope.folders) : undefined;
+                    const f = p.scope ? scopedFolderOf(x.path, p.scope.folders) : undefined;
                     return f ? <><span className="chip">{f.label}</span>{f.closed && <span className="chip">closed</span>}</> : null;
                   })()}
                   {x.meta.stage && <StageChip stage={x.meta.stage} />}
@@ -251,7 +243,7 @@ export function ProjectsHome(p: Props) {
         {(p.listing?.folders.length ?? 0) > 0 && (
           <section className="other-folders">
             <h3>Other folders in the Root Folder</h3>
-            <p className="muted small">{p.onConvert ? 'These aren’t projects yet. Converting one only adds a hidden marker; your files aren’t touched.' : 'These aren’t projects yet. Adopt one on the Projects page to manage it there.'}</p>
+            <p className="muted small">{p.onConvert ? 'These aren’t projects yet. Converting one only adds a hidden marker; your files aren’t touched.' : 'These aren’t projects yet. Adopt one under Manage series to manage it there.'}</p>
             {p.listing!.folders.map((f) => (
               <div className="other-folder" key={f.path}>
                 <Icon name="folder" size={15} className="kind-dir" /> <span className="grow-text">{f.name}</span>

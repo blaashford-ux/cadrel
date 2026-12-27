@@ -35,7 +35,7 @@ export function makeFsops(fs: FsPort) {
   }
 
   /** Renames in place. Files keep a Markdown extension. Never overwrites another item. */
-  async function renameNode(from: string, newName: string): Promise<string> {
+  async function renameNode(from: string, newName: string, move: (from: string, to: string) => Promise<void> = (a, b) => fs.rename(a, b)): Promise<string> {
     const st = await fs.stat(from);
     if (!st) throw Object.assign(new Error(`"${basename(from)}" no longer exists.`), { code: 'ENOENT' });
     const clean = checkName(newName);
@@ -44,7 +44,7 @@ export function makeFsops(fs: FsPort) {
     const to = joinPath(dirname(from), name);
     const caseOnly = to.toLowerCase() === from.toLowerCase();
     if (!caseOnly && (await exists(to))) throw new Error(`"${name}" already exists.`);
-    await fs.rename(from, to);
+    await move(from, to);
     return to;
   }
 

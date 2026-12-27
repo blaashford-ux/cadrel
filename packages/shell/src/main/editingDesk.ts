@@ -25,7 +25,7 @@ import type { FsPort } from '@cadrel/write/src/shared/fsPort';
 import { splitChapters } from '@cadrel/write/src/shared/chapters';
 import {
   locateAnchor,
-  newReviewFile,
+  
   normalizeCategory,
   normalizeEditType,
   normalizeRound,

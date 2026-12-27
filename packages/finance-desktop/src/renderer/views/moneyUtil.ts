@@ -1,3 +1,4 @@
+import { formatMonth } from '@cadrel/ui';
 export const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 export const money = (n: number, c: string) => (c === 'USD' ? usd(n) : `${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`);
 export const int = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -10,12 +11,8 @@ export function shiftMonth(m: string, by: number): string {
   return new Date(Date.UTC(y, mo - 1 + by, 1)).toISOString().slice(0, 7);
 }
 
-export function monthName(m: string): string {
-  const [y, mo] = m.split('-').map(Number) as [number, number];
-  return new Date(Date.UTC(y, mo - 1, 1)).toLocaleString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-}
-
-export const shortMonth = (m: string) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1)).toLocaleString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+export const monthName = (m: string) => formatMonth(m);
+export const shortMonth = (m: string) => formatMonth(m, true);
 
 export const quarterOf = (m: string) => `${m.slice(0, 4)}-Q${Math.floor((+m.slice(5, 7) - 1) / 3) + 1}`;
 

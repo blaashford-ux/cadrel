@@ -23,6 +23,8 @@ export interface ArtFiles {
   files(): Promise<{ fileId: string; path: string; version: number; projectId: string | null; size: number | null }[]>;
   bytesOf(fileId: string, version: number): Promise<Uint8Array>;
   versionsOf(fileId: string): Promise<FileVersion[]>;
+  /** Who has a file checked out, and what else is made from it, for the question asked before deleting. */
+  heldBy?(path: string): Promise<{ checkedOut: boolean; usedBy: string[] }>;
 }
 
 /** Files an Art Director would put in the asset register: pictures and design files, not manuscripts or exports. */
@@ -83,16 +85,33 @@ export class Art {
         .map((f) => ({ fileId: f.fileId, path: f.path, version: f.version }))
         .sort((a, b) => a.path.localeCompare(b.path));
       const briefs: ArtBriefRow[] = [];
+      const chosenArt = new Set<string>();
       for (const b of [...covers, ...arts].filter((x) => inside.has(x.projectId))) {
         const concepts = await as.assets.concepts(b.id).catch(() => []);
+        for (const c of concepts) if (c.state === 'chosen' && c.assetId) chosenArt.add(c.assetId);
         briefs.push({ id: b.id, title: b.title, kind: b.kind as 'cover' | 'art', version: b.current.n, concepts: concepts.length, chosen: concepts.some((c) => c.state === 'chosen'), updatedAt: b.current.writtenAt });
       }
       briefs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      // what would be missed if each were deleted (docs/UX-PLAN.md step 19)
+      for (const r of rows) {
+        const held = await this.files?.heldBy?.(r.path).catch(() => undefined);
+        // a cover's own design and pictures are deleted with it, so they are no reason to stop
+        const own = r.path.replace(/(-front)?\.[^./]+$/, '');
+        const others = (held?.usedBy ?? []).filter((p) => !p.startsWith(`${own}.`) && !p.startsWith(`${own}-front.`));
+        r.holds = [
+          r.state === 'approved' ? 'approved' : '',
+          r.uses ? `used in ${r.uses} ${r.uses === 1 ? 'place' : 'places'}` : '',
+          others.length ? `used in another design (${others.map((p) => p.split('/').pop()).join(', ')})` : '',
+          chosenArt.has(r.id) ? 'a chosen concept' : '',
+          held?.checkedOut ? 'checked out' : ''
+        ].filter(Boolean);
+      }
       const licencesDue = rows
         .filter((r) => r.state !== 'retired' && r.licenceDaysLeft !== null && r.licenceDaysLeft <= LICENCE_SOON_DAYS)
         .map((r) => ({ assetId: r.id, name: r.name, days: r.licenceDaysLeft! }))
         .sort((a, b) => a.days - b.days);
-      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may, assets: rows, briefs, candidates, licencesDue };
+      const deleted = (await as.assets.deleted()).filter((a) => inside.has(a.projectId)).map((a) => ({ id: a.id, name: a.name, fileId: a.fileId, deletedAt: a.deletedAt }));
+      return { available: true, me: this.people.me, project: { id: project.id, name: project.name }, may, assets: rows, briefs, candidates, licencesDue, deleted, retired: (await as.assets.list({ projectIds: ids, state: 'retired' })).map((a) => ({ id: a.id, name: a.name })) };
     } catch (e) {
       if (e instanceof PermissionDenied) return { available: false, reason: 'Your role does not let you see the art of this project.' };
       throw e;
@@ -218,6 +237,9 @@ export class Art {
       case 'update': return as.assets.update(String(a[0]), a[1]);
       case 'submit': return as.assets.submit(String(a[0]));
       case 'retire': return as.assets.retire(String(a[0]), a[1]);
+      case 'unretire': return as.assets.unretire(String(a[0]));
+      case 'delete': return as.assets.delete(String(a[0]));
+      case 'restore': return as.assets.restore(String(a[0]));
       case 'approve': return as.assets.approve(String(a[0]), a[1], a[2]);
       case 'revoke': return as.assets.revoke(String(a[0]), a[1], a[2]);
       case 'addUse': return as.assets.addUse(String(a[0]), a[1]);

@@ -13,7 +13,8 @@
 import { newRecordId } from './ids';
 import type { Ctx } from './catalogue';
 import type { Db } from './vault';
-import { WorkError, addDependency, createTask, getTask, removeDependency, setTaskState, updateTask, type TaskRecord } from './work';
+import { applyReplan, getProjectPlan, proposeReplan } from './production';
+import { WorkError, addDependency, createTask, getTask, listTasks, removeDependency, setTaskState, updateTask, type TaskRecord } from './work';
 
 export type Requirement =
   | { kind: 'manual' }
@@ -375,6 +376,9 @@ const cleanTargets = (t: PlanTargets | undefined): PlanTargets => {
   return out;
 };
 
+/** Launch steps that the production plan also has: the same work, so one task serves both. */
+const PLANNER_STEP: Record<string, string> = { brief: 'b.launch_brief', launch: 'b.release', review: 'b.review' };
+
 /** Makes a plan from a template: the plan, and a task for each item, due that many days from the date, waiting on the tasks the template says. */
 export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: ReleasePlan; items: PlanItem[] }> {
   if (typeof i?.projectId !== 'string' || !i.projectId) fail('invalid', 'A book is needed.');
@@ -390,7 +394,13 @@ export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: Re
   ]);
   const taskOf = new Map<string, string>();
   for (const it of t.items) {
-    const task = await createTask(db, c, {
+    // a step the Planner already has for this book is that step: it is taken into the plan, not made a second time (docs/UX-PLAN.md step 6)
+    const planned = PLANNER_STEP[it.key];
+    const had = planned
+      ? await db.first<{ id: string }>("SELECT id FROM task WHERE studio_id = ? AND project_id = ? AND template_key = ? AND state <> 'cancelled' AND id NOT IN (SELECT task_id FROM release_item)", [c.studioId, i.projectId, planned])
+      : null;
+    if (had) await db.run("UPDATE task SET due = ?, updated_at = ?, updated_by = ? WHERE id = ? AND state = 'open'", [addDays(date, it.offsetDays), c.now, c.actor, had.id]);
+    const task = had ?? await createTask(db, c, {
       projectId: i.projectId,
       title: it.title,
       kind: it.deadline ? 'deadline' : 'task',
@@ -403,6 +413,32 @@ export async function createPlan(db: Db, c: Ctx, i: NewPlan): Promise<{ plan: Re
     await db.run('INSERT INTO release_item (id, plan_id, key, task_id, offset_days, required, role, requirement) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [newRecordId(), planId, it.key, task.id, it.offsetDays, it.required ? 1 : 0, it.role ?? '', JSON.stringify(it.requirement ?? { kind: 'manual' })]);
   }
   return { plan: (await getPlan(db, c, planId))!, items: await itemsOf(db, planId) };
+}
+
+/** A launch step that a book has twice: once as the Planner's task, once as the plan's own (made before the two were one). */
+export interface DoubledStep { planId: string; itemId: string; title: string; plannerTaskId: string; launchTaskId: string }
+export async function doubledSteps(db: Db, c: Ctx, projectId: string): Promise<DoubledStep[]> {
+  const out: DoubledStep[] = [];
+  for (const [key, planned] of Object.entries(PLANNER_STEP)) {
+    const rows = await db.all<DoubledStep>(
+      "SELECT p.id AS planId, i.id AS itemId, t.title AS title, o.id AS plannerTaskId, t.id AS launchTaskId FROM release_item i JOIN release_plan p ON p.id = i.plan_id JOIN task t ON t.id = i.task_id JOIN task o ON o.project_id = p.project_id AND o.studio_id = p.studio_id WHERE p.studio_id = ? AND p.project_id = ? AND p.state <> 'cancelled' AND i.key = ? AND o.template_key = ? AND o.id <> t.id AND o.state <> 'cancelled' AND t.state <> 'cancelled' AND o.id NOT IN (SELECT task_id FROM release_item)",
+      [c.studioId, projectId, key, planned]
+    );
+    out.push(...rows);
+  }
+  return out;
+}
+/** Keeps the Planner's task as the plan's step and cancels the second one; what either had done is kept. */
+export async function mergeDoubledStep(db: Db, c: Ctx, projectId: string, itemId: string): Promise<void> {
+  const d = (await doubledSteps(db, c, projectId)).find((x) => x.itemId === itemId);
+  if (!d) return fail('not-found', 'That step is not doubled any more.');
+  const launch = await db.first<{ due: string | null; state: string }>('SELECT due, state FROM task WHERE id = ?', [d.launchTaskId]);
+  await db.batch([
+    { sql: 'UPDATE release_item SET task_id = ? WHERE id = ?', params: [d.plannerTaskId, itemId] },
+    { sql: "UPDATE task SET due = ?, state = CASE WHEN ? = 'done' THEN 'done' ELSE state END, updated_at = ?, updated_by = ? WHERE id = ?", params: [launch?.due ?? null, launch?.state ?? '', c.now, c.actor, d.plannerTaskId] },
+    { sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ?", params: [c.now, c.actor, d.launchTaskId] },
+    audit(c, 'launch.step_merge', itemId, { into: d.plannerTaskId })
+  ]);
 }
 
 export async function updatePlan(db: Db, c: Ctx, id: string, patch: { name?: string; targets?: PlanTargets; editionId?: string | null }): Promise<ReleasePlan> {
@@ -662,6 +698,26 @@ export async function rejectDateProposal(db: Db, c: Ctx, id: string, reason: str
   return (await getDateProposal(db, c, id))!;
 }
 
+/**
+ * A Book has one release date: after it is moved in one place (the production plan or a release plan), the other follows. `moved` are the tasks
+ * that move has already placed, so they are not shifted a second time.
+ */
+export async function followReleaseDate(db: Db, c: Ctx, projectId: string, to: string, moved: Iterable<string> = []): Promise<void> {
+  const done = new Set(moved);
+  const production = await getProjectPlan(db, c, projectId);
+  if (production?.targetDate && production.targetDate !== to) {
+    const tasks = (await listTasks(db, c, { projectId, state: 'open' })).filter((t) => !done.has(t.id));
+    await applyReplan(db, c, projectId, proposeReplan(tasks, production.targetDate, to));
+  }
+  for (const plan of await listPlans(db, c, { projectId })) {
+    if (plan.releaseDate === to || plan.state === 'cancelled' || plan.state === 'live') continue;
+    await db.batch([
+      { sql: 'UPDATE release_plan SET release_date = ?, updated_at = ? WHERE id = ? AND studio_id = ?', params: [to, c.now, plan.id, c.studioId] },
+      audit(c, 'launch.date_follow', plan.id, { from: plan.releaseDate, to })
+    ]);
+  }
+}
+
 // ---- approval and the states ---------------------------------------------------------------------------------------------------------
 
 /** Go/no-go on an exact revision. `revision` must be the plan's revision now: someone who approved a plan that has since changed is refused. */
@@ -684,7 +740,12 @@ export async function goLive(db: Db, c: Ctx, planId: string, facts: { item: Plan
   if (plan.state === 'live') return plan;
   if (plan.state !== 'approved') return fail('conflict', plan.state === 'draft' ? 'The plan has not been approved.' : `That plan is ${plan.state}.`);
   if (plan.approvedRevision !== planRevision(plan, facts)) return fail('conflict', 'The plan changed after it was approved. It needs approving again.');
-  await db.batch([{ sql: "UPDATE release_plan SET state = 'live', live_at = ?, updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.now, planId, c.studioId] }, audit(c, 'launch.plan_live', planId, {})]);
+  // My Books' published date is what happened: a format with none takes the release date as the book goes out
+  await db.batch([
+    { sql: "UPDATE release_plan SET state = 'live', live_at = ?, updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.now, planId, c.studioId] },
+    { sql: 'UPDATE edition SET published_on = ?, updated_at = ?, updated_by = ? WHERE studio_id = ? AND published_on IS NULL AND archived_at IS NULL AND (id = ? OR (? IS NULL AND book_id IN (SELECT book_id FROM book_project WHERE project_id = ? AND studio_id = ?)))', params: [plan.releaseDate, c.now, c.actor, c.studioId, plan.editionId, plan.editionId, plan.projectId, c.studioId] },
+    audit(c, 'launch.plan_live', planId, {})
+  ]);
   return (await getPlan(db, c, planId))!;
 }
 export async function cancelPlan(db: Db, c: Ctx, planId: string, reason: string): Promise<ReleasePlan> {
@@ -697,7 +758,7 @@ export async function cancelPlan(db: Db, c: Ctx, planId: string, reason: string)
   const stmts: { sql: string; params?: unknown[] }[] = [];
   for (const it of items) {
     const t = await getTask(db, c, it.taskId);
-    if (t?.state === 'open') stmts.push({ sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.actor, t.id, c.studioId] });
+    if (t?.state === 'open' && !(await db.first('SELECT 1 AS x FROM task WHERE id = ? AND template_key IS NOT NULL', [t.id]))) stmts.push({ sql: "UPDATE task SET state = 'cancelled', updated_at = ?, updated_by = ? WHERE id = ? AND studio_id = ?", params: [c.now, c.actor, t.id, c.studioId] });
   }
   await db.batch([...stmts, { sql: "UPDATE release_plan SET state = 'cancelled', updated_at = ? WHERE id = ? AND studio_id = ?", params: [c.now, planId, c.studioId] }, audit(c, 'launch.plan_cancel', planId, { reason: why })]);
   return (await getPlan(db, c, planId))!;

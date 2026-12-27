@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { AppSettings, CategorySummary, IndexStatus, MaintenanceStatus, Status, VerifyReport } from '../../shared/api.js';
 
@@ -239,9 +240,9 @@ export function SettingsView({ status, onChange }: { status: Status; onChange: (
             <button
               className="primary"
               disabled={busy !== null}
-              onClick={() => {
+              onClick={async () => {
                 const h = status.portHolder!;
-                if (!window.confirm(`Quit ${h.name} (process ${h.pid})? It is holding port ${status.port}. Anything unsaved in it will be lost.`)) return;
+                if (!(await askConfirm({ title: 'Quit the other program', body: `Quit ${h.name} (process ${h.pid})? It is holding port ${status.port}. Anything unsaved in it will be lost.`, action: 'Quit' }))) return;
                 setBusy('free');
                 run('Quit it; reconnected', () => api.freePort()).finally(() => setBusy(null));
               }}
@@ -256,12 +257,12 @@ export function SettingsView({ status, onChange }: { status: Status; onChange: (
               run('Disconnected; the port is free', () => api.forceDisconnect()).finally(() => setBusy(null));
             }}
           >
-            {busy === 'disconnect' ? 'Disconnecting…' : 'Force disconnect'}
+            {busy === 'disconnect' ? 'Stopping…' : 'Stop listening'}
           </button>
         </div>
         <div className="muted">
           {status.serverRunning
-            ? 'Force disconnect stops this app listening, so another program can use the port; Reconnect starts it again.'
+            ? 'Stop listening frees the port, so another program can use the port; Reconnect starts it again.'
             : status.portHolder
               ? `${status.portHolder.name} (process ${status.portHolder.pid}) is using port ${status.port}. Quit it from here, or close it yourself — closing a window may only hide it in the tray — then Reconnect.`
               : 'If the port is "already in use", close the program using it (closing its window may only hide it in the tray), then Reconnect. Or choose another port above and update it in the extension.'}

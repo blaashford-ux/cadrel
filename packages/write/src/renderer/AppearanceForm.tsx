@@ -1,3 +1,4 @@
+import { Tabs, Message } from '@cadrel/ui';
 import { useState, type CSSProperties } from 'react';
 import {
   colorsFor,
@@ -74,14 +75,7 @@ export function AppearanceForm({ custom, onChange }: Props) {
         (or the Light / Dark choice). Pick five colours; panels, buttons and softer text are worked out from them.
       </p>
 
-      <div className="subtabs" role="tablist" aria-label="Theme to edit">
-        {(['light', 'dark'] as const).map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={scheme === s} className={scheme === s ? 'active' : ''} onClick={() => setScheme(s)}>
-            {s === 'light' ? 'Light theme' : 'Dark theme'}
-            {isCustomised(custom, s) ? ' •' : ''}
-          </button>
-        ))}
-      </div>
+      <Tabs className="subtabs" label="Theme to edit" items={(['light', 'dark'] as const).map((id) => ({ id, label: (id === 'light' ? 'Light theme' : 'Dark theme') + (isCustomised(custom, id) ? ' •' : '') }))} value={scheme} onChange={setScheme} />
 
       <div className="theme-presets" role="group" aria-label="Starting points">
         <span className="muted small">Start from</span>
@@ -104,9 +98,9 @@ export function AppearanceForm({ custom, onChange }: Props) {
             <ColorRow key={`${scheme}-${k}`} k={k} value={colors[k]} shipped={DEFAULT_THEMES[scheme][k]} onSet={(hex) => set({ [k]: hex })} />
           ))}
           {readable < 4.5 && (
-            <div className="banner warn" role="status">
+            <Message tone="warn" role="status">
               The text and page colours are too close to read comfortably (contrast {readable.toFixed(1)}:1; aim for 4.5 or more).
-            </div>
+            </Message>
           )}
         </div>
 

@@ -1,3 +1,4 @@
+import { Tabs } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { Status } from '../shared/api.js';
 import { QueueView } from './views/QueueView.js';
@@ -47,16 +48,13 @@ export function App() {
 
   return (
     <>
-      <header className="tabs" role="tablist">
-        {TABS.map(([id, label]) => (
-          <button key={id} role="tab" className="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>
-        ))}
+      <Tabs as="header" label="Market" tabClass="tab" items={TABS.map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab}>
         <span className="spacer" />
         <span className={`dot ${status.serverRunning ? 'on' : 'off'}`} title={status.serverError ?? ''}>
           {status.serverRunning ? `Listening on port ${status.port}` : status.serverError ?? 'Not listening'}
         </span>
         {!status.serverRunning && <button className="tab" onClick={() => setTab('settings')}>Fix…</button>}
-      </header>
+      </Tabs>
       <main>
         {tab === 'queue' && <QueueView version={version} />}
         {tab === 'library' && <LibraryView version={version} show={show} />}

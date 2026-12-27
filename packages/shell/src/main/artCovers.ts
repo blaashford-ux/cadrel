@@ -1,3 +1,4 @@
+import { promises as fsp } from 'node:fs';
 /**
  * Art as the Format page's cover picker sees it: the pictures in the Studio's Art that could be a book's cover, and the bytes of one. A picture is
  * read straight from the Studio's vault, so it does not have to have been exported from Art, or saved anywhere outside it. Electron-free; tested in
@@ -26,7 +27,8 @@ export class ArtCovers {
     /** Folder name (any case) → the project it is linked to, as the vault knows it. */
     private readonly folders: () => Promise<Map<string, string | null>>,
     /** The Projects folder. */
-    private readonly dir: () => string
+    private readonly dir: () => string,
+    private readonly vault: () => { add(rel: string, comment?: string, projectId?: string | null): Promise<{ fileId: string | null }> } | null = () => null
   ) {}
 
   /** The project a manuscript's folder belongs to, and the projects whose art is its own: that project's subtree and the ones above it. */
@@ -53,6 +55,27 @@ export class ArtCovers {
     const rows = await this.as()!.assets.approved(a.id).catch(() => []);
     const now = rows.length ? rows[rows.length - 1]!.version : null;
     return now !== null ? { version: now, approved: true } : { version: latest, approved: false };
+  }
+
+  /** A picture from disk, made an asset of the manuscript's project first, so a cover is always something Art knows. */
+  async add(file: string, source: string): Promise<string | null> {
+    const as = this.as();
+    const vault = this.vault();
+    const rel = path.relative(this.dir(), file);
+    const scope = await this.scope(file);
+    if (!as || !vault || !scope || !IMAGE.test(source)) return null;
+    const folder = rel.split(path.sep)[0]!;
+    const map = await this.folders();
+    const projectId = [...map].find(([k]) => k.toLowerCase() === folder.toLowerCase())?.[1];
+    if (!projectId) return null;
+    const ext = path.extname(source);
+    const stem = path.basename(source, ext);
+    let target = `${folder}/Art/Covers/${stem}${ext}`;
+    for (let n = 2; await fsp.stat(path.join(this.dir(), ...target.split('/'))).then(() => true, () => false); n++) target = `${folder}/Art/Covers/${stem} (${n})${ext}`;
+    await fsp.mkdir(path.dirname(path.join(this.dir(), ...target.split('/'))), { recursive: true });
+    await fsp.copyFile(source, path.join(this.dir(), ...target.split('/')));
+    const entry = await vault.add(target, 'Added as a cover from Format', projectId);
+    return entry.fileId ? (await as.assets.create({ projectId, fileId: entry.fileId, kind: 'cover' })).id : null;
   }
 
   async covers(file: string): Promise<ArtCoverChoice[]> {

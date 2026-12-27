@@ -63,6 +63,8 @@ export interface Note {
   createdAt: string;
   updatedAt: string;
   replies: NoteReply[];
+  /** Kept at the top of the list (docs/UX-PLAN.md D4: what the old notes box held). */
+  pinned?: boolean;
 }
 
 export class NoteError extends Error {}
@@ -97,6 +99,7 @@ export interface NewNote {
   author: string;
   id?: string;
   now?: string;
+  pinned?: boolean;
 }
 
 export function createNote(notes: Note[], o: NewNote): { notes: Note[]; note: Note } {
@@ -117,6 +120,7 @@ export function createNote(notes: Note[], o: NewNote): { notes: Note[]; note: No
     status: 'open',
     ...(normalizeCategory(o.category) ? { category: normalizeCategory(o.category) } : {}),
     ...(o.origin ? { origin: o.origin } : {}),
+    ...(o.pinned ? { pinned: true } : {}),
     author: text(o.author, 'author name', 80),
     createdAt: now,
     updatedAt: now,
@@ -191,7 +195,7 @@ export interface NoteQuery {
 }
 
 /** Newest first. Deleted notes are only returned when asked for by status. */
-export function queryNotes<T extends Pick<Note, 'projectId' | 'target' | 'status' | 'origin' | 'category' | 'kind' | 'body' | 'replies' | 'updatedAt'>>(notes: T[], q: NoteQuery = {}): T[] {
+export function queryNotes<T extends Pick<Note, 'pinned' | 'projectId' | 'target' | 'status' | 'origin' | 'category' | 'kind' | 'body' | 'replies' | 'updatedAt'>>(notes: T[], q: NoteQuery = {}): T[] {
   const ids = q.projectIds && new Set(q.projectIds);
   const needle = q.text?.toLowerCase();
   return notes
@@ -206,7 +210,7 @@ export function queryNotes<T extends Pick<Note, 'projectId' | 'target' | 'status
       if (needle && ![n.body, n.target?.label ?? '', ...n.replies.map((r) => r.body)].some((s) => s.toLowerCase().includes(needle))) return false;
       return true;
     })
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt.localeCompare(a.updatedAt));
 }
 
 /** Notes counted per project: how many open notes each project (and, with `rollUp`, everything below it) has. */
@@ -242,6 +246,7 @@ export function sanitizeNotes(raw: unknown): Note[] {
       status: STATUSES.includes(n.status as NoteStatus) ? (n.status as NoteStatus) : 'open',
       ...(normalizeCategory(n.category) ? { category: normalizeCategory(n.category) } : {}),
       ...(n.origin === 'ai' || n.origin === 'human' ? { origin: n.origin } : {}),
+      ...(n.pinned === true ? { pinned: true } : {}),
       author: n.author,
       createdAt: isStr(n.createdAt) ? n.createdAt : now,
       updatedAt: isStr(n.updatedAt) ? n.updatedAt : isStr(n.createdAt) ? n.createdAt : now,

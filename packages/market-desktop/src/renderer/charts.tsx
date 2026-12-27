@@ -1,3 +1,4 @@
+import { Table } from '@cadrel/ui';
 import type { ReactNode } from 'react';
 
 /** Series colours come from CSS so they follow light/dark. Slot 1 is blue, slot 2 orange. */
@@ -24,10 +25,10 @@ export function ChartCard({ title, note, children, table }: { title: string; not
       {table && (
         <details className="table-view">
           <summary>Show as table</summary>
-          <table>
+          <Table>
             <thead><tr>{table.head.map((h, i) => <th key={i} className={i ? 'num' : ''}>{h}</th>)}</tr></thead>
             <tbody>{table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={j ? 'num' : ''}>{c}</td>)}</tr>)}</tbody>
-          </table>
+          </Table>
         </details>
       )}
     </div>

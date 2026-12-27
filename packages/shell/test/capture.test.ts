@@ -8,7 +8,7 @@ describe('captureState', () => {
     expect(captureState({ ...base, libraryRoot: null, serverRunning: false })).toEqual({ tone: 'wait', text: 'The capture server starts once you choose a library' });
   });
   it('listening', () => {
-    expect(captureState(base)).toEqual({ tone: 'on', text: 'Listening for captures on port 4545' });
+    expect(captureState(base)).toEqual({ tone: 'on', text: 'Ready to capture from your browser' });
   });
   it('a stopped server is an error, with its reason when known', () => {
     expect(captureState({ ...base, serverRunning: false })).toEqual({ tone: 'off', text: 'Not listening for captures' });

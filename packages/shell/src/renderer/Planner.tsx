@@ -1,3 +1,4 @@
+import { Tabs, Message, Table } from '@cadrel/ui';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { inViewScope } from '@cadrel/kernel';
 import type { PlanProject, PlanState, StudioState } from '../shared/api';
@@ -68,7 +69,7 @@ export function Planner({ studio, onProject }: Props) {
     if (plan?.available && plan.tasks.length) void api.checklists(plan.tasks.map((t) => t.id)).then(setChecks, () => undefined);
   }, [plan]);
 
-  if (error && !plan) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !plan) return <Message tone="error" role="alert">{error}</Message>;
   if (!plan) return <p className="muted">Loading…</p>;
   if (!plan.available) return <section className="card"><p className="muted">{plan.reason}</p></section>;
   // The Project in scope: its Books' stages and its tasks, deadlines and what is inside it; closed Books are left out with the rest of the scope.
@@ -97,17 +98,13 @@ export function Planner({ studio, onProject }: Props) {
     <div className={`planner${opened ? ' with-panel' : ''}`}>
       <div className="planner-main">
         <div className="row planner-top">
-          <div className="tabs" role="tablist" aria-label="Planner">
-            {(['board', 'list', 'timeline', 'calendar', 'stages'] as const).map((t) => (
-              <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{TAB_NAMES[t]}</button>
-            ))}
-          </div>
+          <Tabs label="Planner" active="on" items={(['board', 'list', 'timeline', 'calendar', 'stages'] as const).map((id) => ({ id, label: TAB_NAMES[id] }))} value={tab} onChange={setTab} />
           {(tab === 'board' || tab === 'list') && home && <NewTask onAdd={(title) => add(title).then((t) => t && setOpenId(t.id))} />}
         </div>
         {(tab === 'board' || tab === 'list') && (
           <Filters filter={filter} setFilter={setFilter} lane={tab === 'board' ? lane : null} setLane={setLane} people={plan.people} me={plan.me} labels={labelsIn(tasks)} views={views} onView={(v) => (setFilter(v.filter), setLane(v.lane))} onSave={remember} onForget={forget} />
         )}
-        {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+        {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
         {tab === 'board' && <Board tasks={shown} all={tasks} lane={lane} showBook={!ps.scope?.book} nameOf={nameOf} checks={checks} today={plan.today} onOpen={setOpenId} onMove={move} onAdd={home ? (title, status, projectId) => add(title, { status, projectId }) : null} />}
         {tab === 'list' && <TaskTable tasks={shown} people={plan.people} me={plan.me} nameOf={nameOf} today={plan.today} onOpen={setOpenId} onChanged={reload} onError={setError} />}
         {tab === 'timeline' && <Timeline tasks={tasks} today={plan.today} onOpen={setOpenId} />}
@@ -397,7 +394,7 @@ function TaskTable({ tasks, people, me, nameOf, today, onOpen, onChanged, onErro
           <button type="button" className="link" onClick={() => setPicked(new Set())}>Clear</button>
         </div>
       )}
-      <table className="task-table">
+      <Table className="task-table">
         <thead>
           <tr>
             <th scope="col"><input type="checkbox" aria-label="Choose all" checked={all} onChange={(e) => setPicked(e.target.checked ? new Set(rows.map((t) => t.id)) : new Set())} /></th>
@@ -428,7 +425,7 @@ function TaskTable({ tasks, people, me, nameOf, today, onOpen, onChanged, onErro
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     </section>
   );
 }
@@ -437,7 +434,7 @@ function Pipeline({ plan, onProject }: { plan: Ready; onProject: (id: string) =>
   const [wfId, setWfId] = useState(plan.workflows[0]?.id ?? '');
   const [level, setLevel] = useState<'all' | 'top' | 'sub'>('all');
   const wf = plan.workflows.find((w) => w.id === wfId) ?? plan.workflows[0];
-  if (!wf) return <p className="muted pad">No projects yet. Create one on the Projects page and it appears here, in its workflow’s first stage.</p>;
+  if (!wf) return <p className="muted pad">No series yet. Create one under Manage series and it appears here, in its workflow’s first stage.</p>;
   const mine = plan.projects.filter((p) => p.workflowId === wf.id && (level === 'all' || (level === 'top') === (p.path.length === 0)));
   const noStage = mine.filter((p) => !wf.stages.some((s) => s.key === p.stage));
   return (
@@ -448,7 +445,7 @@ function Pipeline({ plan, onProject }: { plan: Ready; onProject: (id: string) =>
         </label>
         <label className="inline"><span className="muted small">Show</span>
           <select value={level} onChange={(e) => setLevel(e.target.value as typeof level)} aria-label="Level">
-            <option value="all">Projects and subprojects</option><option value="top">Projects only</option><option value="sub">Subprojects only</option>
+            <option value="all">Series and books</option><option value="top">Series only</option><option value="sub">Books only</option>
           </select>
         </label>
         <span className="muted small">{mine.length} project{mine.length === 1 ? '' : 's'} in this workflow</span>
@@ -510,7 +507,7 @@ function Calendar({ plan, onOpen }: { plan: Ready; onProject: (id: string) => vo
         <label className="inline small muted"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Finished work</label>
       </div>
       <div className="cal-body">
-        <table className="cal" aria-label={monthTitle(ym.year, ym.month0)}>
+        <Table className="cal" aria-label={monthTitle(ym.year, ym.month0)}>
           <thead><tr>{['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <th key={d} scope="col">{d}</th>)}</tr></thead>
           <tbody>
             {weeks.map((w) => (
@@ -537,11 +534,11 @@ function Calendar({ plan, onOpen }: { plan: Ready; onProject: (id: string) => vo
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
         <aside className="cal-side" aria-label="Late and unscheduled">
           <h4>Late <span className="count">{late.length}</span></h4>
           {late.length === 0 && <p className="muted small">Nothing is late.</p>}
-          <ul className="plain">{late.map((t) => <li key={t.id}><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.title}</button> <span className="warn small">{relativeDay(t.due!, plan.today)}</span> <span className="muted small">{t.projectName}</span></li>)}</ul>
+          <ul className="plain">{late.map((t) => <li key={t.id}><button type="button" className="link" title={t.title} onClick={() => onOpen(t.id)}>{t.title}</button> <span className="warn small">{relativeDay(t.due!, plan.today)}</span> <span className="muted small">{t.projectName}</span></li>)}</ul>
           <h4>No date <span className="count">{undated.length}</span></h4>
           <ul className="plain">{undated.slice(0, 20).map((t) => <li key={t.id}><button type="button" className="link" onClick={() => onOpen(t.id)}>{t.title}</button> <span className="muted small">{t.projectName}</span></li>)}</ul>
         </aside>

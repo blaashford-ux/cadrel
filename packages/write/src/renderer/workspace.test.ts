@@ -1277,7 +1277,7 @@ describe('text analysis', () => {
     await ws.openChapter(A, 0);
     const active = state().activeId;
     const report = await ws.analyzeFile(`${ROOT}/sub/novel.md`);
-    expect(report).toBe(`${ROOT}/sub/novel - Analysis.md`);
+    expect(report).toBe(`${ROOT}/sub/Reports/novel - Analysis.md`);
     expect(api.text(report!)).toContain('Text analysis: novel.md');
     expect(api.text(report!)).toMatch(/<!-- cadrel-analysis v1 \{.*\} -->\s*$/);
     expect(state().tabs.map((t) => t.file)).toContain(report);
@@ -1286,12 +1286,14 @@ describe('text analysis', () => {
     expect(ws.isAnalyzing(`${ROOT}/sub/novel.md`)).toBe(false);
   });
 
-  it('numbers the report when one already exists', async () => {
+  it('keeps one report for a manuscript: running it again replaces it and keeps the one before', async () => {
     api.add('sub/novel.md', PROSE);
     const first = await ws.analyzeFile(`${ROOT}/sub/novel.md`);
+    const before = api.text(first!);
+    api.add('sub/novel.md', PROSE + '\nMore.\n');
     const second = await ws.analyzeFile(`${ROOT}/sub/novel.md`);
-    expect(first).toBe(`${ROOT}/sub/novel - Analysis.md`);
-    expect(second).toBe(`${ROOT}/sub/novel - Analysis 2.md`);
+    expect(second).toBe(first);
+    expect(api.text(second!)).not.toBe(before);
   });
 
   it('analyses the unsaved edits of the open chapter', async () => {

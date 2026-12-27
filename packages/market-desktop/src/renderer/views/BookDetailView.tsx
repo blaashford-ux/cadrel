@@ -1,3 +1,4 @@
+import { askConfirm, Message, Table } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { BookDetail, OwnBookRow } from '../../shared/api.js';
 import { TextCard } from './TextCard.js';
@@ -52,7 +53,7 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
         <div className="row">
           <button onClick={onBack}>← Back</button>
           <button className="primary" onClick={() => api.openBook(asin)}>Open on Amazon</button>
-          <button onClick={() => { if (window.confirm('Remove this book from My Books? Imported sales stay; a later report import adds it back.')) void toggleOwn(false).then(onBack); }}>Remove from My Books</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Remove from My Books', body: 'Remove this book from My Books? Imported sales stay; a later report import adds it back.', action: 'Remove' }))) void toggleOwn(false).then(onBack); }}>Remove from My Books</button>
         </div>
         <div className="detail">
           <div className="cover-empty">Not captured yet</div>
@@ -62,14 +63,14 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
             <div className="muted">★ One of your books · ASIN <code>{asin}</code></div>
           </div>
         </div>
-        <div className="banner">
+        <Message>
           <strong>Bring this book into the library</strong>
           <ol>
             <li>Press <b>Open on Amazon</b>: the book's page opens in your browser.</li>
             <li>On that page, right-click and choose <b>Send to Cadrel Market</b> (or use the toolbar button).</li>
             <li>The page appears here with its rank, price, reviews and cover. Its rank is also paired with your sales to calibrate sales estimates.</li>
           </ol>
-        </div>
+        </Message>
         {err && <div className="err" role="alert">{err}</div>}
       </>
     );
@@ -90,10 +91,10 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
       </div>
       {err && <div className="err" role="alert">{err}</div>}
       {d.pageOnly && (
-        <div className="banner">
+        <Message>
           <strong>Known only from the author's All Books page</strong>
           <div>You have its title, series, rating and price, but not its rank, categories, description or text. Press <b>Open on Amazon</b> and send the book's page to Cadrel Market to capture it fully.</div>
-        </div>
+        </Message>
       )}
       <div className="detail">
         {cover ? <img src={cover} alt="Cover" /> : <div className="cover-empty">No cover</div>}
@@ -117,10 +118,10 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
       <TextCard asin={asin} />
 
       <h2>Ranks</h2>
-      <table>
+      <Table>
         <thead><tr><th>Store</th><th>Scope</th><th>Category</th><th className="num">Rank</th></tr></thead>
         <tbody>{d.ranks.map((r, i) => <tr key={i}><td>{String(r.store)}</td><td>{String(r.scope)}</td><td>{String(r.name)}</td><td className="num">{Number(r.rank).toLocaleString()}</td></tr>)}</tbody>
-      </table>
+      </Table>
 
       {L.description && (<><h2>Description</h2><div className="card" style={{ whiteSpace: 'pre-wrap' }}>{L.description}</div></>)}
 
@@ -134,8 +135,8 @@ export function BookDetailView({ asin, onBack, version }: { asin: string; onBack
           {lists.length === 0 && <span className="muted">Not on any captured list.</span>}
         </div>
         <div className="row">
-          <button onClick={() => { if (window.confirm('Delete this book from the library? Its captured pages, cover, text, notes and files are removed from disk. It stays on bestseller lists as a book that is not captured yet.')) void run(async () => { await api.removeBook(asin, false); onBack(); }); }}>Remove from library…</button>
-          <button onClick={() => { if (window.confirm('Delete this book from the library and take it out of every category it is listed in? Its captured pages, cover, text, notes and files are removed from disk.')) void run(async () => { await api.removeBook(asin, true); onBack(); }); }}>Remove from library and all categories…</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Delete from the library', body: 'Delete this book from the library? Its captured pages, cover, text, notes and files are removed from disk. It stays on bestseller lists as a book that is not captured yet.', action: 'Delete' }))) void run(async () => { await api.removeBook(asin, false); onBack(); }); }}>Remove from library…</button>
+          <button onClick={async () => { if ((await askConfirm({ title: 'Delete everywhere', body: 'Delete this book from the library and take it out of every category it is listed in? Its captured pages, cover, text, notes and files are removed from disk.', action: 'Delete' }))) void run(async () => { await api.removeBook(asin, true); onBack(); }); }}>Remove from library and all categories…</button>
         </div>
       </div>
       </>)}

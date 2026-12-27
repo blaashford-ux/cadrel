@@ -30,10 +30,10 @@ describe('the Director’s view: late books and unanswered queries', () => {
   ];
   const v = buildLens(['director'], { me: 'dana', today: TODAY, passes, tasks }).director!;
 
-  it('lists a book once with every open deadline past its date, the worst first', () => {
-    expect(v.lateBooks.map((b) => [b.name, b.daysLate])).toEqual([['Lead Me', 6], ['Follow Me', 4]]);
-    expect(v.lateBooks[0]!.deadlines.map((d) => [d.title, d.daysLate])).toEqual([['Manuscript to the editor', 6], ['Cover final', 1]]);
-    expect(v.totals.lateBooks).toBe(2);
+  it('lists a book once with everything of it past its date, the worst first', () => {
+    expect(v.lateBooks.map((b) => [b.name, b.daysLate])).toEqual([['Under way', 15], ['Lead Me', 6], ['Follow Me', 4]]);
+    expect(v.lateBooks[1]!.deadlines.map((d) => [d.title, d.daysLate])).toEqual([['Manuscript to the editor', 6], ['Cover final', 1]]);
+    expect(v.totals.lateBooks).toBe(3);
   });
   it('lists books whose delivered passes have unanswered queries, the longest wait first, and ignores passes that are not delivered or are closed', () => {
     expect(v.unanswered).toEqual([

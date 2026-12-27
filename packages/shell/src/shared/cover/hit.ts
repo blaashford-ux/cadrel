@@ -1,5 +1,6 @@
 /** Picking and handles for the editor: which layer is under a point, where the handles are, and the palette of a picture. Pure. */
 import type { Design, Frame, Layer } from './doc';
+import { libraryItem } from './library';
 import type { Handle } from './snap';
 
 /** A point (fractions of the canvas) expressed in a frame's own, unrotated space; inside the frame it is within 0..1 on each axis. */
@@ -14,7 +15,22 @@ export function toLocal(f: Frame, canvas: { w: number; h: number }, x: number, y
   return { u: rx / (f.w * canvas.w) + 0.5, v: ry / (f.h * canvas.h) + 0.5 };
 }
 
-/** The topmost layer you can pick at a point: visible, not locked, and not a darkening band (those are picked only when nothing else is there). */
+/** Whether a point is in the open middle of a border or a ring, where what you see is what lies behind it. */
+function inHollow(l: Layer, canvas: { w: number; h: number }, x: number, y: number, slack: number): boolean {
+  if (l.type !== 'shape') return false;
+  const { u, v } = toLocal(l.frame, canvas, x, y);
+  const w = l.frame.w * canvas.w;
+  const h = l.frame.h * canvas.h;
+  const short = Math.min(w, h);
+  if (l.shape === 'ring') return Math.hypot(u - 0.5, v - 0.5) * 2 < 1 - 2 * l.thick - (2 * slack) / short;
+  if (l.shape !== 'symbol' || libraryItem(l.symbol ?? '')?.group !== 'frames') return false;
+  return Math.min(u * w, (1 - u) * w, v * h, (1 - v) * h) > short * 0.09 + slack;
+}
+
+/**
+ * The topmost layer you can pick at a point: visible and not locked. A darkening band, and the open middle of a border or ring, are picked
+ * only when nothing else is there.
+ */
 export function hitTest(d: Design, x: number, y: number, slack = 0): Layer | null {
   const pick = (l: Layer) => {
     if (l.hidden || l.locked) return false;
@@ -24,7 +40,13 @@ export function hitTest(d: Design, x: number, y: number, slack = 0): Layer | nul
     return u >= -sx && u <= 1 + sx && v >= -sy && v <= 1 + sy;
   };
   const stack = [...d.layers].reverse();
-  return stack.find((l) => l.type !== 'scrim' && pick(l)) ?? stack.find((l) => l.type === 'scrim' && pick(l)) ?? null;
+  return stack.find((l) => l.type !== 'scrim' && pick(l) && !inHollow(l, d.canvas, x, y, slack)) ?? stack.find((l) => l.type !== 'scrim' && pick(l)) ?? stack.find((l) => l.type === 'scrim' && pick(l)) ?? null;
+}
+
+/** Whether a point is inside a layer's frame. */
+export function inFrame(f: Frame, canvas: { w: number; h: number }, x: number, y: number): boolean {
+  const { u, v } = toLocal(f, canvas, x, y);
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
 }
 
 /** The layers wholly or partly inside a rectangle (fractions), for marquee selection. */
@@ -38,13 +60,60 @@ export const HANDLES: readonly { id: Handle; u: number; v: number }[] = [
   { id: 'sw', u: 0, v: 1 }, { id: 'w', u: 0, v: 0.5 }
 ];
 
-/** Which handle (or the rotation knob) a point is on, within `reach` canvas pixels, or null. */
-export function handleAt(f: Frame, canvas: { w: number; h: number }, x: number, y: number, reach: number): Handle | 'rotate' | null {
-  const { u, v } = toLocal(f, canvas, x, y);
-  const px = (du: number, dv: number) => Math.hypot(du * f.w * canvas.w, dv * f.h * canvas.h);
-  if (px(u - 0.5, v + reach * 3.2 / (f.h * canvas.h)) <= reach * 1.1) return 'rotate';
-  for (const h of HANDLES) if (px(u - h.u, v - h.v) <= reach) return h.id;
-  return null;
+/** A handle where it is drawn and grabbed, in canvas pixels. */
+export interface HandleSpot {
+  id: Handle | 'rotate';
+  x: number;
+  y: number;
+}
+
+/**
+ * Where a layer's handles are, in canvas pixels. `reach` is how near counts as on one, and `margin` how far past the cover the pointer still
+ * works. A handle that would be further out than that is brought in to the edge, so a picture larger than the cover can still be resized, and
+ * the rotation knob goes where there is room for it. A small element has fewer handles, so there is somewhere left to move it by.
+ */
+export function handleSpots(f: Frame, canvas: { w: number; h: number }, reach: number, margin: number): HandleSpot[] {
+  const w = f.w * canvas.w;
+  const h = f.h * canvas.h;
+  const cx = (f.x + f.w / 2) * canvas.w;
+  const cy = (f.y + f.h / 2) * canvas.h;
+  const a = (f.rot * Math.PI) / 180;
+  const put = (dx: number, dy: number) => ({ x: cx + dx * Math.cos(a) - dy * Math.sin(a), y: cy + dx * Math.sin(a) + dy * Math.cos(a) });
+  const keep = (p: { x: number; y: number }) => ({ x: Math.min(canvas.w + margin, Math.max(-margin, p.x)), y: Math.min(canvas.h + margin, Math.max(-margin, p.y)) });
+  const low = h < reach * 2.4;
+  const narrow = w < reach * 2.4;
+  const out: HandleSpot[] = [];
+  for (const k of HANDLES) {
+    const corner = k.id.length === 2;
+    if ((k.id === 'n' || k.id === 's') && low) continue;
+    if ((k.id === 'e' || k.id === 'w') && narrow) continue;
+    // a line: only its two ends
+    if (corner && ((h < reach && !narrow) || (w < reach && !low))) continue;
+    out.push({ id: k.id, ...keep(put((k.u - 0.5) * w, (k.v - 0.5) * h)) });
+  }
+  const stem = reach * 3.2;
+  const fits = (p: { x: number; y: number }) => p.x >= -margin && p.y >= -margin && p.x <= canvas.w + margin && p.y <= canvas.h + margin;
+  const places = [put(0, -h / 2 - stem), put(0, h / 2 + stem), ...(h > stem * 3 ? [put(0, -h / 2 + stem)] : [])];
+  out.push({ id: 'rotate', ...(places.find(fits) ?? keep(places[places.length - 1]!)) });
+  return out;
+}
+
+/** The nearest handle a point is on, or null. Inside a small element the handles reach less far, so its middle still moves it. */
+export function handleAt(f: Frame, canvas: { w: number; h: number }, x: number, y: number, reach: number, margin = reach): Handle | 'rotate' | null {
+  const inside = inFrame(f, canvas, x, y);
+  const a = (-f.rot * Math.PI) / 180;
+  let best: { id: Handle | 'rotate'; d: number } | null = null;
+  for (const s of handleSpots(f, canvas, reach, margin)) {
+    const gx = x * canvas.w - s.x;
+    const gy = y * canvas.h - s.y;
+    const dx = gx * Math.cos(a) - gy * Math.sin(a);
+    const dy = gx * Math.sin(a) + gy * Math.cos(a);
+    const across = inside && s.id !== 'rotate' && /[ew]/.test(s.id) ? Math.min(reach, (f.w * canvas.w) / 4) : reach;
+    const down = inside && s.id !== 'rotate' && /[ns]/.test(s.id) ? Math.min(reach, (f.h * canvas.h) / 4) : reach;
+    const d = Math.hypot(dx / across, dy / down);
+    if (d <= 1 && (!best || d < best.d)) best = { id: s.id, d };
+  }
+  return best?.id ?? null;
 }
 
 /** Rotation that clings to multiples of 15 degrees when within 4 of one. */

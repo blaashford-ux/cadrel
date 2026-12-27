@@ -1,4 +1,6 @@
+import { askConfirm, Message } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
+import { FileSelect } from './FileSelect';
 import { useScope } from './useScope';
 import { PROJECT_DOCS } from '@cadrel/kernel';
 import { ProjectDoc, ToolChecklist, toolTarget, useDocs } from './PhaseTools';
@@ -125,7 +127,7 @@ function PreflightSection({ studio }: Props) {
     if (latest) void api.get(latest.id).then(setView, () => undefined);
   }, [latest?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (error && !state) return <div className="banner error" role="alert">{error}</div>;
+  if (error && !state) return <Message tone="error" role="alert">{error}</Message>;
   if (!scope || !state) return <p className="muted">Loading…</p>;
   if (!state.available) return <section className="card"><p className="muted">{state.reason}</p></section>;
   const s = state;
@@ -156,13 +158,13 @@ function PreflightSection({ studio }: Props) {
       <div className="row"><h3 style={{ margin: 0 }}>Preflight</h3><span className="chip" title="The project in view">{s.project.name}</span></div>
       <p className="muted small">Checks an EPUB before it is uploaded: its structure, its navigation, its names against the catalogue, its cover against the approved cover and the retailer's limits. Each result says what was measured and what was expected.</p>
       <PackNotice pack={chosenPack} />
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       {s.files.length === 0 ? (
-        <section className="card"><p className="muted">There is no EPUB in {s.project.name} yet. Export one from Write and check it into the vault.</p></section>
+        <section className="card"><p className="muted">There is no EPUB in {s.project.name} yet. Export one from Write and check it in on the Files page.</p></section>
       ) : (
         <form className="row" aria-label="Run Preflight" onSubmit={(ev) => { ev.preventDefault(); void run(); }}>
           {s.files.length === 1 ? <span className="muted small">{s.files[0]!.path} (version {s.files[0]!.version})</span> : (
-            <select aria-label="EPUB" value={chosenFile} onChange={(ev) => setFile(ev.target.value)}><option value="">EPUB…</option>{s.files.map((f) => <option key={f.fileId} value={f.fileId}>{f.path} (version {f.version}){f.latest ? (f.latest.ready ? ', ready' : `, ${plural(f.latest.errors, 'error')}`) : ''}</option>)}</select>
+            <FileSelect aria-label="EPUB" placeholder="EPUB…" value={chosenFile} onPick={setFile} items={s.files.map((f) => ({ value: f.fileId, path: f.path, label: `${f.path} (version ${f.version})${f.latest ? (f.latest.ready ? ', ready' : `, ${plural(f.latest.errors, 'error')}`) : ''}` }))} />
           )}
           {s.editions.length > 1 && <select aria-label="Edition" value={chosenEdition} onChange={(ev) => setEdition(ev.target.value)}><option value="">Edition…</option>{s.editions.map((e) => <option key={e.id} value={e.id}>{e.label}</option>)}</select>}
           {s.editions.length === 1 && <span className="muted small">{s.editions[0]!.label}</span>}
@@ -291,7 +293,7 @@ function ChecksPanel({ studio }: { studio: StudioState | null }) {
     <section className="card" aria-label="Your checks">
       <h4>Your checks</h4>
       <p className="muted small">Added to every run, after the store’s rules. A check looks for a link or a heading in the book, or for a catalogue field; a check marked by hand stays open until someone says it is done (for this file, from then on). An error here keeps “Preflight clear” from being met on a launch plan.</p>
-      {error && <div className="banner error" role="alert">{error}</div>}
+      {error && <Message tone="error" role="alert">{error}</Message>}
       <ul className="plain work-list">
         {view.checks.map((c) => (
           <li key={c.id} className={c.enabled ? '' : 'muted'}>
@@ -301,7 +303,7 @@ function ChecksPanel({ studio }: { studio: StudioState | null }) {
               <div className="row">
                 <button type="button" aria-label={`${c.enabled ? 'Switch off' : 'Switch on'} ${c.name}`} onClick={() => void act(() => api.checkCall('update', c.id, { enabled: !c.enabled }))}>{c.enabled ? 'Switch off' : 'Switch on'}</button>
                 <button type="button" aria-label={`Edit ${c.name}`} onClick={() => setDraft(draftOf(c))}>Edit</button>
-                <button type="button" aria-label={`Remove ${c.name}`} onClick={() => { if (window.confirm(`Remove “${c.name}”? Runs already made keep what it found.`)) void act(() => api.checkCall('archive', c.id)); }}>Remove</button>
+                <button type="button" aria-label={`Remove ${c.name}`} onClick={async () => { if ((await askConfirm({ title: 'Remove check', body: `Remove “${c.name}”? Runs already made keep what it found.`, action: 'Remove' }))) void act(() => api.checkCall('archive', c.id)); }}>Remove</button>
               </div>
             )}
           </li>

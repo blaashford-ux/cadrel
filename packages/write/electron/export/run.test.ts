@@ -4,7 +4,7 @@ import type { ExportProgress } from '../../src/shared/api';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
 import { editionFromTemplate, EDITION_TEMPLATES, type Edition } from '../../src/shared/export/editions';
 import { storeOfUrl } from '../../src/shared/export/stores';
-import { loadCover, omnibusBooks, planExport, planOmnibus, runExport, runLorem, runOmnibus, type ExportDeps } from './run';
+import { loadCover, omnibusBooks, planExport, planOmnibus, printPreviewExport, runExport, runLorem, runOmnibus, type ExportDeps } from './run';
 import { printEditionsToPublish } from '../printEditions';
 import { defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { verifyEpub } from '../../src/shared/export/epub';
@@ -594,6 +594,17 @@ describe('runLorem', () => {
       ['Paperback 5 × 8 (KDP)', 400, '5x8', 'cream'],
       ['Paperback 6 × 9 (KDP)', 300, '6x9', 'cream']
     ]);
+  });
+
+  it('previews a large print edition in its own type, and gives its page count for the cover', async () => {
+    const { deps, details } = setup();
+    deps.loadEditions = async () => [tpl('lp-6x9')];
+    const sizes: number[] = [];
+    deps.buildPreview = async (book) => (sizes.push(book.settings.pdf.fontSize), { pages: 420, problems: [], staleTweaks: [] });
+    const proof = await printPreviewExport(MD, deps, details, [1], () => undefined, 'lp-6x9');
+    expect(sizes[0]).toBeGreaterThanOrEqual(16);
+    expect(proof.laidOut).toMatchObject({ editionId: 'lp-6x9', pages: 420, spec: { kind: 'largePrint', trim: '6x9' } });
+    expect((await printPreviewExport(MD, deps, details, [1], () => undefined, 'lp-6x9', 'draft')).laidOut).toBeUndefined();
   });
 
   it('gives what the Studio publishes for the cover: the pages, trim and paper of each print edition', async () => {

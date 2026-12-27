@@ -100,7 +100,7 @@ export async function recordRun(db: Db, c: Ctx, i: NewRun): Promise<{ run: Prefl
   if (typeof i.fileHash !== 'string' || !i.fileHash) fail('invalid', 'The file’s hash is needed.');
   if (typeof i.packId !== 'string' || !i.packId || typeof i.packVersion !== 'string') fail('invalid', 'A rule pack and its version are needed.');
   const file = await db.first<{ id: string }>('SELECT id FROM vault_file WHERE id = ? AND studio_id = ?', [i.fileId, c.studioId]);
-  if (!file) return fail('not-found', 'That file is not in the vault.');
+  if (!file) return fail('not-found', 'That file is not among the Studio’s files.');
   const found = i.findings.map(cleanFinding);
   // waivers carry over: the same rule at the same place in the same file (any version), waived before
   const waived = await db.all<{ rule_id: string; location: string; waived_by: string; waived_reason: string; waived_at: string }>(

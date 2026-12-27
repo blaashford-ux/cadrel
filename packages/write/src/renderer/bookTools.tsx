@@ -1,3 +1,4 @@
+import { askConfirm } from '@cadrel/ui';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { AuthorKit } from '../shared/api';
 import { insertText } from '../shared/bookKit';
@@ -91,7 +92,7 @@ export function BlockTools({ kind, value, onChange }: { kind: BlockKind; value: 
             <div className="block-row" key={b.id}>
               <span className="block-name" title={b.text}>{b.name}</span>
               <button type="button" onClick={() => onChange(insertText(value, b.text))}>Use</button>
-              <button type="button" aria-label={`Delete ${b.name}`} onClick={() => window.confirm(`Delete the saved block “${b.name}”?`) && void tools.remove(b.id)}>✕</button>
+              <button type="button" aria-label={`Delete ${b.name}`} onClick={async () => (await askConfirm({ title: 'Delete saved block', body: `Delete the saved block “${b.name}”?`, action: 'Delete' })) && void tools.remove(b.id)}>✕</button>
             </div>
           ))}
         </div>

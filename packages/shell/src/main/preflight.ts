@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import {
-  KDP_PACK, PACKS, evaluateChecks, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type PreflightResult, type PreflightRun, type RulePack
+  KDP_PACK, PACKS, evaluateChecks, coverStaleFinding, imageInfo, packAgeMonths, runPreflight, subtreeIds, type ApprovedCoverFacts, type BookFacts, type Finding, type HeadingWords, type PreflightResult, type PreflightRun, type RulePack
 } from '@cadrel/kernel';
 import { PermissionDenied } from '@cadrel/service';
 import type { PackInfo, PreflightChecksView, PreflightEdition, PreflightFileRow, PreflightRunView, PreflightState } from '../shared/api';
@@ -62,6 +62,11 @@ export class Preflight {
     private readonly now: () => string = () => new Date().toISOString(),
     private readonly pack: RulePack = KDP_PACK
   ) {}
+
+  /** The text of a file chosen as a project's blurb or keywords (Files → Use this file as…), which wins over the one in its usual place. */
+  /** Further headings the Studio's matter pages go by (set on the Matter page). */
+  headingWords?: () => HeadingWords;
+  chosen?: (projectIds: string[], role: 'blurb' | 'keywords') => Promise<string | null>;
 
   private as() {
     const svc = this.people.service;
@@ -124,7 +129,7 @@ export class Preflight {
     if (!this.files) throw new PreflightError('The files of this Studio are kept by its owner.');
     const vault = await this.files.files();
     const file = vault.find((f) => f.fileId === String(fileId));
-    if (!file) throw new PreflightError('That file is not in the vault.');
+    if (!file) throw new PreflightError('That file is not among the Studio’s files.');
     if (!/\.epub$/i.test(file.path)) throw new PreflightError('Preflight checks EPUB files.');
     if (!file.projectId) throw new PreflightError('That file belongs to no project. Give it a project on the Files page first.');
     const bytes = await this.files.bytesOf(file.fileId, file.version).catch(() => null);
@@ -136,8 +141,8 @@ export class Preflight {
     const { book, edition, extra } = await this.bookFacts(as, file.projectId, editionId, vault, inside);
     const approved = await this.approvedCover(as, file.projectId);
     const check = await this.epubcheck(bytes);
-    const own = evaluateChecks(await as.preflight.checks().catch(() => []), { epub, book });
-    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check), ...own];
+    const own = evaluateChecks(await as.preflight.checks().catch(() => []), { epub, book, headingWords: this.headingWords?.() });
+    const found: Finding[] = [...runPreflight({ epub, book, approvedCover: approved?.facts ?? null, headingWords: this.headingWords?.() }, pack), ...extra, ...(await this.staleCovers(vault, inside)), ...epubcheckFindings(check), ...own];
     const notChecked = pack.notChecked.filter((n) => !(check.status === 'used' && /epubcheck/i.test(n)));
     const recorded = await as.preflight.record({
       projectId: file.projectId,
@@ -204,8 +209,11 @@ export class Preflight {
     // the blurb and the keywords as the marketing files hold them
     const find = (re: RegExp) => vault.filter((f) => re.test(f.path) && !!f.projectId && inside.includes(f.projectId)).sort((a, b) => a.path.length - b.path.length)[0];
     const [blurb, keys] = [find(/(^|\/)Marketing\/Blurb\.md$/i), find(/(^|\/)Marketing\/Keywords\.md$/i)];
-    if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
-    if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
+    const [ownBlurb, ownKeys] = await Promise.all([this.chosen?.(inside, 'blurb'), this.chosen?.(inside, 'keywords')]);
+    if (ownBlurb) book = { ...book, blurb: blurbOf(ownBlurb) };
+    else if (this.files && blurb) book = { ...book, blurb: blurbOf(await this.files.textOf(blurb.fileId, blurb.version).catch(() => '')) };
+    if (ownKeys) book = { ...book, keywords: keywordsOf(ownKeys) };
+    else if (this.files && keys) book = { ...book, keywords: keywordsOf(await this.files.textOf(keys.fileId, keys.version).catch(() => '')) };
     void projectId;
     return { book, edition, extra };
   }

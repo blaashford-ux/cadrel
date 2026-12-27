@@ -3,6 +3,7 @@
  * from a three-act skeleton, and the *Outline approved* sign-off asked for and seen here. For the Series: the book-by-book arc. The plan's
  * outline (or arc) tasks are listed above, so the phase is finished without leaving the page.
  */
+import { Message } from '@cadrel/ui';
 import { useEffect, useState } from 'react';
 import type { StudioState, WorkState } from '../shared/api';
 import { useScope } from './useScope';
@@ -45,8 +46,11 @@ function BookOutlines({ bookId, bookName, studio }: { bookId: string; bookName: 
   const [open, setOpen] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const outlines = (list?.files ?? []).filter((f) => f.kind === 'outline');
-  const shown = open && outlines.some((o) => o.file === open) ? open : outlines[0]?.file ?? null;
-  if (error) return <div className="banner error" role="alert">{error}</div>;
+  // the book's outline: the one chosen, or the only one there is
+  const chosen = list?.designated?.outline?.projectId === bookId ? list.designated.outline.file : null;
+  const the = outlines.some((o) => o.file === chosen) ? chosen : outlines.length === 1 ? outlines[0]!.file : null;
+  const shown = open && outlines.some((o) => o.file === open) ? open : the ?? outlines[0]?.file ?? null;
+  if (error) return <Message tone="error" role="alert">{error}</Message>;
   if (!list) return null;
   if (!list.folder) return <section className="card"><FolderNeeded projectId={bookId} level="book" onMade={reload} /></section>;
   const start = async () => {
@@ -65,9 +69,12 @@ function BookOutlines({ bookId, bookName, studio }: { bookId: string; bookName: 
         <div className="row">
           <h3 style={{ margin: 0 }}>Chapter outline</h3>
           <span className="grow" />
+          {outlines.length > 1 && shown && (shown === the
+            ? <span className="chip ok">This is the book’s outline</span>
+            : <button type="button" onClick={() => void api.docs.designate(bookId, 'outline', { projectId: bookId, file: shown }).then(reload, (e) => setErr(message(e)))}>Use this as the outline</button>)}
           <button type="button" onClick={() => void start()}>New outline</button>
         </div>
-        {err && <div className="banner error" role="alert">{err}</div>}
+        {err && <Message tone="error" role="alert">{err}</Message>}
         {outlines.length === 0 ? (
           <p className="muted small">No outline in {list.folder} yet. Start one from the three-act skeleton, or ask the assistant to turn the premise into one.</p>
         ) : (
@@ -127,7 +134,7 @@ export function SignOff({ projectId, label, studio }: { projectId: string; label
         </div>
       )}
       {pending && <p className="muted small">Asked of {pending.approvers.map((a) => w.people.find((p) => p.id === a.personId)?.name ?? 'someone').join(', ')}. They answer from their Inbox.</p>}
-      {err && <div className="banner error" role="alert">{err}</div>}
+      {err && <Message tone="error" role="alert">{err}</Message>}
     </section>
   );
 }

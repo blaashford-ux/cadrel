@@ -50,11 +50,18 @@ export function scopedFolders(scope: WriteScope | null | undefined): ScopedFolde
   const seen = new Set<string>();
   const out: ScopedFolder[] = [];
   for (const l of scope.links) {
-    if (l.module !== 'write' || seen.has(l.ref)) continue;
+    // on a Book's tab only that Book's manuscripts: the Series' own are on the Series tab (a Project's only Book has no name here, and shows both)
+    if (l.module !== 'write' || seen.has(l.ref) || (scope.bookName && l.level === 'project')) continue;
     seen.add(l.ref);
     out.push({ folder: l.ref, role: l.level === 'project' ? 'series' : l.level, label: l.level === 'project' ? 'Series' : l.level === 'book' ? l.bookName ?? l.projectName : l.projectName, closed: l.closed });
   }
   return out.sort((a, b) => Number(a.closed) - Number(b.closed) || ROLE_ORDER[a.role] - ROLE_ORDER[b.role]);
+}
+
+/** The manuscript folder a tab opens by itself: the Book's, or on a Series tab (or a Project's only Book) the Series'. Null: show the list. */
+export function folderToOpen(folders: ScopedFolder[] | null): string | null {
+  const books = folders?.filter((f) => f.role === 'book') ?? [];
+  return folders?.find((f) => f.role === 'series')?.folder ?? (books.length === 1 ? books[0]!.folder : null);
 }
 
 /** The projects of a listing that are in scope (all of them when there is no scope). */

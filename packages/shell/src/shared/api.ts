@@ -5,7 +5,7 @@ import type { ThemeSource } from './theme';
 import type { Attachment, AuditFilter, AuditRow, ProfilePatch, UserProfile, AssistantJob, AssistantSkill, AssistantToken, Digest } from '@cadrel/kernel';
 import type { ProjectTemplate } from '@cadrel/write/src/shared/projects';
 import type { AiRemoteStatus } from '@cadrel/write/src/shared/agent/config';
-import type { ArcCampaign, ArcCounts, ArcReader, AssetRequest, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanItem, PlanView, ReleasePlan, RequestView, TemplateItem, PreflightCheck, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
+import type { ArcCampaign, ArcCounts, ArcReader, BriefComp, CompSet, DateProposalRecord, DecisionWindow, ItemStatus, LaunchReview, MarketDecision, MarketFigure, MarketReport, PlanView, ReleasePlan, RequestView, TemplateItem, PreflightCheck, ReviewCrossCheck, TaskRecord, TaskStatus, TaskComment, CheckItem, TaskActivity, NotificationRecord, ProductionTemplate, ProductionBody, ProjectPlan, PlanLevel, PlannedTask, TaskTrack, ReplanProposal, ProductionPhase, PhaseView, Asset, AssetApproval, AssetReplacement, AssetUse, Concept, Feedback, FileUse, PreflightResult, PreflightRun, CanonEntry, CanonFact, CanonProposal, ContinuityCheck, ContinuityFinding, FindingCounts, NoteStatus, NoteTarget, NoteView, ProjectTree, ResolvedViewScope, ScopeLink, ViewScope } from '@cadrel/kernel';
 
 /** What the shell's own page (rail, Home, Dashboard) can ask of the shell. Write and Market keep their own bridges. */
 
@@ -20,7 +20,12 @@ export const isModule = (p: Page): p is ModuleId => p === 'write' || p === 'mark
  * have no way to another Series. Everything else is the Studio's (or, for Market, global). In the order of making a book.
  */
 export const SERIES_PAGES = ['overview', 'planner', 'canon', 'outline', 'write', 'editing', 'beta', 'art', 'matter', 'format', 'preflight', 'launch', 'files', 'notes'] as const satisfies readonly Page[];
+export type PaletteMode = 'go' | 'keys';
 export const isSeriesPage = (p: Page): boolean => (SERIES_PAGES as readonly Page[]).includes(p);
+/** Pages that belong to no Series: visited from one, its header and tools stay, as the way back. */
+const PASSING: readonly Page[] = ['market', 'inbox', 'profile', 'settings'];
+/** Whether the window is still in a Series on `page`, given whether it was before. */
+export const inSeriesAfter = (page: Page, was: boolean): boolean => isSeriesPage(page) || (was && PASSING.includes(page));
 
 export interface WindowInfo {
   platform: string;
@@ -138,7 +143,7 @@ export interface StudioApi {
   link(projectId: string, module: string, ref: string): Promise<void>;
   /** From every project, or from `projectId` only (a Market category can belong to several). */
   unlink(module: string, ref: string, projectId?: string): Promise<void>;
-  addNote(o: { projectId: string | null; body: string; target?: NoteTarget | null; category?: string }): Promise<{ id: string }>;
+  addNote(o: { projectId: string | null; body: string; target?: NoteTarget | null; category?: string; pinned?: boolean }): Promise<{ id: string }>;
   setNoteStatus(id: string, status: NoteStatus): Promise<void>;
   replyToNote(id: string, body: string): Promise<void>;
   deleteNote(id: string): Promise<void>;
@@ -458,6 +463,44 @@ export interface BackupApi {
 }
 
 /** One published book in the My Books list. `money` is null when the person's role may not see Finance's figures (not zero: absent). */
+export type BookField = 'title' | 'subtitle' | 'author';
+/** A Book's details as its Overview shows them: the master values, and where a manuscript's settings say something else. */
+export interface BookRecordView {
+  available: boolean;
+  /** The Book has its entry in the catalogue (My Books). */
+  linked: boolean;
+  title: string;
+  subtitle: string;
+  author: string;
+  series: { name: string; number: number | null } | null;
+  authors: string[];
+  editions: { id: string; format: string; isbn: string | null; asin: string | null; price: number | null; currency: string; publishedOn: string | null }[];
+  conflicts: { field: BookField; values: { from: string; value: string }[] }[];
+  matches: { bookId: string; title: string; author: string }[];
+}
+export interface BookRecordApi {
+  get(projectId: string): Promise<BookRecordView>;
+  save(projectId: string, patch: Partial<Record<BookField, string>>): Promise<BookRecordView>;
+  link(projectId: string, bookId: string): Promise<BookRecordView>;
+  /** One format's numbers: ISBN, ASIN, price and the day it was published. An empty string clears one. */
+  saveEdition(projectId: string, editionId: string, patch: EditionNumbers): Promise<BookRecordView>;
+  /** What the book's Write folder holds of its details: the target length and the language. */
+  plan(projectId: string): Promise<BookPlan>;
+  savePlan(projectId: string, patch: Partial<Pick<BookPlan, 'targetWords' | 'language'>>): Promise<BookPlan>;
+}
+export interface BookPlan {
+  /** The Write folder, or null: then neither can be set yet. */
+  folder: string | null;
+  targetWords: number | null;
+  language: string;
+}
+export interface EditionNumbers {
+  isbn?: string;
+  asin?: string;
+  price?: string;
+  publishedOn?: string;
+}
+
 export interface MyBookRow {
   asin: string;
   title: string;
@@ -662,7 +705,7 @@ export interface PeopleApi {
   visibleProjects(personId: string): Promise<{ all: boolean; assigned: string[]; context: string[] }>;
 }
 
-/** The Studio's security policy (Admin → Security policy): the few rules the Studio itself enforces. */
+/** The Studio's security policy (People & access → Security): the few rules the Studio itself enforces. */
 export type PolicyState =
   | { available: false; reason: string }
   | {
@@ -829,6 +872,10 @@ export type VaultState =
       me: string;
       people: { id: string; name: string }[];
       may: { force: boolean };
+      /** Deleted files, newest first; each can be restored. */
+      removed: { id: string; path: string; by: string; at: string }[];
+      /** Pairs left by the old rename fault: the same contents in one Series, `stale` never changed since it was added. */
+      duplicates: { keep: string; stale: string }[];
       /** Days after which a check-out is flagged as stale (the Studio's security policy). Nothing is ever released because of it. */
       staleDays: number;
       entries: {
@@ -875,6 +922,11 @@ export interface VaultApi {
   checkIn(path: string, comment?: string): Promise<{ unchanged: boolean }>;
   undoCheckOut(path: string): Promise<void>;
   discardLocalChanges(path: string): Promise<void>;
+  /** Deletes a file or folder; it keeps its history and can be restored. */
+  remove(path: string): Promise<void>;
+  restore(fileIds: string[]): Promise<void>;
+  /** Moves files into another project's folder, with their history. Returns where each went. */
+  move(paths: string[], toFolder: string, keepBoth?: boolean): Promise<{ from: string; to: string }[]>;
   /** Updates read-only copies to the newest versions (files you have checked out are never touched). */
   getLatest(paths?: string[], o?: { fetchMissing?: boolean }): Promise<{ updated: string[]; skipped: { path: string; why: string }[] }>;
   /** An administrator releases someone else's check-out; their unsaved work is kept aside on their computer. Needs a reason. */
@@ -1057,7 +1109,7 @@ export interface LensViews {
     answered: number;
   };
   director?: {
-    /** Books with an open deadline past its date, the worst first. */
+    /** Books with open work past its date, the worst first. */
     lateBooks: { projectId: string; name: string; deadlines: LensDue[]; daysLate: number }[];
     /** Books with queries the author has not answered, the longest wait first. */
     unanswered: { projectId: string; name: string; queries: number; passes: number; oldestDays: number | null }[];
@@ -1215,10 +1267,10 @@ export interface WorkApi {
   saveProductionTemplate(i: { name?: string; body: ProductionBody; basedOn: number }): Promise<ProductionTemplate>;
   plans(projectIds: string[]): Promise<ProjectPlan[]>;
   /** The tasks planning would make; phases that already have tasks are left out. */
-  previewPlan(i: { projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
+  previewPlan(i: { /** Squeeze the dates into the days left. */ fit?: boolean; projectId: string; level: PlanLevel; target?: string | null }): Promise<PlannedTask[]>;
   /** Makes the template's tasks for a Series or Book. Needs task.manage there. */
   /** With `assistantKeys`, the tasks of those template keys go to the assistant straight away (docs/OVERHAUL-PLAN.md step 6). */
-  planProject(i: { projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
+  planProject(i: { fit?: boolean; projectId: string; level: PlanLevel; target?: string | null; assignee?: string | null; assignees?: Partial<Record<TaskTrack, string | null>>; assistantKeys?: string[] }): Promise<{ plan: ProjectPlan; created: number; assistant?: { queued: number; reason: string | null } }>;
   /** Where a Series or Book stands, after closing what the work has finished (checked at most once a minute unless `force`). */
   productionState(projectId: string, force?: boolean): Promise<ProductionState>;
   /** Closes the planned tasks whose rule the records now meet. */
@@ -1253,7 +1305,7 @@ export interface DocNote { id: string; kind: 'comment' | 'suggestion'; status: s
 
 /** A Series' or Book's documents in its Write folder (docs/OVERHAUL-PLAN.md step 5). A refusal rejects with its message. */
 export interface DocsApi {
-  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<'bible' | 'outline', { projectId: string; file: string }>> }>;
+  list(projectId: string): Promise<{ folder: string | null; files: { file: string; kind: string; size: number }[]; exports: { name: string; format: string; modified: string }[]; designated: Partial<Record<DocRole, { projectId: string; file: string }>> }>;
   read(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Saves a document, keeping the old copy; `create` refuses to overwrite one that is there. */
   save(projectId: string, file: string, text: string, create?: boolean): Promise<{ file: string; created: boolean }>;
@@ -1272,7 +1324,7 @@ export interface DocsApi {
   /** Reads a file of another project (the Series' or one of its Books'), as the Series' picker offers it. */
   readFrom(projectId: string, file: string): Promise<{ file: string; text: string } | null>;
   /** Chooses (or with null, clears) an existing file as this project's series bible or outline. The file may be in the Series' or any of its Books' folders. */
-  designate(projectId: string, role: 'bible' | 'outline', ref: { projectId: string; file: string } | null): Promise<void>;
+  designate(projectId: string, role: DocRole, ref: { projectId: string; file: string } | null): Promise<void>;
 }
 
 /** A project's workflow and where it is in it, as the pages show them. */
@@ -1357,6 +1409,8 @@ export interface AssetRow extends Asset {
   openFeedback: number;
   /** A newer version exists than the one approved. */
   newerThanApproved: boolean;
+  /** What would be missed if it were deleted: approved, in use, in another design, a chosen concept, checked out. */
+  holds?: string[];
 }
 export interface ArtCandidate {
   fileId: string;
@@ -1387,6 +1441,10 @@ export type ArtState =
       candidates: ArtCandidate[];
       /** Assets whose licence runs out within 60 days, or already has. */
       licencesDue: { assetId: string; name: string; days: number }[];
+      /** Deleted assets, newest first; they come back whole. */
+      deleted: { id: string; name: string; fileId: string; deletedAt: string }[];
+      /** Retired: used once, not to be used again. */
+      retired: { id: string; name: string }[];
     };
 export interface VersionRow {
   n: number;
@@ -1429,7 +1487,7 @@ export type BriefView =
       candidates: ArtCandidate[];
     };
 export const ART_CALLS = [
-  'create', 'update', 'submit', 'retire', 'approve', 'revoke', 'addUse', 'setUseState', 'proposeReplacement', 'decideReplacement', 'withdrawReplacement', 'comment', 'resolveFeedback',
+  'create', 'update', 'submit', 'retire', 'unretire', 'delete', 'restore', 'approve', 'revoke', 'addUse', 'setUseState', 'proposeReplacement', 'decideReplacement', 'withdrawReplacement', 'comment', 'resolveFeedback',
   'createBrief', 'reviseBrief', 'submitConcept', 'decideConcept', 'chooseConcept'
 ] as const;
 export type ArtCallName = (typeof ART_CALLS)[number];
@@ -1466,6 +1524,15 @@ export interface CoverDesignRow {
   /** Why the wrap no longer fits the book it was sized for (empty when it fits, or was not sized from an edition). */
   stale?: string[];
 }
+export interface CoverOwnBook {
+  bookKey: string;
+  title: string;
+  /** When its text or format last changed: a count made before this is out of date. */
+  changedAt: string;
+  /** The stores its eBook editions are for. */
+  stores?: string[];
+  editions: { editionId: string; name: string; kind: string; trim: string; paper: string }[];
+}
 export type CoverContext =
   | { available: false; reason: string }
   | {
@@ -1477,6 +1544,10 @@ export type CoverContext =
       designs: CoverDesignRow[];
       /** The print editions Write has published for this Studio (their final pages, trim and paper), to size a wrap from. */
       editions: EditionSpec[];
+      /** The published sizes could not be read, and why. */
+      editionsError?: string;
+      /** This Book's own manuscripts and their print editions, laid out or not (step 22). */
+      own?: CoverOwnBook[];
       /** What a title block is filled from, where it can be read. */
       fields: { title: string; series: string; author: string };
     };
@@ -1518,6 +1589,12 @@ export interface CoverSaved {
   frontPath: string | null;
   version: number;
 }
+export interface AssetCopied {
+  assetId: string;
+  path: string;
+  /** False when the original has a licence and this person's role may not record one, so the copy has none yet. */
+  licenceCopied: boolean;
+}
 export interface CoverImportInput {
   projectId: string;
   name: string;
@@ -1531,6 +1608,8 @@ export interface CoverFontData {
   style: 'normal' | 'italic';
   dataUrl: string;
 }
+/** Every author and pen name the app knows. */
+export type KnownNames = () => Promise<string[]>;
 export interface CoverApi {
   /** What the designer is offered for the project in view. */
   context(project?: string): Promise<CoverContext>;
@@ -1541,8 +1620,15 @@ export interface CoverApi {
   importPicture(input: CoverImportInput): Promise<{ path: string; width: number; height: number; hash: string }>;
   /** Saves the design and its picture as new versions; the first save makes the cover an asset. */
   save(input: CoverSaveInput): Promise<CoverSaved>;
+  /** A new, separate asset from the newest version of this one, with its own file, and its own design when it has one. */
+  duplicateAsset(assetId: string, name: string): Promise<AssetCopied>;
   /** The fonts that come with the app (starter and body text), as data the page can use inside the picture. */
   fonts(families: string[]): Promise<CoverFontData[]>;
+  /** Lays a print edition out in the background to count its pages (docs/UX-PLAN.md step 22). */
+  layOut(bookKey: string, editionId: string): Promise<{ ok: true; pages: number } | { ok: false; reason: string }>;
+  cancelLayOut(): Promise<void>;
+  /** A cover asked for from Format: which edition, and the design it already has. Given once. */
+  pending?(): Promise<{ bookKey: string; editionId: string; path: string | null } | null>;
 }
 
 export interface PreflightFileRow {
@@ -1713,7 +1799,7 @@ export type LaunchMarketView =
       decisions: (MarketDecision & { editionLabel: string; byName: string })[];
     };
 export const LAUNCH_CALLS = [
-  'createPlan', 'updatePlan', 'assign', 'mark', 'approve', 'goLive', 'cancel', 'proposeDate', 'applyDate', 'rejectDate', 'ask', 'cancelRequest', 'createCampaign', 'reportReviews', 'closeCampaign',
+  'createPlan', 'updatePlan', 'assign', 'mark', 'approve', 'goLive', 'doubles', 'mergeDouble', 'cancel', 'proposeDate', 'applyDate', 'rejectDate', 'ask', 'cancelRequest', 'createCampaign', 'reportReviews', 'closeCampaign',
   'addReader', 'setReader', 'eraseReader', 'openReview', 'refreshReview', 'writeReview', 'finishReview', 'createBrief', 'reviseBrief', 'pinComps', 'createCompSet', 'saveReport', 'decide',
   'createTemplate', 'reviseTemplate', 'archiveTemplate', 'parseChecklist', 'addItem', 'updateItem', 'removeItem'
 ] as const;
@@ -1899,13 +1985,18 @@ export interface CadrelApi {
   continuity: ContinuityApi;
   art: ArtApi;
   cover: CoverApi;
+  knownNames: KnownNames;
   preflight: PreflightApi;
   launch: LaunchApi;
   work: WorkApi;
   docs: DocsApi;
+  /** The Studio's community links (Discord, a reader group…): each Book's back matter only switches them on or off. */
+  communities: { list(): Promise<{ id: string; name: string; url: string }[]>; save(links: { id?: string; name: string; url: string }[]): Promise<{ id: string; name: string; url: string }[]> };
   editing: EditingApi;
   desk: DeskApi;
   vault: VaultApi;
+  /** The Studio's dictionary (step 24). */
+  dictionary: { enabled(): Promise<boolean>; setEnabled(on: boolean): Promise<void>; list(): Promise<{ word: string; scopeId: string }[]>; add(word: string, scopeId?: string): Promise<void>; remove(word: string, scopeId?: string): Promise<void> };
   people: PeopleApi;
   myBooks: MyBooksApi;
   backup: BackupApi;
@@ -1948,7 +2039,10 @@ export interface CadrelApi {
     freePort(): Promise<void>;
   };
   update: UpdateApi;
+  bookRecord: BookRecordApi;
   navigate(page: Page): Promise<void>;
+  /** Ctrl+K and F1, pressed anywhere in the window (a module's view too): the shell's own page shows them, over everything. */
+  palette: { onOpen(cb: (mode: PaletteMode) => void): () => void; close(): Promise<void> };
   current(): Promise<Page>;
   onPage(cb: (page: Page) => void): () => void;
   overview(): Promise<Overview>;
@@ -1957,3 +2051,6 @@ export interface CadrelApi {
   windowControl(action: 'minimize' | 'maximize' | 'close'): void;
   onWindowState(cb: (info: WindowInfo) => void): () => void;
 }
+
+/** The jobs a file can be chosen for. */
+export type DocRole = 'bible' | 'outline' | 'blurb' | 'keywords' | 'premise' | 'arc';

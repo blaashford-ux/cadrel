@@ -1,3 +1,4 @@
+import { Modal } from '@cadrel/ui';
 import { useCallback, useEffect, useState } from 'react';
 import type { NoteView } from '@cadrel/kernel';
 import { NotesPanel } from '@cadrel/ui';
@@ -48,7 +49,7 @@ export function NotesButton({ kind, id, label }: { kind: 'category' | 'book'; id
         Notes{openCount > 0 && <span className="cn-count">{openCount}</span>}
       </button>
       {open && (
-        <div className="cn-pop" role="dialog" aria-label={`Notes on ${label}`}>
+        <Modal backdrop={null} className="cn-pop" aria-label={`Notes on ${label}`}>
           <h4>Notes on {label}</h4>
           {err && <div className="err" role="alert">{err}</div>}
           <NotesPanel
@@ -62,7 +63,7 @@ export function NotesButton({ kind, id, label }: { kind: 'category' | 'book'; id
               remove: host.remove
             }}
           />
-        </div>
+        </Modal>
       )}
     </span>
   );

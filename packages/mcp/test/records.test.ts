@@ -14,7 +14,7 @@ import { createCadrelServer, projectsModule, recordsModule, studioModule } from 
 
 const S = 'studio1';
 const NOW = () => new Date('2026-11-10T10:00:00.000Z');
-const NAMES = ['books_link_project', 'books_list', 'files_list', 'work_add_task', 'work_approvals', 'work_decisions', 'work_people', 'work_project_status', 'work_request_approval', 'work_set_task', 'work_tasks'];
+const NAMES = ['books_link_project', 'books_list', 'files_list', 'files_move', 'work_add_task', 'work_approvals', 'work_decisions', 'work_people', 'work_project_status', 'work_request_approval', 'work_set_task', 'work_tasks'];
 
 let db: StudioDb, svc: StudioService, studio: Studio, ana: ReturnType<StudioService['as']>;
 let mem: MemoryFs;

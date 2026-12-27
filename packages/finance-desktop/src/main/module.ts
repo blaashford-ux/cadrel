@@ -26,6 +26,8 @@ export interface FinanceHost {
   author?: () => Promise<AuthorFinance | null>;
   /** The figures changed on this computer (a KDP report was imported, a rate was set): the Studio's authors have something new to be shown. */
   onFiguresChanged?(): void;
+  /** The authors and pen names the app already knows. */
+  knownNames?(): Promise<string[]>;
 }
 
 /** What an Author's Finance answers; every other channel is refused. */
@@ -124,6 +126,7 @@ export function createFinanceModule(host: FinanceHost): FinanceModule {
     moneyMonth: (...a: unknown[]) => (service.moneyMonth as (...x: unknown[]) => unknown)(...a),
     people: (...a: unknown[]) => (service.people as (...x: unknown[]) => unknown)(...a),
     savePerson: (...a: unknown[]) => (service.savePerson as (...x: unknown[]) => unknown)(...a),
+    knownNames: async () => (await host.knownNames?.().catch(() => [])) ?? [],
     deletePerson: (...a: unknown[]) => (service.deletePerson as (...x: unknown[]) => unknown)(...a),
     bookSplit: (...a: unknown[]) => (service.bookSplit as (...x: unknown[]) => unknown)(...a),
     allSplits: (...a: unknown[]) => (service.allSplits as (...x: unknown[]) => unknown)(...a),

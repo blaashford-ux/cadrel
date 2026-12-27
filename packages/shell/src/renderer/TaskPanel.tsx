@@ -1,3 +1,5 @@
+import { Modal, formatDateTime, Message } from '@cadrel/ui';
+import { useKeptText, useSaveOnLeave } from '@cadrel/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TASK_PRIORITIES, TASK_STATUSES, TASK_STATUS_NAMES, TASK_TRACKS, describeRule, type CheckItem, type TaskActivity, type TaskComment, type TaskPatch, type TaskStatus } from '@cadrel/kernel';
 import { insertMention, mentionQuery, type PlannerTask } from './plannerModel';
@@ -55,6 +57,10 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
   useEffect(load, [load, task.updatedAt]);
   useEffect(() => void api.state(task.projectId).then((s) => s.available && setAssignable(s.assignable), () => undefined), [task.projectId]);
 
+  // closed with a field still being typed in (Esc, another tool, the window): it is saved, not thrown away
+  const typed = { ...(draft.title.trim() && draft.title !== task.title ? { title: draft.title } : {}), ...(draft.notes !== task.notes ? { notes: draft.notes } : {}), ...(draft.labels !== task.labels.join(', ') ? { labels: draft.labels.split(',').map((x) => x.trim()).filter(Boolean) } : {}) };
+  useSaveOnLeave(Object.keys(typed).length > 0, () => api.updateTask(task.id, typed).then(onChanged, () => undefined));
+
   const run = async (job: () => Promise<unknown>) => {
     setError(null);
     try {
@@ -76,13 +82,13 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
   const withAssistant = !!task.assistant && (task.assistant.status === 'queued' || task.assistant.status === 'claimed');
 
   return (
-    <aside className="task-panel" role="dialog" aria-label={`Task: ${task.title}`}>
+    <Modal as="aside" backdrop={null} className="task-panel" aria-label={`Task: ${task.title}`}>
       <div className="tk-head">
         <span className="muted small">{task.projectName}{parent ? <> · subtask of <button type="button" className="link" onClick={() => onOpen(parent.id)}>{parent.title}</button></> : null}</span>
         <button type="button" className="link" aria-label="Close the task" onClick={onClose}>×</button>
       </div>
       <input className="tk-title" aria-label="Title" value={draft.title} disabled={!open} onChange={(e) => setDraft({ ...draft, title: e.target.value })} onBlur={() => draft.title.trim() && draft.title !== task.title && void patch({ title: draft.title })} />
-      {error && <div className="banner error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></div>}
+      {error && <Message tone="error" role="alert">{error} <button type="button" className="link" onClick={() => setError(null)}>Dismiss</button></Message>}
 
       {(task.rule || task.doneReason) && (
         <p className="tk-rule small muted">
@@ -186,9 +192,9 @@ export function TaskPanel({ task, tasks, people, me, onClose, onChanged, onOpen 
 
       <h4>Activity</h4>
       <ul className="plain tk-activity">
-        {detail?.activity.map((a, i) => <li key={i} className="small"><span className="muted">{new Date(a.at).toLocaleString()}</span> {nameOf(a.actor) || a.actor} {activityText(a)}</li>)}
+        {detail?.activity.map((a, i) => <li key={i} className="small"><span className="muted">{formatDateTime(a.at)}</span> {nameOf(a.actor) || a.actor} {activityText(a)}</li>)}
       </ul>
-    </aside>
+    </Modal>
   );
 }
 
@@ -209,9 +215,9 @@ function Comments({ taskId, comments, people, me, nameOf, run }: { taskId: strin
   const replies = (id: string) => comments.filter((c) => c.parentId === id);
   const one = (c: TaskComment) => (
     <li key={c.id} className="tk-comment">
-      <div className="small"><strong>{nameOf(c.authorId)}</strong> <span className="muted">{new Date(c.createdAt).toLocaleString()}{c.editedAt ? ' · edited' : ''}</span></div>
+      <div className="small"><strong>{nameOf(c.authorId)}</strong> <span className="muted">{formatDateTime(c.createdAt)}{c.editedAt ? ' · edited' : ''}</span></div>
       {c.deletedAt ? <p className="muted small">Removed.</p> : editing === c.id ? (
-        <MentionBox label="Edit comment" people={people} initial={c.body} submit="Save" onSubmit={(body) => run(() => api.editComment(c.id, body)).then(() => setEditing(null))} onCancel={() => setEditing(null)} />
+        <MentionBox draftKey={`edit:${c.id}`} label="Edit comment" people={people} initial={c.body} submit="Save" onSubmit={(body) => run(() => api.editComment(c.id, body)).then(() => setEditing(null))} onCancel={() => setEditing(null)} />
       ) : (
         <p className="tk-body">{c.body}</p>
       )}
@@ -231,19 +237,19 @@ function Comments({ taskId, comments, people, me, nameOf, run }: { taskId: strin
           <li key={c.id}>
             <ul className="plain">{one(c)}</ul>
             <ul className="plain tk-replies">{replies(c.id).map(one)}</ul>
-            {replyTo === c.id && <MentionBox label="Reply" people={people} submit="Reply" onSubmit={(body) => run(() => api.comment({ taskId, body, parentId: c.id })).then(() => setReplyTo(null))} onCancel={() => setReplyTo(null)} />}
+            {replyTo === c.id && <MentionBox draftKey={`reply:${c.id}`} label="Reply" people={people} submit="Reply" onSubmit={(body) => run(() => api.comment({ taskId, body, parentId: c.id })).then(() => setReplyTo(null))} onCancel={() => setReplyTo(null)} />}
           </li>
         ))}
       </ul>
       {top.length === 0 && <p className="muted small">No comments yet. Type @ and a name to bring someone in.</p>}
-      <MentionBox label="Comment" people={people} submit="Comment" onSubmit={(body) => run(() => api.comment({ taskId, body }))} />
+      <MentionBox draftKey={`comment:${taskId}`} label="Comment" people={people} submit="Comment" onSubmit={(body) => run(() => api.comment({ taskId, body }))} />
     </>
   );
 }
 
 /** A text box that offers people's names after an @, and inserts "@Name " when one is chosen. */
-export function MentionBox({ label, people, initial = '', submit, onSubmit, onCancel }: { label: string; people: Person[]; initial?: string; submit: string; onSubmit: (body: string) => Promise<unknown>; onCancel?: () => void }) {
-  const [text, setText] = useState(initial);
+export function MentionBox({ draftKey, label, people, initial = '', submit, onSubmit, onCancel }: { draftKey: string; label: string; people: Person[]; initial?: string; submit: string; onSubmit: (body: string) => Promise<unknown>; onCancel?: () => void }) {
+  const [text, setText] = useKeptText(draftKey, initial);
   const [caret, setCaret] = useState(initial.length);
   const ref = useRef<HTMLTextAreaElement>(null);
   const q = mentionQuery(text, caret);

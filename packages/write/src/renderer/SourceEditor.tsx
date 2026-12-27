@@ -4,7 +4,13 @@ import { sceneTarget } from '../shared/sceneBreaks';
 import { compileFind, expandReplacement, findInText, matchAtOrAfter, replaceAllInText, type FindOptions, type FindStatus } from '../shared/find';
 import { lineStarts } from '../shared/lines';
 import { LineGutter, type LineMark } from './LineGutter';
-import type { FindApi, SceneNav } from './sceneNav';
+import { checkText, checkers, onCheckers, ownsSpelling, type Problem } from '../shared/problems';
+import { checkContext, checkingBook } from './problemsPlugin';
+import type { ElementApi, FindApi, FormatApi, SceneNav } from './sceneNav';
+import { alignSelection, bodyAt, changeAt, clearInline, elementIn, footnoteAt, insertAfter, linkSelection, prefixLines, removeAt, toggleInline, unwrapAt, wrapAsElement, type Edit } from '../shared/sourceEdit';
+import { isVoidElement } from '../shared/fences';
+import { isTitled } from './elementCommands';
+import { INSERTABLE } from './fencePlugin';
 
 interface Props {
   /** The chapter as it is on disk right now. */
@@ -20,6 +26,8 @@ interface Props {
   firstLine: number;
   /** The file is checked in (or someone else has it): it can be read and selected but not changed. */
   readOnly?: boolean;
+  /** A right click or the menu key; the actions are on the handle given to `onNav`. */
+  onContextMenu?(at: { x: number; y: number }): void;
 }
 
 /** Plain-text editing of one chapter's exact Markdown: nothing is reformatted. */
@@ -72,7 +80,7 @@ function lineTops(ta: HTMLTextAreaElement): { tops: number[]; lineHeight: number
   return { tops, lineHeight, bottom };
 }
 
-export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstLine, readOnly }: Props) {
+export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstLine, readOnly, onContextMenu }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const [marks, setMarks] = useState<LineMark[]>([]);
   const marksRef = useRef<LineMark[]>([]);
@@ -85,7 +93,26 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
   onNavRef.current = onNav;
   rawRef.current = raw;
 
-  const report = (value: string) => onChange(chapterBody(value) === chapterBody(rawRef.current) ? null : value);
+  // the plain text box cannot carry underlines, so what a plugged-in checker finds is listed beside it
+  const [found, setFound] = useState<(Problem & { word: string })[]>([]);
+  const [typed, setTyped] = useState(0);
+  useEffect(() => onCheckers(() => setTyped((n) => n + 1)), []);
+  useEffect(() => {
+    if (!checkers().length || !checkingBook()) return setFound([]);
+    let live = true;
+    const timer = setTimeout(async () => {
+      const text = ref.current?.value ?? '';
+      const out: (Problem & { word: string })[] = [];
+      for (const m of text.matchAll(/[^\n]+/g)) {
+        for (const p of await checkText(m[0], checkContext())) out.push({ ...p, from: m.index + p.from, to: m.index + p.to, word: m[0].slice(p.from, p.to) });
+        if (out.length >= 100) break;
+      }
+      if (live) setFound(out.slice(0, 100));
+    }, 500);
+    return () => void ((live = false), clearTimeout(timer));
+  }, [typed, raw]);
+
+  const report = (value: string) => (setTyped((n) => n + 1), onChange(chapterBody(value) === chapterBody(rawRef.current) ? null : value));
 
   useEffect(() => {
     if (ref.current && savedVersion > 0) report(ref.current.value);
@@ -219,7 +246,60 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
       }
     };
 
+    /** The whole text changes through the editing pipeline, so Undo and "unsaved" see one step. */
+    const apply = (make: (e: Edit) => Edit | null): boolean => {
+      const t = ta();
+      if (!t || t.readOnly) return false;
+      const was = { text: t.value, from: t.selectionStart, to: t.selectionEnd };
+      const next = make(was);
+      if (!next) return false;
+      if (next.text !== was.text) insert(t, 0, t.value.length, next.text);
+      t.setSelectionRange(next.from, next.to);
+      return true;
+    };
+    const run = (make: (e: Edit) => Edit | null) => void apply(make);
+    const elements: ElementApi = {
+      at: () => elementIn(ta()?.value ?? '', ta()?.selectionStart ?? 0),
+      setBody: (pos, body) => run((e) => bodyAt(e, pos, body)),
+      link: (href) => run((e) => linkSelection(e, href)),
+      make: (name) => apply((e) => wrapAsElement(e, name)),
+      unwrap: (pos) => run((e) => unwrapAt(e, pos)),
+      change: (pos, patch) => run((e) => changeAt(e, pos, patch, isTitled)),
+      remove: (pos) => run((e) => removeAt(e, pos)),
+      strike: () => run((e) => toggleInline(e, '~~')),
+      clearFormatting: () => run(clearInline),
+      active: () => {
+        const t = ta();
+        if (!t) return [];
+        const around = (m: string) => t.value.slice(t.selectionStart - m.length, t.selectionStart) === m && t.value.slice(t.selectionEnd, t.selectionEnd + m.length) === m;
+        return [...(around('**') ? ['bold'] : around('*') ? ['italic'] : []), ...(around('~~') ? ['strike'] : [])];
+      }
+    };
+    const format: FormatApi = {
+      bold: () => run((e) => toggleInline(e, '**')),
+      italic: () => run((e) => toggleInline(e, '*')),
+      heading: (level) => run((e) => prefixLines(e, `${'#'.repeat(level)} `)),
+      quote: () => run((e) => prefixLines(e, '> ')),
+      bullets: () => run((e) => prefixLines(e, '- ')),
+      numbered: () => run((e) => prefixLines(e, '1. ')),
+      paragraph: () => run((e) => {
+        const off = ['## ', '# ', '### ', '> ', '- ', '1. '].find((p) => e.text.slice(e.text.lastIndexOf('\n', e.from - 1) + 1).startsWith(p));
+        return off ? prefixLines(e, off) : e;
+      }),
+      sceneBreak: () => run((e) => insertAfter(e, '* * *')),
+      undo: () => void document.execCommand('undo'),
+      redo: () => void document.execCommand('redo'),
+      align: (a) => run((e) => alignSelection(e, a)),
+      insertElement: (name) => run((e) => {
+        const def = INSERTABLE.find((i) => i.name === name);
+        return insertAfter(e, isVoidElement(name) ? `::: ${name}` : `::: ${name}${def?.arg ? ` ${def.arg}` : ''}\n${def?.body ?? ''}\n:::`);
+      }),
+      insertFootnote: () => run(footnoteAt)
+    };
+
     onNavRef.current?.({
+      elements,
+      format,
       goToLine: (line) => {
         const t = ref.current;
         if (!t) return false;
@@ -252,14 +332,40 @@ export function SourceEditor({ raw, draft, onChange, savedVersion, onNav, firstL
       <textarea
         ref={ref}
         className="source-editor"
-        spellCheck
+        spellCheck={checkingBook() && !ownsSpelling()}
         aria-label="Chapter Markdown source"
         defaultValue={draft ?? raw}
         readOnly={readOnly === true}
+        onContextMenu={
+          onContextMenu
+            ? (e) => {
+                (window as unknown as Record<string, number>).__cadrelOwnMenuAt = Date.now();
+                onContextMenu({ x: e.clientX, y: e.clientY });
+              }
+            : undefined
+        }
+        onKeyDown={
+          onContextMenu
+            ? (e) => {
+                if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
+                e.preventDefault();
+                const t = e.currentTarget;
+                const box = t.getBoundingClientRect();
+                onContextMenu({ x: box.left + 24, y: Math.min(box.bottom - 24, box.top + offsetTop(t, t.selectionStart) - t.scrollTop + 20) });
+              }
+            : undefined
+        }
         onInput={(e) => report(e.currentTarget.value)}
         onScroll={(e) => setScroll(e.currentTarget.scrollTop)}
       />
       <LineGutter marks={marks} scroll={scroll} host={wrap} />
+      {found.length > 0 && (
+        <ul className="source-problems" aria-label="Problems in this chapter">
+          {found.map((p) => (
+            <li key={`${p.from}-${p.message}`}><button type="button" onClick={() => (ref.current?.focus(), ref.current?.setSelectionRange(p.from, p.to), ref.current && (ref.current.scrollTop = Math.max(0, offsetTop(ref.current, p.from) - ref.current.clientHeight / 3)))}>{p.word}</button> <span className="muted">{p.suggestions[0] ? `→ ${p.suggestions[0]}` : p.message}</span></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

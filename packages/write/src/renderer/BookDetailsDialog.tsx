@@ -1,3 +1,4 @@
+import { Modal, Tabs, Message } from '@cadrel/ui';
 import { useState } from 'react';
 import { basename } from '../shared/paths';
 import { BackMatterForm, FrontMatterForm, TitleCopyrightForm } from './bookForms';
@@ -43,65 +44,44 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
 
   if (!details || !layer) {
     return (
-      <div className="modal-backdrop">
-        <div className="modal wide" role="dialog" aria-label="Book Details">
+      <Modal className="modal wide" aria-label="Book Details">
           <h3>Book Details</h3>
-          {error || loadError ? <div className="banner error">{error ?? loadError}</div> : <p className="muted">Loading…</p>}
+          {error || loadError ? <Message tone="error">{error ?? loadError}</Message> : <p className="muted">Loading…</p>}
           {(error || loadError) && (
             <div className="modal-actions">
               <button onClick={onClose}>Close</button>
             </div>
           )}
-        </div>
-      </div>
+        </Modal>
     );
   }
 
   const set = layer.set;
 
   return (
-    <div className="modal-backdrop">
-      <form
-        className="modal wide book-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Book Details"
-        onSubmit={(e) => {
+    <Modal as="form" className="modal wide book-dialog" aria-label="Book Details" onSubmit={(e) => {
           e.preventDefault();
           void save();
-        }}
-      >
+        }}>
         <h3>
           Book Details <span className="muted">— {basename(file)}</span>
         </h3>
-        <div className="subtabs" role="tablist">
-          {(
-            [
-              ['title', 'Title & copyright'],
-              ['front', 'Front matter'],
-              ['back', 'Back matter']
-            ] as const
-          ).map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Tabs className="subtabs" label="Book details" items={([['title', 'Title & copyright'], ['front', 'Front matter'], ['back', 'Back matter']] as const).map(([id, label]) => ({ id, label }))} value={tab} onChange={setTab} />
 
         <div className="dialog-body">
           {damaged && (
-            <div className="banner warn">
+            <Message tone="warn">
               The saved export settings for this file couldn’t be read, so these are fresh defaults. The old file is kept as a <code>.bak</code> when you save.
-            </div>
+            </Message>
           )}
-          {error && <div className="banner error">{error}</div>}
+          {error && <Message tone="error">{error}</Message>}
 
           <p className="muted small">
             Settings marked “From project settings” or “From app settings” follow those. Change one here to give this book its own value; Reset hands it back.
           </p>
           <BookToolsProvider>
           <LayerProvider value={layer}>
-            {tab === 'title' && <TitleCopyrightForm details={details} set={set} />}
+            {tab === 'title' && <TitleCopyrightForm details={details} set={set} kept={loaded?.kept} />}
 
             {tab === 'front' && <FrontMatterForm details={details} set={set} />}
 
@@ -134,7 +114,6 @@ export function BookDetailsDialog({ file, onClose, onSaved }: Props) {
             </div>
           )}
         </div>
-      </form>
-    </div>
+      </Modal>
   );
 }

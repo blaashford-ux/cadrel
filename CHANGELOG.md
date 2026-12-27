@@ -2,8 +2,43 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## Unreleased
+## 1.2.0 (One book at a time; one right-click menu; covers sized from the book)
 
+A Studio on a server asks to be upgraded once. Back up first.
+
+- **The book tab at the top now sets everything.** Files, Matter, Format and Write show that book only; *View all files* looks outside. Write has no project switcher inside Cadrel.
+- **A grouped sidebar, Ctrl+K to go anywhere, F1 for shortcuts.**
+- **What you type is kept** when you click away or close.
+- **Renames, moves and deletes stick** through a sync, and Files can restore what was deleted and move ticked files to another project.
+- **One record for a book's details**, one release date, and Format shows the Matter pages and only overrides them for an edition.
+- **Write has one right-click menu** in place of the pop-up bar: make selected words into text messages, a stat sheet, a letter and more, turn them back, and set titles. Each kind of element can have a usual title.
+- **Spelling can be corrected** by right-click in every window.
+- **Text analysis reports open drawn**, not as raw text.
+- **Covers:** size from Format's print preview without exporting; items snap to the centre of the back, spine and front; a right-click menu; the hardcover spine is in the right place; large print previews with its own type size.
+- **Art: select and delete assets**, with Undo and a *Deleted* list that restores them whole.
+- **Edit: start and close a developmental, line or copy edit** on the Edit page.
+- **A dictionary for the Studio:** *Add to dictionary* is shared and listed in Settings, and spelling follows the book's language.
+- **Launch briefs pick comps from saved lists.**
+- **Matter: the Series tab has the Series' own pages**, which each book takes or keeps its own.
+- **ISBN, ASIN, price and published date** are edited on the book card.
+- **Look into another book while you write** (read only) and copy a file here. Moving files shows what will move first, can keep both, and works by dragging onto a book tab.
+- **Covers:** a new wrap starts at the book's size; swap or paste a picture; retired art can be used again.
+- **Plainer pages:** shorter Overview, a warning when a plan would start late, and clearer wording.
+- **The assistant can read Finance's royalty splits.**
+- **A launch plan no longer repeats** tasks the Planner already has, and moving a book says what will happen first.
+- **Matter:** further heading words you can add to; starting values, a folder’s own included, are all on the Matter page; a chosen blurb or keywords file is the one Preflight and store copy read.
+- **Covers:** *Create cover* from Format, a wrap drawn from the book’s numbers, and an open cover offers the new size when the book changes.
+- **One design system** across the app, **an Unfiled card** on the Studio’s home, and no tabs for a standalone book.
+- **Tidy up:** old project notes are a pinned note, *Templates* says what a new book uses, and one vocabulary (Studio, Series, Book, File).
+- **Art: duplicate an asset.** **Duplicate…** in the list and on an asset's page makes a separate copy under a name you choose, with its own file. A cover made in the Cover Designer is copied with its design, so you can change one and keep the other. The copy starts as a draft with the original's licence; approvals, uses and comments stay with the original.
+- **Cover Designer: elements no longer stop responding to a drag or a resize.** There were several causes:
+  - The handles of anything touching or larger than the cover were out of reach. They now stay where you can grab them, and the rotation knob goes where there is room.
+  - A border or ring took the drag meant for what is inside it. Its open middle now lets the pointer through.
+  - Something picked in the list of layers could not be dragged when a larger layer lay over it. Now it can.
+  - A small or thin element was resized when you tried to move it.
+  - A saved design was not fitted to the window, so part of the cover could lie under the panels beside it.
+  - The cover moved down the page as you picked something, so the first drag jumped.
+- **Cover Designer: the pointer shows what a press will do**, a locked element says it is locked, and a line has a thickness setting.
 - **Cover Designer: turned text with a glow, shadow, texture or blur is drawn whole.** The effect was drawn only inside the box as it was before turning, so the lettering was cut off, on screen and in the saved picture. The same goes for turned shapes and pictures.
 - **Cover Designer: body text fonts.** The font list now has Write’s fonts for a book’s own text (EB Garamond, Crimson Pro, Lora, Inter and the rest), with their real italics and bolds.
 - **Cover Designer: “Add a blurb”.** Puts in a left-aligned block of small body text, on the back cover of a paperback. There is a new “Blurb” size between Tiny and Small.
