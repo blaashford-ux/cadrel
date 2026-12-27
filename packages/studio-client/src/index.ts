@@ -38,6 +38,13 @@ const READS = new Set([
   'launch.template', 'launch.plans', 'launch.dates', 'launch.requests', 'launch.request', 'launch.campaigns', 'launch.crossCheck', 'launch.review',
   'marketing.figures', 'marketing.latest', 'marketing.compSets', 'marketing.briefComps', 'marketing.reports', 'marketing.report', 'marketing.decisions', 'marketing.window'
 ]);
+/**
+ * The vault's operations that only read. Like `READS`, their answers are kept until the Studio's change counter moves, and asking them does not
+ * drop what was kept. The whole-vault list is the Studio's most expensive read (every file, its version and its lock), and the app asks it for
+ * one file's state, once per open page and once per file the phone syncs: sent every time, it was most of the Studio's database reads.
+ * Every change to the vault (a check-out, a check-in, a move) is a change to the Studio's records, so it moves the counter.
+ */
+const VAULT_READS = new Set(['list', 'versions', 'orphans', 'references', 'whereUsed', 'card', 'betaRead', 'removed']);
 /** How long the Studio's change counter is trusted before it is asked again. */
 export const FRESH_MS = 3_000;
 /** The longest an answer is kept even if nothing changed: a role that ends at a set time changes an answer without any record changing. */
@@ -195,13 +202,25 @@ export class StudioClient {
       throw e;
     }
   }
-  /** An operation of the Studio's vault, as that person. */
+  /** An operation of the Studio's vault, as that person. A read is kept as `rpc` keeps one; anything else drops what was kept. */
   async vault<T>(method: string, arg?: unknown): Promise<T> {
-    try {
-      return await this.wire<T>('/v1/vault', { method, args: [arg] });
-    } finally {
-      this.forget();
+    if (!VAULT_READS.has(method) || this.unversioned) {
+      if (VAULT_READS.has(method)) return this.wire<T>('/v1/vault', { method, args: [arg] }); // a Studio without counters: asked every time, as before
+      try {
+        return await this.wire<T>('/v1/vault', { method, args: [arg] });
+      } finally {
+        this.forget(); // even a refusal or a dropped connection: the change may have gone through
+      }
     }
+    if (this.now() - this.checkedAt >= FRESH_MS) await this.check();
+    if (this.unversioned) return this.wire<T>('/v1/vault', { method, args: [arg] });
+    const key = `vault.${method}|${encodeValue([arg])}`;
+    const hit = this.kept.get(key);
+    if (hit && this.now() - hit.at < KEEP_MS) return structuredClone(hit.value) as T;
+    const generation = this.generation;
+    const value = await this.wire<T>('/v1/vault', { method, args: [arg] });
+    if (generation === this.generation) this.kept.set(key, { at: this.now(), value: structuredClone(value) });
+    return value;
   }
   /** An operation of beta reading, as that person: the chapters switched on for them, and their own notes. */
   async beta<T>(method: string, arg?: unknown): Promise<T> {
