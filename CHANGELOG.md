@@ -2,6 +2,12 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.2.1 (Print PDFs that KDP accepts as they are)
+
+- **Format: text no longer falls just outside KDP’s margins.** The automatic inside margin was exactly KDP’s minimum, so italics and round letters crossed it. It is now 1/16 in wider, and **Extra inside margin** in the print settings changes how much. A book may gain a few pages: check its cover still fits.
+- **Format: no more “non-printable markup” from KDP.** Footnote numbers and web addresses are no longer links in the print PDF; they print the same. **Clickable web links in the PDF** keeps the web addresses clickable.
+- **Format: an export warns when a side margin is under KDP’s minimum for its page count,** or right on it.
+
 ## 1.2.0 (One book at a time; one right-click menu; covers sized from the book)
 
 A Studio on a server asks to be upgraded once. Back up first.

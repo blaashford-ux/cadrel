@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PDFDocument } from 'pdf-lib';
-import { applyPrintFacts, newPrintDocument } from './pdfFacts';
+import { applyPrintFacts, cleanAnnotations, newPrintDocument } from './pdfFacts';
 import type { BookBuild } from '../../src/shared/export/assemble';
 import { buildChunkHtml, headsFor, numberingOf, printSections, type PrintLayout, type PrintSection } from '../../src/shared/export/printHtml';
 import { problemsFor, type PrintProblem, type RawProblem } from '../../src/shared/export/printProblems';
@@ -342,6 +342,7 @@ export async function buildChunkedPdf(book: BookBuild, layout: PrintLayout, env:
       const p = all.chunks[i];
       if (p.blankBefore) merged.addPage(blankSize);
       const doc = await PDFDocument.load(pdfs[i]!);
+      cleanAnnotations(doc, book.settings.pdf.links);
       const take = doc.getPageIndices().slice(p.verso ? 1 : 0, (p.verso ? 1 : 0) + p.pages);
       for (const page of await merged.copyPages(doc, take)) merged.addPage(page);
     }

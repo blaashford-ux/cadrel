@@ -129,6 +129,8 @@ export interface ExportSettings {
     trim: string;
     /** 'auto' picks KDP's gutter from the final page count. */
     gutter: 'auto' | number;
+    /** Inches added to KDP's gutter when it is automatic. Letters overhang their line a little (italics, round letters), so text set exactly on KDP's line is refused. */
+    gutterExtra: number;
     outerMargin: number;
     topMargin: number;
     bottomMargin: number;
@@ -157,6 +159,8 @@ export interface ExportSettings {
     colour: 'bw' | 'colour';
     /** Full-bleed pictures run 0.125 in past the trim. Only for an edition printed with bleed. */
     bleed: boolean;
+    /** Keep web addresses clickable in the PDF. Off for print: KDP removes links as "non-printable markup" and asks for each page to be checked. */
+    links: boolean;
     /** Line spacing as a multiple of the type size (1.25 is the default; large print runs looser). */
     lineHeight: number;
     /** Added to the width of each word space, in em (negative = tighter). A small negative value evens out justified lines, as a typesetter's space shrink does. */
@@ -205,6 +209,8 @@ export interface BookDetails {
 
 export const RUNNING_HEADS = ['none', 'author', 'title', 'authorTitle', 'chapter', 'authorChapter', 'titleChapter'] as const;
 export const DEFAULT_TRIM = '5.5x8.5';
+/** 1/16 in: about four times the furthest a letter was measured past its line (0.015 in, EB Garamond italics at 11 pt). */
+export const DEFAULT_GUTTER_EXTRA = 0.0625;
 
 export function defaultExportSettings(): ExportSettings {
   return {
@@ -223,6 +229,7 @@ export function defaultExportSettings(): ExportSettings {
     pdf: {
       trim: DEFAULT_TRIM,
       gutter: 'auto',
+      gutterExtra: DEFAULT_GUTTER_EXTRA,
       outerMargin: 0.5,
       topMargin: 0.75,
       bottomMargin: 0.75,
@@ -242,6 +249,7 @@ export function defaultExportSettings(): ExportSettings {
       footnotes: 'page',
       colour: 'bw',
       bleed: false,
+      links: false,
       lineHeight: 1.25,
       wordSpacing: -0.03,
       balanceLastLines: false,
@@ -417,6 +425,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
       pdf: {
         trim: str(pd.trim, e.pdf.trim, 20) || e.pdf.trim,
         gutter: pd.gutter === 'auto' ? 'auto' : num(pd.gutter, NaN, 0.25, 2) || 'auto',
+        gutterExtra: num(pd.gutterExtra, e.pdf.gutterExtra, 0, 0.5),
         outerMargin: num(pd.outerMargin, e.pdf.outerMargin, 0.25, 2),
         topMargin: num(pd.topMargin, e.pdf.topMargin, 0.25, 2),
         bottomMargin: num(pd.bottomMargin, e.pdf.bottomMargin, 0.25, 2),
@@ -436,6 +445,7 @@ export function sanitizeBookDetails(raw: unknown, seed: { title?: string; author
         footnotes: oneOf(pd.footnotes, ['page', 'endnotes'] as const, e.pdf.footnotes),
         colour: oneOf(pd.colour, ['bw', 'colour'] as const, e.pdf.colour),
         bleed: bool(pd.bleed, e.pdf.bleed),
+        links: bool(pd.links, e.pdf.links),
         lineHeight: num(pd.lineHeight, e.pdf.lineHeight, 1, 2.2),
         wordSpacing: num(pd.wordSpacing, e.pdf.wordSpacing, -0.1, 0.1),
         balanceLastLines: bool(pd.balanceLastLines, e.pdf.balanceLastLines),

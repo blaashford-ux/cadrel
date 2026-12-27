@@ -10,6 +10,7 @@ import { defaultBookDetails, type BookDetails } from '../../src/shared/export/mo
 import { composeOmnibus, defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
 import { ELEMENTS_MD, PNG_BASE64 } from '../../src/shared/export/testing/elementsFixture';
 import { specFixtureDetails, specFixtureMd } from '../../src/shared/export/testing/specFixture';
+import { PDFDocument } from 'pdf-lib';
 import { analyzePdf, pdfFonts, type PdfPage } from './pdfAnalyze';
 import { scanPdfFonts } from '../../src/shared/export/printChecks';
 
@@ -133,17 +134,17 @@ const bodyLines = (p: PdfPage) => p.lines.filter((l) => l.y > 40 && l.y < p.heig
 const chapterPage = (pages: PdfPage[], n: number) => pages.findIndex((p, i) => i > 5 && p.lines.some((l) => l.text.startsWith(`Chapter ${n}:`)));
 
 describe.skipIf(!haveEnv)('KDP gutter table on a real-length book', () => {
-  it('~55k words → 151–300 pages → 0.5 in inside margin, laid out at most twice, and the margins show it', async () => {
+  it('~55k words → 151–300 pages → KDP’s 0.5 in plus 1/16 inside margin, laid out at most twice, and the margins show it', async () => {
     const t0 = Date.now();
     const m = await render(() => undefined, manuscript(30, 28));
     const secs = (Date.now() - t0) / 1000;
     console.log(`[perf] ${m.meta.pages} pages, ${m.meta.passes} pass(es), harness ${m.meta.ms} ms, wall ${secs.toFixed(1)} s`);
     expect(m.meta.pages).toBeGreaterThan(150);
     expect(m.meta.pages).toBeLessThanOrEqual(300);
-    expect(m.meta.gutter).toBe(0.5);
+    expect(m.meta.gutter).toBe(0.5625);
     expect(m.meta.passes).toBeLessThanOrEqual(2);
     const p = m.pages.find((pg, i) => i > 8 && (i + 1) % 2 === 1 && bodyLines(pg).length > 12)!;
-    expect(Math.min(...bodyLines(p).map((l) => l.x0))).toBeCloseTo(0.5 * 72, -0.5);
+    expect(Math.min(...bodyLines(p).map((l) => l.x0))).toBeCloseTo(0.5625 * 72, -0.5);
     // every chapter still opens on a recto and the contents numbers still match
     const start = chapterPage(m.pages, 1);
     for (const n of [1, 10, 30]) expect((chapterPage(m.pages, n) + 1) % 2).toBe(1);
@@ -152,13 +153,13 @@ describe.skipIf(!haveEnv)('KDP gutter table on a real-length book', () => {
     expect(/(\d+)$/.exec(line)![1]).toBe(String(chapterPage(m.pages, 30) - start + 1));
   }, 300_000);
 
-  it('~95k words → 301–500 pages → 0.625 in inside margin', async () => {
+  it('~95k words → 301–500 pages → KDP’s 0.625 in plus 1/16 inside margin', async () => {
     const t0 = Date.now();
     const m = await render(() => undefined, manuscript(40, 40));
     console.log(`[perf] ${m.meta.pages} pages, ${m.meta.passes} pass(es), harness ${m.meta.ms} ms, wall ${((Date.now() - t0) / 1000).toFixed(1)} s`);
     expect(m.meta.pages).toBeGreaterThan(300);
     expect(m.meta.pages).toBeLessThanOrEqual(500);
-    expect(m.meta.gutter).toBe(0.625);
+    expect(m.meta.gutter).toBe(0.6875);
     expect(m.meta.passes).toBeLessThanOrEqual(3);
   }, 600_000);
 });
@@ -233,9 +234,9 @@ describe.skipIf(!haveEnv)('print PDF (real Electron + Paged.js)', () => {
     for (const [, i] of blanks) expect((i + 1) % 2, `blank page ${i + 1} is a verso`).toBe(0);
   });
 
-  it('margins mirror: the gutter is on the inside of every spread (0.375 in = 27 pt, outer 0.5 in = 36 pt)', () => {
-    expect(r.meta.gutter).toBe(0.375);
-    const g = 0.375 * 72;
+  it('margins mirror: the gutter is on the inside of every spread (0.375 + 0.0625 in = 31.5 pt, outer 0.5 in = 36 pt)', () => {
+    expect(r.meta.gutter).toBe(0.4375);
+    const g = 0.4375 * 72;
     const o = 0.5 * 72;
     let checked = 0;
     r.pages.forEach((p, i) => {
@@ -800,6 +801,49 @@ describe.skipIf(!haveEnv)('pictures, colour, bleed and footnotes in the real pri
     expect(bad[0].fixes.some((f) => f.set?.path === 'export.pdf.footnotes' && f.set.value === 'endnotes')).toBe(true);
     const fixed = await render((d) => { d.export.pdf.footnotes = 'endnotes'; }, text);
     expect(problemsOf(fixed).filter((p) => p.kind === 'footnoteOverflow')).toEqual([]);
+  }, 240_000);
+});
+
+describe.skipIf(!haveEnv)('what KDP’s print previewer refuses or flags', () => {
+  const text = `# Chapter 1: Overhang\n\n${Array.from({ length: 24 }, (_, i) => `*${'Why we yew wolf half of vast yellow, wary jaws. '.repeat(9)}*${i % 6 === 2 ? `[^${i}]` : ''}`).join('\n\n')}\n\n${[2, 8, 14, 20].map((i) => `[^${i}]: A note.`).join('\n')}\n`;
+  const site = (d: BookDetails) => {
+    d.back.alsoBy = { ...d.back.alsoBy, enabled: true, items: [{ title: 'Other', url: 'https://example.com/other' }] as never };
+  };
+  const annotations = async (r: Run) => (await PDFDocument.load(r.pdf)).getPages().reduce((n, p) => n + (p.node.Annots()?.size() ?? 0), 0);
+
+  it('no letter crosses KDP’s inside margin with the default settings, and it does without the extra', async () => {
+    const sharp = createRequire(path.join(root, 'package.json'))('sharp') as (b: Buffer) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    /** The furthest any ink on pages 7 to 12 goes past KDP's 0.375 in, in inches (negative = inside it). */
+    const past = async (r: Run): Promise<number> => {
+      let worst = -Infinity;
+      for (let n = 7; n <= Math.min(12, r.pages.length); n++) {
+        const out = `${r.out}.ink${n}`;
+        execFileSync('pdftoppm', ['-r', '600', '-gray', '-f', String(n), '-l', String(n), '-png', '-singlefile', r.out, out], { stdio: 'ignore' });
+        const { data, info } = await sharp(readFileSync(`${out}.png`)).greyscale().raw().toBuffer({ resolveWithObject: true });
+        const at = (x: number, y: number) => data[(y * info.width + (n % 2 ? x : info.width - 1 - x)) * info.channels] < 200;
+        for (let x = 0; x < info.width; x++) {
+          let ink = false;
+          for (let y = 0; y < info.height && !ink; y++) ink = at(x, y);
+          if (ink) {
+            worst = Math.max(worst, 0.375 - x / 600);
+            break;
+          }
+        }
+      }
+      return worst;
+    };
+    expect(await past(await render(() => undefined, text))).toBeLessThan(-0.03);
+    const bare = await render((d) => { d.export.pdf.gutterExtra = 0; }, text);
+    expect(await past(bare)).toBeGreaterThan(0);
+    expect(bare.meta.warnings.join(' ')).toMatch(/inside margin \(0\.375 in\) is right on KDP/);
+  }, 240_000);
+
+  it('footnotes and web addresses leave no links in the PDF, unless web links are asked for', async () => {
+    const off = await render(site, text);
+    expect(await annotations(off)).toBe(0);
+    expect(off.pages.some((p) => p.lines.some((l) => l.text.includes('example.com/other')))).toBe(true);
+    const on = await render((d) => { site(d); d.export.pdf.links = true; }, text);
+    expect(await annotations(on)).toBe(1);
   }, 240_000);
 });
 

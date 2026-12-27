@@ -1,4 +1,4 @@
-import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 
 /** What a print-ready PDF says about itself: its boxes, its title and author, who made it. Nothing here depends on the time, so the same book gives the same bytes. */
 export interface PrintFacts {
@@ -45,6 +45,24 @@ export function applyPrintFacts(doc: PDFDocument, f: PrintFacts): void {
   if (f.subject) doc.setSubject(f.subject);
   doc.catalog.set(PDFName.of('Lang'), PDFString.of(f.language || 'en'));
   doc.catalog.set(PDFName.of('ViewerPreferences'), doc.context.obj({ DisplayDocTitle: true }));
+}
+
+/**
+ * Takes the annotations out of `doc`: Chromium makes one of every link, footnote numbers included, and KDP reports each as "non-printable markup".
+ * With `keepWebLinks` the web addresses stay clickable. Links inside the book always go, since their targets do not survive the chunks being joined.
+ * Done before the pages are copied, so nothing of them is left in the finished file. What is printed does not change.
+ */
+export function cleanAnnotations(doc: PDFDocument, keepWebLinks: boolean): void {
+  const isWeb = (a: PDFDict) => {
+    const uri = a.lookupMaybe(PDFName.of('A'), PDFDict)?.lookup(PDFName.of('URI'));
+    return uri instanceof PDFString && /^(https?|mailto):/i.test(uri.asString());
+  };
+  for (const page of doc.getPages()) {
+    const all = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    const kept = keepWebLinks && all ? all.asArray().filter((ref) => isWeb(doc.context.lookup(ref, PDFDict))) : [];
+    if (kept.length) page.node.set(PDFName.of('Annots'), doc.context.obj(kept));
+    else page.node.delete(PDFName.of('Annots'));
+  }
 }
 
 /** An empty document that sets no date or producer of its own (pdf-lib would stamp the time). */

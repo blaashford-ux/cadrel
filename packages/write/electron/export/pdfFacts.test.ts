@@ -1,6 +1,6 @@
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
-import { applyPrintFacts, newPrintDocument } from './pdfFacts';
+import { applyPrintFacts, cleanAnnotations, newPrintDocument } from './pdfFacts';
 
 async function doc(pages: number) {
   const d = await newPrintDocument();
@@ -37,5 +37,26 @@ describe('print PDF facts', () => {
     expect(re.getAuthor()).toBe('An Author');
     expect(re.getProducer()).toBe('Cadrel Write 1.0.0');
     expect(re.getCreationDate()).toBeUndefined();
+  });
+});
+
+describe('annotations in a print PDF', () => {
+  const linked = async () => {
+    const d = await doc(2);
+    const link = (o: object) => d.context.register(d.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 9, 9], ...o } as never));
+    d.getPage(0).node.set(PDFName.of('Annots'), d.context.obj([link({ Dest: 'note-1' }), link({ A: { S: 'URI', URI: PDFString.of('https://example.com') } }), link({ A: { S: 'URI', URI: PDFString.of('file:///tmp/chunk.html#x') } })]));
+    d.getPage(1).node.set(PDFName.of('Annots'), d.context.obj([link({ Dest: 'note-2' })]));
+    return d;
+  };
+  const counts = (d: PDFDocument) => d.getPages().map((p) => p.node.Annots()?.size() ?? null);
+  it('all go by default, so KDP finds no non-printable markup', async () => {
+    const d = await linked();
+    cleanAnnotations(d, false);
+    expect(counts(d)).toEqual([null, null]);
+  });
+  it('with links kept, only web addresses stay: a link inside the book has lost its target', async () => {
+    const d = await linked();
+    cleanAnnotations(d, true);
+    expect(counts(d)).toEqual([1, null]);
   });
 });
