@@ -39,10 +39,10 @@ const READS = new Set([
   'marketing.figures', 'marketing.latest', 'marketing.compSets', 'marketing.briefComps', 'marketing.reports', 'marketing.report', 'marketing.decisions', 'marketing.window'
 ]);
 /**
- * The vault's operations that only read. Like `READS`, their answers are kept until the Studio's change counter moves, and asking them does not
- * drop what was kept. The whole-vault list is the Studio's most expensive read (every file, its version and its lock), and the app asks it for
- * one file's state, once per open page and once per file the phone syncs: sent every time, it was most of the Studio's database reads.
- * Every change to the vault (a check-out, a check-in, a move) is a change to the Studio's records, so it moves the counter.
+ * The vault's operations that only read. The whole-vault list is the Studio's most expensive read (every file, its version and its lock), and the
+ * app asks it for one file's state, once per open page and once per file the phone syncs: sent every time, it was most of the Studio's database
+ * reads. Their answers are kept, and before one is used the Studio's change counter is asked again (two rows, against the whole vault): any
+ * change to the vault (a check-out, a check-in, a move, someone's access) moves it, so a kept answer is never older than the Studio's records.
  */
 const VAULT_READS = new Set(['list', 'versions', 'orphans', 'references', 'whereUsed', 'card', 'betaRead', 'removed']);
 /** How long the Studio's change counter is trusted before it is asked again. */
@@ -202,24 +202,45 @@ export class StudioClient {
       throw e;
     }
   }
-  /** An operation of the Studio's vault, as that person. A read is kept as `rpc` keeps one; anything else drops what was kept. */
+  /** Vault answers kept against the Studio's change counter they were read at (see `VAULT_READS`). */
+  private readonly vaultKept = new Map<string, { at: number; value: unknown }>();
+  private vaultSeen: string | null = null;
+  private vaultGeneration = 0;
+  /** An operation of the Studio's vault, as that person. A read is kept until the Studio's records change; anything else drops what was kept. */
   async vault<T>(method: string, arg?: unknown): Promise<T> {
-    if (!VAULT_READS.has(method) || this.unversioned) {
-      if (VAULT_READS.has(method)) return this.wire<T>('/v1/vault', { method, args: [arg] }); // a Studio without counters: asked every time, as before
-      try {
+    try {
+      if (!VAULT_READS.has(method) || this.unversioned) {
+        if (!VAULT_READS.has(method)) {
+          this.vaultGeneration++;
+          this.vaultKept.clear();
+        }
         return await this.wire<T>('/v1/vault', { method, args: [arg] });
-      } finally {
-        this.forget(); // even a refusal or a dropped connection: the change may have gone through
       }
+      return await this.keptVaultRead<T>(method, arg);
+    } finally {
+      this.forget();
     }
-    if (this.now() - this.checkedAt >= FRESH_MS) await this.check();
-    if (this.unversioned) return this.wire<T>('/v1/vault', { method, args: [arg] });
-    const key = `vault.${method}|${encodeValue([arg])}`;
-    const hit = this.kept.get(key);
+  }
+  private async keptVaultRead<T>(method: string, arg: unknown): Promise<T> {
+    let v: { data: string };
+    try {
+      v = await this.version();
+    } catch (e) {
+      if (e instanceof StudioOfflineError) throw e;
+      this.unversioned = true; // a Studio from before the counters: asked every time, as before
+      return this.wire<T>('/v1/vault', { method, args: [arg] });
+    }
+    const stamp = `${v.data}`;
+    if (stamp !== this.vaultSeen) {
+      this.vaultKept.clear();
+      this.vaultSeen = stamp;
+    }
+    const key = `${method}|${encodeValue([arg])}`;
+    const hit = this.vaultKept.get(key);
     if (hit && this.now() - hit.at < KEEP_MS) return structuredClone(hit.value) as T;
-    const generation = this.generation;
+    const generation = this.vaultGeneration;
     const value = await this.wire<T>('/v1/vault', { method, args: [arg] });
-    if (generation === this.generation) this.kept.set(key, { at: this.now(), value: structuredClone(value) });
+    if (generation === this.vaultGeneration && stamp === this.vaultSeen) this.vaultKept.set(key, { at: this.now(), value: structuredClone(value) });
     return value;
   }
   /** An operation of beta reading, as that person: the chapters switched on for them, and their own notes. */
