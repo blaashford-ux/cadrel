@@ -38,6 +38,13 @@ const READS = new Set([
   'launch.template', 'launch.plans', 'launch.dates', 'launch.requests', 'launch.request', 'launch.campaigns', 'launch.crossCheck', 'launch.review',
   'marketing.figures', 'marketing.latest', 'marketing.compSets', 'marketing.briefComps', 'marketing.reports', 'marketing.report', 'marketing.decisions', 'marketing.window'
 ]);
+/**
+ * The vault's operations that only read. The whole-vault list is the Studio's most expensive read (every file, its version and its lock), and the
+ * app asks it for one file's state, once per open page and once per file the phone syncs: sent every time, it was most of the Studio's database
+ * reads. Their answers are kept, and before one is used the Studio's change counter is asked again (two rows, against the whole vault): any
+ * change to the vault (a check-out, a check-in, a move, someone's access) moves it, so a kept answer is never older than the Studio's records.
+ */
+const VAULT_READS = new Set(['list', 'versions', 'orphans', 'references', 'whereUsed', 'card', 'betaRead', 'removed']);
 /** How long the Studio's change counter is trusted before it is asked again. */
 export const FRESH_MS = 3_000;
 /** The longest an answer is kept even if nothing changed: a role that ends at a set time changes an answer without any record changing. */
@@ -195,13 +202,46 @@ export class StudioClient {
       throw e;
     }
   }
-  /** An operation of the Studio's vault, as that person. */
+  /** Vault answers kept against the Studio's change counter they were read at (see `VAULT_READS`). */
+  private readonly vaultKept = new Map<string, { at: number; value: unknown }>();
+  private vaultSeen: string | null = null;
+  private vaultGeneration = 0;
+  /** An operation of the Studio's vault, as that person. A read is kept until the Studio's records change; anything else drops what was kept. */
   async vault<T>(method: string, arg?: unknown): Promise<T> {
     try {
-      return await this.wire<T>('/v1/vault', { method, args: [arg] });
+      if (!VAULT_READS.has(method) || this.unversioned) {
+        if (!VAULT_READS.has(method)) {
+          this.vaultGeneration++;
+          this.vaultKept.clear();
+        }
+        return await this.wire<T>('/v1/vault', { method, args: [arg] });
+      }
+      return await this.keptVaultRead<T>(method, arg);
     } finally {
       this.forget();
     }
+  }
+  private async keptVaultRead<T>(method: string, arg: unknown): Promise<T> {
+    let v: { data: string };
+    try {
+      v = await this.version();
+    } catch (e) {
+      if (e instanceof StudioOfflineError) throw e;
+      this.unversioned = true; // a Studio from before the counters: asked every time, as before
+      return this.wire<T>('/v1/vault', { method, args: [arg] });
+    }
+    const stamp = `${v.data}`;
+    if (stamp !== this.vaultSeen) {
+      this.vaultKept.clear();
+      this.vaultSeen = stamp;
+    }
+    const key = `${method}|${encodeValue([arg])}`;
+    const hit = this.vaultKept.get(key);
+    if (hit && this.now() - hit.at < KEEP_MS) return structuredClone(hit.value) as T;
+    const generation = this.vaultGeneration;
+    const value = await this.wire<T>('/v1/vault', { method, args: [arg] });
+    if (generation === this.vaultGeneration && stamp === this.vaultSeen) this.vaultKept.set(key, { at: this.now(), value: structuredClone(value) });
+    return value;
   }
   /** An operation of beta reading, as that person: the chapters switched on for them, and their own notes. */
   async beta<T>(method: string, arg?: unknown): Promise<T> {

@@ -31,8 +31,13 @@ export interface StudioEnv {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NONCE_KEEP_MS = 10 * 60 * 1000;
-/** Old signatures are swept at most this often by a running Worker: the table has no index on its time, so a sweep reads all of it. */
-const NONCE_SWEEP_EVERY_MS = 60 * 1000;
+/**
+ * Old signatures are swept at most this often by a running Worker: the table has no index on its time (0030), so a sweep reads all of it.
+ * Every five minutes, not every minute: the table then holds up to fifteen minutes of signatures instead of eleven, but it is read about a
+ * fifth as often, so the sweeps read under a third as much in a day. A signature older than ten minutes is refused as stale before it is looked up,
+ * so keeping it a little longer changes nothing.
+ */
+const NONCE_SWEEP_EVERY_MS = 5 * 60 * 1000;
 let lastSweep = 0;
 /** An invitation of this role adds one of the owner's own devices instead of a person. The `invite` table is shared so the Studio's schema does not change. */
 const DEVICE_ROLE = '_device';

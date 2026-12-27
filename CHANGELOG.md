@@ -2,6 +2,14 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.2.2 (A Studio on a server reads far less of its database)
+
+A Studio on a server should be upgraded once (Admin → Studio) for the server half of these fixes.
+
+- **The vault list is asked for again only when something changed.** The app kept no vault answer and asked the server for the whole list each time a page or the phone needed one file's state, and every ask also threw away the app's other kept answers. Vault reads are now kept until the Studio's change counter moves, like the app's other reads. A busy day had read past Cloudflare's free daily limit for D1.
+- **Where used and references look at the files they name only,** not the whole vault.
+- **Old request signatures are swept every five minutes, not every minute,** so the sweep reads the table about a third as much.
+
 ## 1.2.1 (Print PDFs that KDP accepts as they are)
 
 - **Format: text no longer falls just outside KDP’s margins.** The automatic inside margin was exactly KDP’s minimum, so italics and round letters crossed it. It is now 1/16 in wider, and **Extra inside margin** in the print settings changes how much. A book may gain a few pages: check its cover still fits.

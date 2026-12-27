@@ -93,19 +93,37 @@ export class VaultAs implements VaultStore {
   acknowledgeOrphans(a: { fileId: string; machine: string }): Promise<void> {
     return this.store.acknowledgeOrphans(a);
   }
-  /** The files this person may read, by id: a reference to any other is left out, so its path is not given away. */
-  private async readable(): Promise<Set<string>> {
-    return new Set((await this.list()).map((f) => f.id));
+  /**
+   * Which of these files this person may read, by id: a reference to any other (or to a deleted file) is left out, so its path is not given away.
+   * It looks at those files only, not the whole vault: reading the whole vault for every references or where-used call was most of the
+   * Studio's database reads.
+   */
+  private async readableAmong(fileIds: string[]): Promise<Set<string>> {
+    const ok = new Set<string>();
+    const ids = [...new Set(fileIds)];
+    if (!ids.length) return ok;
+    const mayAt = await this.o.as.checkerAt(); // the tree and the permissions are read once, not once per file
+    for (let i = 0; i < ids.length; i += 50) {
+      const part = ids.slice(i, i + 50); // the database accepts a limited number of values in one query
+      const rows = await this.o.db.all<{ id: string; path: string; projectId: string | null }>(
+        `SELECT f.id AS id, f.path AS path, c.project_id AS projectId FROM vault_file f LEFT JOIN file_card c ON c.file_id = f.id WHERE f.studio_id = ? AND f.deleted_at IS NULL AND f.id IN (${part.map(() => '?').join(',')})`,
+        [this.o.studioId, ...part]
+      );
+      for (const r of rows) if (mayAt(this.cap(r.path, 'read'), r.projectId)) ok.add(r.id);
+    }
+    return ok;
   }
   async references(fileId: string): Promise<FileRef[]> {
     await this.file(fileId);
-    const ok = await this.readable();
-    return (await this.store.references(fileId)).filter((r) => ok.has(r.fileId));
+    const refs = await this.store.references(fileId);
+    const ok = await this.readableAmong(refs.map((r) => r.fileId));
+    return refs.filter((r) => ok.has(r.fileId));
   }
   async whereUsed(fileId: string): Promise<FileRef[]> {
     await this.file(fileId);
-    const ok = await this.readable();
-    return (await this.store.whereUsed(fileId)).filter((r) => ok.has(r.fileId));
+    const refs = await this.store.whereUsed(fileId);
+    const ok = await this.readableAmong(refs.map((r) => r.fileId));
+    return refs.filter((r) => ok.has(r.fileId));
   }
   async addReference(a: { fileId: string; refersToId: string; version?: number | null; note?: string }): Promise<void> {
     await this.file(a.fileId, 'write');

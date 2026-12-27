@@ -50,6 +50,7 @@ export class OfflineAwareStore implements VaultStore {
    * The list is every file in the vault, and the server reads (and checks) all of it to answer. Asking for one file's state asks for it all, so
    * asks that arrive while one is on its way (one per open tab) share its answer instead of each making a request. Nothing is kept after it
    * arrives, and anything this computer changes through the store ends the sharing, so no answer is older than the ask that got it.
+   * (The Studio client below keeps the answer itself and asks only the Studio's change counter before reusing it, so asking again while nothing changed reads two rows on the server, not the vault.)
    */
   private inflight: Promise<VaultListing[]> | null = null;
   private changing<T>(job: () => Promise<T>): Promise<T> {
