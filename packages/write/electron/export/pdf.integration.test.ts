@@ -1,9 +1,10 @@
 import { build } from 'esbuild';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defaultBookDetails, type BookDetails } from '../../src/shared/export/model';
 import { composeOmnibus, defaultOmnibusRecipe } from '../../src/shared/export/omnibus';
@@ -73,6 +74,18 @@ interface Run {
   out: string;
 }
 
+/**
+ * Runs Electron without holding up this process: vitest's worker has to answer its runner within a minute, and a long book (or a few in a row)
+ * laid out with a blocking call loses the results of the whole file. One at a time, as the timed checks need the computer to themselves.
+ */
+const execFileAsync = promisify(execFile);
+let running: Promise<unknown> = Promise.resolve();
+function runElectron(args: string[], env: Record<string, string>): Promise<unknown> {
+  const next = running.then(() => execFileAsync('xvfb-run', ['-a', electronBin, '--no-sandbox', ...args], { timeout: 240_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, ...env } }));
+  running = next.catch(() => undefined);
+  return next;
+}
+
 async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), files: Record<string, Buffer | string> = {}, env: Record<string, string> = {}): Promise<Run> {
   const dir = mkdtempSync(path.join(work, 'run-'));
   for (const [name, data] of Object.entries(files)) {
@@ -89,11 +102,7 @@ async function render(edit: (d: BookDetails) => void, md = manuscript(8, 12), fi
   writeFileSync(path.join(dir, 'book.md'), md);
   writeFileSync(path.join(dir, 'details.json'), JSON.stringify(details));
   const out = path.join(dir, 'out.pdf');
-  execFileSync('xvfb-run', ['-a', electronBin, '--no-sandbox', harness, path.join(dir, 'book.md'), path.join(dir, 'details.json'), out, root], {
-    stdio: 'pipe',
-    timeout: 240_000,
-    env: { ...process.env, ...env }
-  });
+  await runElectron([harness, path.join(dir, 'book.md'), path.join(dir, 'details.json'), out, root], env);
   const pdf = new Uint8Array(readFileSync(out));
   return { pdf, pages: env.PREVIEW_PAGES ? [] : await analyzePdf(pdf), meta: JSON.parse(readFileSync(out + '.json', 'utf8')), details, out };
 }
