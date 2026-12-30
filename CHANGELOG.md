@@ -2,6 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
+## 1.3.0 (An author statement with charts)
+
+- **Finance: an author statement can be saved with charts.** **Save PDF with charts** sits beside **Save PDF** and writes a second file, `…-charts.pdf`: the statement as before, then paid orders and KENP pages read for the books and sales months on it, and a table by book. The charts count the whole book, not the author's share. A month with no daily orders or pages imported is named, not drawn as zero sales.
+
 ## 1.2.2 (A Studio on a server reads far less of its database)
 
 A Studio on a server should be upgraded once (Admin → Studio) for the server half of these fixes.

@@ -280,7 +280,7 @@ function StatementPanel({ version, bump }: { version: number; bump: () => void }
   const load = () => { if (range) void api.statement(range.from, range.to, basis).then((x) => { setS(x); setErr(''); }, (e) => setErr(String(e.message ?? e))); };
   useEffect(load, [range?.from, range?.to, basis, version]);
   const shown = s?.payees.filter((p) => !who || p.name === who) ?? [];
-  const out = async (k: 'csv' | 'pdf', payee: string | null) => {
+  const out = async (k: 'csv' | 'pdf' | 'pdf-charts', payee: string | null) => {
     if (!range) return;
     setMsg(''); setErr('');
     try { const f = await api.exportStatement(range.from, range.to, k, payee, basis); if (f) setMsg(`Saved ${f}`); } catch (e) { setErr((e as Error).message); }
@@ -298,6 +298,7 @@ function StatementPanel({ version, bump }: { version: number; bump: () => void }
         <select value={who} onChange={(e) => setWho(e.target.value)} aria-label="Author"><option value="">All authors</option>{s?.payees.map((p) => <option key={p.name}>{p.name}</option>)}</select>
         <button onClick={() => void out('csv', who || null)} disabled={!s?.payees.length}>Save CSV</button>
         <button onClick={() => void out('pdf', who || null)} disabled={!s?.payees.length} title={who ? undefined : 'Writes one PDF per author into a folder you choose'}>{who ? 'Save PDF' : 'Save a PDF for each author'}</button>
+        <button onClick={() => void out('pdf-charts', who || null)} disabled={!s?.payees.length} title={`Adds charts of orders and KENP pages read, saved as a separate file${who ? '' : '; one per author, into a folder you choose'}`}>{who ? 'Save PDF with charts' : 'Save a PDF with charts for each author'}</button>
       </div>
       {msg && <div className="muted" role="status">{msg}</div>}
       {err && <div className="err" role="alert">{err}</div>}

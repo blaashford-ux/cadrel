@@ -42,6 +42,7 @@ export * from './sales/royalty.js';
 export * from './sales/earnings.js';
 export * from './sales/payments.js';
 export * from './sales/splits.js';
+export * from './sales/statementCharts.js';
 export * from './sales/payouts.js';
 export * from './sales/analytics.js';
 export * from './analysis/communityInsights.js';

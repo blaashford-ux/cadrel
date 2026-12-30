@@ -1,6 +1,7 @@
 import type { Db } from '../schema.js';
 import { exportUserData } from '../userdata.js';
 import { listOwnBooks } from './own.js';
+import { activityHtml, type StatementActivity } from './statementCharts.js';
 import { splitPenNames } from '../authors.js';
 import { moneyLines, round2, type EarningSource, type EarningState, type FxRate, type MoneyLine } from './earnings.js';
 import { hasPayments, listPayments, reconcile, type PaidPiece, type Unmatched } from './payments.js';
@@ -376,7 +377,7 @@ const esc = (v: string | number) => String(v).replace(/&/g, '&amp;').replace(/</
 const money = (n: number, c: string) => `${c === 'USD' ? '$' : ''}${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${c === 'USD' ? '' : ' ' + c}`;
 
 /** A printable statement for one author (what the desktop app turns into a PDF). */
-export function statementHtml(s: Statement, payeeName: string): string {
+export function statementHtml(s: Statement, payeeName: string, activity?: StatementActivity | null): string {
   const p = s.payees.find((x) => x.name === payeeName);
   if (!p) throw new Error(`no statement for ${payeeName}`);
   const months = [...new Set(p.lines.map((l) => l.month))];
@@ -403,6 +404,6 @@ ${p.estimatedUsd ? `<div class="note">${esc(money(p.estimatedUsd, 'USD'))} of th
 ${!s.reconciled ? '<div class="note">These are royalties as KDP reports them by sales month; they have not been checked against a KDP payment report.</div>' : ''}
 ${paidNumbers.length ? `<div class="note">Amazon payment${paidNumbers.length > 1 ? 's' : ''}: ${paidNumbers.map(esc).join(', ')}. Amounts are in USD after the tax Amazon withheld.</div>` : ''}
 ${rate.length ? `<div class="note">USD rates used for unpaid months: ${rate.map((f) => `${esc(f.month)} ${esc(f.currency)} ${f.toUsd}${f.source === 'default' ? ' (default)' : ''}`).join('; ')}.</div>` : ''}
-<div class="note">Your share of each book is its royalties from KDP (eBook, print and Kindle+) multiplied by your percentage. No expenses are deducted.</div>
+<div class="note">Your share of each book is its royalties from KDP (eBook, print and Kindle+) multiplied by your percentage. No expenses are deducted.</div>${activity ? `\n${activityHtml(activity)}` : ''}
 </body></html>`;
 }
