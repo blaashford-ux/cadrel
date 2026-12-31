@@ -1,4 +1,5 @@
 import type { Db } from '../schema.js';
+import { monthlyKenpSources } from './import.js';
 import { bookAliases } from './royalty.js';
 import type { Statement } from './splits.js';
 
@@ -17,6 +18,8 @@ export interface StatementActivity {
   /** Sales months with no daily orders, or no daily pages, imported for any book: a gap in the data, not a quiet month. */
   noOrders: string[];
   noPages: string[];
+  /** Charted by day, but the report gave these months' pages only as a monthly total: counted, not drawn. */
+  monthlyPages: string[];
 }
 
 /** `null` when the author has no lines. Counts are for the whole book: an author's share is a share of money, not of orders. */
@@ -38,24 +41,29 @@ export function statementActivity(db: Db, s: Statement, payeeName: string): Stat
   for (const l of lines) books.set(l.asin, books.get(l.asin) ?? { asin: l.asin, title: l.title, orders: 0, free: 0, pages: 0 });
   const total: Count = { orders: 0, free: 0, pages: 0 };
   const seen = { orders: new Set<string>(), pages: new Set<string>() };
-  const add = (asin: string, day: string, c: Count, kind: 'orders' | 'pages') => {
+  const monthlyPages = new Set<string>();
+  const add = (asin: string, day: string, c: Count, kind: 'orders' | 'pages', monthTotal = false) => {
     const month = day.slice(0, 7);
     seen[kind].add(month);
     const book = canon(asin);
     if (!wanted.has(`${book}|${month}`)) return;
-    for (const t of [total, books.get(book)!, steps.get(by === 'day' ? day : month)]) {
+    const undrawn = monthTotal && by === 'day';
+    if (undrawn) monthlyPages.add(month);
+    for (const t of [total, books.get(book)!, undrawn ? undefined : steps.get(by === 'day' ? day : month)]) {
       if (t) { t.orders += c.orders; t.free += c.free; t.pages += c.pages; }
     }
   };
   const marks = months.map(() => '?').join(',');
   for (const r of db.prepare(`SELECT asin, day, paid_units AS orders, free_units AS free FROM sales_day WHERE substr(day, 1, 7) IN (${marks})`).all(...months) as unknown as { asin: string; day: string; orders: number; free: number }[]) add(r.asin, r.day, { orders: r.orders, free: r.free, pages: 0 }, 'orders');
-  for (const r of db.prepare(`SELECT asin, day, pages FROM kenp_day WHERE substr(day, 1, 7) IN (${marks})`).all(...months) as unknown as { asin: string; day: string; pages: number }[]) add(r.asin, r.day, { orders: 0, free: 0, pages: r.pages }, 'pages');
+  const totals = monthlyKenpSources(db);
+  for (const r of db.prepare(`SELECT asin, day, pages, source FROM kenp_day WHERE substr(day, 1, 7) IN (${marks})`).all(...months) as unknown as { asin: string; day: string; pages: number; source: string }[]) add(r.asin, r.day, { orders: 0, free: 0, pages: r.pages }, 'pages', totals.has(r.source));
   return {
     by, total,
     steps: [...steps].map(([key, c]) => ({ key, ...c })),
     books: [...books.values()].sort((a, b) => a.title.localeCompare(b.title)),
     noOrders: months.filter((m) => !seen.orders.has(m)),
     noPages: months.filter((m) => !seen.pages.has(m)),
+    monthlyPages: [...monthlyPages].sort(),
   };
 }
 
@@ -101,11 +109,14 @@ function columns(a: StatementActivity, pick: 'orders' | 'pages', colour: string,
 export function activityHtml(a: StatementActivity): string {
   const per = a.by === 'day' ? 'each day' : 'each month';
   const gaps = (what: string, months: string[]) => (months.length ? `<div class="note">No ${what} imported for ${months.map(monthName).join(', ')}, so nothing is shown for ${months.length > 1 ? 'those months' : 'that month'}.</div>` : '');
-  const chart = (title: string, pick: 'orders' | 'pages', colour: string, extra: string, missing: string) => `<div class="chart"><h3>${title}, ${per}: ${int(a.total[pick])} in all${extra}</h3>${a.total[pick] ? columns(a, pick, colour, `${title} ${per}`) : `<div class="m">${missing}</div>`}</div>`;
+  const monthlyNote = a.monthlyPages.length ? `<div class="note">KENP for ${a.monthlyPages.map(monthName).join(', ')} was imported as a monthly total, so it is in the figures but not drawn by day.</div>` : '';
+  // no empty axes when every page is in a monthly total
+  const drawn = (pick: 'orders' | 'pages') => a.steps.some((s) => s[pick]);
+  const chart = (title: string, pick: 'orders' | 'pages', colour: string, extra: string, missing: string) => `<div class="chart"><h3>${title}, ${per}: ${int(a.total[pick])} in all${extra}</h3>${drawn(pick) ? columns(a, pick, colour, `${title} ${per}`) : a.total[pick] ? '' : `<div class="m">${missing}</div>`}</div>`;
   const rows = a.books.map((b) => `<tr><td>${esc(b.title)}</td><td class="n">${int(b.orders)}</td><td class="n">${int(b.free)}</td><td class="n">${int(b.pages)}</td></tr>`).join('');
   return `<style>.charts{break-before:page}.chart{break-inside:avoid}.chart svg{display:block;font-size:10px;fill:#555}.charts h2{font-size:15px;margin:12px 0 2px}</style>
 <div class="charts"><h2>Orders and KENP pages read</h2><div class="m">For the books and sales months on this statement. These count the whole book, not your share of it.</div>
 ${chart('Paid orders', 'orders', '#2a78d6', a.total.free ? ` (and ${int(a.total.free)} free)` : '', 'No paid orders in these months.')}${gaps('daily orders', a.noOrders)}
-${chart('KENP pages read', 'pages', '#1baf7a', '', 'No KENP pages read in these months.')}${gaps('KENP pages', a.noPages)}
+${chart('KENP pages read', 'pages', '#1baf7a', '', 'No KENP pages read in these months.')}${monthlyNote}${gaps('KENP pages', a.noPages)}
 <div class="chart"><h3>By book</h3><table><thead><tr><th>Book</th><th class="n">Paid orders</th><th class="n">Free</th><th class="n">KENP pages</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }

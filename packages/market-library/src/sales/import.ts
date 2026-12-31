@@ -170,7 +170,28 @@ export function saveKenpRows(db: Db, rows: KenpRow[], source: string, now = new 
     const c = sum.get(k);
     sum.set(k, c ? { ...c, pages: c.pages + r.pages } : r);
   }
-  db.transaction(() => { for (const r of sum.values()) st.run(r.asin, r.day, r.marketplace, r.pages, source, now); })();
+  // Some KDP reports give a month's pages as one total dated the 1st. Daily figures always win over such a total, whichever
+  // arrives first, or the month would be counted twice.
+  const all = [...sum.values()];
+  const monthly = all.every((r) => r.day.endsWith('-01'));
+  const stored = db.prepare('SELECT day, source FROM kenp_day WHERE asin = ? AND substr(day, 1, 7) = ?');
+  const drop = db.prepare('DELETE FROM kenp_day WHERE asin = ? AND day = ? AND source = ?');
+  db.transaction(() => {
+    const totals = monthlyKenpSources(db);
+    const skip = new Set<string>();
+    for (const k of new Set(all.map((r) => `${r.asin}|${r.day.slice(0, 7)}`))) {
+      const [asin, month] = k.split('|') as [string, string];
+      const rows = stored.all(asin, month) as unknown as { day: string; source: string }[];
+      if (monthly) { if (rows.some((r) => !totals.has(r.source))) skip.add(k); }
+      else for (const r of rows) if (totals.has(r.source)) drop.run(asin, r.day, r.source);
+    }
+    for (const r of all) if (!skip.has(`${r.asin}|${r.day.slice(0, 7)}`)) st.run(r.asin, r.day, r.marketplace, r.pages, source, now);
+  })();
+}
+
+/** The imported files whose pages are all dated the 1st: monthly totals, not daily figures. */
+export function monthlyKenpSources(db: Db): Set<string> {
+  return new Set((db.prepare("SELECT source FROM kenp_day GROUP BY source HAVING SUM(substr(day, 9, 2) <> '01') = 0").all() as unknown as { source: string }[]).map((r) => r.source));
 }
 
 export function saveRankRows(db: Db, rows: RankRow[], source: string): void {

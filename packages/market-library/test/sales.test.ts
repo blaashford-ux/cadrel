@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  Library, METHODS, listBooks, getOwnBook, isOwnBook, listOwnBooks, registerOwnBooks, setOwnBook, applyCalibration, getCompletion, kenpcFor, kuBooks, parseKenpFile, setCompletion, setKenpc, calibrationPoints, calibrationPreview, clearSalesData, estimateSalesRange, fitSalesCurve, getCalibration,
+  Library, METHODS, listBooks, getOwnBook, isOwnBook, listOwnBooks, registerOwnBooks, setOwnBook, applyCalibration, getCompletion, kenpcFor, kuBooks, parseKenpFile, saveKenpRows, statementActivity, setCompletion, setKenpc, calibrationPoints, calibrationPreview, clearSalesData, estimateSalesRange, fitSalesCurve, getCalibration,
   getSalesCurve, importRankFile, importSalesFile, parseDates, parseRankFile, parseSalesFile, resetCalibration, salesStatus, setSalesCurve, DEFAULT_SALES_CURVE,
 } from '../src/index.js';
 
@@ -236,6 +236,27 @@ describe('Kindle Unlimited', () => {
   const capture = (asin: string, at: string) => lib.ingest({ kind: 'detail', url: `https://www.amazon.com/dp/${asin}`, html: zlib.gunzipSync(fs.readFileSync(path.join(FIX, `detail-kindle-${asin}.html.gz`))).toString('utf8'), capturedAt: at });
   const DAYS = ['2026-10-16', '2026-10-17', '2026-10-18'];
   const kenpCsv = (rows: [string, string, number][]) => ['Date,Title,Author Name,ASIN,Marketplace,KENP Read', ...rows.map(([d, a, p]) => `${d},T,A,${a},Amazon.com,${p}`)].join('\n');
+
+  it('keeps daily KENP over a monthly total dated the 1st, whichever is imported first', () => {
+    const rows = () => (lib.db.prepare('SELECT day, marketplace, pages FROM kenp_day ORDER BY day, marketplace').all() as unknown as { day: string; marketplace: string; pages: number }[]).map((r) => [r.day, r.marketplace, r.pages]);
+    const row = (day: string, pages: number, marketplace = 'amazon.com') => ({ asin: BOOKS[0]!, day, marketplace, pages });
+    const total = [row('2026-09-01', 900), row('2026-09-01', 50, 'amazon.de'), row('2026-10-01', 400)];
+    const daily = [row('2026-09-01', 100), row('2026-09-07', 800)];
+    saveKenpRows(lib.db, total, 'monthly');
+    saveKenpRows(lib.db, daily, 'daily');
+    // September's totals go, .de included; October has no daily figures, so its total stays
+    const expected = [['2026-09-01', 'amazon.com', 100], ['2026-09-07', 'amazon.com', 800], ['2026-10-01', 'amazon.com', 400]];
+    expect(rows()).toEqual(expected);
+    saveKenpRows(lib.db, total, 'monthly again');
+    expect(rows()).toEqual(expected);
+
+    // on a statement's chart, a monthly total is counted but not drawn as one day's reading
+    const lines = ['2026-09', '2026-10'].map((month) => ({ asin: BOOKS[0]!, month, title: 'T' }));
+    const a = statementActivity(lib.db, { payees: [{ name: 'A', lines }] } as never, 'A')!;
+    expect(a.total.pages).toBe(1300);
+    expect(a.steps.filter((x) => x.pages).map((x) => [x.key, x.pages])).toEqual([['2026-09-01', 100], ['2026-09-07', 800]]);
+    expect(a.monthlyPages).toEqual(['2026-10']);
+  });
 
   it('reads a KENP Read report, and a workbook holding both the Orders and KENP tabs', () => {
     expect(parseKenpFile('k.csv', bytes(kenpCsv([['2026-10-16', BOOKS[0]!, 1200], ['2026-10-17', BOOKS[0]!, 900]]))).rows.map((r) => [r.day, r.pages])).toEqual([['2026-10-16', 1200], ['2026-10-17', 900]]);
