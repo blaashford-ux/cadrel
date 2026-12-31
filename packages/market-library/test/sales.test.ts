@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { zipSync, strToU8 } from 'fflate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  Library, METHODS, listBooks, getOwnBook, isOwnBook, listOwnBooks, registerOwnBooks, setOwnBook, applyCalibration, getCompletion, kenpcFor, kuBooks, parseKenpFile, setCompletion, setKenpc, calibrationPoints, calibrationPreview, clearSalesData, estimateSalesRange, fitSalesCurve, getCalibration,
+  Library, METHODS, listBooks, getOwnBook, isOwnBook, listOwnBooks, registerOwnBooks, setOwnBook, applyCalibration, getCompletion, kenpcFor, kuBooks, parseKenpFile, saveKenpRows, statementActivity, setCompletion, setKenpc, calibrationPoints, calibrationPreview, clearSalesData, estimateSalesRange, fitSalesCurve, getCalibration,
   getSalesCurve, importRankFile, importSalesFile, parseDates, parseRankFile, parseSalesFile, resetCalibration, salesStatus, setSalesCurve, DEFAULT_SALES_CURVE,
 } from '../src/index.js';
 
@@ -236,6 +236,38 @@ describe('Kindle Unlimited', () => {
   const capture = (asin: string, at: string) => lib.ingest({ kind: 'detail', url: `https://www.amazon.com/dp/${asin}`, html: zlib.gunzipSync(fs.readFileSync(path.join(FIX, `detail-kindle-${asin}.html.gz`))).toString('utf8'), capturedAt: at });
   const DAYS = ['2026-10-16', '2026-10-17', '2026-10-18'];
   const kenpCsv = (rows: [string, string, number][]) => ['Date,Title,Author Name,ASIN,Marketplace,KENP Read', ...rows.map(([d, a, p]) => `${d},T,A,${a},Amazon.com,${p}`)].join('\n');
+
+  it('holds a month as daily KENP or a monthly total, never both, and keeps the fuller one', () => {
+    const rows = () => (lib.db.prepare('SELECT day, marketplace, pages FROM kenp_day ORDER BY day, marketplace').all() as unknown as { day: string; marketplace: string; pages: number }[]).map((r) => [r.day, r.marketplace, r.pages]);
+    const row = (day: string, pages: number, marketplace = 'amazon.com') => ({ asin: BOOKS[0]!, day, marketplace, pages });
+    const total = [row('2026-09-01', 900), row('2026-09-01', 50, 'amazon.de'), row('2026-10-01', 400)];
+    const daily = [row('2026-09-01', 100), row('2026-09-07', 850)];
+    saveKenpRows(lib.db, total, 'monthly');
+    // a daily file with only part of the month does not replace the fuller total
+    saveKenpRows(lib.db, [row('2026-09-02', 10), row('2026-09-03', 20)], 'part');
+    expect(rows().map((r) => r[0])).toEqual(['2026-09-01', '2026-09-01', '2026-10-01']);
+    saveKenpRows(lib.db, daily, 'daily');
+    // September's totals go, .de included; October has no daily figures, so its total stays
+    const expected = [['2026-09-01', 'amazon.com', 100], ['2026-09-07', 'amazon.com', 850], ['2026-10-01', 'amazon.com', 400]];
+    expect(rows()).toEqual(expected);
+    saveKenpRows(lib.db, total, 'monthly again');
+    expect(rows()).toEqual(expected);
+
+    // on a statement's chart, a monthly total is counted but not drawn as one day's reading
+    const lines = ['2026-09', '2026-10'].map((month) => ({ asin: BOOKS[0]!, month, title: 'T' }));
+    const a = statementActivity(lib.db, { payees: [{ name: 'A', lines }] } as never, 'A')!;
+    expect(a.total.pages).toBe(1350);
+    expect(a.steps.filter((x) => x.pages).map((x) => [x.key, x.pages])).toEqual([['2026-09-01', 100], ['2026-09-07', 850]]);
+    expect(a.monthlyPages).toEqual(['2026-10']);
+  });
+
+  it('reads the newer KDP layout, with pages read and listened, taking the total', () => {
+    const wb = xlsx({ KENP: [
+      ['Date', 'Title', 'Author Name', 'eBook ASIN', 'Audiobook ASIN', 'Audible ASIN', 'Marketplace', 'Kindle+ Pages Read', 'Kindle+ Pages Listened', 'Total Kindle+ Pages Read and Listened'],
+      ['2026-12-01', 'T', 'A', BOOKS[0]!, 'N/A', 'N/A', 'Amazon.com', 6, 4, 10],
+    ] });
+    expect(parseKenpFile('x.xlsx', wb).rows).toMatchObject([{ asin: BOOKS[0], day: '2026-12-01', marketplace: 'amazon.com', pages: 10 }]);
+  });
 
   it('reads a KENP Read report, and a workbook holding both the Orders and KENP tabs', () => {
     expect(parseKenpFile('k.csv', bytes(kenpCsv([['2026-10-16', BOOKS[0]!, 1200], ['2026-10-17', BOOKS[0]!, 900]]))).rows.map((r) => [r.day, r.pages])).toEqual([['2026-10-16', 1200], ['2026-10-17', 900]]);

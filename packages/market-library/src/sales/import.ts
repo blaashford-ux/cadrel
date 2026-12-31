@@ -77,8 +77,9 @@ export interface KenpParse { rows: KenpRow[]; sheet: string | null; skipped: num
 
 const KENP_COLS = {
   date: ['date', 'order date', 'day'],
-  asin: ['asin', 'asin isbn'],
-  pages: ['kenp read', 'kenp', 'pages read', 'kindle edition normalized pages kenp read', 'kindle edition normalized page kenp read', 'normalized pages read', 'kindle edition normalized pages'],
+  asin: ['asin', 'asin isbn', 'ebook asin'],
+  // the newer layout splits pages read and listened: the total is what KDP's own Summary counts
+  pages: [norm('Total Kindle+ Pages Read and Listened'), 'kenp read', 'kenp', 'pages read', 'kindle edition normalized pages kenp read', 'kindle edition normalized page kenp read', 'normalized pages read', 'kindle edition normalized pages'],
   'market?': ['marketplace', 'store'],
   'title?': ['title', 'book title', 'product title'],
   'author?': ['author', 'author name', 'authors'],
@@ -170,7 +171,34 @@ export function saveKenpRows(db: Db, rows: KenpRow[], source: string, now = new 
     const c = sum.get(k);
     sum.set(k, c ? { ...c, pages: c.pages + r.pages } : r);
   }
-  db.transaction(() => { for (const r of sum.values()) st.run(r.asin, r.day, r.marketplace, r.pages, source, now); })();
+  // Some KDP reports give a month's pages as one total dated the 1st. A book's month holds that total or its daily figures, never
+  // both (the pages would be counted twice). Pages only add up as a month goes on, so whichever has more is the fuller; on a tie
+  // the daily figures are kept.
+  const all = [...sum.values()];
+  const monthly = all.every((r) => r.day.endsWith('-01'));
+  const stored = db.prepare('SELECT day, source, SUM(pages) AS pages FROM kenp_day WHERE asin = ? AND substr(day, 1, 7) = ? GROUP BY day, source');
+  const drop = db.prepare('DELETE FROM kenp_day WHERE asin = ? AND day = ? AND source = ?');
+  const pagesOf = (rows: { pages: number }[]) => rows.reduce((a, r) => a + r.pages, 0);
+  db.transaction(() => {
+    const totals = monthlyKenpSources(db);
+    const skip = new Set<string>();
+    for (const k of new Set(all.map((r) => `${r.asin}|${r.day.slice(0, 7)}`))) {
+      const [asin, month] = k.split('|') as [string, string];
+      // the other kind already stored for this book and month
+      const other = (stored.all(asin, month) as unknown as { day: string; source: string; pages: number }[]).filter((r) => totals.has(r.source) !== monthly);
+      if (!other.length) continue;
+      const incoming = pagesOf(all.filter((r) => r.asin === asin && r.day.startsWith(month)));
+      const wins = monthly ? incoming > pagesOf(other) : incoming >= pagesOf(other);
+      if (wins) for (const r of other) drop.run(asin, r.day, r.source);
+      else skip.add(k);
+    }
+    for (const r of all) if (!skip.has(`${r.asin}|${r.day.slice(0, 7)}`)) st.run(r.asin, r.day, r.marketplace, r.pages, source, now);
+  })();
+}
+
+/** The imported files whose pages are all dated the 1st: monthly totals, not daily figures. */
+export function monthlyKenpSources(db: Db): Set<string> {
+  return new Set((db.prepare("SELECT source FROM kenp_day GROUP BY source HAVING SUM(substr(day, 9, 2) <> '01') = 0").all() as unknown as { source: string }[]).map((r) => r.source));
 }
 
 export function saveRankRows(db: Db, rows: RankRow[], source: string): void {
