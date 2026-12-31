@@ -2,9 +2,10 @@
 
 Versions are `MAJOR.MINOR.FIX`; see [docs/VERSIONING.md](docs/VERSIONING.md). Newest first.
 
-## 1.3.1 (Daily KENP replaces a monthly total)
+## 1.3.1 (The new KDP KENP sheet; monthly totals counted once)
 
-- **Finance: a daily KENP download replaces a month's total.** Some KDP reports give a month's pages as one total dated the 1st. Importing daily figures for that book and month now removes the total, so the pages are not counted twice, and a total imported afterwards is ignored.
+- **Finance: the newer KDP download is read for Kindle+ pages.** Its **KENP** sheet, with pages read and listened, was skipped without a word, so no pages came in. Import such a file again.
+- **A book's month holds daily pages or a monthly total, never both.** Some KDP reports give a month as one total dated the 1st. Whichever has more pages is kept (daily on a tie), so pages are not counted twice and a part month does not replace a whole one.
 - **The statement charts no longer draw a monthly total as one day's reading.** The pages are still counted, and the month is named under the chart.
 
 ## 1.3.0 (An author statement with charts)

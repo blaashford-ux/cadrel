@@ -237,15 +237,18 @@ describe('Kindle Unlimited', () => {
   const DAYS = ['2026-10-16', '2026-10-17', '2026-10-18'];
   const kenpCsv = (rows: [string, string, number][]) => ['Date,Title,Author Name,ASIN,Marketplace,KENP Read', ...rows.map(([d, a, p]) => `${d},T,A,${a},Amazon.com,${p}`)].join('\n');
 
-  it('keeps daily KENP over a monthly total dated the 1st, whichever is imported first', () => {
+  it('holds a month as daily KENP or a monthly total, never both, and keeps the fuller one', () => {
     const rows = () => (lib.db.prepare('SELECT day, marketplace, pages FROM kenp_day ORDER BY day, marketplace').all() as unknown as { day: string; marketplace: string; pages: number }[]).map((r) => [r.day, r.marketplace, r.pages]);
     const row = (day: string, pages: number, marketplace = 'amazon.com') => ({ asin: BOOKS[0]!, day, marketplace, pages });
     const total = [row('2026-09-01', 900), row('2026-09-01', 50, 'amazon.de'), row('2026-10-01', 400)];
-    const daily = [row('2026-09-01', 100), row('2026-09-07', 800)];
+    const daily = [row('2026-09-01', 100), row('2026-09-07', 850)];
     saveKenpRows(lib.db, total, 'monthly');
+    // a daily file with only part of the month does not replace the fuller total
+    saveKenpRows(lib.db, [row('2026-09-02', 10), row('2026-09-03', 20)], 'part');
+    expect(rows().map((r) => r[0])).toEqual(['2026-09-01', '2026-09-01', '2026-10-01']);
     saveKenpRows(lib.db, daily, 'daily');
     // September's totals go, .de included; October has no daily figures, so its total stays
-    const expected = [['2026-09-01', 'amazon.com', 100], ['2026-09-07', 'amazon.com', 800], ['2026-10-01', 'amazon.com', 400]];
+    const expected = [['2026-09-01', 'amazon.com', 100], ['2026-09-07', 'amazon.com', 850], ['2026-10-01', 'amazon.com', 400]];
     expect(rows()).toEqual(expected);
     saveKenpRows(lib.db, total, 'monthly again');
     expect(rows()).toEqual(expected);
@@ -253,9 +256,17 @@ describe('Kindle Unlimited', () => {
     // on a statement's chart, a monthly total is counted but not drawn as one day's reading
     const lines = ['2026-09', '2026-10'].map((month) => ({ asin: BOOKS[0]!, month, title: 'T' }));
     const a = statementActivity(lib.db, { payees: [{ name: 'A', lines }] } as never, 'A')!;
-    expect(a.total.pages).toBe(1300);
-    expect(a.steps.filter((x) => x.pages).map((x) => [x.key, x.pages])).toEqual([['2026-09-01', 100], ['2026-09-07', 800]]);
+    expect(a.total.pages).toBe(1350);
+    expect(a.steps.filter((x) => x.pages).map((x) => [x.key, x.pages])).toEqual([['2026-09-01', 100], ['2026-09-07', 850]]);
     expect(a.monthlyPages).toEqual(['2026-10']);
+  });
+
+  it('reads the newer KDP layout, with pages read and listened, taking the total', () => {
+    const wb = xlsx({ KENP: [
+      ['Date', 'Title', 'Author Name', 'eBook ASIN', 'Audiobook ASIN', 'Audible ASIN', 'Marketplace', 'Kindle+ Pages Read', 'Kindle+ Pages Listened', 'Total Kindle+ Pages Read and Listened'],
+      ['2026-12-01', 'T', 'A', BOOKS[0]!, 'N/A', 'N/A', 'Amazon.com', 6, 4, 10],
+    ] });
+    expect(parseKenpFile('x.xlsx', wb).rows).toMatchObject([{ asin: BOOKS[0], day: '2026-12-01', marketplace: 'amazon.com', pages: 10 }]);
   });
 
   it('reads a KENP Read report, and a workbook holding both the Orders and KENP tabs', () => {
