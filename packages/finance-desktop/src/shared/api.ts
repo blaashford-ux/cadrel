@@ -70,8 +70,8 @@ export interface FinanceApi {
   deletePayout(id: number): Promise<void>;
   /** Forget one imported payment (its number as shown). */
   removePayment(number: string): Promise<void>;
-  /** Save a statement as CSV (one author or all) or PDF (one author; null writes one PDF per author into a chosen folder). Returns where it went, or null if cancelled. */
-  exportStatement(from: string, to: string, kind: 'csv' | 'pdf', payee: string | null, basis: StatementBasis, asin?: string): Promise<string | null>;
+  /** Save a statement as CSV (one author or all), PDF, or PDF with orders and KENP charts (one author; null writes one PDF per author into a chosen folder). Returns where it went, or null if cancelled. */
+  exportStatement(from: string, to: string, kind: 'csv' | 'pdf' | 'pdf-charts', payee: string | null, basis: StatementBasis, asin?: string): Promise<string | null>;
   /** The USD value of one unit of a currency for a month; null goes back to the default. */
   setFxRate(month: string, currency: string, toUsd: number | null): Promise<void>;
   /** The Kindle Unlimited rate per page for a month and currency; null goes back to KDP's figure (or the estimate). */

@@ -80,6 +80,17 @@ describe('money in the app service', () => {
     expect(csv.content).not.toContain('Blake Ashford');
     expect(svc.statementFile('2026-08', '2026-09', 'html', 'Blake Ashford', 'earned').content).toContain('Royalty statement');
     expect(() => svc.statementFile('2026-09', '2026-09', 'html', null, 'earned')).toThrow(/choose an author/);
+
+    // the enhanced statement is the plain one with charts added, under its own name
+    const plain = svc.statementFile('2026-08', '2026-09', 'html', 'Blake Ashford', 'earned');
+    const charts = svc.statementFile('2026-08', '2026-09', 'html', 'Blake Ashford', 'earned', undefined, true);
+    expect(charts.filename).toBe(plain.filename.replace('.pdf', '-charts.pdf'));
+    expect(plain.content).not.toContain('<svg');
+    expect(charts.content).toContain('Orders and KENP pages read');
+    expect(charts.content.startsWith(plain.content.split('\n</body>')[0]!)).toBe(true);
+    // KENP pages for the books and months on the statement; this import has no daily orders, and says so
+    expect(charts.content).toContain('KENP pages read, each day: 2,600 in all');
+    expect(charts.content).toContain('No daily orders imported for Sep 2026');
   });
 
   it('finds the authors on the books and splits by name without anyone being added first', () => {

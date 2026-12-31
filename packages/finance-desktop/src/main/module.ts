@@ -104,8 +104,8 @@ export function createFinanceModule(host: FinanceHost): FinanceModule {
   }
 
   // `asin` limits each to one book (the same generators, so a book's file is the whole file with only that book's lines)
-  const exportStatement = (from: string, to: string, kind: 'csv' | 'pdf', payee: string | null, basis: 'paid' | 'earned' = 'paid', asin?: string) =>
-    saveGenerated(kind, (p) => service.statementFile(from, to, kind === 'csv' ? 'csv' : 'html', p, basis, asin), payee, () => service.statement(from, to, basis, asin).payees.map((p) => p.name));
+  const exportStatement = (from: string, to: string, kind: 'csv' | 'pdf' | 'pdf-charts', payee: string | null, basis: 'paid' | 'earned' = 'paid', asin?: string) =>
+    saveGenerated(kind === 'csv' ? 'csv' : 'pdf', (p) => service.statementFile(from, to, kind === 'csv' ? 'csv' : 'html', p, basis, asin, kind === 'pdf-charts'), payee, () => service.statement(from, to, basis, asin).payees.map((p) => p.name));
   const exportPayment = (number: string, kind: 'csv' | 'pdf', payee: string | null, asin?: string) =>
     saveGenerated(kind, (p) => service.paymentFile(number, kind === 'csv' ? 'csv' : 'html', p, asin), payee, () => service.paymentOwed(number, asin).payees.map((p) => p.name));
   const exportRollup = (from: string, to: string, kind: 'csv' | 'pdf', payee: string | null, asin?: string) =>
